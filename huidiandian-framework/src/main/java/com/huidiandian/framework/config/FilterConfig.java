@@ -80,7 +80,7 @@ public class FilterConfig {
      public FilterRegistrationBean charsetFilterRegistration() {
          FilterRegistrationBean registration = new FilterRegistrationBean();
          registration.setFilter(new CharsetFilter());
-         registration.addUrlPatterns("/warm-flow-ui/*", "/common/warm-flow-ui/*");
+         registration.addUrlPatterns("/warm-flow-ui/*", "/common/warm-flow-ui/*", "/prod-api/warm-flow-ui/*");
          registration.setName("charsetFilter");
          registration.setOrder(FilterRegistrationBean.HIGHEST_PRECEDENCE);
          return registration;
@@ -91,7 +91,7 @@ public class FilterConfig {
     public FilterRegistrationBean warmFlowStaticResourceFilterRegistration() {
         FilterRegistrationBean registration = new FilterRegistrationBean();
         registration.setFilter(new WarmFlowStaticResourceFilter());
-        registration.addUrlPatterns("/warm-flow-ui/*", "/common/warm-flow-ui/*");
+        registration.addUrlPatterns("/warm-flow-ui/*", "/common/warm-flow-ui/*", "/prod-api/warm-flow-ui/*");
         registration.setName("warmFlowStaticResourceFilter");
         registration.setOrder(FilterRegistrationBean.HIGHEST_PRECEDENCE + 100);
         return registration;

@@ -25,7 +25,7 @@
             <!-- 树形展示列表 -->
             <el-table :key="tableKey" id="dragTable" :data="subsystemList" v-loading="loading"
                 :row-key="row => row.id ? (row.nodeType + '_' + row.id) : ('new_' + row.tempId)"
-                default-expand-all class="ai-tree-table drag-table"
+                class="ai-tree-table drag-table"
                 :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
                 header-row-class-name="table-header">
                 <el-table-column label="子系统和模块" prop="name" min-width="300">

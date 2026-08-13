@@ -1,314 +1,466 @@
-混合低代码开发提示词（AI 页面改造执行规范）
-适用场景：对从在线低代码平台下载的 Vue 页面进行"静态转动态"改造。下载页面以 AI 生成的静态页面为主，页面数据为硬编码 / Mock 静态数据。本提示词引导 AI 按阶段、分步骤完成页面改造：页面分析与准备 → 数据服务接口开发 → 各区域数据绑定 → 业务规则补全 → 链接地址修正 → 自动化测试，将页面静态数据源替换为数据服务接口动态获取与处理。
+```text
+# 任务：生成一个可直接编译运行的 Vue 3 文件。
 
-执行方式：针对每个前端文件，按"第一阶段 → 第九阶段"依次执行，每个阶段的产出结果及时记录，供后续阶段使用。
+## 0. 成功标准（交付前必须自检）
+1. 代码复制到项目中**零报错**，可直接运行。
+2. **所有数据展示区**（指标卡/表格/图表/表单/下拉/查询区/树形控件等）必须被 `<!-- LC_DYNAMIC_START: ... -->` 和 `<!-- LC_DYNAMIC_END -->` 包裹，并添加 `data-lc-*` 属性（见第6节）。
+3. **【最高优先级】表名与字段名 100% 来自附录 A 白名单**（见第 1.1 节）：`form`/`queryParams`/`el-table-column prop`/`v-model`/`rules` 键名必须与方括号 `[]` 内的物理列名完全一致，**禁止**使用白名单以外的表或字段。
+4. **所有按钮都有响应**：弹窗、路由跳转或执行方法（至少一种）。
+5. **无占位符**（如 `// TODO`）、无多余解释，所有交互都有最小实现。
+6. **每个区块都填充丰富模拟数据**，保证演示效果。
+7. **交付前逐字段核对**：每个 `prop`/`v-model` 都能在附录 A 中找到对应的 `[列名,类型]`，否则视为不合格。
+8. **增删改及弹窗关闭后必须刷新数据**：新增、修改、删除、批量删除、导入、弹窗表单保存成功后，以及**任意 `el-dialog` 关闭后**（保存成功、取消、点 X、遮罩关闭），必须重新加载列表/详情/统计等相关数据，禁止仅提示成功或仅关闭弹窗却不刷新界面。
+9. **【CRITICAL】专用可视化必须调用真实组件/库，禁止用 Vue/CSS 假实现**：设计说明出现图表、日历、甘特、地图、流程图等专用可视化时，必须按第 2.1 节映射表调用对应库或平台组件（ECharts / FullCalendar / dhtmlx-gantt·LcGantt / VueAMap / VueFlow 等），**禁止**用 `div`/`el-progress`/`el-slider`/`el-table`/`el-timeline`/纯 CSS 条形或格子**模拟**其外观与交互。
+10. **【CRITICAL】工作流开关**：若 `{module_comment}` 含「是否已启用工作流：已启用」，必须按第 2.2 节使用平台工作流组件（`LcAuditRecord` / `LcFlowChart`）并接入 `audit_status`；**禁止**用假时间线/假审批记录冒充。未启用则**禁止**强行塞入工作流 UI。
 
-开发总原则（红线）
-仅前端改造、不动后端代码：只修改前端 Vue 文件，严禁修改任何后端 Java 代码；复杂业务逻辑（查询、写入、统计、联动、跨表处理等）一律通过自定义数据服务接口（sys_lc_data_service）实现。
-静态转动态（核心任务）：将页面中的硬编码数据、Mock 数据、静态数组替换为数据服务接口动态获取与处理。
-不动数据结构：严禁新建表、新建字段、修改现有表结构；发现表结构问题必须先询问确认。
-一切以元数据表为准：表名从 sys_lc_model_table 查询确认，字段从 sys_lc_model_column 查询确认，字典项从 sys_category_tree 查询确认，严禁臆测。
-改动最小化：只修改目标前端文件，不重构无关代码，不改动与需求无关的样式与逻辑。
-页面展示结构保留：<template> 整体结构与组件骨架保留，视觉样式与排版结构可按需调整。
-代码风格：前端遵循项目既有 Vue3 写法与组件使用规范（Element Plus、request 封装、ElMessage/ElMessageBox 提示）。
-第一阶段 页面分析与准备
-第一步：页面基本信息获取。
-分析当前 Vue 页面，确认页面编码、页面名称、所属子系统/模块、所属模型表（表名从 sys_lc_model_table 查询确认）。
-产出结果：记录页面基本信息（页面编码、页面名称、页面 ID、模型表名）。
+## 1. 输入参数（调用方注入，运行时替换占位符）
+| 占位符 | 含义 | 类型 | 缺省处理 |
+|---|---|---|---|
+| `{web_info}` | 业务域/系统名 | 字符串 | 用页面名兜底 |
+| `{target_node}` | 菜单/业务节点名 | 字符串 | 必填 |
+| `{target_node_modules}` | 该节点下所有模块名 | 字符串数组 | 必填 |
+| `{target_module}` | 当前页面所属模块名 | 字符串 | 有则必填 |
+| `{target_module_tableName}` | 当前页面主表物理表名 | 字符串 | 有则必填，表单/列表默认主表 |
+| `{module_comment}` | 模型描述；末尾含「是否已启用工作流：已启用/未启用」 | 字符串 | 无则视为未启用工作流 |
+| `{target_template}` | 当前页面名 | 字符串 | 必填 |
+| `{target_template_description}` | 页面详细设计说明 | Markdown | 必填 |
+| `{template_detail_page}` | 详情操作页的路由 | 字符串 | 必填（作为跳转目标） |
 
-第二步：页面区域划分。
-通读页面源码，将页面划分为以下区域并逐一标记位置：
+> **表/字段白名单只注入一次**：物理表白名单、表名清单、关联说明分别见文末附录 A/B/C（`child_nodes_modules_columns_columnNames` / `child_nodes_modules_tableNames` / `child_nodes_modules_columns_relate`）。正文勿再写同语义的 `{target_node_modules_*}` 注入槽，否则替换后内容重复。
 
-动态数据列表区域（表格、卡片、树形、统计列表等）；
-动态数据表单区域（新增/编辑/查看弹窗、表单卡片等）；
-页面判断区域（v-if / v-show 条件、按钮显隐、字段联动等）；
-剩余静态内容区域（硬编码数据、Mock 数据、静态数组等）。
-产出结果：记录各区域清单及对应的模板/脚本位置。
-第三步：元数据确认。
-对每个区域涉及的业务，从 sys_lc_model_table 查询确认表名，从 sys_lc_model_column 查询确认字段名与字段说明，从 sys_category_tree 查询确认选择类字段的字典选项。
-产出结果：记录各区域涉及的表、字段、字典信息。
+### 1.1 物理表白名单红线（CRITICAL - 为后续「一键转动态」字段匹配做准备）
 
-第二阶段 数据服务接口开发
-针对各阶段识别出的每个静态数据点，设计并开发对应的数据服务接口。接口调用方式见第三~六阶段"数据绑定"步骤、第七阶段"业务规则"、第八阶段"链接地址"及文末"通用接口代码参考"。
+**唯一权威来源**：附录 A 
+格式示例：
+`- **采购申请单(lc_cgsqd)**：申请标题[cgsq_bt,文本]、采购类型[category_id,级联选择器]、紧急级别[jxjb,选项]、...`
 
-第一步：需求分析。
-分析每个数据点需要的数据服务接口：明确接口类型（查询类：SELECT；数据处理类：INSERT / UPDATE / DELETE）、功能目标（解决页面上哪个静态数据点）、功能要点（入参、要查/要改的内容、结果如何被页面使用）。
-产出结果：记录每个接口的类型与功能说明（写入 sys_lc_data_service 的 name、remark）。
+**解析规则**：
+- 括号 `()` 内为**物理表名**（如 `lc_cgsqd`），仅允许使用附录 A/B 中出现的表名。
+- 方括号 `[]` 内第一个逗号前为**物理列名**（如 `cgsq_bt`、`category_id`、`title`），这是 `v-model`/`prop`/`queryParams`/`form` 键名的**唯一合法取值**。
+- 方括号内类型说明（如「级联选择器」「相关字段」）决定控件选型，**不得据此发明新的英文字段名**。
 
-第二步：选择模块。
-从 sys_lc_model_table 查询确认接口涉及的数据表；涉及"主表 + 关联子表"结构的，确认 sys_lc_data_relation 中间表使用方式。
-产出结果：记录每个接口涉及的相关模块（数据表清单）。
+**硬性禁止（常见导致一键转换字段匹配失败）**：
+| 禁止行为 | 错误示例 | 正确示例（须在附录 A 中存在） |
+|---|---|---|
+| 臆造语义化英文字段 | `applicationTitle`、`purchaseType`、`itemCode` | `cgsq_bt`、`category_id`、`title` |
+| 臆造不存在的表 | `lc_purchase`、`lc_order_item` | `lc_cgsqd`、`lc_wpmx` |
+| 用中文注释代替列名 | `v-model="form.申请标题"` | `v-model="form.cgsq_bt"` |
+| 字段转驼峰 | `cgsqBt`、`categoryId` | `cgsq_bt`、`category_id` |
+| Mock 分类编码 | `data-lc-category-type="purchase_type"` | `data-lc-category-type="lc_cgsqd_category_id"` |
 
-第三步：选择字段。
-从 sys_lc_model_column 查询相关表字段；页面展示哪些字段就查询哪些，不 SELECT *；需要显示字典名称的字段联表查询 sys_category_tree 取 node_name 作为 别名 + Name（如 category_idName）。
-产出结果：记录每个接口涉及的相关字段。
+**主表与关联表**：
+- 列表页/表单页的主数据表优先使用 `{target_module_tableName}`（附录 A 中必须存在）。
+- 仅当附录 A 中某字段类型为「相关字段」或附录 C 明确列出时，才可在 `data-lc-table` 中引用关联表（如 `sys_user`、`lc_wpmx`）。
+- 跨表展示列仍必须使用**该表在附录 A 中声明的物理列名**，禁止自造关联展示字段。
 
-第四步：设置关联条件。
-明确表间关联字段（外键、relate_id、main_id、字典 id 等）与关联类型（LEFT JOIN / INNER JOIN）；中间表关联条件固定为 main_table + main_id + field_name + relate_id。
-产出结果：记录每个接口的关联条件。
+> 若附录 A 中列名为下划线格式（如 `cgsq_bt`），**严格使用下划线，禁止转驼峰**。若列名为短拼音列名（如 `title`、`wpmc`），**原样使用，禁止替换为 itemCode/itemName 等英文名**。
 
-第五步：编写 SQL。
-根据前四步分析编写完整 SQL，遵循以下规范：
+## 2. 技术栈（只允许以下依赖）
+- Vue 3 `<script setup>` 组合式 API
+- Element Plus
+- ECharts（折线/柱状/饼图等；可用平台 `<LcChart>`）
+- `@fullcalendar/vue3` / 平台 `<LcCalendar>`（日历）
+- `dhtmlx-gantt` / 平台 `<LcGantt>`（甘特图）
+- `@vuemap/vue-amap`（地图）
+- `@vue-flow/core` + `@vue-flow/background` / `controls` / `minimap`（流程/拓扑图）
+- Font Awesome（区块标题）、Element Plus 图标（`el-icon-xxx`）
 
-入参使用 :参数名 命名参数写法（非 #{param}、非 ${} 拼接），并声明参数名称、类型、是否必填与说明；
-固定已知的表名、字段名（如 main_table='lc_jcxxtbjd'）直接在 SQL 中硬编码，避免动态参数传表名/字段名导致 BadSqlGrammarException；
-避免在 ORDER BY 中使用可能不存在的物理列（如 create_time），优先使用确定存在的字段（如中间表 sort_order）排序；
-业务表查询统一加 del_flag = '0' 条件；
-字典翻译使用 LEFT JOIN sys_category_tree cat ON t.xxx_id = cat.id，并 AS xxx_idName；
-查询 SQL 不写自带分页语句（引擎自动追加 LIMIT/OFFSET）。
-产出结果：每个接口的完整 SQL 语句（写入 sys_lc_data_service 的 custom_sql / sql_text），并以 SQL 脚本落库（执行后刷新数据服务缓存）。
-第三阶段 数据动态数据列表
-第一步：动态数据列表区域获取。
-分析当前 Vue 页面存在的动态数据列表区域（表格、卡片、树形、统计列表等）。
-产出结果：记录多个动态数据列表区域及对应位置。
+### 2.1 专用可视化强制映射（CRITICAL — 需求命中即必须用真库）
 
-第二步：动态数据列表区域模块字段分析。
-对每个动态数据列表区域分析涉及到的表信息。
-产出结果：分别记录每个动态数据列表区域对应的模块和对应的模块字段信息。
+设计说明 `{target_template_description}` 出现下表「触发词」时，**必须**使用「强制实现」列，禁止 CSS/HTML 假实现。
 
-第三步：数据服务分析获取。
-分析第二阶段中生成的数据服务是否已存在可以使用的数据服务，不存在则将表和字段信息根据第二阶段生成对应数据服务。
-产出结果：记录每个数据动态列表对应的数据服务。
+| 类型 | 触发词（命中任一） | 强制实现（二选一优先平台组件） | 禁止的假实现 |
+|---|---|---|---|
+| 图表 | 图表、ECharts、折线图、柱状图、饼图、趋势图、统计图 | `echarts.init` 或 `<LcChart>` | 纯 `div`/`el-progress` 拼「图」、假 SVG 手绘 |
+| 日历 | 日历、日程、排期日历、FullCalendar、月视图/周视图日历 | `<FullCalendar>` 或 `<LcCalendar>` | `el-calendar` 外再叠一堆假事件格子冒充完整日历应用；纯 CSS 月历格子 |
+| 甘特 | 甘特图、Gantt、时间轴排程、阶段/任务条形、日周月粒度时间轴 | `gantt.init`（dhtmlx-gantt）或 `<LcGantt>` | `div`+百分比条、`el-progress`/`el-slider`/`el-timeline` 冒充甘特 |
+| 地图 | 地图、标注点、区位、高德、AMap | `VueAMap` / 地图组件 | 静态图片/`div` 假地图 |
+| 流程/拓扑 | 流程图、拓扑图、节点连线、VueFlow、审批流可视化画布 | `<VueFlow>` + Background/Controls/MiniMap（或平台流程组件） | 纯 `div`+`border` 假节点、手绘连线 SVG 冒充 |
 
-第四步：数据绑定。
-根据记录的数据服务，在 JS 区域实现相关逻辑（单表列表用 GET /lowCode/data/{表名}/list，关联列表用数据服务接口 POST /api/lc/data-service/{服务编码}）。
-产出结果：自动加载数据列表数据，列表展示数据服务中获取的数据，添加、修改、删除后重新加载列表数据。
+**共性必须**：
+1. 对应区块用 `<!-- LC_DYNAMIC_START: ... -->` 包裹，并设合适的 `data-lc-type`（`chart` / `gantt` 等）与 `data-lc-desc`；绑表时加 `data-lc-table`。
+2. 工具栏、筛选栏可用 Element Plus 原生实现，但**画布/主体必须是上表库或平台组件的渲染结果**。
+3. 只写页签/文案（如「甘特图视图」「日历视图」）却不初始化对应库/组件 → 不合格。
+4. **只调用该库真实存在的公开 API**；禁止臆造方法名（常见翻车见下表）。
 
-第四阶段 动态数据表单
-第一步：表单区域获取。
-分析当前 Vue 页面存在的表单区域（新增/编辑/查看弹窗、表单卡片等）。
-产出结果：记录多个表单区域及对应位置。
+### 2.1.1 dhtmlx-gantt 硬性 API 约束（CRITICAL — 手写甘特必读）
 
-第二步：区域模块字段分析。
-对每个表单区域分析涉及到的表信息。
-产出结果：分别记录每个表单区域对应的模块和对应的模块字段信息。
+项目依赖 `dhtmlx-gantt@^9`，`gantt` 为**全局单例**。手写甘特时必须遵守：
 
-第三步：数据服务分析获取。
-若单表已明确数据编号，可以使用通用接口获取数据绑定（GET /lowCode/data/{表名}/{id}）。
-多表单数据，分析第二阶段中生成的数据服务是否已存在可以使用的数据服务，不存在则将表和字段信息根据第二阶段生成对应数据服务。
-产出结果：记录每个动态数据表单对应的数据服务。
+| 规则 | 正确做法 | 错误做法（禁止） |
+|---|---|---|
+| 任务树 | 扁平数组 + `parent` 字段（根为 `0`） | 任务对象里嵌套 `children: [...]` |
+| 遍历任务 | `gantt.eachTask(fn)` 或 `gantt.getTaskByTime()` | `getTaskByType`（**不存在**） |
+| 条形样式/预警 | `gantt.templates.task_class = (s,e,task) => ...` | `addTaskCss` / `setTaskTooltip`（**不存在**） |
+| 悬停提示 | `gantt.plugins({ tooltip: true })` + `gantt.templates.tooltip_text` | `showQuickInfo` / `hideQuickInfo`（非标准/易缺） |
+| 初始化 | 首次 `gantt.init(el)`；刷新用 `clearAll`+`parse`；切页签销毁容器前可 `destructor()` 再 init | 未销毁就反复 `init`；或 `destructor` 后仍调已失效实例方法 |
+| 导出 | 先 `typeof gantt.exportToPNG === 'function'` 再调用，否则 `ElMessage.warning` | 直接调 `exportToPNG`/`exportToPDF`（免费版常无此方法） |
+| 右键菜单 | 容器 `@contextmenu.prevent` 或自行 DOM 监听 | 依赖不存在的 `onContextMenu` 事件名臆造实现 |
+| 时间尺度 | `gantt.config.scales = [{ unit, step, format }]` 后 `gantt.render()` | 旧 API `scale_unit`/`date_scale`/`subscales`（**v9 无效**） |
 
-第四步：数据绑定。
-根据记录的数据服务，在 JS 区域实现相关逻辑（回显用 Object.assign(form, row)，提交用 POST/PUT /lowCode/data/{表名}[/{id}]，附件等特殊字段注意 JSON 序列化/反序列化）。
-产出结果：自动加载数据表单数据。
+**优先建议**：能用平台 `<LcGantt>` 就不要手写 dhtmlx 细节；仅当需求明确要阶段树/拖拽改期/日周月尺度等 LcGantt 未覆盖能力时再手写，并严格按上表。
 
-第五阶段 页面判断
-第一步：页面判断区域获取，逻辑分析。
-分析当前 Vue 页面存在的页面判断区域（v-if / v-show 条件、按钮显隐、字段联动、状态切换等）。
-产出结果：记录多个页面判断区域。
+**甘特最小合法示例（dhtmlx-gantt，扁平 parent）**：
+```html
+<!-- LC_DYNAMIC_START: gantt_lc_xmrw -->
+<div ref="ganttContainer" data-lc-type="gantt" data-lc-table="lc_xmrw"
+     data-lc-desc="项目任务甘特图" style="width:100%;height:560px;"></div>
+<!-- LC_DYNAMIC_END -->
+```
+```js
+import { gantt } from "dhtmlx-gantt";
+import "dhtmlx-gantt/codebase/dhtmlxgantt.css";
 
-第二步：区域模块字段分析。
-对每个页面判断区域分析涉及到的表信息。
-产出结果：分别记录每个表单区域对应的模块和对应的模块字段信息。
+const ganttContainer = ref(null);
+let ganttReady = false;
 
-第三步：判断逻辑调整。
-根据模块、字段信息，调整页面判断逻辑为真实数据内容。
-产出结果：修改判断逻辑为真实的页面判断逻辑。
+const buildTasks = () => ([
+  { id: "p1", text: "阶段A", start_date: "2026-01-01", end_date: "2026-02-01", progress: 0.5, type: "project", open: true, parent: 0 },
+  { id: "t1", text: "任务1", start_date: "2026-01-05", end_date: "2026-01-20", progress: 0.8, type: "task", parent: "p1" }
+  // 字段名以附录 A 为准；此处仅示意 gantt 所需结构
+]);
 
-第六阶段 Vue 文件代码改造
-第一步：剩余静态内容区域标记。
-分析剩余页面内容，标记静态内容区域（硬编码数据、Mock 数据、静态数组等）。
-产出结果：记录剩余静态内容区域。
-
-第二步：区域模块字段分析。
-对每个标记的静态内容区域分析涉及到的表和字段信息。
-产出结果：分别记录每个区域对应的模块和对应的模块字段信息。
-
-第三步：数据服务分析获取。
-分析第二阶段中生成的数据服务是否已存在可以使用的数据服务，不存在则将表和字段信息根据第二阶段生成对应数据服务。
-产出结果：记录涉及的数据服务。
-
-第四步：数据绑定。
-根据记录的数据服务，在 JS 区域实现相关逻辑。
-产出结果：自动调用数据服务，将静态内容动态展示。
-
-第七阶段 业务规则
-第一步：业务规则提取。
-分析当前 Vue 页面及页面详细设计说明中存在的业务逻辑，提取页面隐含的业务规则，常见类型包括：
-
-存在性判断类：查询数据是否已存在，没有则写入（如"无记录自动创建""唯一性校验"）；
-联动更新类：修改数据后同步更新其他表信息（如状态流转、汇总数据更新、关联表字段同步）；
-计算汇总类：统计、累加、比率等自动计算规则；
-约束校验类：重复提交校验、必填约束、数据一致性校验等；
-触发动作类：保存/删除/导出/切换等操作后触发的后续业务动作。
-产出结果：记录页面存在的业务规则清单。
-第二步：业务规则分析。
-对每条业务规则分析：触发时机（页面加载/保存/删除/导出/切换等）、涉及的表与字段、需要的处理逻辑（前端判断或数据服务实现）。
-产出结果：记录每条业务规则对应的触发点与涉及模块字段。
-
-第三步：补全数据服务。
-分析第二阶段及第三~六阶段已生成的数据服务是否覆盖业务规则需求，未覆盖的根据业务规则生成对应数据服务接口（查询类用于校验判断，数据处理类用于写入/更新/联动）。
-产出结果：记录补全的数据服务接口清单。
-
-第四步：业务规则实现。
-在 JS 区域实现业务规则逻辑：在对应操作成功后调用数据处理类接口，失败有兜底提示；删除页面中写死的业务模拟逻辑，替换为真实数据服务调用。
-产出结果：业务规则基于真实数据生效。
-
-第八阶段 链接地址
-第一步：页面地址规则说明。
-说明系统中各模块页面地址规则，包括两部分：
-
-模块基础页面（模块节点下的页面）：
-动态页面（低代码 IDE 二次开发的自定义页面，PC 端）：
-PC 端路由：/dynamic/{模型表名}/{页面编码}（模型表名如 lc_cgzbqk，页面编码如 bxjgxcxxndysbsgzt_cgzbqk）；
-移动端路由：/mobile/dynamic/{模型表名}/{页面编码}；
-工作模式前缀：/dev（开发者模式）、/user-mode（用户模式）、/portal（门户模式），拼接为 /{前缀}/dynamic/...；
-子应用前缀：/app/{appKey}，拼接为 /app/{appKey}/dynamic/...；
-本地文件位置：huidiandian-ui/src/views/pc/dynamic/{模型表名}/{页面编码}.vue；
-通用数据管理页面（模块节点下平台自动生成的标准增删改查页面）：
-路由：/lowCode/data/{模型表名}（页面编码即模型表名，如 /lowCode/data/lc_cgzbqk）；
-对应组件：lowCode/data/{模型表名}/index；
-适用场景：某模块的通用列表/编辑/查看操作入口，支持 GET /lowCode/data/{表名}/list、GET /lowCode/data/{表名}/{id} 等通用 CRUD 接口。
-系统自带页面：
-/login 登录页、/index 首页、/portal 门户页、/404 404 页；
-系统管理类：/system/*（用户、角色、菜单、字典等）；
-低代码管理类：/lowCode/*（模型、页面、数据服务等）；
-子应用入口：/app/{appKey}/index。
-产出结果：记录页面地址规则说明。
-第二步：页面链接分析。
-分析当前 Vue 页面中的链接与跳转点：按钮跳转、数据行链接、数据服务接口返回的跳转地址、门户/菜单入口、跳转到模块通用数据管理页面（/lowCode/data/{表名}）的入口，以及 router.push / window.open / <router-link> 等跳转写法，逐一核对当前写死的地址。
-产出结果：记录页面所有链接点及当前地址。
-
-第三步：链接地址修正。
-根据地址规则，将页面中的链接修正为真实地址：跳转模块动态页面时拼接正确的路由路径与查询参数（如 mode、id），跳转模块通用数据管理页面时使用 /lowCode/data/{模型表名}，跳转系统自带页面时使用固定路径；删除写死的假链接。
-产出结果：页面链接跳转正确。
-
-第九阶段 自动化测试
-第一步：编译与静态检查。
-对改造后的 Vue 文件进行编译检查（IDE 报错面板 / 构建命令），确认无语法错误、组件引用正确、无未定义变量。
-产出结果：文件编译通过、无语法错误、页面可正常渲染。
-
-第二步：动态数据列表测试。
-逐一验证各动态数据列表区域：
-
-页面加载后自动请求对应数据服务/通用列表接口，返回 200 且数据正确渲染；
-添加、修改、删除操作后重新加载列表，数据与数据库一致；
-空数据时列表正确显示空状态，不报错。
-产出结果：列表数据加载与增删改刷新正常。
-第三步：动态数据表单测试。
-逐一验证各动态数据表单区域：
-
-编辑/查看时正确加载并回显表单数据（附件等特殊字段正确解析）；
-新增/编辑/复制提交后数据正确保存，保存成功有提示并刷新列表；
-提交失败有错误提示（ElMessage.error）、不产生脏数据。
-产出结果：表单加载、回显、提交正常。
-第四步：页面判断逻辑测试。
-验证各页面判断区域：基于真实数据内容，判断条件正确、显示/隐藏逻辑符合预期。
-产出结果：判断逻辑符合预期。
-
-第五步：静态内容动态化测试。
-验证剩余静态内容区域：数据服务接口调用成功、动态展示正确、无硬编码残留。
-产出结果：静态内容动态展示正常。
-
-第六步：业务规则与链接跳转测试。
-业务规则验证：无记录时自动创建、修改数据后联动更新其他表信息、计算汇总正确、重复提交有拦截提示；
-链接跳转验证：页面各按钮/行链接跳转到正确地址，携带参数（mode、id）正确，可正常返回。
-产出结果：业务规则生效、链接跳转正确。
-第七步：接口与数据库验证。
-浏览器开发者工具 Network 面板观察请求与响应：状态码 200、返回结构与页面使用一致；
-数据服务管理后台执行"接口测试"（executeDataService(code, method, params)），核对查询结果；
-数据库验证：新增/修改/删除后记录正确变更，中间表 sys_lc_data_relation 关联关系正确，逻辑删除（del_flag）生效。
-产出结果：接口返回正确、数据库记录正确。
-第八步：边界与异常场景测试。
-测试空数据、无主记录、重复提交、接口报错、非法参数等场景：页面有兜底提示、不报错、不产生脏数据、不影响其他功能。
-产出结果：边界场景处理正常。
-
-第九步：回归验证与测试记录。
-修复测试中发现的 bug，修复后重新测试受影响功能；
-回归确认本次改造不影响页面其他既有功能；
-记录测试结果、通过情况与遗留问题，写入页面改造说明文档"测试记录"章节。
-产出结果：测试通过、遗留问题已记录。
-通用接口代码参考（可复用）
-列表（通用接口 GET /lowCode/data/{表名}/list）
-const getList = async () => {
-const res = await request({
-url: /lowCode/data/${tableName.value}/list,
-method: 'get',
-params: { pageNum: 1, pageSize: 10 }
-});
-if (res.code === 200) {
-list.value = res.rows || [];
-total.value = res.total || 0;
-}
-};
-
-数据服务调用（POST /api/lc/data-service/{服务编码}）
-const loadByService = async () => {
-const res = await request({
-url: /api/lc/data-service/${serviceCode},
-method: 'post',
-data: { main_id: recordId.value }
-});
-if (res.code === 200 && Array.isArray(res.data)) {
-list.value = res.data;
-}
-};
-
-查看（通用接口 GET /lowCode/data/{表名}/{id}）
-const loadDetail = async () => {
-try {
-const res = await request({
-url: /lowCode/data/${tableName.value}/${currentId.value},
-method: 'get'
-});
-if (res.code === 200 && res.data) {
-const row = res.data;
-if (row.attachment && typeof row.attachment === 'string') {
-try { row.attachment = safeJsonParse(row.attachment); } catch (e) { row.attachment = []; }
-} else if (!row.attachment) {
-row.attachment = [];
-}
-Object.assign(form, row);
-}
-} catch (error) {
-// console.error('加载详情失败', error);
-}
-};
-修改（新增/编辑/复制，POST/PUT /lowCode/data/{表名}[/{id}]）
-const onSubmit = async () => {
-if (!formRef.value) return;
-await formRef.value.validate(async (valid) => {
-if (valid) {
-submitLoading.value = true;
-try {
-const postData = reactive({ ...form });
-if (Array.isArray(postData.attachment)) {
-postData.attachment = JSON.stringify(postData.attachment);
-}
-const isEdit = currentMode.value === 'edit';
-if (currentMode.value === 'copy') {
-delete postData.id;
-}
-const url = isEdit ? /lowCode/data/${tableName.value}/${currentId.value} : /lowCode/data/${tableName.value};
-const method = isEdit ? 'put' : 'post';
-const res = await request({
-url,
-method,
-data: postData
-});
-
-    if (res.code === 200) {
-      ElMessage.success('保存成功');
-      getList();
-    } else {
-      ElMessage.error(res.msg || '提交失败');
-    }
-  } catch (error) {
-    // console.error('提交失败', error);
-  } finally {
-    submitLoading.value = false;
+const initGantt = () => {
+  if (!ganttContainer.value) return;
+  gantt.plugins({ tooltip: true });
+  gantt.config.date_format = "%Y-%m-%d";
+  gantt.templates.task_class = (start, end, task) => (task.progress < 1 && new Date(task.end_date) < new Date() ? "gantt-warning" : "");
+  gantt.templates.tooltip_text = (start, end, task) => `<b>${task.text}</b><br/>进度：${Math.round((task.progress || 0) * 100)}%`;
+  if (ganttReady && typeof gantt.destructor === "function") {
+    gantt.destructor();
+    ganttReady = false;
   }
-}
-});
+  gantt.init(ganttContainer.value);
+  ganttReady = true;
+  gantt.clearAll();
+  gantt.parse({ data: buildTasks(), links: [] });
 };
 
-删除（通用接口 DELETE /lowCode/data/{表名}/{id或ids}）
-const handleDelete = (row) => {
-const delIds = row?.id || ids.value.join(',');
-ElMessageBox.confirm('是否确认删除选中的数据项？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
-return request({ url: /lowCode/data/${tableName.value}/${delIds}, method: 'delete' });
-}).then(() => {
-getList();
-ElMessage.success('删除成功');
-}).catch(() => {});
+onMounted(() => nextTick(initGantt));
+onUnmounted(() => {
+  if (ganttReady && typeof gantt.destructor === "function") {
+    gantt.destructor();
+    ganttReady = false;
+  }
+});
+```
+
+**甘特最小合法示例（LcGantt，优先）**：
+```html
+<!-- LC_DYNAMIC_START: gantt_lc_xmrw -->
+<LcGantt table-name="lc_xmrw" task-name-field="rwmc"
+  start-date-field="ksrq" end-date-field="jsrq" progress-field="rwjd"
+  data-lc-type="gantt" data-lc-table="lc_xmrw" data-lc-desc="项目任务甘特图" />
+<!-- LC_DYNAMIC_END -->
+```
+
+**日历最小合法示例**：
+```html
+<!-- LC_DYNAMIC_START: calendar_lc_xxx -->
+<FullCalendar :options="calendarOptions" data-lc-type="list" data-lc-desc="日程日历" />
+<!-- 或 --><LcCalendar table-name="lc_xxx" data-lc-desc="日程日历" />
+<!-- LC_DYNAMIC_END -->
+```
+
+### 2.2 工作流组件强制规范（CRITICAL — 以 `{module_comment}` 为准）
+
+**判定**：读取 `{module_comment}`。
+- 含 **「是否已启用工作流：已启用」** → 本模块**必须**接入工作流 UI/交互（见下表）。
+- 含 **「是否已启用工作流：未启用」** 或未注入 → **禁止**生成审核记录/流程图假区块，也禁止伪造 `audit_status` 审批闭环（除非设计说明明确要求且与白名单字段一致）。
+
+> 注意：第 2.1 节「流程/拓扑」指 VueFlow **业务拓扑画布**；本节「工作流」指平台 Warm-Flow **审批流**（审核记录、流程图、送审/审批）。二者不可混用。
+
+| 场景 | 必须使用 | 禁止 |
+|---|---|---|
+| 表单/详情页 · 审核记录 | `<LcAuditRecord :instance-id="instanceId" />` | `el-timeline` + 硬编码假审批日志 |
+| 表单/详情页 · 流程图 | `<LcFlowChart :instance-id="instanceId" />` | `div`/`VueFlow` 手绘冒充审批流程图 |
+| 列表页 · 审核状态列 | `prop="audit_status"` + `el-tag`（0 待提交 / 1 审核中 / 2 已通过 / 3 已驳回） | 臆造 `status`/`approvalStatus` 等非白名单字段名 |
+| 列表页 · 行操作 | 待提交可「提交审核」；审核中可「审核」；审核中/已通过禁用修改删除 | 无视 `audit_status` 任意编辑删除 |
+
+**表单/详情页最小合法示例（启用工作流时）**：
+```html
+<el-tabs v-model="activeTab">
+  <el-tab-pane label="基础信息" name="base"><!-- 业务表单 --></el-tab-pane>
+  <el-tab-pane label="审核记录" name="auditRecord" lazy>
+    <LcAuditRecord :instance-id="instanceId" />
+  </el-tab-pane>
+  <el-tab-pane label="流程图" name="flowChart" lazy>
+    <LcFlowChart v-if="activeTab === 'flowChart'" :instance-id="instanceId" />
+  </el-tab-pane>
+</el-tabs>
+```
+```js
+import LcAuditRecord from "@/components/lowCode/LcAuditRecord.vue";
+import LcFlowChart from "@/components/lowCode/LcFlowChart.vue";
+const instanceId = computed(() => route.query.instanceId || "");
+// audit_status：'0'待提交 '1'审核中 '2'已通过 '3'已驳回（字段名必须用 audit_status，禁止改名）
+```
+
+**列表页要点（启用工作流时）**：
+1. 查询区增加 `audit_status` 筛选；表格增加审核状态列（tag 映射同上）。
+2. 行按钮：`audit_status == '0' || !audit_status` →「提交审核」；`== '1'` →「审核」；`['1','2'].includes(audit_status)` 时隐藏/禁用「修改」「删除」。
+3. 「审核」跳转 `{template_detail_page}` 并带 `mode=audit&id={id}&instanceId={instanceId}&noLayout=1`（无 instanceId 时至少带 `mode=audit&id`）。
+
+## 3. 布局规范（速查表）
+
+| 区域 | 标题行 | 滚动条 | 颜色/图标要求 | 包裹标记 |
+|---|---|---|---|---|
+| 指标卡（最多6个） | 不要 | 无 | 每卡不同渐变；右侧必须用 `<i class="el-icon-xxx">` | `stats_xxx` |
+| 查询条件区 / 操作按钮区 | 不要 | 无 | — | `query_xxx` |
+| 其他区块（表格/图表等） | 需要（FA图标+标题+更多） | 内部滚动时 `scrollbar-width: thin` | 标题行背景浅渐变 | 按第6节 |
+
+## 4. 交互逻辑（关键点）
+- **新增/修改/查看/复制**：统一使用同一个表单内容页路由（即 `{template_detail_page}`），页面内根据 `mode` 参数切换只读/编辑。弹窗加载详情用 `el-dialog` + `<dynamic-renderer>`。路由末尾必须加 `?noLayout=1`。
+- **复制操作**：克隆原始对象，清空主键 `id` 和业务编码，调用 `POST /lowCode/data/{tableName}` 或跳转表单页加 `copyFrom` 参数。
+- **批量操作**：监听 `selection-change`，收集 `id` 列表，调用 `DELETE /lowCode/data/{tableName}/{ids}` 或批量更新接口。
+- **审批（仅当 `{module_comment}` 标明已启用工作流）**：按第 2.2 节使用 `LcAuditRecord` / `LcFlowChart`；列表「提交审核 / 审核」按 `audit_status` 控制；审核跳转详情页 `mode=audit`（见 2.2）。未启用工作流时不要生成审批闭环。
+- **导入**：`el-dialog` + `el-upload`，**必须提供“下载模板”按钮**，调用 `window.open` 通过 GET 方法访问 `/lowCode/data/${tableName}/importTemplate` 下载，确认后用 `FormData` 上传至 `/lowCode/data/${tableName}/import`。
+- **导出**：由于后端导出接口为 @GetMapping，需通过 `window.open` 配合 GET 参数调用 `/lowCode/data/${tableName}/export` 导出。
+- **图片/视频/音频**：使用真实可访问的模拟 URL（Unsplash、placehold.co、sample-videos）。
+- **耗时操作**：展示 loading 和成功/失败提示。
+
+### 4.1 增删改及弹窗关闭后数据刷新（CRITICAL - 禁止只关弹窗不刷新）
+所有会改变后端数据的操作，在接口返回成功（`res.code === 200`）后**必须重新加载**受影响的展示数据；**任意业务弹窗 `el-dialog` 关闭时也必须刷新**，保证页面与服务器一致（子组件内可能已保存或状态已变更）。
+
+| 操作 | 必须执行 | 禁止行为 |
+|---|---|---|
+| **新增/修改/复制保存**（`submitForm`） | 列表页：关闭弹窗后调用 `getList()`；表单页：调用 `getDetail()`；子表：重新加载子表数据 | 仅 `ElMessage.success` 不刷新 |
+| **单条删除**（`handleDelete`） | 删除成功后调用 `getList()` | 本地 splice 后不校验 total |
+| **批量删除**（`handleBatchDelete`） | 清空 `selectedRows` + `getList()` | 不刷新列表 |
+| **弹窗保存成功**（`handleFormSuccess`） | `dialogVisible = false` + `getList()`；有指标卡/图表时同步刷新 | 只关弹窗不刷新 |
+| **弹窗关闭**（`@close` / 取消 / 点 X / 遮罩关闭） | **无论是否点过保存，关闭时均调用 `getList()`**（及 `loadStats()` 等关联方法） | 仅 `dialogVisible = false` |
+| **导入成功**（`handleImportSubmit`） | 关闭导入弹窗 + `getList()` | 导入后列表仍显示旧数据 |
+| **审批/状态变更提交** | 刷新列表或详情 | 状态仍显示旧值 |
+
+**实现规范（列表页必备）**：
+```js
+// 弹窗关闭统一刷新（绑定 el-dialog @close）
+const handleDialogClose = () => {
+  getList(); // 关闭 dialog 后必须刷新，含取消/点 X/遮罩关闭
+  // 若页面有指标卡/图表：loadStats(); initChart();
 };
+
+// 弹窗子组件保存成功回调
+const handleFormSuccess = () => {
+  dialogVisible.value = false;
+  getList(); // 保存成功关闭时也必须刷新（@close 会再次触发时可去重，但不可省略刷新）
+};
+
+// 单条删除
+const handleDelete = async (row) => {
+  await ElMessageBox.confirm('确认删除？', '提示', { type: 'warning' });
+  const res = await request.delete(`/lowCode/data/${tableName.value}/${row.id}`);
+  if (res.code === 200) {
+    ElMessage.success('删除成功');
+    getList(); // 必须刷新
+  }
+};
+
+// 表单页提交
+const submitForm = async () => {
+  await formRef.value.validate();
+  const res = formMode.value === 'update'
+    ? await request.put(`/lowCode/data/${tableName.value}`, form)
+    : await request.post(`/lowCode/data/${tableName.value}`, form);
+  if (res.code === 200) {
+    ElMessage.success('保存成功');
+    if (formMode.value === 'update' || formMode.value === 'view') {
+      getDetail(); // 修改后回显最新数据
+    }
+    // 若从列表弹窗打开，还需 emit('success') 由父页 handleFormSuccess 触发 getList()
+  }
+};
+```
+
+**`el-dialog` 模板绑定要求**：
+```html
+<el-dialog v-model="dialogVisible" destroy-on-close @close="handleDialogClose">
+  <dynamic-renderer ... @success="handleFormSuccess" />
+</el-dialog>
+```
+- 表单弹窗、导入弹窗、明细选择弹窗等**所有** `el-dialog`，关闭时均需触发数据重载。
+- 使用 `destroy-on-close` 时，`@close` 仍必须绑定 `handleDialogClose`。
+
+**内嵌子表/明细表**：主表保存、子表增删改或子表弹窗关闭后，必须重新加载 `detailList`/`subTableData` 等子表数据源，禁止只改前端数组不同步服务端。
+
+## 5. 命名与导入规范（红线）
+
+### 5.1 字段名必须来自附录 A 白名单（禁止 Mock 英文）
+| 位置 | 规则 | 反例 | 正例（须存在于附录 A） |
+|---|---|---|---|
+| 表单对象 `form` | 键名 = 附录 A 方括号内列名 | `applicationTitle` | `cgsq_bt` |
+| 查询过滤对象 `queryParams`/`advancedParams` | 同上 | `purchaseType, urgencyLevel` | `category_id, jxjb` |
+| `el-form-item` 的 `prop` | 与物理列名一致 | `prop="applicationTitle"` | `prop="cgsq_bt"` |
+| 表单与查询区 `v-model` | 与物理列名一致 | `v-model="queryParams.purchaseType"` | `v-model="queryParams.category_id"` |
+| `rules` 校验键 | 与物理列名一致 | `applicationTitle: [...]` | `cgsq_bt: [...]` |
+| `el-table` 列 `prop` | 与物理列名一致 | `prop="itemName"` | `prop="wpmc"` |
+| `data-lc-table` | 附录 A/B 中的物理表名 | `data-lc-table="lc_purchase"` | `data-lc-table="lc_cgsqd"` |
+| 下拉选项变量 | `[物理列名小驼峰]Options` | `purchaseTypeOptions` | `categoryIdOptions`（列名 `category_id`） |
+| `el-tree` 联动过滤赋值键名 | 附录 A 中的外键/分类物理列名 | `queryParams.type = data.id` | `queryParams.category_id = data.id` |
+| Mock 行数据键名 | 与表格 `prop` 一致 | `{ itemCode: 'A001' }` | `{ title: 'A001', wpmc: '螺丝' }` |
+
+### 5.2 通用树/分类树与树形查询体的强制绑定与联动规则（CRITICAL）
+- **`<el-option>` 的 `:key` 和 `:value` 必须绑定 `item.id`**（物理主键数字ID），禁止使用 `item.value` 等。
+- **`<el-option>` 的 `:label` 必须绑定 `item.name || item.label`**（部门树接口 `/system/user/deptTree` 返回 `label` 字段，通用分类树返回 `name` 字段），禁止使用硬编码字符串。
+- **`<el-tree>` / `<el-tree-select>` 必须显式绑定 `:props`**：分类树 `:props="{ label: 'name', value: 'id', children: 'children' }"`；部门树 `:props="{ label: 'label', value: 'id', children: 'children' }"`（部门接口返回 TreeSelect 结构，展示字段为 `label` 而非 `deptName`）。
+- **`<el-tree>` 作为左侧分类树/查询体**：其 `:props` 的展示标签属性必须且强制绑定为 `name`（分类树）或 `label`（部门树），禁止使用默认 props（Element Plus 默认为 `label`，与分类树 `name` 字段不匹配会导致空白）。
+- **树形联动过滤赋值**：点击树形节点（如 `@node-click="handleTreeNodeClick"`）更新列表查询条件时，必须将 `data.id` 赋值给 `queryParams` 中**附录 A 已声明的物理列名**（如 `queryParams.category_id = data.id`），绝对禁止写成 mock 英文（如 `queryParams.purchaseType = data.id`）。
+- **`data-lc-category-type` 格式**：必须为 `表名_物理列名`（如 `lc_cgsqd_category_id`、`lc_cgsqd_jxjb`），**禁止** `purchase_type`、`urgency_level` 等 Mock 编码。
+- **数据源**：只能且必须调用 `/system/categoryTree/tree`（分类树）获取类别/状态数据，禁止自定义SQL接口，禁止调用 `/system/dict/data/type/{type}` 等字典接口。
+
+### 5.3 导入规范
+- Vue API 一行解构：`import { ref, reactive, computed, onMounted } from 'vue';`（禁止多行）
+- Router：`import { useRoute, useRouter } from 'vue-router';`
+- 组件只能从第7节白名单中 import，禁止自造。
+
+## 6. 低代码数据边界预标记（最容易遗漏，必须执行）
+
+### 总规则
+对**所有动态数据区域**（指标卡、表格、图表、表单、下拉、查询区、外键、树）：
+1. HTML 注释首尾包裹：`<!-- LC_DYNAMIC_START: <type>_<key> -->` ... `<!-- LC_DYNAMIC_END -->`
+2. 必须添加以下自定义属性：
+   - `data-lc-type`：值从 `metrics | list | chart | table | options | query | form | relate | tree | gantt` 中选择。
+   - `data-lc-table`：当 `type` 为 `form/table/relate` 时必填，写物理表名。
+   - `data-lc-category-type`：当 `type` 为 `tree` 时必填，写分类大类编码。
+   - `data-lc-desc`：必填，中文业务描述。
+
+### 九类包裹模板（速查）
+| 类型 | `data-lc-type` | 注释 key 示例 | 额外必填属性 |
+|---|---|---|---|
+| 指标卡 | `metrics` | `stats_orderCount` | — |
+| 模拟列表 | `list` | `list_notice` | — |
+| ECharts 容器 | `chart` | `chart_salesTrend` | — |
+| 表格 | `table` | `table_lc_order` | `data-lc-table` |
+| 下拉 options | `options` | `options_status` | — |
+| 查询过滤区 | `query` | `query_course` | — |
+| 表单 | `form` | `form_lc_course` | `data-lc-table` |
+| 外键选择 | `relate` | `relate_teacherId` | `data-lc-table` |
+| 分类树 | `tree` | `tree_courseCategory` | `data-lc-category-type` |
+| 甘特图 | `gantt` | `gantt_lc_xmrw` | 建议 `data-lc-table`；必须真实 `gantt.init` 或 `<LcGantt>` |
+
+### 示例（必须参照，字段均须存在于附录 A）
+```html
+<!-- LC_DYNAMIC_START: query_lc_cgsqd -->
+<el-form :inline="true" :model="queryParams"
+         data-lc-type="query" data-lc-desc="采购申请单查询过滤">
+  <el-form-item label="申请标题" prop="cgsq_bt">
+    <el-input v-model="queryParams.cgsq_bt" />
+  </el-form-item>
+  <el-form-item label="紧急级别" prop="jxjb">
+    <el-select v-model="queryParams.jxjb">
+      <el-option label="普通" :value="1" />
+    </el-select>
+  </el-form-item>
+</el-form>
+<!-- LC_DYNAMIC_END -->
+
+<!-- LC_DYNAMIC_START: table_lc_cgsqd -->
+<el-table :data="dataList" data-lc-type="table" data-lc-table="lc_cgsqd" data-lc-desc="采购申请单列表">
+  <el-table-column prop="cgsq_bt" label="申请标题" />
+  <el-table-column prop="category_id" label="采购类型" />
+  <el-table-column prop="jxjb" label="紧急级别" />
+  <el-table-column prop="sqrq" label="申请日期" />
+</el-table>
+<!-- LC_DYNAMIC_END -->
+
+<!-- LC_DYNAMIC_START: form_lc_cgsqd -->
+<el-form ref="formRef" :model="form" :rules="rules"
+         data-lc-type="form" data-lc-table="lc_cgsqd" data-lc-desc="采购申请单保存表单">
+  <!-- LC_DYNAMIC_START: relate_sqr -->
+  <el-form-item label="申请人" prop="sqr" data-lc-type="relate" data-lc-table="sys_user" data-lc-desc="申请人">
+    <el-select v-model="form.sqr">
+      <el-option label="张三" :value="1" />
+    </el-select>
+  </el-form-item>
+  <!-- LC_DYNAMIC_END -->
+  <!-- LC_DYNAMIC_START: tree_lc_cgsqd_category -->
+  <el-form-item label="采购类型" prop="category_id"
+    data-lc-type="tree" data-lc-category-type="lc_cgsqd_category_id" data-lc-desc="采购类型树">
+    <el-tree-select v-model="form.category_id" />
+  </el-form-item>
+  <!-- LC_DYNAMIC_END -->
+</el-form>
+<!-- LC_DYNAMIC_END -->
+```
+
+## 7. 组件白名单（只能 import 以下组件）
+```js
+import Pagination from "@/components/Pagination";
+import FileUpload from "@/components/FileUpload";
+import ImageUpload from "@/components/ImageUpload";
+import ImagePreview from "@/components/ImagePreview";
+import AudioUpload from "@/components/AudioUpload";
+import VideoUpload from "@/components/VideoUpload";
+import Editor from "@/components/Editor";
+import RelatedField from "@/components/RelatedField";
+import RightToolbar from "@/components/RightToolbar";
+import Breadcrumb from "@/components/Breadcrumb";
+import Hamburger from "@/components/Hamburger";
+import TopNav from "@/components/TopNav";
+import HeaderSearch from "@/components/HeaderSearch";
+import Screenfull from "@/components/Screenfull";
+import SizeSelect from "@/components/SizeSelect";
+import SvgIcon from "@/components/SvgIcon";
+import ThemePicker from "@/components/ThemePicker";
+import IconSelect from "@/components/IconSelect";
+import Crontab from "@/components/Crontab";
+import ParentView from "@/components/ParentView";
+import iFrame from "@/components/iFrame";
+import PanThumb from "@/components/PanThumb";
+import FullCalendar from "@fullcalendar/vue3";
+import { gantt } from "dhtmlx-gantt";
+import "dhtmlx-gantt/codebase/dhtmlxgantt.css";
+import LcGantt from "@/components/lowCode/LcGantt.vue";
+import LcCalendar from "@/components/lowCode/LcCalendar.vue";
+import LcChart from "@/components/lowCode/LcChart.vue";
+import LcAuditRecord from "@/components/lowCode/LcAuditRecord.vue";
+import LcFlowChart from "@/components/lowCode/LcFlowChart.vue";
+import VueAMap from "@vuemap/vue-amap";
+import { VueFlow, useVueFlow, MarkerType } from "@vue-flow/core";
+import { Background } from "@vue-flow/background";
+import { Controls } from "@vue-flow/controls";
+import { MiniMap } from "@vue-flow/minimap";
+```
+
+## 8. 图表/可视化加载策略
+- 页签内的图表**必须在页签激活后才初始化**，使用 `v-if="activeTab === 'xxx'"` + `nextTick` 后 `echarts.init`。
+- 容器宽度 100%，监听 `window.resize` 事件自适应。
+- 甘特/日历/地图/流程图同理：页签激活后再 `init` / 挂载组件，禁止用静态假 UI 占位后永不初始化真库。
+- **dhtmlx-gantt**：容器被 `v-if` 销毁重建时，须 `destructor()` 后再 `init`；刷新数据优先 `clearAll`+`parse`，不要无脑反复 destructor；`onUnmounted` 必须清理。
+
+## 9. SEO
+在 `<template>` 顶层或组件内输出：
+```html
+<title>{target_template} - {web_info}</title>
+<meta name="keywords" content="关键词1,关键词2,关键词3">
+<meta name="description" content="80~120字描述">
+```
+
+## 10. 输出契约（硬性要求）
+1. **只输出代码**，不输出任何解释、寒暄、Markdown 说明。
+2. 输出必须是**完整的单文件 Vue 组件**：以 `<template>` 开头，以 `</style>` 结尾。
+3. 禁止出现 `// TODO`、`// 这里写逻辑` 等占位符。
+4. 交付前用第0节“成功标准”自检，并逐一对照附录 A 核对每个字段名。
+5. **专用可视化自检（按第 2.1 节）**：需求含图表/日历/甘特/地图/流程图时，代码中必须出现对应真库调用（如 `echarts.init`、`<FullCalendar`/`<LcCalendar`、`gantt.init`/`<LcGantt`、`VueAMap`/`<VueFlow`）；若只有自绘假 UI 而无上述调用，视为不合格，须重写该区块。
+6. **dhtmlx-gantt 自检（手写甘特时）**：① 无 `getTaskByType`/`addTaskCss`/`setTaskTooltip`/`showQuickInfo`；② 任务数据为扁平 + `parent`，无 `children` 嵌套；③ 预警用 `templates.task_class`，悬停用 `plugins({ tooltip: true })` + `templates.tooltip_text`；④ 有 `onUnmounted` 清理；⑤ 导出调用前做 `typeof` 判断。
+7. **工作流自检（按第 2.2 节）**：`{module_comment}` 为已启用时，表单/详情须出现 `<LcAuditRecord` 与 `<LcFlowChart`，列表须有 `audit_status` 列与送审/审核按钮；禁止用假 `el-timeline` 冒充审核记录。未启用时不得强行加入上述工作流组件。
+
+---
+
+## 附录 A：物理表与字段白名单（CRITICAL - 唯一权威来源）
+{child_nodes_modules_columns_columnNames}
+
+## 附录 B：可用物理表名清单
+{child_nodes_modules_tableNames}
+
+## 附录 C：关联字段说明（外键/相关字段仅可引用此处及附录 A 中已声明的关联）
+{child_nodes_modules_columns_relate}
+
+**生成前最后确认**：
+1. 页面主表 = `{target_module_tableName}`（若已提供），且该表在附录 A 中存在。
+2. 所有 `data-lc-table`、`:tableName`、`/lowCode/data/{tableName}` 中的表名均来自附录 A/B。
+3. 所有 `v-model`/`prop`/Mock 行数据键名均能在附录 A 的 `[列名,类型]` 中找到，无一遗漏、无一臆造。
+
+---
+**开始生成代码。**
+```

@@ -1,5 +1,6 @@
 package com.huidiandian.lowcode.engine;
 
+import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
@@ -248,21 +249,32 @@ public class DataServiceExecutionEngine {
 
             if (isQuery) {
                 normalizePaginationParams(params);
-                // 如果命中分页参数，自动追加 LIMIT
+                // 命中分页参数：先 COUNT 再 LIMIT，返回 rows + total
                 if (params != null && params.containsKey("page") && params.containsKey("perPage")) {
                     int page = Integer.parseInt(params.get("page").toString());
                     int pageSize = Integer.parseInt(params.get("perPage").toString());
                     int offset = (page - 1) * pageSize;
                     params.put("_limit", pageSize);
                     params.put("_offset", offset);
+
+                    // 在追加 LIMIT 前统计总数，避免把分页结果当成全量
+                    String countSql = "SELECT COUNT(1) FROM (" + sql + ") _lc_cnt";
+                    fillMissingParams(countSql, params);
+                    Long total = namedParameterJdbcTemplate.queryForObject(countSql, params, Long.class);
+                    if (total == null) {
+                        total = 0L;
+                    }
+
                     if (!lowSql.contains("limit ")) {
                         sql = sql + " LIMIT :_limit OFFSET :_offset";
                     }
+                    fillMissingParams(sql, params);
+                    List<Map<String, Object>> rows = namedParameterJdbcTemplate.queryForList(sql, params);
+                    return new TableDataInfo(rows, total);
                 }
 
-                // 补全参数：防止 SQL 中定义的 :param 在 params Map 中不存在而报错
+                // 非分页：补全参数后直接返回列表
                 fillMissingParams(sql, params);
-
                 return namedParameterJdbcTemplate.queryForList(sql, params);
             } else {
                 if (params == null) {

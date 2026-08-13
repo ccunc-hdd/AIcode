@@ -1,25 +1,30 @@
 <template>
   <div class="openclaw-convert-bar">
-    <el-dropdown split-button type="success" plain icon="MagicStick" :loading="running" :disabled="running"
-      trigger="click" @click="handleRun" @command="handleDropdownCommand">
-      静转动（龙虾）
-      <template #dropdown>
-        <el-dropdown-menu>
-          <el-dropdown-item command="continue" :disabled="running">
-            <div class="openclaw-menu-item">
-              <span class="openclaw-menu-title">继续优化</span>
-              <span class="openclaw-menu-desc">基于上次优化上下文（数据服务清单 + 页面改造点）继续完善页面</span>
-            </div>
-          </el-dropdown-item>
-          <el-dropdown-item command="info" :disabled="running" divided>
-            <div class="openclaw-menu-item">
-              <span class="openclaw-menu-title">获取全部改造信息</span>
-              <span class="openclaw-menu-desc">查看该页面上次优化的完整改造信息（数据服务清单 + 页面改造点 + 落库 SQL）</span>
-            </div>
-          </el-dropdown-item>
-        </el-dropdown-menu>
+    <el-tooltip effect="dark" placement="top">
+      <template #content>
+        <div>在前端开发的基础上，根据需求分析和系统设计继续进行后端开发，使用多智能体集群进行全面分析和分工协助，最终实现全部前后端功能的开发。</div>
       </template>
-    </el-dropdown>
+      <el-dropdown split-button type="success" plain icon="MagicStick" :loading="running" :disabled="running"
+        trigger="click" @click="handleRun" @command="handleDropdownCommand">
+        智能动态开发
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="continue" :disabled="running">
+              <div class="openclaw-menu-item">
+                <span class="openclaw-menu-title">继续优化</span>
+                <span class="openclaw-menu-desc">基于上次优化上下文（数据服务清单 + 页面改造点）继续完善页面</span>
+              </div>
+            </el-dropdown-item>
+            <el-dropdown-item command="info" :disabled="running" divided>
+              <div class="openclaw-menu-item">
+                <span class="openclaw-menu-title">获取全部改造信息</span>
+                <span class="openclaw-menu-desc">查看该页面上次优化的完整改造信息（数据服务清单 + 页面改造点 + 落库 SQL）</span>
+              </div>
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </el-tooltip>
     <el-button v-if="running" type="danger" plain icon="CircleCloseFilled" @click="handleCancel">结束执行</el-button>
 
     <!-- 技能执行进度弹窗 -->

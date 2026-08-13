@@ -2,19 +2,16 @@
   <div class="skill-convert-bar">
     <el-tooltip effect="dark" placement="top">
       <template #content>
-        <div>
-          按 lowcode-static-to-dynamic 技能点调用 DeepSeek，逐步完善当前页面：静态数据点分析 → 数据服务设计 → SQL 生成与校验 → 前端改造 → 落库清缓存。
-          执行过程实时展示，可随时「结束执行」终止。
-        </div>
+        <div>在前端开发的基础上，根据需求分析和系统设计继续进行后端开发，生成数据服务接口、实现前后端交互。</div>
       </template>
       <el-button type="success" icon="MagicStick" :loading="running" @click="handleRun">
-        AI 静态转动态
+        动态功能开发
       </el-button>
     </el-tooltip>
     <el-button v-if="running" type="danger" plain icon="CircleCloseFilled" @click="handleCancel">结束执行</el-button>
 
     <!-- 技能执行进度弹窗 -->
-    <el-dialog :title="started ? 'AI 静态转动态（技能点执行进度）' : 'AI 静态转动态'" v-model="dialogOpen" width="650px" append-to-body
+    <el-dialog :title="started ? '动态功能开发（技能点执行进度）' : '动态功能开发'" v-model="dialogOpen" width="650px" append-to-body
       :close-on-click-modal="false" :close-on-press-escape="false" :show-close="!running">
       <!-- 待开始确认：点击「开始执行」后进入执行流程 -->
       <div v-if="!started" class="skill-start-box">
@@ -77,7 +74,7 @@ import { savePageSource } from '@/api/lowCode/dynamicPage';
 /**
  * 技能点执行组件（SKILL.md 独立实现 /ai/skill/run）
  *
- * 点击「AI 静态转动态」→ 先保存当前页面 → POST /ai/skill/run（SSE 流式）
+ * 点击「动态功能开发」→ 先保存当前页面 → POST /ai/skill/run（SSE 流式）
  * 逐步执行：静态数据点分析 → 数据服务设计 → SQL 生成与校验 → 前端改造 → 落库保存。
  * 全程在组件内弹窗实时展示进度，可手动「结束执行」。
  *
@@ -130,7 +127,7 @@ function addLog(text, type = 'info') {
   });
 }
 
-/** 点击「AI 静态转动态」：先弹出确认框，点击「开始执行」后才真正启动 */
+/** 点击「动态功能开发」：先弹出确认框，点击「开始执行」后才真正启动 */
 function handleRun() {
   const page = props.page;
   if (!page || !page.id) {

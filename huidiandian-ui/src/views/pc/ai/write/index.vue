@@ -12,6 +12,7 @@
         </el-tag>
       </div>
       <div class="header-actions">
+        <el-button type="primary" bg class="action-btn" icon="DocumentChecked" @click="handleSave">保存</el-button>
         <el-button type="primary" bg class="action-btn" icon="View" @click="handlePreview(form)">预览</el-button>
         <el-dropdown trigger="click">
           <el-button type="primary" bg class="action-btn" icon="Position">
@@ -91,22 +92,35 @@
         </div>
 
         <div class="main-actions">
-          <el-button v-if="currentStep > 0" icon="ArrowLeft" @click="handlePrev">上一步</el-button>
-          <el-button type="primary" icon="DocumentChecked" @click="handleSave">保存</el-button>
           <el-button v-if="currentStep === 1" type="warning" plain icon="MagicStick" @click="handleOptimizeRequirement">
             优化需求
           </el-button>
-          <el-button v-if="currentStep === 2" type="primary" plain icon="EditPen" @click="handleWriteCode">
-            编写代码
-          </el-button>
-          <el-button v-if="currentStep === 2" type="danger" plain icon="Cpu" :loading="agentRunning" @click="handleRunAgent">
-            AI一键编写
-          </el-button>
+          <el-tooltip v-if="currentStep === 2" effect="dark" placement="top">
+            <template #content>
+              <div>根据需求分析和系统设计，调用智能体和 AI 大模型对当前页面进行前端开发。</div>
+            </template>
+            <el-button type="primary" plain icon="EditPen" @click="handleWriteCode">
+              前端开发
+            </el-button>
+          </el-tooltip>
+          <el-tooltip v-if="currentStep === 2" effect="dark" placement="top">
+            <template #content>
+              <div>根据需求分析和系统设计，调用智能体和 AI 大模型对当前页面进行前后端开发，生成数据服务接口、实现前后端交互。</div>
+            </template>
+            <el-button type="danger" plain icon="Cpu" :loading="agentRunning" @click="handleRunAgent">
+              前后端开发
+            </el-button>
+          </el-tooltip>
+          <el-tooltip v-if="currentStep === 2" effect="dark" placement="top">
+            <template #content>
+              <div>针对前后端开发的结果，通过追问补充细节功能优化需求，调用智能体和 AI 大模型对当前页面的前后端进行优化或补充开发。</div>
+            </template>
+            <el-button type="warning" plain icon="MagicStick" @click="handlePageOptimize">
+              功能优化
+            </el-button>
+          </el-tooltip>
           <el-button v-if="currentStep === 2" type="success" plain icon="MagicStick" :loading="convertRunning" @click="handleRunConvert">
-            AI一键转换
-          </el-button>
-          <el-button v-if="currentStep === 2" type="warning" plain icon="MagicStick" @click="handlePageOptimize">
-            页面优化
+            功能开发
           </el-button>
           <!-- AI 静态转动态 -->
           <SkillStaticToDynamic v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
@@ -118,12 +132,6 @@
             <el-button type="success" @click="acceptOptimizeChanges">采纳修改</el-button>
             <el-button type="danger" plain @click="rejectOptimizeChanges">放弃修改</el-button>
           </template>
-
-          <el-button v-if="currentStep < steps.length - 1" type="primary" class="next-btn" @click="handleNext">
-            下一步 <el-icon>
-              <ArrowRight />
-            </el-icon>
-          </el-button>
         </div>
 
         <div class="main-editor">
@@ -334,7 +342,7 @@
             <div v-if="i < wizardSteps.length - 1" class="step-line"></div>
           </div>
         </div>
-        <el-button type="success" plain icon="MagicStick" size="small" :loading="convertRunning" @click="handleRunConvertFromWizard">AI一键转换</el-button>
+        <el-button type="success" plain icon="MagicStick" size="small" :loading="convertRunning" @click="handleRunConvertFromWizard">功能开发</el-button>
         </div>
       </div>
 
@@ -2019,7 +2027,7 @@ function findNodeById(list, id) {
   return null;
 }
 
-/** 编写代码 */
+/** 前端开发 */
 function handleWriteCode() {
   if (!openAiDialog) return;
 
@@ -2129,13 +2137,6 @@ function handleRollback(row) {
 
 }
 
-/** 下一步 */
-function handleNext() {
-  if (currentStep.value < steps.length - 1) {
-    currentStep.value++;
-  }
-}
-
 /** 切换终端（PC/手机） */
 async function handleTerminalSwitch() {
   const targetTerminal = form.value.terminalType === 'pc' ? 'mobile' : 'pc';
@@ -2191,13 +2192,6 @@ async function handleTerminalSwitch() {
     proxy.$modal.msgError("操作失败");
   } finally {
     proxy.$modal.closeLoading();
-  }
-}
-
-/** 上一步 */
-function handlePrev() {
-  if (currentStep.value > 0) {
-    currentStep.value--;
   }
 }
 
@@ -3722,7 +3716,7 @@ function processAgentEvent(data, addLog) {
     addLog(message, 'error');
     if (message.includes('正在一键编写中') || message.includes('正在转换中')) {
       requestCancelAgent().then(() => {
-        addLog('已尝试释放编写任务锁，请重新点击「AI一键编写」', 'warning');
+        addLog('已尝试释放编写任务锁，请重新点击「前后端开发」', 'warning');
       });
     }
     agentProgressStatus.value = 'exception';
@@ -4273,15 +4267,6 @@ async function handleExportVue() {
     display: flex;
     gap: 15px;
     background: white;
-
-    .next-btn {
-      background: #1d6edc;
-      border-color: #1d6edc;
-
-      .el-icon {
-        margin-left: 5px;
-      }
-    }
   }
 
   /* 编辑器/内容区 */

@@ -662,7 +662,9 @@ export function createLcListRuntime(opts = {}) {
         })
   
         if (res.code === 200) {
-          const rows = Array.isArray(res.data) ? res.data : (res.rows || (res.data && (res.data.records || res.data.list)) || [])
+          const rows = Array.isArray(res.data)
+            ? res.data
+            : (res.rows || (res.data && (res.data.rows || res.data.records || res.data.list)) || [])
           dataList.value = rows
           total.value = res.total || (res.data && res.data.total) || (Array.isArray(res.data) ? res.data.length : 0) || 0
   

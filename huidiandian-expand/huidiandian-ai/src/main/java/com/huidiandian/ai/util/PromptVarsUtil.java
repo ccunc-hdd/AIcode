@@ -855,12 +855,20 @@ public class PromptVarsUtil {
         return replaceVal(content, "{target_module}", table != null ? table.getModuleName() : "");
     }
 
-    /** {module_comment} 模型描述 */
+    /** {module_comment} 模型描述（含是否已启用工作流） */
     public String replaceModuleComment(String content, Long moduleId) {
         if (moduleId == null)
             return replaceVal(content, "{module_comment}", "");
         SysLcModelTable table = modelService.getModelTableById(moduleId);
-        return replaceVal(content, "{module_comment}", table != null ? table.getTableComment() : "");
+        if (table == null) {
+            return replaceVal(content, "{module_comment}", "");
+        }
+        String comment = table.getTableComment() != null ? table.getTableComment() : "";
+        String workflowStatus = "1".equals(table.getIsWorkflowEnabled()) ? "已启用" : "未启用";
+        String value = comment.isEmpty()
+                ? "是否已启用工作流：" + workflowStatus
+                : comment + "；是否已启用工作流：" + workflowStatus;
+        return replaceVal(content, "{module_comment}", value);
     }
 
     /** {target_module_tableName} 当前模块表名 */

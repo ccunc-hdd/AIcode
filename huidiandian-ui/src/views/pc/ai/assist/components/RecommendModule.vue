@@ -10,7 +10,7 @@
                 </div>
 
                     <el-table :key="tableKey" id="moduleDragTable" :data="localSubsystemList" v-loading="moduleLoading || innerLoading"
-                        :row-key="row => row.id ? (row.nodeType + '_' + row.id) : ('new_' + row.tempId)" default-expand-all
+                        :row-key="row => row.id ? (row.nodeType + '_' + row.id) : ('new_' + row.tempId)"  
                         class="ai-tree-table" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
                         header-row-class-name="table-header">
                         <el-table-column label="子系统和模块" prop="name" min-width="300">
