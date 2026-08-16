@@ -1,24 +1,15 @@
 model_list:
-  # DeepSeek API（Anthropic 兼容格式，Claude Code 直连时用）
-  - model_name: deepseek-chat
-    litellm_params:
-      model: deepseek/deepseek-chat
-      api_key: os.environ/DEEPSEEK_API_KEY
-      api_base: https://api.deepseek.com
-      timeout: 600
-
-  # 与 compose 中 ANTHROPIC_MODEL / ANTHROPIC_DEFAULT_* 对齐的别名
+  # DeepSeek 官方模型 ID（2026-04 起）；legacy deepseek-chat 将于 2026-07-24 退役，勿再回指
   - model_name: deepseek-v4-pro
     litellm_params:
-      model: deepseek/deepseek-chat
+      model: deepseek/deepseek-v4-pro
       api_key: os.environ/DEEPSEEK_API_KEY
       api_base: https://api.deepseek.com
       timeout: 600
 
-  # flash 暂映射到 deepseek-chat；若后续有官方 flash/轻量模型 ID，可在此替换
   - model_name: deepseek-v4-flash
     litellm_params:
-      model: deepseek/deepseek-chat
+      model: deepseek/deepseek-v4-flash
       api_key: os.environ/DEEPSEEK_API_KEY
       api_base: https://api.deepseek.com
       timeout: 600
@@ -34,6 +25,7 @@ model_list:
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
 
-# /anthropic 端点路由：Claude Code 的 Anthropic 格式请求 → 转发给 DeepSeek 或其他后端
 router_settings:
-  anthropic_endpoint: true
+  num_retries: 3
+  retry_after: 5
+  timeout: 600

@@ -303,15 +303,42 @@ agent:
   redis:
     host: ${AGENT_REDIS_HOST:localhost}
     port: ${AGENT_REDIS_PORT:6380}
+    # 与 deploy/ai-agent/.env 的 AGENT_REDIS_PASSWORD 一致
     password: ${AGENT_REDIS_PASSWORD:}
     database: 0
+  internal:
+    # 与容器 AGENT_INTERNAL_TOKEN 一致，供 ask_user.py 回调鉴权
+    token: ${AGENT_INTERNAL_TOKEN:}
   page-lock:
-    # 须 ≥ claude.timeout-seconds + 余量；代码侧也会取 max(ttl, timeout+60)
-    ttl-seconds: 960
+    # 须 ≥ claude.timeout-seconds + 余量
+    ttl-seconds: 3900
   claude:
-    timeout-seconds: 900
-    container: claude-code-worker
+    image: ${AGENT_CLAUDE_IMAGE:claude-code-worker:latest}
+    network: ${AGENT_DOCKER_NETWORK:ai-agent-net}
+    env-file: ${AGENT_ENV_FILE:/opt/ai-agent/.env}
+    session-volume: ai-agent-claude-sessions
     workdir: /workspace/base-ry
+    workspace-root: ${AGENT_WORKSPACE_ROOT:/data/ai-agent/workspaces}
+    host-source-path: ${HOST_SOURCE_PATH:/data/projects/base-ry}
+    # 全栈套件开发（Vue + Groovy + SQL + 校验 + 验证）远超 15 分钟，按长任务放宽
+    timeout-seconds: 3600
+    # 11 步流程 + 6 道门禁，50 轮通常在写 Groovy 阶段即耗尽
+    max-turns: 200
+    # SSE 连接超时须大于任务超时，否则 done 事件发不出去
+    sse-timeout-ms: 3900000
+  concurrency:
+    # 存活 CLI 许可：RUNNING 与 WAITING_USER_INPUT 都占配额（容器未退出就不释放）
+    max-cli-tasks: 4
+    # 生命周期线程池；可略大于 max-cli-tasks，但真正闸门是 CLI 许可
+    max-running-tasks: 8
+    queue-capacity: 16
+    # 仅监控告警，不用于多开新 CLI
+    waiting-alert-minutes: 10
+  snapshot:
+    # 变更前快照目录（位于宿主机源码目录下，已加入 .gitignore）
+    dir: .agent-snapshot
+    # 快照保留天数：失败已自动补偿，保留副本仅供人工复核与二次回滚
+    retain-days: 3
 
 # AI 大模型服务配置
 ai:

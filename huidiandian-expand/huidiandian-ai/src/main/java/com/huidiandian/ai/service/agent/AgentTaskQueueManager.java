@@ -1,40 +1,57 @@
 package com.huidiandian.ai.service.agent;
 
 import java.io.BufferedReader;
-import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.concurrent.CustomizableThreadFactory;
 import org.springframework.stereotype.Service;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.ai.domain.dto.AgentTaskSubmitRequest;
+import com.huidiandian.ai.service.agent.helper.AgentSnapshotHelper;
+import com.huidiandian.ai.service.agent.helper.AgentWorkspaceHelper;
 import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 
 /**
- * 页面级隔离队列 + Claude Code CLI 执行 + 容错回滚
+ * Agent 任务调度、多轮对话与执行管理器。
  *
  * @author huidiandian
  */
@@ -43,325 +60,824 @@ public class AgentTaskQueueManager {
 
     private static final Logger log = LoggerFactory.getLogger(AgentTaskQueueManager.class);
 
-    /** 页面互斥锁 Key 前缀 */
     public static final String KEY_PAGE_LOCK_PREFIX = "lc:agent:lock:page:";
-
-    /** 任务状态 Key 前缀 */
     public static final String KEY_TASK_STATUS_PREFIX = "lc:agent:task:status:";
+    public static final String KEY_SESSION_INFO_PREFIX = "lc:agent:session:info:";
+    public static final String KEY_TASK_QUESTION_PREFIX = "lc:agent:task:question:";
+    public static final String KEY_TASK_ANSWER_PREFIX = "lc:agent:task:answer:";
+    public static final String KEY_TASK_PROMPT_PREFIX = "lc:agent:task:prompt:";
 
+    private static final int MAX_PROMPT_LENGTH = 20000;
+    private static final long CLI_PERMIT_POLL_SECONDS = 1L;
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
+    private static final Pattern STAGE_PATTERN = Pattern.compile("\\[\\[STAGE:([2-5])/6]]");
     private static final String PAGE_LOCK_ACQUIRE = ""
             + "if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', tonumber(ARGV[2])) then "
-            + "  return 1 else return 0 end";
-
+            + "return 1 else return 0 end";
     private static final String PAGE_LOCK_RELEASE = ""
             + "if redis.call('GET', KEYS[1]) == ARGV[1] then "
-            + "  return redis.call('DEL', KEYS[1]) else return 0 end";
+            + "return redis.call('DEL', KEYS[1]) else return 0 end";
+    private static final String PAGE_LOCK_RENEW = ""
+            + "if redis.call('GET', KEYS[1]) == ARGV[1] then "
+            + "return redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2])) else return 0 end";
 
-    /** 允许的任务类型 */
-    private static final List<String> ALLOWED_TASK_TYPES = List.of("STATIC_TO_DYNAMIC", "ONE_CLICK_WRITE");
+    private final DefaultRedisScript<Long> acquireLockScript =
+            new DefaultRedisScript<>(PAGE_LOCK_ACQUIRE, Long.class);
+    private final DefaultRedisScript<Long> releaseLockScript =
+            new DefaultRedisScript<>(PAGE_LOCK_RELEASE, Long.class);
+    private final DefaultRedisScript<Long> renewLockScript =
+            new DefaultRedisScript<>(PAGE_LOCK_RENEW, Long.class);
 
     @Autowired
     @Qualifier("agentRedisTemplate")
     private RedisTemplate<String, Object> redisTemplate;
 
     @Autowired
+    @Qualifier("agentStringRedisTemplate")
+    private RedisOperations<String, String> stringRedisTemplate;
+
+    @Autowired
     private AgentTaskSseManager sseManager;
 
-    @Value("${agent.claude.container:claude-code-worker}")
-    private String containerName;
+    @Autowired
+    private AgentSnapshotHelper snapshotHelper;
+
+    @Autowired
+    private AgentWorkspaceHelper workspaceHelper;
+
+    @Value("${agent.claude.image:claude-code-worker:latest}")
+    private String claudeImage;
+
+    @Value("${agent.claude.network:ai-agent-net}")
+    private String dockerNetwork;
+
+    @Value("${agent.claude.env-file:/opt/ai-agent/.env}")
+    private String envFile;
+
+    @Value("${agent.claude.session-volume:ai-agent-claude-sessions}")
+    private String sessionVolume;
 
     @Value("${agent.claude.workdir:/workspace/base-ry}")
     private String workDir;
 
-    @Value("${agent.page-lock.ttl-seconds:960}")
+    @Value("${agent.claude.workspace-root:/data/ai-agent/workspaces}")
+    private String workspaceRoot;
+
+    @Value("${agent.page-lock.ttl-seconds:3900}")
     private int pageLockTtlSeconds;
 
-    @Value("${agent.claude.timeout-seconds:900}")
+    @Value("${agent.claude.timeout-seconds:3600}")
     private int claudeTimeoutSeconds;
 
-    private final DefaultRedisScript<Long> acquireLockScript = new DefaultRedisScript<>(PAGE_LOCK_ACQUIRE, Long.class);
-    private final DefaultRedisScript<Long> releaseLockScript = new DefaultRedisScript<>(PAGE_LOCK_RELEASE, Long.class);
+    @Value("${agent.claude.max-turns:200}")
+    private int maxTurns;
 
-    /** 页面级隔离队列 */
-    private final ConcurrentHashMap<String, ExecutorService> pageQueues = new ConcurrentHashMap<>();
+    @Value("${agent.concurrency.waiting-alert-minutes:10}")
+    private int waitingAlertMinutes;
 
-    /**
-     * 提交 AI 任务
-     *
-     * @param appKey   应用 Key
-     * @param pageCode 页面编码
-     * @param vuePath  Vue 文件路径
-     * @param taskType 任务类型
-     * @return taskId
-     */
-    public String submitTask(String appKey, String pageCode, String vuePath, String taskType) {
-        validateSubmitParams(pageCode, vuePath, taskType);
+    private final int maxCliTasks;
+    private final ThreadPoolExecutor globalExecutor;
+    private final Semaphore cliPermits;
+    private final ConcurrentHashMap<String, Process> runningProcesses = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> taskLockKeys = new ConcurrentHashMap<>();
+    /** taskId → 正阻塞在 CLI 槽位上的工作线程，取消时据此中断排队等待 */
+    private final ConcurrentHashMap<String, Thread> permitWaiters = new ConcurrentHashMap<>();
+    private final Set<String> holdingCliPermit = ConcurrentHashMap.newKeySet();
+    private final ConcurrentHashMap<String, Integer> taskStages = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> stageTextTails = new ConcurrentHashMap<>();
+    private final AtomicLong rejectedTasks = new AtomicLong();
+    private final AtomicLong completedTasks = new AtomicLong();
+    private final AtomicLong failedTasks = new AtomicLong();
+    private final AtomicLong totalQueueWaitMillis = new AtomicLong();
+    private final AtomicLong totalExecutionMillis = new AtomicLong();
+    private final AtomicInteger waitingForCliTasks = new AtomicInteger();
 
-        String taskId = UUID.randomUUID().toString().substring(0, 8);
-        String normalizedAppKey = normalizeAppKey(appKey);
-        String lockKey = KEY_PAGE_LOCK_PREFIX + normalizedAppKey + ":" + pageCode;
-        String lockToken = taskId;
-        // 锁 TTL 必须覆盖完整 Claude 执行窗口，否则任务仍在跑时锁会过期，导致同页并发写
-        int effectiveLockTtl = Math.max(pageLockTtlSeconds, claudeTimeoutSeconds + 60);
-
-        Long acquired = redisTemplate.execute(acquireLockScript,
-                Collections.singletonList(lockKey), lockToken, effectiveLockTtl);
-        if (acquired == null || acquired != 1L) {
-            throw new ServiceException("页面 [" + pageCode + "] 正处于 AI 任务执行中，请稍后重试！");
-        }
-
-        recordTaskStatus(taskId, normalizedAppKey, pageCode, taskType, "PENDING");
-
-        String queueKey = normalizedAppKey + ":" + pageCode;
-        getOrCreatePageQueue(queueKey).submit(() -> {
-            String finalStatus = "FAILED";
-            try {
-                recordTaskStatus(taskId, normalizedAppKey, pageCode, taskType, "RUNNING");
-                executeClaudeTask(taskId, normalizedAppKey, pageCode, vuePath, taskType);
-                recordTaskStatus(taskId, normalizedAppKey, pageCode, taskType, "SUCCESS");
-                finalStatus = "SUCCESS";
-            } catch (Exception e) {
-                log.error("Agent 任务失败: taskId={}, pageCode={}", taskId, pageCode, e);
-                restoreBackup(taskId);
-                recordTaskStatus(taskId, normalizedAppKey, pageCode, taskType, "FAILED");
-                finalStatus = "FAILED";
-            } finally {
-                releasePageLock(lockKey, lockToken);
-                sseManager.complete(taskId, finalStatus);
-            }
-        });
-
-        return taskId;
+    public AgentTaskQueueManager(
+            @Value("${agent.concurrency.max-cli-tasks:4}") int maxCliTasks,
+            @Value("${agent.concurrency.max-running-tasks:8}") int maxRunningTasks,
+            @Value("${agent.concurrency.queue-capacity:16}") int queueCapacity) {
+        this.maxCliTasks = maxCliTasks;
+        this.cliPermits = new Semaphore(maxCliTasks, true);
+        this.globalExecutor = new ThreadPoolExecutor(
+                maxRunningTasks,
+                maxRunningTasks,
+                60L,
+                TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(queueCapacity),
+                new CustomizableThreadFactory("agent-worker-"),
+                new ThreadPoolExecutor.AbortPolicy());
     }
 
-    /**
-     * 查询任务状态
-     */
+    public Map<String, String> submitTask(AgentTaskSubmitRequest request) {
+        validateSubmitParams(request);
+        String taskId = UUID.randomUUID().toString();
+        String sessionId = UUID.randomUUID().toString();
+        String appKey = normalizeAppKey(request.getAppKey());
+        Long pageId = request.getPageId();
+        String lockKey = pageLockKey(appKey, request.getPageCode(), pageId);
+        acquirePageLock(lockKey, taskId);
+        taskLockKeys.put(taskId, lockKey);
+        try {
+            List<String> componentCodes = normalizeComponentCodes(request.getComponentCodes());
+            saveSessionMeta(sessionId, appKey, pageId, request.getPageCode(), request.getSkillCode(),
+                    componentCodes);
+            recordTaskStatus(taskId, sessionId, appKey, request.getPageCode(), request.getSkillCode(),
+                    "PENDING", null, null);
+            recordPromptAudit(taskId, sessionId, request);
+
+            int queuePosition = waitingForCliTasks.get() + globalExecutor.getQueue().size() + 1;
+            updateTaskFields(taskId, Map.of(
+                    "queuedAt", Instant.now().toString(),
+                    "queuePosition", String.valueOf(queuePosition)));
+            sseManager.pushProgress(taskId, 1, 6, "任务已排队", 5,
+                    "当前排队位置约为 " + queuePosition);
+
+            TaskContext context = new TaskContext(taskId, sessionId, appKey, pageId, request.getPageCode(),
+                    request.getSkillCode(), request.getPrompt(), componentCodes,
+                    lockKey, false, System.nanoTime());
+            submitLifecycle(context);
+            return Map.of("taskId", taskId, "sessionId", sessionId);
+        } catch (RuntimeException e) {
+            releasePageLock(lockKey, taskId);
+            throw e;
+        }
+    }
+
+    public String submitFollowup(String sessionId, String message) {
+        validateUuid(sessionId, "sessionId");
+        if (StringUtils.isEmpty(message) || message.length() > MAX_PROMPT_LENGTH) {
+            throw new ServiceException("追问指令不能为空且不能超过 " + MAX_PROMPT_LENGTH + " 字符");
+        }
+        Map<Object, Object> sessionMeta =
+                redisTemplate.opsForHash().entries(KEY_SESSION_INFO_PREFIX + sessionId);
+        ensureFirstTurnDone(sessionMeta);
+
+        String appKey = String.valueOf(sessionMeta.get("appKey"));
+        Long pageId = parseSessionPageId(sessionMeta.get("pageId"));
+        String pageCode = String.valueOf(sessionMeta.get("pageCode"));
+        String skillCode = String.valueOf(sessionMeta.get("skillCode"));
+        List<String> componentCodes = JSON.parseArray(
+                String.valueOf(sessionMeta.getOrDefault("componentCodes", "[]")), String.class);
+        String taskId = UUID.randomUUID().toString();
+        String lockKey = pageLockKey(appKey, pageCode, pageId);
+        acquirePageLock(lockKey, taskId);
+        taskLockKeys.put(taskId, lockKey);
+        try {
+            recordTaskStatus(taskId, sessionId, appKey, pageCode, skillCode, "PENDING", null, null);
+            updateTaskFields(taskId, Map.of("queuedAt", Instant.now().toString()));
+            sseManager.pushLog(taskId, "[用户追问] " + maskSensitive(message));
+            TaskContext context = new TaskContext(taskId, sessionId, appKey, pageId, pageCode,
+                    skillCode, message, componentCodes, lockKey, true, System.nanoTime());
+            submitLifecycle(context);
+            return taskId;
+        } catch (RuntimeException e) {
+            releasePageLock(lockKey, taskId);
+            throw e;
+        }
+    }
+
     public Map<Object, Object> getTaskStatus(String taskId) {
+        validateUuid(taskId, "taskId");
         return redisTemplate.opsForHash().entries(KEY_TASK_STATUS_PREFIX + taskId);
     }
 
+    public void cancelTask(String taskId) {
+        validateUuid(taskId, "taskId");
+        String key = KEY_TASK_STATUS_PREFIX + taskId;
+        if (Boolean.FALSE.equals(redisTemplate.hasKey(key))) {
+            throw new ServiceException("任务不存在或已过期");
+        }
+        updateTaskFields(taskId, Map.of(
+                "cancelRequested", "true",
+                "updatedAt", Instant.now().toString()));
+        sseManager.pushLog(taskId, "[系统] 已收到取消请求，正在终止任务...");
+        Thread waiter = permitWaiters.get(taskId);
+        if (waiter != null) {
+            // 仍在排队等待 CLI 槽位：中断阻塞的 acquire，让生命周期立即走 finally 释放页面锁
+            waiter.interrupt();
+        }
+        Process process = runningProcesses.get(taskId);
+        if (process != null) {
+            killTaskContainer(taskId, process);
+        }
+    }
+
+    public String registerQuestion(String taskId, String question, String type,
+                                   List<Object> options, int timeoutSeconds) {
+        validateUuid(taskId, "taskId");
+        // 集群部署下发起提问的容器可能由其它实例拉起，因此以 Redis 任务状态为准：
+        // RUNNING 只会由真正持有 CLI 槽位的实例写入，本地 holdingCliPermit 仅用于槽位记账。
+        Object status = redisTemplate.opsForHash().get(KEY_TASK_STATUS_PREFIX + taskId, "status");
+        if (!"RUNNING".equals(String.valueOf(status))) {
+            throw new ServiceException("任务不在可交互的运行状态");
+        }
+        String questionId = UUID.randomUUID().toString();
+        String questionKey = questionKey(taskId, questionId);
+        redisTemplate.opsForHash().putAll(questionKey, Map.of(
+                "taskId", taskId,
+                "questionId", questionId,
+                "createdAt", Instant.now().toString()));
+        redisTemplate.expire(questionKey, Duration.ofSeconds(timeoutSeconds + 60L));
+        updateTaskFields(taskId, Map.of(
+                "status", "WAITING_USER_INPUT",
+                "waitingSince", Instant.now().toString(),
+                "updatedAt", Instant.now().toString()));
+        sseManager.pushQuestion(taskId, questionId, question, type, options, timeoutSeconds);
+        return questionId;
+    }
+
+    public void submitAnswer(String taskId, String questionId, Object answer) {
+        validateUuid(taskId, "taskId");
+        validateUuid(questionId, "questionId");
+        if (Boolean.FALSE.equals(redisTemplate.hasKey(questionKey(taskId, questionId)))) {
+            throw new ServiceException("待答问题不存在或已过期");
+        }
+        Boolean accepted = redisTemplate.opsForValue().setIfAbsent(
+                answerKey(taskId, questionId), answer, 10, TimeUnit.MINUTES);
+        if (!Boolean.TRUE.equals(accepted)) {
+            throw new ServiceException("该问题已提交答复，请勿重复操作");
+        }
+    }
+
+    public Object consumeAnswer(String taskId, String questionId) {
+        validateUuid(taskId, "taskId");
+        validateUuid(questionId, "questionId");
+        Object answer = redisTemplate.opsForValue().getAndDelete(answerKey(taskId, questionId));
+        if (answer != null) {
+            redisTemplate.delete(questionKey(taskId, questionId));
+            updateTaskFields(taskId, Map.of(
+                    "status", "RUNNING",
+                    "updatedAt", Instant.now().toString()));
+        }
+        return answer;
+    }
+
+    public Map<String, Object> getMetrics() {
+        long completed = completedTasks.get();
+        Map<String, Object> metrics = new HashMap<>();
+        metrics.put("activeLifecycleThreads", globalExecutor.getActiveCount());
+        metrics.put("queuedLifecycleTasks", globalExecutor.getQueue().size());
+        metrics.put("liveCliTasks", maxCliTasks - cliPermits.availablePermits());
+        metrics.put("waitingForCliTasks", waitingForCliTasks.get());
+        metrics.put("maxCliTasks", maxCliTasks);
+        metrics.put("rejectedTasks", rejectedTasks.get());
+        metrics.put("completedTasks", completed);
+        metrics.put("failedTasks", failedTasks.get());
+        metrics.put("averageQueueWaitMillis", completed == 0 ? 0 : totalQueueWaitMillis.get() / completed);
+        metrics.put("averageExecutionMillis", completed == 0 ? 0 : totalExecutionMillis.get() / completed);
+        return metrics;
+    }
+
+    private void submitLifecycle(TaskContext context) {
+        try {
+            globalExecutor.submit(() -> executeTaskLifecycle(context));
+        } catch (RejectedExecutionException e) {
+            rejectedTasks.incrementAndGet();
+            releasePageLock(context.lockKey(), context.taskId());
+            recordTaskStatus(context.taskId(), context.sessionId(), context.appKey(), context.pageCode(),
+                    context.skillCode(), "FAILED", "系统繁忙，队列已满", null);
+            throw new ServiceException("当前 AI 任务过多，请稍后重试！");
+        }
+    }
+
+    private void executeTaskLifecycle(TaskContext context) {
+        String taskId = context.taskId();
+        String finalStatus = "FAILED";
+        String errorMessage = null;
+        boolean snapshotTaken = false;
+        boolean interrupted = false;
+        long executionStarted = 0L;
+        try {
+            waitingForCliTasks.incrementAndGet();
+            permitWaiters.put(taskId, Thread.currentThread());
+            boolean permitAcquired = false;
+            try {
+                // cancelTask 可能早于工作线程启动，此时没有 waiter 可中断；
+                // 登记后立即复查，并用有界等待周期检查取消，避免永久阻塞与忙等。
+                while (!isTaskFlagSet(taskId, "cancelRequested")) {
+                    if (cliPermits.tryAcquire(CLI_PERMIT_POLL_SECONDS, TimeUnit.SECONDS)) {
+                        permitAcquired = true;
+                        break;
+                    }
+                }
+            } finally {
+                permitWaiters.remove(taskId, Thread.currentThread());
+                waitingForCliTasks.decrementAndGet();
+            }
+            if (!permitAcquired) {
+                finalStatus = "CANCELLED";
+                errorMessage = "任务在排队阶段已被取消";
+                return;
+            }
+            holdingCliPermit.add(taskId);
+            totalQueueWaitMillis.addAndGet(TimeUnit.NANOSECONDS.toMillis(
+                    System.nanoTime() - context.submittedNanos()));
+            if (isTaskFlagSet(taskId, "cancelRequested")) {
+                finalStatus = "CANCELLED";
+                recordTaskStatus(taskId, context.sessionId(), context.appKey(), context.pageCode(),
+                        context.skillCode(), finalStatus, "任务在排队阶段已被取消", null);
+                return;
+            }
+
+            executionStarted = System.nanoTime();
+            recordTaskStatus(taskId, context.sessionId(), context.appKey(), context.pageCode(),
+                    context.skillCode(), "RUNNING", null, null);
+            workspaceHelper.prepare(taskId);
+            sseManager.pushProgress(taskId, 1, 6, "变更前快照", 10,
+                    "正在快照页面源码与关联数据服务...");
+            snapshotHelper.capture(context.appKey(), context.pageId(), context.pageCode(),
+                    context.componentCodes(), taskId);
+            snapshotTaken = true;
+
+            executeClaudeProcess(context);
+            sseManager.pushProgress(taskId, 6, 6, "缓存清理与收尾", 95,
+                    "正在清理数据服务缓存...");
+            snapshotHelper.evictPageDataServiceCache(context.appKey(), context.pageId());
+            recordTaskStatus(taskId, context.sessionId(), context.appKey(), context.pageCode(),
+                    context.skillCode(), "SUCCESS", null, 0);
+            sseManager.pushProgress(taskId, 6, 6, "任务已完成", 100,
+                    context.followup() ? "微调修改已生效！" : "页面生成与落库完成！");
+            finalStatus = "SUCCESS";
+        } catch (InterruptedException e) {
+            // 中断只来自取消：先完成补偿与释放，最后再恢复中断标志
+            interrupted = true;
+            errorMessage = "任务已被取消";
+        } catch (Exception e) {
+            errorMessage = e.getMessage() == null ? "未知异常" : e.getMessage();
+            log.error("AI 任务执行失败: taskId={}, sessionId={}, pageCode={}",
+                    taskId, context.sessionId(), context.pageCode(), e);
+        } finally {
+            Process process = runningProcesses.get(taskId);
+            if (!"SUCCESS".equals(finalStatus) && process != null && process.isAlive()) {
+                // 补偿回写前必须确保容器已停止，否则回滚会被容器的后续写入覆盖
+                killTaskContainer(taskId, process);
+            }
+            if (!"SUCCESS".equals(finalStatus) && snapshotTaken) {
+                snapshotHelper.restore(context.appKey(), context.pageId(), context.pageCode(),
+                        context.componentCodes(), taskId);
+            }
+            if (!"SUCCESS".equals(finalStatus)) {
+                finalStatus = resolveFailureStatus(taskId);
+                failedTasks.incrementAndGet();
+                recordTaskStatus(taskId, context.sessionId(), context.appKey(), context.pageCode(),
+                        context.skillCode(), finalStatus, errorMessage, null);
+            }
+            if (executionStarted != 0L) {
+                totalExecutionMillis.addAndGet(
+                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - executionStarted));
+            }
+            completedTasks.incrementAndGet();
+            runningProcesses.remove(taskId);
+            taskStages.remove(taskId);
+            stageTextTails.remove(taskId);
+            releaseExecutionSlot(taskId);
+            cleanupWorkspace(taskId);
+            releasePageLock(context.lockKey(), taskId);
+            sseManager.complete(taskId, finalStatus, errorMessage);
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private String resolveFailureStatus(String taskId) {
+        if (isTaskFlagSet(taskId, "cancelRequested")) {
+            return "CANCELLED";
+        }
+        if (isTaskFlagSet(taskId, "timeoutRequested")) {
+            return "TIMEOUT";
+        }
+        return "FAILED";
+    }
+
+    private void executeClaudeProcess(TaskContext context) throws Exception {
+        List<String> command = buildClaudeCommand(context);
+        log.info("执行 Claude CLI [followup={}]: taskId={}, sessionId={}",
+                context.followup(), context.taskId(), context.sessionId());
+        ProcessBuilder processBuilder = new ProcessBuilder(command);
+        processBuilder.redirectErrorStream(true);
+        Process process = processBuilder.start();
+        runningProcesses.put(context.taskId(), process);
+
+        Thread logThread = new Thread(() -> readProcessOutput(context.taskId(), process),
+                "agent-claude-log-" + context.taskId());
+        logThread.setDaemon(true);
+        logThread.start();
+        boolean finished = process.waitFor(claudeTimeoutSeconds, TimeUnit.SECONDS);
+        if (!finished) {
+            updateTaskFields(context.taskId(), Map.of("timeoutRequested", "true"));
+            killTaskContainer(context.taskId(), process);
+            throw new TimeoutException("执行超时 (" + claudeTimeoutSeconds + "s)，已终止");
+        }
+        logThread.join(5000);
+        int exitCode = process.exitValue();
+        if (exitCode != 0) {
+            throw new ServiceException("Claude Code 异常退出 (exitCode=" + exitCode + ")");
+        }
+    }
+
+    List<String> buildClaudeCommand(TaskContext context) {
+        Path taskWorkspace = Path.of(workspaceRoot, context.taskId());
+        List<String> command = new ArrayList<>(List.of(
+                "docker", "run", "--rm",
+                "--name", taskContainerName(context.taskId()),
+                "--network", dockerNetwork,
+                "--add-host", "host.docker.internal:host-gateway",
+                "--env-file", envFile,
+                "-e", "AGENT_TASK_ID=" + context.taskId(),
+                "-w", workDir,
+                "-v", taskWorkspace + ":" + workDir,
+                "-v", sessionVolume + ":/home/node/.claude",
+                claudeImage,
+                "claude", "-p", context.prompt()));
+        if (context.followup()) {
+            command.addAll(List.of("--resume", context.sessionId()));
+        } else {
+            command.addAll(List.of("--session-id", context.sessionId()));
+        }
+        command.addAll(List.of(
+                "--output-format", "stream-json",
+                "--verbose",
+                "--max-turns", String.valueOf(maxTurns),
+                "--dangerously-skip-permissions"));
+        return command;
+    }
+
+    private void readProcessOutput(String taskId, Process process) {
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                updateTaskFields(taskId, Map.of("updatedAt", Instant.now().toString()));
+                processStreamLine(taskId, line);
+            }
+        } catch (Exception e) {
+            log.warn("读取 Claude 输出流结束: taskId={}", taskId);
+        }
+    }
+
+    void processStreamLine(String taskId, String jsonLine) {
+        try {
+            JSONObject object = JSONObject.parseObject(jsonLine);
+            String type = object.getString("type");
+            if ("assistant".equals(type)) {
+                handleMessageBlocks(taskId, object, true);
+            } else if ("user".equals(type)) {
+                handleMessageBlocks(taskId, object, false);
+            } else if ("result".equals(type)) {
+                markFirstTurnDone(object.getString("session_id"));
+                if (object.getBooleanValue("is_error")) {
+                    sseManager.pushLog(taskId, "[错误] " + maskSensitive(object.getString("result")));
+                }
+            } else if ("error".equals(type)) {
+                sseManager.pushLog(taskId, "[错误] " + maskSensitive(object.getString("error")));
+            }
+        } catch (Exception e) {
+            log.debug("忽略无法解析的 stream-json 行: taskId={}", taskId);
+        }
+    }
+
+    private void handleMessageBlocks(String taskId, JSONObject object, boolean parseStage) {
+        JSONObject message = object.getJSONObject("message");
+        JSONArray content = message == null ? null : message.getJSONArray("content");
+        if (content == null) {
+            return;
+        }
+        for (int i = 0; i < content.size(); i++) {
+            JSONObject block = content.getJSONObject(i);
+            if (block == null) {
+                continue;
+            }
+            String blockType = block.getString("type");
+            if ("text".equals(blockType)) {
+                String text = block.getString("text");
+                if (StringUtils.isNotEmpty(text)) {
+                    String visible = parseStage ? parseStageProgress(taskId, text) : text;
+                    if (StringUtils.isNotEmpty(visible)) {
+                        sseManager.pushLog(taskId,
+                                (parseStage ? "[AI] " : "[用户] ") + maskSensitive(visible));
+                    }
+                }
+            } else if ("tool_use".equals(blockType)) {
+                sseManager.pushLog(taskId, "[工具] 调用: " + block.getString("name"));
+            } else if ("tool_result".equals(blockType)) {
+                sseManager.pushLog(taskId, "[工具] 执行完毕"
+                        + (block.getBooleanValue("is_error") ? "（失败）" : ""));
+            }
+        }
+    }
+
+    synchronized String parseStageProgress(String taskId, String text) {
+        String combined = stageTextTails.getOrDefault(taskId, "") + text;
+        Matcher matcher = STAGE_PATTERN.matcher(combined);
+        int previousStage = taskStages.getOrDefault(taskId, 1);
+        int acceptedStage = previousStage;
+        while (matcher.find()) {
+            acceptedStage = Math.max(acceptedStage, Integer.parseInt(matcher.group(1)));
+        }
+        if (acceptedStage > previousStage) {
+            taskStages.put(taskId, acceptedStage);
+            pushStageProgress(taskId, acceptedStage);
+        }
+        stageTextTails.put(taskId, combined.substring(Math.max(0, combined.length() - 32)));
+        return STAGE_PATTERN.matcher(text).replaceAll("").trim();
+    }
+
+    private void pushStageProgress(String taskId, int stage) {
+        switch (stage) {
+            case 2 -> sseManager.pushProgress(taskId, 2, 6, "数据模型扫描", 30,
+                    "正在获取物理表结构与白名单...");
+            case 3 -> sseManager.pushProgress(taskId, 3, 6, "构建数据服务", 50,
+                    "正在生成数据服务配置与查询 SQL...");
+            case 4 -> sseManager.pushProgress(taskId, 4, 6, "编写 Vue 视图", 70,
+                    "正在生成 Element Plus 页面结构与交互...");
+            case 5 -> sseManager.pushProgress(taskId, 5, 6, "落库与验证", 85,
+                    "正在执行 SQL 并验证接口返回...");
+            default -> {
+            }
+        }
+    }
+
+    @Scheduled(fixedDelay = 60000)
+    public void refreshRunningTaskHeartbeats() {
+        String now = Instant.now().toString();
+        runningProcesses.forEach((taskId, process) -> {
+            Object status = redisTemplate.opsForHash().get(KEY_TASK_STATUS_PREFIX + taskId, "status");
+            if (process.isAlive() && "RUNNING".equals(String.valueOf(status))) {
+                updateTaskFields(taskId, Map.of("updatedAt", now));
+            }
+        });
+    }
+
     /**
-     * 定时清理 RUNNING 超过 30 分钟的僵尸任务，并尝试释放对应页面锁
+     * 续租本实例持有的页面锁，确保排队时间与执行时间都被互斥窗口覆盖。
      */
+    @Scheduled(fixedDelay = 60000)
+    public void renewActivePageLocks() {
+        int effectiveLockTtl = Math.max(pageLockTtlSeconds, claudeTimeoutSeconds + 120);
+        taskLockKeys.forEach((taskId, lockKey) -> {
+            try {
+                Long renewed = stringRedisTemplate.execute(
+                        renewLockScript, Collections.singletonList(lockKey),
+                        taskId, String.valueOf(effectiveLockTtl));
+                if (renewed == null || renewed != 1L) {
+                    log.error("Agent 页面锁续租失败，任务可能失去互斥保护: taskId={}, lockKey={}",
+                            taskId, lockKey);
+                }
+            } catch (Exception e) {
+                log.error("Agent 页面锁续租异常: taskId={}, lockKey={}", taskId, lockKey, e);
+            }
+        });
+    }
+
     @Scheduled(fixedDelay = 300000)
     public void cleanStaleTaskStatus() {
+        scanTaskStatuses((key, status, updatedAt) -> {
+            if (!"RUNNING".equals(status) || !isStale(updatedAt, Duration.ofMinutes(30))) {
+                return;
+            }
+            String taskId = String.valueOf(redisTemplate.opsForHash().get(key, "taskId"));
+            markZombieTaskTimeout(taskId);
+        });
+    }
+
+    /**
+     * 僵尸任务只打超时标记并精确 kill 容器；页面锁、快照补偿和 done 事件统一由生命周期 finally 收口。
+     * <p>
+     * 若本实例没有对应生命周期（例如进程重启后遗留的孤儿任务），则由本方法补发 done TIMEOUT，
+     * 避免前端 SSE 静默挂死；此时页面锁交由 TTL 自然过期，不在这里抢先释放。
+     */
+    private void markZombieTaskTimeout(String taskId) {
+        updateTaskFields(taskId, Map.of(
+                "status", "TIMEOUT",
+                "timeoutRequested", "true",
+                "errorMessage", "任务心跳超时",
+                "updatedAt", Instant.now().toString()));
+        killTaskContainer(taskId, runningProcesses.get(taskId));
+        boolean ownedByThisInstance = runningProcesses.containsKey(taskId)
+                || holdingCliPermit.contains(taskId)
+                || taskLockKeys.containsKey(taskId);
+        if (ownedByThisInstance) {
+            log.warn("标记本实例僵尸任务超时并终止容器，收尾交由任务生命周期: taskId={}", taskId);
+            return;
+        }
+        sseManager.complete(taskId, "TIMEOUT", "任务心跳超时");
+        log.error("清理孤儿僵尸任务并补发 done TIMEOUT: taskId={}", taskId);
+    }
+
+    @Scheduled(fixedDelay = 300000)
+    public void alertLongWaitingTasks() {
+        AtomicLong waitingCount = new AtomicLong();
+        scanTaskStatuses((key, status, updatedAt) -> {
+            Object waitingSince = redisTemplate.opsForHash().get(key, "waitingSince");
+            if ("WAITING_USER_INPUT".equals(status)
+                    && isStale(waitingSince, Duration.ofMinutes(waitingAlertMinutes))) {
+                waitingCount.incrementAndGet();
+                log.warn("Agent 任务等待用户输入超时告警: key={}, waitingMinutes>{}",
+                        key, waitingAlertMinutes);
+            }
+        });
+        if (waitingCount.get() > 0) {
+            log.warn("Agent WAITING_USER_INPUT 超时任务数: {}", waitingCount.get());
+        }
+    }
+
+    private void scanTaskStatuses(TaskStatusConsumer consumer) {
         try (Cursor<String> cursor = redisTemplate.scan(
                 ScanOptions.scanOptions().match(KEY_TASK_STATUS_PREFIX + "*").count(100).build())) {
             while (cursor.hasNext()) {
                 String key = cursor.next();
-                Object status = redisTemplate.opsForHash().get(key, "status");
-                if ("RUNNING".equals(String.valueOf(status))) {
-                    Object updatedAt = redisTemplate.opsForHash().get(key, "updatedAt");
-                    if (isStale(updatedAt, Duration.ofMinutes(30))) {
-                        redisTemplate.opsForHash().put(key, "status", "TIMEOUT");
-                        Object taskId = redisTemplate.opsForHash().get(key, "taskId");
-                        Object appKey = redisTemplate.opsForHash().get(key, "appKey");
-                        Object pageCode = redisTemplate.opsForHash().get(key, "pageCode");
-                        if (taskId != null && appKey != null && pageCode != null) {
-                            String lockKey = KEY_PAGE_LOCK_PREFIX + appKey + ":" + pageCode;
-                            releasePageLock(lockKey, String.valueOf(taskId));
-                            sseManager.discard(String.valueOf(taskId));
-                        }
-                        log.warn("标记超时任务并尝试释放锁: {}", key);
-                    }
-                }
+                String status = String.valueOf(redisTemplate.opsForHash().get(key, "status"));
+                Object updatedAt = redisTemplate.opsForHash().get(key, "updatedAt");
+                consumer.accept(key, status, updatedAt);
             }
         } catch (Exception e) {
-            log.warn("清理僵尸任务状态失败", e);
+            log.warn("扫描 Agent 任务状态失败", e);
         }
     }
 
-    private void validateSubmitParams(String pageCode, String vuePath, String taskType) {
-        if (StringUtils.isEmpty(pageCode)) {
-            throw new ServiceException("pageCode 不能为空");
-        }
-        if (pageCode.contains("..") || pageCode.indexOf('/') >= 0 || pageCode.indexOf('\\') >= 0) {
-            throw new ServiceException("pageCode 非法");
-        }
-        if (StringUtils.isEmpty(vuePath)) {
-            throw new ServiceException("vuePath 不能为空");
-        }
-        if (vuePath.contains("..") || vuePath.contains("\0")
-                || vuePath.indexOf(';') >= 0 || vuePath.indexOf('|') >= 0
-                || vuePath.indexOf('&') >= 0 || vuePath.indexOf('`') >= 0
-                || vuePath.indexOf('$') >= 0) {
-            throw new ServiceException("vuePath 非法");
-        }
-        if (StringUtils.isEmpty(taskType) || !ALLOWED_TASK_TYPES.contains(taskType)) {
-            throw new ServiceException("taskType 非法，允许: " + ALLOWED_TASK_TYPES);
-        }
-    }
-
-    private ExecutorService getOrCreatePageQueue(String queueKey) {
-        return pageQueues.computeIfAbsent(queueKey, k ->
-                Executors.newSingleThreadExecutor(r -> {
-                    Thread t = new Thread(r, "agent-task-" + k);
-                    t.setDaemon(true);
-                    return t;
-                }));
-    }
-
-    private void executeClaudeTask(String taskId, String appKey, String pageCode,
-                                   String vuePath, String taskType) throws Exception {
-        String prompt = buildPrompt(taskId, pageCode, vuePath, taskType);
-
-        // ProcessBuilder 参数列表不经 shell，避免 prompt/路径命令注入
-        List<String> command = List.of(
-                "docker", "exec",
-                "-w", workDir,
-                containerName,
-                "claude", "-p", prompt,
-                // -p 模式下 stream-json 必须搭配 --verbose，否则 CLI 直接报错退出
-                "--output-format", "stream-json", "--verbose",
-                "--max-turns", "50",
-                "--dangerously-skip-permissions"
-        );
-
-        log.info("执行 Claude Code CLI（流式）: taskId={}", taskId);
-        ProcessBuilder pb = new ProcessBuilder(command);
-        pb.redirectErrorStream(true);
-        Process process = pb.start();
-
-        Thread logThread = new Thread(() -> {
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    String readable = parseStreamJsonToReadable(line);
-                    if (readable != null) {
-                        sseManager.pushLog(taskId, readable);
-                    }
-                }
-            } catch (IOException e) {
-                log.warn("读取 Claude 输出流异常: taskId={}", taskId, e);
-            }
-        }, "agent-claude-log-" + taskId);
-        logThread.setDaemon(true);
-        logThread.start();
-
-        boolean finished = process.waitFor(claudeTimeoutSeconds, TimeUnit.SECONDS);
-        if (!finished) {
-            process.destroyForcibly();
-            process.waitFor(10, TimeUnit.SECONDS);
-            logThread.join(5000);
-            throw new RuntimeException("Claude Code 执行超时 (" + claudeTimeoutSeconds + "s)");
-        }
-
-        logThread.join(5000);
-
-        int exitCode = process.exitValue();
-        log.info("Claude Code 执行完成: taskId={}, exitCode={}", taskId, exitCode);
-
-        if (exitCode != 0) {
-            throw new RuntimeException("Claude Code 异常退出, exitCode=" + exitCode);
-        }
-    }
-
-    /**
-     * 将 stream-json 单行解析为可读日志文本，无关事件返回 null
-     */
-    private String parseStreamJsonToReadable(String jsonLine) {
+    public void killTaskContainer(String taskId, Process process) {
         try {
-            JSONObject obj = JSONObject.parseObject(jsonLine);
-            String type = obj.getString("type");
-            if (type == null) {
-                return null;
+            Process dockerRm = new ProcessBuilder(
+                    "docker", "rm", "-f", taskContainerName(taskId)).start();
+            if (!dockerRm.waitFor(5, TimeUnit.SECONDS)) {
+                dockerRm.destroyForcibly();
             }
-            return switch (type) {
-                case "assistant" -> {
-                    JSONObject message = obj.getJSONObject("message");
-                    if (message == null) {
-                        yield null;
-                    }
-                    JSONArray content = message.getJSONArray("content");
-                    if (content != null && !content.isEmpty()) {
-                        yield "[AI] " + content.getJSONObject(0).getString("text");
-                    }
-                    yield null;
-                }
-                case "tool_use" -> "[工具] 调用: " + obj.getString("name");
-                case "tool_result" -> "[工具] 执行完成";
-                case "error" -> "[错误] " + obj.getString("error");
-                default -> null;
-            };
         } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /**
-     * 任务失败时按 .bak.{taskId} 还原文件。
-     * taskId 为 UUID 前 8 位（仅 [0-9a-f-]），拼接进 sh -c 安全。
-     */
-    private void restoreBackup(String taskId) {
-        try {
-            String findCmd = "find " + workDir + " -name '*.bak." + taskId
-                    + "' -exec sh -c 'mv \"$1\" \"${1%.bak.*}\"' _ {} \\;";
-            List<String> command = List.of("docker", "exec", containerName, "sh", "-c", findCmd);
-            ProcessBuilder pb = new ProcessBuilder(command);
-            pb.redirectErrorStream(true);
-            Process process = pb.start();
-            boolean finished = process.waitFor(60, TimeUnit.SECONDS);
-            if (!finished) {
+            log.warn("终止任务容器异常: taskId={}", taskId, e);
+        } finally {
+            if (process != null && process.isAlive()) {
                 process.destroyForcibly();
-                process.waitFor(5, TimeUnit.SECONDS);
-                log.warn("还原备份超时: taskId={}", taskId);
-                return;
             }
-            if (process.exitValue() != 0) {
-                log.warn("还原备份失败: taskId={}, exitCode={}", taskId, process.exitValue());
-            }
-        } catch (Exception e) {
-            log.warn("还原备份异常: taskId={}", taskId, e);
         }
     }
 
-    private void releasePageLock(String lockKey, String lockToken) {
+    @PreDestroy
+    public void destroy() {
+        runningProcesses.forEach(this::killTaskContainer);
+        globalExecutor.shutdownNow();
+    }
+
+    static void ensureFirstTurnDone(Map<Object, Object> sessionMeta) {
+        if (sessionMeta == null || sessionMeta.isEmpty()) {
+            throw new ServiceException("会话不存在或已过期，请重新创建任务！");
+        }
+        if (!Boolean.parseBoolean(String.valueOf(sessionMeta.get("firstTurnDone")))) {
+            throw new ServiceException("上一轮任务未成功建立会话，无法继续追问，请重新发起任务！");
+        }
+    }
+
+    public static void validateUuid(String value, String fieldName) {
+        if (value == null || !UUID_PATTERN.matcher(value).matches()) {
+            throw new ServiceException(fieldName + " 必须是标准 UUID");
+        }
+    }
+
+    private void validateSubmitParams(AgentTaskSubmitRequest request) {
+        if (request == null) {
+            throw new ServiceException("请求体不能为空");
+        }
+        if (request.getPageId() == null || request.getPageId() <= 0L) {
+            throw new ServiceException("pageId 不能为空");
+        }
+        if (StringUtils.isEmpty(request.getPageCode())
+                || !request.getPageCode().matches("[A-Za-z0-9_-]+")) {
+            throw new ServiceException("pageCode 参数非法；接口只接受单个页面编码");
+        }
+        if (StringUtils.isEmpty(request.getSkillCode())) {
+            throw new ServiceException("skillCode 不能为空");
+        }
+        if (StringUtils.isEmpty(request.getPrompt()) || request.getPrompt().length() > MAX_PROMPT_LENGTH) {
+            throw new ServiceException("提示词不能为空且不能超过 " + MAX_PROMPT_LENGTH + " 字符");
+        }
+        List<String> codes = normalizeComponentCodes(request.getComponentCodes());
+        if (codes.size() > 50
+                || codes.stream().anyMatch(code -> !code.matches("[A-Za-z][A-Za-z0-9_-]{0,127}"))) {
+            throw new ServiceException("componentCodes 参数非法或超过 50 个");
+        }
+        if ("suite-development".equals(request.getSkillCode()) && codes.isEmpty()) {
+            throw new ServiceException("suite-development 必须预声明 componentCodes，禁止无补偿范围执行");
+        }
+    }
+
+    private void acquirePageLock(String lockKey, String taskId) {
+        int effectiveLockTtl = Math.max(pageLockTtlSeconds, claudeTimeoutSeconds + 120);
+        Long acquired = stringRedisTemplate.execute(acquireLockScript, Collections.singletonList(lockKey),
+                taskId, String.valueOf(effectiveLockTtl));
+        if (acquired == null || acquired != 1L) {
+            throw new ServiceException("当前页面正在执行 Agent 任务，请稍候！");
+        }
+    }
+
+    private void releasePageLock(String lockKey, String taskId) {
         try {
-            redisTemplate.execute(releaseLockScript,
-                    Collections.singletonList(lockKey), lockToken);
+            stringRedisTemplate.execute(releaseLockScript, Collections.singletonList(lockKey), taskId);
         } catch (Exception e) {
             log.warn("释放页面锁失败: key={}", lockKey, e);
+        } finally {
+            taskLockKeys.remove(taskId, lockKey);
         }
     }
 
-    private void recordTaskStatus(String taskId, String appKey, String pageCode,
-                                  String taskType, String status) {
-        String key = KEY_TASK_STATUS_PREFIX + taskId;
+    private void saveSessionMeta(String sessionId, String appKey, Long pageId, String pageCode,
+                                 String skillCode, List<String> componentCodes) {
+        String key = KEY_SESSION_INFO_PREFIX + sessionId;
+        redisTemplate.opsForHash().putAll(key, Map.of(
+                "sessionId", sessionId,
+                "appKey", appKey,
+                "pageId", String.valueOf(pageId),
+                "pageCode", pageCode,
+                "skillCode", skillCode,
+                "componentCodes", JSON.toJSONString(componentCodes),
+                "firstTurnDone", "false",
+                "createdAt", Instant.now().toString()));
+        redisTemplate.expire(key, Duration.ofDays(7));
+    }
+
+    private void markFirstTurnDone(String sessionId) {
+        if (sessionId != null && UUID_PATTERN.matcher(sessionId).matches()) {
+            redisTemplate.opsForHash().put(
+                    KEY_SESSION_INFO_PREFIX + sessionId, "firstTurnDone", "true");
+        }
+    }
+
+    private void recordPromptAudit(String taskId, String sessionId, AgentTaskSubmitRequest request) {
+        String key = KEY_TASK_PROMPT_PREFIX + taskId;
+        redisTemplate.opsForHash().putAll(key, Map.of(
+                "taskId", taskId,
+                "sessionId", sessionId,
+                "skillCode", request.getSkillCode(),
+                "pageCode", request.getPageCode(),
+                "componentCodes", JSON.toJSONString(normalizeComponentCodes(request.getComponentCodes())),
+                "prompt", request.getPrompt(),
+                "operator", currentOperator(),
+                "createdAt", Instant.now().toString()));
+        redisTemplate.expire(key, Duration.ofDays(7));
+        log.info("Agent 任务提示词留痕: taskId={}, skillCode={}, promptLength={}",
+                taskId, request.getSkillCode(), request.getPrompt().length());
+    }
+
+    private void recordTaskStatus(String taskId, String sessionId, String appKey, String pageCode,
+                                  String skillCode, String status, String errorMessage, Integer exitCode) {
         Map<String, String> fields = new HashMap<>();
         fields.put("taskId", taskId);
+        fields.put("sessionId", sessionId);
         fields.put("appKey", appKey);
         fields.put("pageCode", pageCode);
-        fields.put("taskType", taskType);
+        fields.put("skillCode", skillCode);
         fields.put("status", status);
         fields.put("updatedAt", Instant.now().toString());
-        redisTemplate.opsForHash().putAll(key, fields);
-        redisTemplate.expire(key, Duration.ofHours(24));
+        if (errorMessage != null) {
+            fields.put("errorMessage", errorMessage.length() > 500
+                    ? errorMessage.substring(0, 500) : errorMessage);
+        }
+        if (exitCode != null) {
+            fields.put("exitCode", String.valueOf(exitCode));
+        }
+        redisTemplate.opsForHash().putAll(KEY_TASK_STATUS_PREFIX + taskId, fields);
+        redisTemplate.expire(KEY_TASK_STATUS_PREFIX + taskId, Duration.ofHours(24));
     }
 
-    private String buildPrompt(String taskId, String pageCode, String vuePath, String taskType) {
-        if ("STATIC_TO_DYNAMIC".equals(taskType)) {
-            return String.format("""
-                    请对项目执行【静态转动态】任务。
-                    目标 Vue 文件：%s
-                    参考 skill：.agent/skills/vue-static-to-data-service/SKILL.md
-                    要求：
-                    1. 修改前先备份：cp {原文件} {原文件}.bak.%s
-                    2. 扫描该 Vue 文件的静态 Mock 数据与后端结构
-                    3. 生成 SysLcDataService 落库 SQL 并写入 dataServiceSql/%s.sql
-                    4. SQL 执行前使用 START TRANSACTION，执行完毕后 COMMIT，失败则 ROLLBACK
-                    5. 将 Vue 中的静态数据替换为 API 异步调用
-                    """, vuePath, taskId, pageCode);
+    private void updateTaskFields(String taskId, Map<String, String> fields) {
+        redisTemplate.opsForHash().putAll(KEY_TASK_STATUS_PREFIX + taskId, fields);
+    }
+
+    private boolean isTaskFlagSet(String taskId, String field) {
+        return Boolean.parseBoolean(String.valueOf(
+                redisTemplate.opsForHash().get(KEY_TASK_STATUS_PREFIX + taskId, field)));
+    }
+
+    private void releaseExecutionSlot(String taskId) {
+        if (holdingCliPermit.remove(taskId)) {
+            cliPermits.release();
         }
-        return String.format("""
-                请对项目执行【一键编写】任务。
-                页面编码：%s，目标路径：%s
-                参考 skill：.agent/skills/vue-one-click-write/SKILL.md
-                要求：
-                1. 修改前先备份：cp {原文件} {原文件}.bak.%s
-                2. 所有数据库写入操作包裹在事务中 (START TRANSACTION / COMMIT / ROLLBACK)
-                """, pageCode, vuePath, taskId);
+    }
+
+    private void cleanupWorkspace(String taskId) {
+        try {
+            workspaceHelper.cleanup(taskId);
+        } catch (Exception e) {
+            log.warn("清理任务工作区失败: taskId={}", taskId, e);
+        }
+    }
+
+    private String currentOperator() {
+        try {
+            return SecurityUtils.getUsername();
+        } catch (Exception e) {
+            return "unknown";
+        }
+    }
+
+    public String maskSensitive(String text) {
+        if (text == null) {
+            return null;
+        }
+        return text.replaceAll(
+                        "(?i)(password|pwd|token|secret|key)[=:\\s]+['\"]?([^'\"\\s]+)['\"]?",
+                        "$1=******")
+                .replaceAll("mysql\\s+-p\\S+", "mysql -p******");
     }
 
     private boolean isStale(Object updatedAt, Duration threshold) {
@@ -369,17 +885,66 @@ public class AgentTaskQueueManager {
             return false;
         }
         try {
-            Instant instant = Instant.parse(String.valueOf(updatedAt));
-            return Duration.between(instant, Instant.now()).compareTo(threshold) > 0;
+            return Duration.between(Instant.parse(String.valueOf(updatedAt)), Instant.now())
+                    .compareTo(threshold) > 0;
         } catch (Exception e) {
             return false;
         }
     }
 
     private String normalizeAppKey(String appKey) {
-        if (appKey == null || appKey.isEmpty() || "master".equals(appKey)) {
-            return "main";
+        return appKey == null || appKey.isEmpty() || "master".equals(appKey) ? "main" : appKey;
+    }
+
+    private List<String> normalizeComponentCodes(List<String> componentCodes) {
+        if (componentCodes == null) {
+            return List.of();
         }
-        return appKey;
+        return componentCodes.stream()
+                .filter(StringUtils::isNotEmpty)
+                .map(String::trim)
+                .distinct()
+                .toList();
+    }
+
+    private String pageLockKey(String appKey, String pageCode, Long pageId) {
+        return KEY_PAGE_LOCK_PREFIX + appKey + ":" + pageCode + ":" + pageId;
+    }
+
+    private Long parseSessionPageId(Object rawPageId) {
+        if (rawPageId == null || StringUtils.isEmpty(String.valueOf(rawPageId))) {
+            throw new ServiceException("会话缺少 pageId，请重新提交首轮任务");
+        }
+        try {
+            long pageId = Long.parseLong(String.valueOf(rawPageId));
+            if (pageId <= 0L) {
+                throw new ServiceException("会话 pageId 非法");
+            }
+            return pageId;
+        } catch (NumberFormatException e) {
+            throw new ServiceException("会话 pageId 非法");
+        }
+    }
+
+    private String taskContainerName(String taskId) {
+        return "claude-agent-" + taskId;
+    }
+
+    private String questionKey(String taskId, String questionId) {
+        return KEY_TASK_QUESTION_PREFIX + taskId + ":" + questionId;
+    }
+
+    private String answerKey(String taskId, String questionId) {
+        return KEY_TASK_ANSWER_PREFIX + taskId + ":" + questionId;
+    }
+
+    record TaskContext(String taskId, String sessionId, String appKey, Long pageId, String pageCode,
+                       String skillCode, String prompt, List<String> componentCodes,
+                       String lockKey, boolean followup, long submittedNanos) {
+    }
+
+    @FunctionalInterface
+    private interface TaskStatusConsumer {
+        void accept(String key, String status, Object updatedAt);
     }
 }

@@ -27,7 +27,7 @@ services:
       timeout: 10s
       retries: 3
 
-  # 2. Redis —— Agent 专用（页面锁 + 任务状态，端口 6380）
+  # 2. Redis —— Agent 专用（页面锁 + 状态 + 会话管理，端口 6380）
   redis:
     image: redis:7-alpine
     container_name: redis-agent
@@ -45,43 +45,7 @@ services:
       timeout: 5s
       retries: 3
 
-  # 3. 工作容器 —— Claude Code CLI 执行 skill + prompt
-  # 镜像需在联网环境预先构建（docker build -t claude-code-worker:latest ./claude-code），
-  # 再 docker save/load 导入到内网环境。Dockerfile 见 claude-code/Dockerfile。
-  claude-code:
-    image: claude-code-worker:latest
-    container_name: claude-code-worker
-    restart: unless-stopped
-    environment:
-      # 指向 LiteLLM 根路径：其 /v1/messages 做 Anthropic → 后端模型的协议转换。
-      # 不能用 /anthropic，那是透传到 api.anthropic.com 的 passthrough 端点。
-      - ANTHROPIC_BASE_URL=http://litellm:4000
-      - ANTHROPIC_AUTH_TOKEN=${LITELLM_MASTER_KEY}
-      - ANTHROPIC_MODEL=deepseek-v4-pro
-      - ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4-pro
-      - ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4-pro
-      - ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4-flash
-      - CLAUDE_CODE_SUBAGENT_MODEL=deepseek-v4-flash
-      - CLAUDE_CODE_EFFORT_LEVEL=max
-      - CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
-      # 数据库连接（Agent 直连落库 SQL）
-      - DB_HOST=${DB_HOST}
-      - DB_PORT=${DB_PORT}
-      - DB_USER=${DB_USER}
-      - DB_PASSWORD=${DB_PASSWORD}
-      - DB_NAME=${DB_NAME}
-    volumes:
-      # 挂载宿主机源码
-      - ${HOST_SOURCE_PATH}:/workspace/base-ry
-    networks:
-      - ai-agent-net
-    depends_on:
-      litellm:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    # 保持运行，等待 Java 通过 docker exec 调用
-    entrypoint: ["tail", "-f", "/dev/null"]
-
 volumes:
   redis_data:
+  claude_sessions:
+    name: ai-agent-claude-sessions

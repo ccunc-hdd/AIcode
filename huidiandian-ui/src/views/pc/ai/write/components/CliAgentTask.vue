@@ -7,11 +7,15 @@
       </el-button>
       <template #dropdown>
         <el-dropdown-menu>
-          <el-dropdown-item command="STATIC_TO_DYNAMIC">CLI 静态转动态</el-dropdown-item>
-          <el-dropdown-item command="ONE_CLICK_WRITE">CLI 一键编写</el-dropdown-item>
+          <el-dropdown-item v-for="(skill, code) in SKILLS" :key="code" :command="code">
+            {{ skill.label }}
+          </el-dropdown-item>
         </el-dropdown-menu>
       </template>
     </el-dropdown>
+    <el-button v-if="!running && recoverable" type="warning" plain icon="Refresh" @click="handleRecover">
+      恢复上次任务
+    </el-button>
     <el-button v-if="running" type="danger" plain icon="CircleCloseFilled" @click="handleStopSubscribe">
       断开日志
     </el-button>
@@ -19,77 +23,129 @@
     <el-dialog
       :title="dialogTitle"
       v-model="dialogOpen"
-      width="700px"
+      width="900px"
       append-to-body
       :close-on-click-modal="false"
       :close-on-press-escape="false"
       :show-close="!running"
     >
       <div v-if="!started" class="cli-start-box">
-        <el-alert
-          type="info"
-          show-icon
-          :closable="false"
-          style="margin-bottom: 16px;"
-          :title="confirmAlert"
-        />
+        <el-alert type="info" show-icon :closable="false" :title="confirmAlert" style="margin-bottom: 12px;" />
         <div class="cli-meta">
           <div><span class="cli-meta-label">页面编码</span>{{ page?.pageCode || '-' }}</div>
-          <div><span class="cli-meta-label">目标文件</span>{{ vuePathPreview }}</div>
-          <div><span class="cli-meta-label">任务类型</span>{{ taskTypeLabel }}</div>
+          <div><span class="cli-meta-label">页面主键</span>{{ page?.id || '-' }}</div>
+          <div><span class="cli-meta-label">子系统</span>{{ appKey }}</div>
+          <div><span class="cli-meta-label">skill</span>{{ pendingSkill }}</div>
+          <div><span class="cli-meta-label">需求来源</span>{{ requirementSourceText }}</div>
         </div>
+        <div v-if="supportsComponentCodes" class="cli-field">
+          <span class="cli-meta-label">组件编码</span>
+          <el-input
+            v-model="componentCodesInput"
+            size="small"
+            placeholder="本轮允许新增/修改的组件编码，多个用英文逗号分隔；留空表示禁止新增组件"
+          />
+        </div>
+        <el-collapse class="cli-prompt-collapse">
+          <el-collapse-item title="提示词预览（含 G1/G0/G5 门禁声明与 STAGE 协议，由前端组装后整段提交）" name="prompt">
+            <el-input type="textarea" :rows="12" readonly :model-value="promptPreview" class="cli-prompt-input" />
+          </el-collapse-item>
+        </el-collapse>
         <el-alert
           type="warning"
           show-icon
           :closable="false"
-          style="margin-top: 16px;"
-          title="任务在服务器工作容器中执行，直接改仓库挂载目录中的 Vue/SQL；请确认目标文件路径正确"
+          style="margin-top: 12px;"
+          title="任务在服务器一次性容器中执行，Agent 自行落库；同一页面同时只允许一个任务，失败时平台按快照补偿回写"
         />
       </div>
 
       <div v-else class="cli-progress-container">
-        <el-alert
-          type="warning"
-          show-icon
-          :closable="false"
-          style="margin-bottom: 12px;"
-          title="请勿关闭进度窗；「断开日志」仅关闭本页订阅，后台任务仍会继续"
-        />
+        <el-steps :active="Math.max(currentStage - 1, 0)" :finish-status="stepFinishStatus" align-center>
+          <el-step v-for="(stage, idx) in STAGE_STEPS" :key="idx" :title="stage.title" :description="stage.desc" />
+        </el-steps>
+
         <el-progress
+          class="cli-progress-bar"
           :percentage="percentage"
           :status="progressStatus"
-          :stroke-width="18"
+          :stroke-width="12"
           striped
           striped-flow
         />
         <div class="cli-status-text">{{ statusText }}</div>
-        <div v-if="currentTaskId" class="cli-task-id">taskId: {{ currentTaskId }}</div>
-        <div ref="logsBoxRef" class="cli-logs-box">
-          <div
-            v-for="(log, idx) in logs"
-            :key="idx"
-            class="cli-log-line"
-            :style="{ color: logColor(log.type) }"
+        <div class="cli-task-id">
+          taskId: {{ currentTaskId || '-' }} ｜ sessionId: {{ currentSessionId || '-' }}
+        </div>
+
+        <div v-if="currentQuestion" class="cli-question-box">
+          <div class="cli-question-header">
+            <el-icon color="#e6a23c"><QuestionFilled /></el-icon>
+            <span>AI 需要您确认：{{ currentQuestion.question }}</span>
+          </div>
+          <el-radio-group
+            v-if="currentQuestion.type === 'select' || currentQuestion.type === 'confirm'"
+            v-model="userAnswer"
           >
+            <el-radio v-for="opt in questionOptions" :key="opt" :value="opt">{{ opt }}</el-radio>
+          </el-radio-group>
+          <el-checkbox-group v-else-if="currentQuestion.type === 'multi_select'" v-model="userMultiAnswer">
+            <el-checkbox v-for="opt in questionOptions" :key="opt" :value="opt">{{ opt }}</el-checkbox>
+          </el-checkbox-group>
+          <el-input
+            v-else
+            v-model="userAnswer"
+            size="small"
+            placeholder="请输入答复内容"
+            @keyup.enter="submitAnswer"
+          />
+          <div class="cli-question-footer">
+            <el-button type="primary" size="small" :disabled="!answerValid" :loading="answerSubmitting" @click="submitAnswer">
+              提交答复并继续
+            </el-button>
+          </div>
+        </div>
+
+        <div ref="logsBoxRef" class="cli-logs-box">
+          <div v-for="(log, idx) in logs" :key="idx" class="cli-log-line" :class="`cli-log-${log.type}`">
             [{{ log.time }}] {{ log.text }}
           </div>
+        </div>
+
+        <div class="cli-followup-box">
+          <div class="cli-quick-tags">
+            <span class="cli-quick-title">快捷微调</span>
+            <el-tag
+              v-for="tip in QUICK_TIPS"
+              :key="tip"
+              size="small"
+              effect="plain"
+              class="cli-tag-btn"
+              @click="applyQuickMessage(tip)"
+            >
+              {{ tip }}
+            </el-tag>
+          </div>
+          <el-input
+            v-model="followupInput"
+            size="small"
+            :disabled="!followupEnabled"
+            :placeholder="followupPlaceholder"
+            @keyup.enter="sendFollowup"
+          >
+            <template #append>
+              <el-button :disabled="!followupEnabled" type="primary" @click="sendFollowup">继续修改</el-button>
+            </template>
+          </el-input>
         </div>
       </div>
 
       <template #footer>
         <div class="dialog-footer">
-          <el-button
-            v-if="!started"
-            type="primary"
-            icon="VideoPlay"
-            @click="handleStartExecute"
-          >
-            开始执行
-          </el-button>
-          <el-button v-if="running" type="warning" plain @click="handleStopSubscribe">
-            断开日志
-          </el-button>
-          <el-button :disabled="running" type="primary" @click="dialogOpen = false">确 定</el-button>
+          <el-button v-if="!started" type="primary" icon="VideoPlay" @click="handleStartExecute">开始执行</el-button>
+          <el-button v-if="running" type="danger" plain :loading="cancelling" @click="handleCancelTask">取消任务</el-button>
+          <el-button v-if="running" type="warning" plain @click="handleStopSubscribe">断开日志</el-button>
+          <el-button :disabled="running" type="primary" @click="dialogOpen = false">关 闭</el-button>
         </div>
       </template>
     </el-dialog>
@@ -97,22 +153,29 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown, QuestionFilled } from '@element-plus/icons-vue'
 import { savePageSource } from '@/api/lowCode/dynamicPage'
 import {
   submitAgentTask,
+  followupAgentTask,
+  replyAgentQuestion,
   getAgentTaskStatus,
-  subscribeAgentTaskLogs
+  cancelAgentTask,
+  subscribeAgentTaskEvents
 } from '@/api/ai/agentTask'
 
 /**
- * CLI Agent 任务组件（服务器 Claude Code 容器）
+ * CLI Agent 多轮任务面板（服务器 Claude Code 一次性容器）
  *
- * 流程：确认 → 保存页面 → POST /ai/agentTask/submit → GET SSE 日志 → done/status 兜底
+ * 提示词由本组件按部署方案第六章固定模板组装（G1/G0/G5 门禁、缓存清理、单页边界、
+ * 组件边界、STAGE 协议、续轮先读库），后端只做校验、留痕与调度。
  *
- * @props page 父级页面表单（须含 id/pageCode/terminalType/modelTableName|pageCategory）
+ * 流程：确认并预览提示词 → 保存页面 → submit → SSE(log/progress/question/heartbeat/done)
+ *      → question 交互答复 → done 终态 → 复用 sessionId 追问微调。
+ *
+ * @props page 父级页面表单（须含 id/pageCode/terminalType/pageDescription）
  * @emits success 任务 SUCCESS 后触发，父级可刷新源码/数据服务
  */
 const props = defineProps({
@@ -123,66 +186,109 @@ const props = defineProps({
 })
 const emit = defineEmits(['success'])
 
-const TASK_LABELS = {
-  STATIC_TO_DYNAMIC: 'CLI 静态转动态',
-  ONE_CLICK_WRITE: 'CLI 一键编写'
+const SKILLS = {
+  'lowcode-static-to-dynamic': {
+    label: 'CLI 静态转动态',
+    task: '静态转动态',
+    supportsComponentCodes: true
+  },
+  'vue-one-click-write-online': {
+    label: 'CLI 一键编写',
+    task: '一键编写',
+    supportsComponentCodes: false
+  }
 }
+
+const STAGE_STEPS = [
+  { title: '准备', desc: '快照与排队' },
+  { title: '模型', desc: '扫描表结构' },
+  { title: '数据服务', desc: '构建 SQL' },
+  { title: '视图编写', desc: 'Vue + 组件' },
+  { title: '落库验证', desc: '接口测试' },
+  { title: '完成', desc: '缓存收尾' }
+]
+
+const QUICK_TIPS = [
+  '给查询表单增加重置按钮',
+  '把表格姓名列宽度设为 160px 并固定在左侧',
+  '操作栏删除按钮增加气泡确认框'
+]
+
+/** 需求说明进入提示词的长度上限，避免整体超出后端 20000 字符限制 */
+const MAX_REQUIREMENT_LENGTH = 8000
+const MAX_PROMPT_LENGTH = 20000
+const MAX_LOG_LINES = 3000
+const COMPONENT_CODE_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,127}$/
+const ACTIVE_STATUS = ['PENDING', 'RUNNING', 'WAITING_USER_INPUT']
 
 const running = ref(false)
 const dialogOpen = ref(false)
 const started = ref(false)
-const pendingTaskType = ref('STATIC_TO_DYNAMIC')
+const pendingSkill = ref('lowcode-static-to-dynamic')
+const componentCodesInput = ref('')
 const percentage = ref(0)
+const currentStage = ref(1)
 const progressStatus = ref('')
 const statusText = ref('')
 const logs = ref([])
 const logsBoxRef = ref(null)
 const currentTaskId = ref('')
+const currentSessionId = ref('')
+const currentQuestion = ref(null)
+const userAnswer = ref('')
+const userMultiAnswer = ref([])
+const answerSubmitting = ref(false)
+const cancelling = ref(false)
+const followupInput = ref('')
+const recoverable = ref(null)
 
 let abortController = null
 let userStopped = false
 
+const appKey = computed(() => resolveAppKey())
+const supportsComponentCodes = computed(
+  () => SKILLS[pendingSkill.value]?.supportsComponentCodes === true
+)
+
 const dialogTitle = computed(() => {
-  const label = TASK_LABELS[pendingTaskType.value] || 'CLI Agent'
-  return started.value ? `${label}（执行进度）` : label
+  const label = SKILLS[pendingSkill.value]?.label || 'CLI Agent'
+  return started.value ? `${label}（执行进度与多轮微调）` : label
 })
 
-const confirmAlert = computed(() => {
-  if (pendingTaskType.value === 'ONE_CLICK_WRITE') {
-    return '即将通过 Claude Code CLI 在服务器上执行【一键编写】，确认后点击「开始执行」'
-  }
-  return '即将通过 Claude Code CLI 在服务器上执行【静态转动态】，确认后点击「开始执行」'
+const confirmAlert = computed(
+  () => `即将通过 Claude Code CLI 在服务器上执行【${SKILLS[pendingSkill.value]?.task || ''}】，确认提示词后点击「开始执行」`
+)
+
+const requirementText = computed(() => String(props.page?.pageDescription || '').trim())
+
+const requirementSourceText = computed(() =>
+  requirementText.value
+    ? `页面需求说明（${requirementText.value.length} 字）`
+    : '未填写需求说明，将以数据库中当前页面源码为准'
+)
+
+const promptPreview = computed(() => buildPrompt(pendingSkill.value, parseComponentCodes().codes))
+
+const questionOptions = computed(() => {
+  const options = currentQuestion.value?.options
+  return Array.isArray(options) ? options.map((opt) => String(opt)) : []
 })
 
-const taskTypeLabel = computed(() => TASK_LABELS[pendingTaskType.value] || pendingTaskType.value)
+const answerValid = computed(() => {
+  if (!currentQuestion.value) return false
+  if (currentQuestion.value.type === 'multi_select') return userMultiAnswer.value.length > 0
+  return !!String(userAnswer.value || '').trim()
+})
 
-const vuePathPreview = computed(() => buildVuePath(props.page) || '-')
+const followupEnabled = computed(() => !running.value && !!currentSessionId.value)
 
-function logColor(type) {
-  if (type === 'error') return '#f56c6c'
-  if (type === 'warning') return '#e6a23c'
-  if (type === 'success') return '#67c23a'
-  return '#abb2bf'
-}
+const followupPlaceholder = computed(() => {
+  if (running.value) return 'AI 执行中，任务结束后可继续追问微调'
+  if (!currentSessionId.value) return '首轮任务成功建立会话后才能追问'
+  return '输入追问或微调指令（如：把手机号字段设为必填）'
+})
 
-function addLog(text, type = 'info') {
-  logs.value.push({ time: new Date().toLocaleTimeString(), text, type })
-  nextTick(() => {
-    const el = logsBoxRef.value
-    if (el) el.scrollTop = el.scrollHeight
-  })
-}
-
-/** 与导出 Vue 一致的仓库相对路径（相对 base-ry 根） */
-function buildVuePath(page) {
-  if (!page?.pageCode) return ''
-  const moduleName = page.modelTableName || page.pageCategory || 'default'
-  const isMobile = page.terminalType === 'mobile'
-  const base = isMobile
-    ? 'huidiandian-ui/src/views/mobile/dynamic'
-    : 'huidiandian-ui/src/views/pc/dynamic'
-  return `${base}/${moduleName}/${page.pageCode}.vue`
-}
+const stepFinishStatus = computed(() => (progressStatus.value === 'exception' ? 'error' : 'success'))
 
 function resolveAppKey() {
   const appId = sessionStorage.getItem('App-Id')
@@ -190,6 +296,142 @@ function resolveAppKey() {
     return 'main'
   }
   return appId
+}
+
+/** 恢复记录按页面隔离，只存 id 类信息，不缓存日志 */
+function recoverKey() {
+  return `lc-agent-task:${props.page?.pageCode || ''}`
+}
+
+function saveRecoverRecord() {
+  if (!props.page?.pageCode || !currentTaskId.value) return
+  sessionStorage.setItem(recoverKey(), JSON.stringify({
+    taskId: currentTaskId.value,
+    sessionId: currentSessionId.value,
+    skillCode: pendingSkill.value
+  }))
+}
+
+function clearRecoverRecord() {
+  if (props.page?.pageCode) {
+    sessionStorage.removeItem(recoverKey())
+  }
+  recoverable.value = null
+}
+
+function addLog(text, type = 'info') {
+  logs.value.push({ time: new Date().toLocaleTimeString(), text: String(text ?? ''), type })
+  if (logs.value.length > MAX_LOG_LINES) {
+    logs.value.splice(0, logs.value.length - MAX_LOG_LINES)
+  }
+  nextTick(() => {
+    const el = logsBoxRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+}
+
+function classifyLog(text) {
+  if (text.startsWith('[错误]')) return 'error'
+  if (text.startsWith('[工具]')) return 'tool'
+  if (text.startsWith('[AI]')) return 'ai'
+  if (text.startsWith('[用户') || text.startsWith('[系统]')) return 'user'
+  return 'info'
+}
+
+/** 阶段与百分比只允许单调推进，避免 Agent 重复输出旧标记造成回退 */
+function advanceStage(stage) {
+  const next = Number(stage)
+  if (Number.isFinite(next) && next > currentStage.value && next <= STAGE_STEPS.length) {
+    currentStage.value = next
+  }
+}
+
+function advancePercent(percent) {
+  const next = Number(percent)
+  if (Number.isFinite(next) && next > percentage.value) {
+    percentage.value = Math.min(100, next)
+  }
+}
+
+function parseComponentCodes() {
+  if (!supportsComponentCodes.value) {
+    return { codes: [], invalid: [] }
+  }
+  const codes = componentCodesInput.value
+    .split(/[,，\s]+/)
+    .map((code) => code.trim())
+    .filter((code) => code.length > 0)
+  const invalid = codes.filter((code) => !COMPONENT_CODE_PATTERN.test(code))
+  return { codes, invalid }
+}
+
+/**
+ * 按方案第六章模板组装提示词：门禁声明缺一项，Agent 就会卡在 skill 的 [STOP] 上空转。
+ * 数据库名、需求说明等业务值只使用平台真实提供的数据，缺失时如实声明，不构造占位值。
+ */
+function buildPrompt(skillCode, componentCodes) {
+  const page = props.page || {}
+  const skill = SKILLS[skillCode] || {}
+  const requirement = requirementText.value
+  const truncated = requirement.length > MAX_REQUIREMENT_LENGTH
+  const lines = [
+    `请对项目执行【${skill.task || skillCode}】任务。`,
+    `目标页面编码：${page.pageCode || ''}`,
+    `参考 skill：.agent/skills/${skillCode}/SKILL.md`,
+    '',
+    '【执行模式】本次为无人值守一次性执行；如需用户确认，只能通过 /opt/tools/ask_user.py 提问，禁止空等。',
+    `【G1 已通过】按提示词切换到目标子系统 app_key=${appKey.value}，其数据库由平台按子系统路由并已确认；`
+      + '禁止再检测/列出 sys_app 后等待用户文字确认。',
+    requirement
+      ? '【G0 需求来源】页面需求说明见下方「需求分析」段落，以此为准；禁止读取 pageList.md。'
+      : '【G0 需求来源】平台未提供页面需求说明，以数据库中该页面当前 sys_lc_page_source.vue_source '
+        + '的静态结构为需求来源；禁止读取 pageList.md。',
+    '【G5 降级】容器内无浏览器，改用 curl 带 X-App-Id 验证数据服务接口返回正确即视为通过。',
+    '【缓存清理】容器内无 redis-cli，落库后无需自行清缓存，由平台在任务收尾时统一清理。',
+    `【数据服务归属】所有 sys_lc_data_service 记录的 page_id 必须为 ${page.id || ''}，禁止占位符。`,
+    `【单页边界】本轮只能处理页面 ${page.pageCode || ''}，禁止读取 pageList.md 后批量修改其他页面。`,
+    componentCodes.length
+      ? `【组件边界】只允许新增或修改平台预声明的组件编码：${componentCodes.join(', ')}；不得临时生成范围外编码。`
+      : '【组件边界】本轮未预声明任何组件编码，禁止新增自定义组件；确有必要时先用 ask_user.py 征求确认。',
+    '【续轮一致性】任务工作区每轮重建；每轮开始先从 sys_lc_page_source.vue_source 和关联数据服务重读当前状态，'
+      + '数据库内容优先于会话中记忆的旧代码。',
+    '【进度协议】开始扫描、构建数据服务、编写视图、落库验证时，分别单独输出',
+    '[[STAGE:2/6]]',
+    '[[STAGE:3/6]]',
+    '[[STAGE:4/6]]',
+    '[[STAGE:5/6]]',
+    '不得输出其他 STAGE 标记；标记只表示当前阶段，不替代实际验证。',
+    '【交互提问】需要用户决策时调用：python3 /opt/tools/ask_user.py --question "问题内容" '
+      + '--type select --options \'["选项A","选项B"]\'；type 可选 select / multi_select / confirm / text。'
+  ]
+  if (requirement) {
+    lines.push('', '【需求分析】', truncated ? requirement.slice(0, MAX_REQUIREMENT_LENGTH) : requirement)
+    if (truncated) {
+      lines.push('（需求说明过长已截断，完整内容以平台页面需求分析为准）')
+    }
+  }
+  return lines.join('\n')
+}
+
+/** 续轮指令：工作区每轮重建，必须要求 Agent 先回读数据库最新产物 */
+function buildFollowupMessage(message) {
+  return [
+    message,
+    '【续轮工作区说明】本轮工作区已重置，若需修改现有代码，请先查询 sys_lc_page_source 获取当前最新 '
+      + 'vue_source 并落盘到对应目录后，再进行微调修改与落库。',
+    `【单页边界】本轮只能处理页面 ${props.page?.pageCode || ''}，禁止批量修改其他页面。`,
+    '【进度协议】仅输出 [[STAGE:2/6]] 至 [[STAGE:5/6]]，禁止跳步或回退。'
+  ].join('\n')
+}
+
+function resetRunState(detail) {
+  currentStage.value = 1
+  percentage.value = 0
+  progressStatus.value = ''
+  statusText.value = detail
+  currentQuestion.value = null
+  userAnswer.value = ''
+  userMultiAnswer.value = []
 }
 
 function handleCommand(command) {
@@ -206,28 +448,32 @@ function handleCommand(command) {
     ElMessage.warning('CLI Agent 任务进行中，请先等待或断开日志')
     return
   }
-  pendingTaskType.value = command
+  pendingSkill.value = command
+  componentCodesInput.value = ''
   started.value = false
   currentTaskId.value = ''
+  currentSessionId.value = ''
   logs.value = []
-  percentage.value = 0
-  progressStatus.value = ''
-  statusText.value = ''
+  followupInput.value = ''
+  resetRunState('')
   dialogOpen.value = true
 }
 
 async function handleStartExecute() {
-  const page = props.page
   if (running.value) return
-
-  const vuePath = buildVuePath(page)
-  if (!vuePath) {
-    ElMessage.warning('无法推导目标 Vue 路径')
+  const { codes, invalid } = parseComponentCodes()
+  if (invalid.length) {
+    ElMessage.warning(`组件编码格式非法：${invalid.join(', ')}（须字母开头，仅含字母数字下划线中划线）`)
+    return
+  }
+  const prompt = buildPrompt(pendingSkill.value, codes)
+  if (prompt.length > MAX_PROMPT_LENGTH) {
+    ElMessage.error(`提示词长度 ${prompt.length} 超过后端 ${MAX_PROMPT_LENGTH} 字符限制，请精简需求说明`)
     return
   }
 
   try {
-    await savePageSource(page)
+    await savePageSource(props.page)
   } catch (e) {
     ElMessage.error('保存页面失败，无法启动 CLI Agent')
     return
@@ -235,60 +481,86 @@ async function handleStartExecute() {
 
   started.value = true
   running.value = true
-  userStopped = false
-  abortController = new AbortController()
-  percentage.value = 8
-  progressStatus.value = ''
-  statusText.value = '正在提交 CLI Agent 任务...'
   logs.value = []
-  currentTaskId.value = ''
+  resetRunState('正在提交 CLI Agent 任务...')
+  addLog(`skill: ${pendingSkill.value}`, 'info')
+  addLog(`页面编码: ${props.page.pageCode}｜子系统: ${appKey.value}`, 'info')
+  if (supportsComponentCodes.value) {
+    addLog(codes.length ? `预声明组件编码: ${codes.join(', ')}` : '未预声明组件编码（禁止新增组件）', 'info')
+  }
+  advancePercent(5)
 
-  addLog(`目标文件: ${vuePath}`, 'info')
-  addLog(`任务类型: ${pendingTaskType.value}`, 'info')
-
+  let taskId = ''
   try {
     const res = await submitAgentTask({
-      appKey: resolveAppKey(),
-      pageCode: page.pageCode,
-      vuePath,
-      taskType: pendingTaskType.value
+      appKey: appKey.value,
+      pageId: props.page.id,
+      pageCode: props.page.pageCode,
+      skillCode: pendingSkill.value,
+      componentCodes: codes,
+      prompt
     })
-    const taskId = res?.data?.taskId
+    taskId = res?.data?.taskId
     if (!taskId) {
       throw new Error(res?.msg || '未返回 taskId')
     }
     currentTaskId.value = taskId
-    addLog(`任务已提交: ${taskId}`, 'success')
-    statusText.value = '任务已提交，正在订阅实时日志...'
-    percentage.value = 15
+    currentSessionId.value = res?.data?.sessionId || ''
+    saveRecoverRecord()
+    addLog(`任务已提交: ${taskId}`, 'user')
+  } catch (err) {
+    running.value = false
+    progressStatus.value = 'exception'
+    statusText.value = '任务提交失败'
+    addLog(`任务提交失败: ${err.message || err}`, 'error')
+    return
+  }
+  await subscribe(taskId)
+}
 
-    await subscribeAgentTaskLogs(
+/** 订阅任务事件流；同一时刻只保留一条连接，退出时统一 abort 防泄漏 */
+async function subscribe(taskId) {
+  closeStream()
+  running.value = true
+  userStopped = false
+  abortController = new AbortController()
+  statusText.value = statusText.value || '正在订阅任务事件流...'
+
+  try {
+    await subscribeAgentTaskEvents(
       taskId,
       {
         onLog: (line) => {
-          const text = line || ''
-          let type = 'info'
-          if (text.startsWith('[错误]') || text.includes('失败')) type = 'error'
-          else if (text.startsWith('[工具]')) type = 'warning'
-          else if (text.startsWith('[AI]')) type = 'info'
-          addLog(text, type)
-          if (percentage.value < 90) {
-            percentage.value = Math.min(90, percentage.value + 1)
-          }
-          statusText.value = 'CLI Agent 执行中...'
+          const text = String(line || '')
+          if (!text) return
+          addLog(text, classifyLog(text))
         },
-        onDone: async (finalStatus) => {
+        onProgress: (data) => {
+          advanceStage(data.currentStage)
+          advancePercent(data.progressPercent)
+          statusText.value = data.detail || data.stageName || statusText.value
+        },
+        onQuestion: (data) => {
+          currentQuestion.value = data
+          userAnswer.value = ''
+          userMultiAnswer.value = []
+          statusText.value = '等待用户确认...'
+          addLog(`[系统] AI 提问：${data.question}`, 'user')
+          ElMessage.warning('AI 任务需要您确认，请在面板中答复')
+        },
+        onDone: async (data) => {
           if (userStopped) return
-          let status = finalStatus
-          if (!status) {
-            addLog('日志流结束，正在查询任务状态...', 'warning')
-            status = await pollFinalStatus(taskId)
+          if (data?.status) {
+            applyFinalStatus(data.status, data.errorMessage)
+            return
           }
-          applyFinalStatus(status)
+          addLog('事件流结束但未收到终态，正在查询任务状态...', 'warning')
+          const status = await pollFinalStatus(taskId)
+          applyFinalStatus(status.status, status.errorMessage)
         },
         onError: (err) => {
           if (userStopped || err?.name === 'AbortError') return
-          addLog(`日志订阅异常: ${err.message || err}`, 'error')
+          addLog(`事件流异常: ${err.message || err}`, 'error')
         }
       },
       abortController.signal
@@ -296,15 +568,16 @@ async function handleStartExecute() {
   } catch (err) {
     if (err?.name === 'AbortError') {
       if (userStopped) {
-        addLog('已断开日志订阅（后台任务可能仍在执行）', 'warning')
-        statusText.value = '已断开日志'
+        addLog('已断开事件流（后台任务仍在执行，可用「恢复上次任务」重连）', 'warning')
+        statusText.value = '已断开事件流'
         progressStatus.value = 'warning'
+        refreshRecoverable()
       }
     } else {
-      addLog(`CLI Agent 异常: ${err.message || err}`, 'error')
       progressStatus.value = 'exception'
-      statusText.value = '任务失败'
-      ElMessage.error(err.message || 'CLI Agent 启动失败')
+      statusText.value = '事件流中断'
+      addLog(`事件流中断: ${err.message || err}`, 'error')
+      ElMessage.error(err.message || 'CLI Agent 事件流中断')
     }
   } finally {
     running.value = false
@@ -317,50 +590,188 @@ async function pollFinalStatus(taskId) {
     const res = await getAgentTaskStatus(taskId)
     const status = res?.data?.status
     if (status) {
-      addLog(`状态查询结果: ${status}`, 'info')
-      return String(status)
+      return { status: String(status), errorMessage: res?.data?.errorMessage }
     }
   } catch (e) {
     addLog(`状态查询失败: ${e.message || e}`, 'warning')
+    return { status: 'QUERY_FAILED' }
   }
-  return 'UNKNOWN'
+  // 查询成功但无状态字段：任务记录已过期（Redis 保留 24 小时）
+  return { status: 'UNKNOWN' }
 }
 
-function applyFinalStatus(status) {
+/** 终态未确认：任务可能仍在跑，或状态查询本身失败，两者都不能判定为失败 */
+function isUnresolved(status) {
+  return ACTIVE_STATUS.includes(status) || status === 'QUERY_FAILED'
+}
+
+function applyFinalStatus(status, errorMessage) {
   const normalized = String(status || 'UNKNOWN').toUpperCase()
+  currentQuestion.value = null
   if (normalized === 'SUCCESS') {
+    currentStage.value = STAGE_STEPS.length
     percentage.value = 100
     progressStatus.value = 'success'
-    statusText.value = '任务完成'
-    addLog('CLI Agent 任务成功（文件已写入服务器挂载目录）', 'success')
-    ElMessage.success('CLI Agent 任务完成')
+    statusText.value = '任务完成，可继续追问微调'
+    addLog('CLI Agent 任务成功（页面源码与数据服务已落库）', 'user')
+    ElMessage.success('CLI Agent 任务完成，可继续追问微调')
+    clearRecoverRecord()
     emit('success')
     return
   }
-  if (normalized === 'FAILED' || normalized === 'TIMEOUT') {
-    progressStatus.value = 'exception'
-    statusText.value = normalized === 'TIMEOUT' ? '任务超时' : '任务失败'
-    addLog(`任务结束: ${normalized}`, 'error')
-    return
-  }
-  if (normalized === 'RUNNING' || normalized === 'PENDING') {
+  if (isUnresolved(normalized)) {
     progressStatus.value = 'warning'
-    statusText.value = `任务仍在进行（${normalized}），可稍后刷新或重新打开日志`
-    addLog(`任务尚未结束: ${normalized}`, 'warning')
+    statusText.value = `任务终态未确认（${normalized}），可稍后用「恢复上次任务」重连`
+    addLog(`任务终态未确认: ${normalized}`, 'warning')
+    refreshRecoverable()
     return
   }
-  progressStatus.value = 'warning'
+  if (normalized === 'UNKNOWN') {
+    progressStatus.value = 'warning'
+    statusText.value = '任务终态未知：状态记录已过期，请到 Agent 监控中确认结果'
+    addLog('任务终态未知：状态记录已过期', 'warning')
+    clearRecoverRecord()
+    return
+  }
+  progressStatus.value = 'exception'
   statusText.value = `任务结束（${normalized}）`
-  addLog(`任务结束: ${normalized}`, 'warning')
+  addLog(`任务结束: ${normalized}${errorMessage ? '，原因: ' + errorMessage : ''}`, 'error')
+  clearRecoverRecord()
 }
 
-/** 仅断开本页 SSE；后端任务与页面锁由服务端自行收尾 */
+async function submitAnswer() {
+  if (!answerValid.value || answerSubmitting.value) return
+  const question = currentQuestion.value
+  const answer = question.type === 'multi_select'
+    ? [...userMultiAnswer.value]
+    : String(userAnswer.value).trim()
+  answerSubmitting.value = true
+  try {
+    await replyAgentQuestion(currentTaskId.value, { questionId: question.questionId, answer })
+    addLog(`[用户答复] ${Array.isArray(answer) ? answer.join(' / ') : answer}`, 'user')
+    currentQuestion.value = null
+    statusText.value = '答复已提交，AI 继续执行'
+    ElMessage.success('答复已提交，AI 继续执行')
+  } catch (err) {
+    addLog(`答复提交失败: ${err.message || err}`, 'error')
+  } finally {
+    answerSubmitting.value = false
+  }
+}
+
+async function sendFollowup() {
+  const message = followupInput.value.trim()
+  if (!message || !followupEnabled.value) return
+  const fullMessage = buildFollowupMessage(message)
+  if (fullMessage.length > MAX_PROMPT_LENGTH) {
+    ElMessage.error('追问指令过长，请精简后重试')
+    return
+  }
+  followupInput.value = ''
+  running.value = true
+  resetRunState('追问任务已提交，等待调度...')
+  addLog(`[用户微调指令] ${message}`, 'user')
+
+  let taskId = ''
+  try {
+    const res = await followupAgentTask({ sessionId: currentSessionId.value, message: fullMessage })
+    taskId = res?.data?.taskId
+    if (!taskId) {
+      throw new Error(res?.msg || '未返回 taskId')
+    }
+    currentTaskId.value = taskId
+    saveRecoverRecord()
+    addLog(`追问任务已提交: ${taskId}`, 'user')
+  } catch (err) {
+    running.value = false
+    progressStatus.value = 'exception'
+    statusText.value = '追问任务提交失败'
+    addLog(`追问任务提交失败: ${err.message || err}`, 'error')
+    return
+  }
+  await subscribe(taskId)
+}
+
+function applyQuickMessage(text) {
+  if (followupEnabled.value) {
+    followupInput.value = text
+  }
+}
+
+async function handleCancelTask() {
+  if (!currentTaskId.value || cancelling.value) return
+  cancelling.value = true
+  try {
+    await cancelAgentTask(currentTaskId.value)
+    addLog('[系统] 已请求取消任务，等待后端终止容器并补偿回写', 'warning')
+    statusText.value = '已请求取消任务...'
+  } catch (err) {
+    addLog(`取消任务失败: ${err.message || err}`, 'error')
+  } finally {
+    cancelling.value = false
+  }
+}
+
+/** 仅断开本页事件流；后端任务与页面锁由服务端自行收尾 */
 function handleStopSubscribe() {
   if (!running.value) return
   userStopped = true
-  abortController?.abort()
-  addLog('用户断开日志订阅', 'warning')
+  closeStream()
+  addLog('用户断开事件流订阅', 'warning')
 }
+
+function closeStream() {
+  abortController?.abort()
+  abortController = null
+}
+
+/** 刷新/断线后按 taskId 重连：后端会回放事件缓冲并在终态时补发 done */
+async function handleRecover() {
+  const record = recoverable.value
+  if (!record || running.value) return
+  pendingSkill.value = record.skillCode || pendingSkill.value
+  currentTaskId.value = record.taskId
+  currentSessionId.value = record.sessionId || ''
+  started.value = true
+  dialogOpen.value = true
+  logs.value = []
+  resetRunState('正在重连任务事件流...')
+  addLog(`重连任务: ${record.taskId}`, 'user')
+  await subscribe(record.taskId)
+}
+
+async function refreshRecoverable() {
+  if (!props.page?.pageCode) return
+  const raw = sessionStorage.getItem(recoverKey())
+  if (!raw) {
+    recoverable.value = null
+    return
+  }
+  let record
+  try {
+    record = JSON.parse(raw)
+  } catch (e) {
+    clearRecoverRecord()
+    return
+  }
+  if (!record?.taskId) {
+    clearRecoverRecord()
+    return
+  }
+  const { status } = await pollFinalStatus(record.taskId)
+  if (isUnresolved(String(status).toUpperCase())) {
+    recoverable.value = record
+    return
+  }
+  clearRecoverRecord()
+}
+
+onMounted(refreshRecoverable)
+
+onBeforeUnmount(() => {
+  userStopped = true
+  closeStream()
+})
 </script>
 
 <style scoped>
@@ -377,39 +788,84 @@ function handleStopSubscribe() {
 .cli-meta {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 14px;
+  gap: 6px;
+  font-size: 13px;
   color: #606266;
   padding: 4px 0;
 }
 
 .cli-meta-label {
   display: inline-block;
-  width: 72px;
+  width: 76px;
   color: #909399;
+}
+
+.cli-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 12px;
+  font-size: 13px;
+}
+
+.cli-prompt-collapse {
+  border-top: none;
+}
+
+.cli-prompt-input :deep(textarea) {
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.cli-progress-bar {
+  margin-top: 16px;
 }
 
 .cli-status-text {
-  margin-top: 15px;
+  margin-top: 10px;
   font-weight: bold;
   color: #303133;
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .cli-task-id {
-  margin-top: 6px;
+  margin-top: 4px;
   font-size: 12px;
   color: #909399;
   font-family: 'Consolas', 'Courier New', monospace;
+  word-break: break-all;
+}
+
+.cli-question-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e6a23c;
+  border-radius: 4px;
+  background-color: #fdf6ec;
+}
+
+.cli-question-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #303133;
+  margin-bottom: 8px;
+}
+
+.cli-question-footer {
+  margin-top: 8px;
+  text-align: right;
 }
 
 .cli-logs-box {
-  margin-top: 15px;
+  margin-top: 12px;
   background-color: #1e1e1e;
-  color: #f5f7fa;
-  padding: 15px;
-  border-radius: 6px;
-  height: 320px;
+  padding: 12px;
+  border-radius: 4px;
+  height: 300px;
   overflow-y: auto;
   font-family: 'Consolas', 'Courier New', monospace;
   font-size: 12px;
@@ -418,8 +874,55 @@ function handleStopSubscribe() {
 }
 
 .cli-log-line {
-  margin-bottom: 4px;
+  margin-bottom: 2px;
   white-space: pre-wrap;
   word-break: break-word;
+  color: #abb2bf;
+}
+
+.cli-log-ai {
+  color: #61afef;
+}
+
+.cli-log-tool {
+  color: #67c23a;
+}
+
+.cli-log-user {
+  color: #e6a23c;
+  font-weight: bold;
+}
+
+.cli-log-warning {
+  color: #e6a23c;
+}
+
+.cli-log-error {
+  color: #f56c6c;
+}
+
+.cli-followup-box {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cli-quick-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.cli-tag-btn {
+  cursor: pointer;
+}
+
+.cli-tag-btn:hover {
+  color: #409eff;
+  border-color: #c6e2ff;
 }
 </style>
