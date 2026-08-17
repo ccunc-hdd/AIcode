@@ -60,6 +60,7 @@ bin/
 *.ear
 *.zip
 *.tar.gz
+*.tar
 *.rar
 
 # 临时文件
@@ -67,6 +68,9 @@ bin/
 Thumbs.db
 .scratch/
 .ua/
+
+# AI Agent 变更前快照（仅本地留存供人工复核）
+.agent-snapshot/
 
 # 部署密钥（仅提交 .env.example）
 deploy/ai-agent/.env

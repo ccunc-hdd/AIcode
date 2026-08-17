@@ -4,9 +4,11 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisPassword;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
@@ -41,16 +43,9 @@ public class AgentRedisConfig implements DisposableBean {
 
     @Bean(name = "agentRedisTemplate")
     public RedisTemplate<String, Object> agentRedisTemplate() {
-        RedisStandaloneConfiguration config = new RedisStandaloneConfiguration(host, port);
-        config.setDatabase(database);
-        if (password != null && !password.isEmpty()) {
-            config.setPassword(RedisPassword.of(password));
-        }
-        connectionFactory = new LettuceConnectionFactory(config);
-        connectionFactory.afterPropertiesSet();
-
+        RedisConnectionFactory factory = getConnectionFactory();
         RedisTemplate<String, Object> template = new RedisTemplate<>();
-        template.setConnectionFactory(connectionFactory);
+        template.setConnectionFactory(factory);
         template.setKeySerializer(new StringRedisSerializer());
         template.setHashKeySerializer(new StringRedisSerializer());
         FastJson2JsonRedisSerializer<Object> valueSerializer = new FastJson2JsonRedisSerializer<>(Object.class);
@@ -58,6 +53,41 @@ public class AgentRedisConfig implements DisposableBean {
         template.setHashValueSerializer(valueSerializer);
         template.afterPropertiesSet();
         return template;
+    }
+
+    /**
+     * 页面锁 Lua 脚本专用：ARGV 必须使用纯字符串序列化。
+     * <p>
+     * 对象模板会将参数序列化为 JSON，导致 Lua 中的数值转换和锁值比较失败。
+     * 声明为 {@link RedisOperations} 而非 {@link RedisTemplate}，避免与业务侧
+     * {@code stringRedisTemplate} 在按 {@code RedisTemplate<String, String>} 注入时冲突
+     * （例如 {@code CacheController}）。
+     */
+    @Bean(name = "agentStringRedisTemplate")
+    public RedisOperations<String, String> agentStringRedisTemplate() {
+        StringRedisSerializer stringSerializer = new StringRedisSerializer();
+        RedisTemplate<String, String> template = new RedisTemplate<>();
+        template.setConnectionFactory(getConnectionFactory());
+        template.setKeySerializer(stringSerializer);
+        template.setValueSerializer(stringSerializer);
+        template.setHashKeySerializer(stringSerializer);
+        template.setHashValueSerializer(stringSerializer);
+        template.afterPropertiesSet();
+        return template;
+    }
+
+    private synchronized LettuceConnectionFactory getConnectionFactory() {
+        if (connectionFactory != null) {
+            return connectionFactory;
+        }
+        RedisStandaloneConfiguration config = new RedisStandaloneConfiguration(host, port);
+        config.setDatabase(database);
+        if (password != null && !password.isEmpty()) {
+            config.setPassword(RedisPassword.of(password));
+        }
+        connectionFactory = new LettuceConnectionFactory(config);
+        connectionFactory.afterPropertiesSet();
+        return connectionFactory;
     }
 
     @Override

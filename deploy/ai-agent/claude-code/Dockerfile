@@ -4,14 +4,24 @@ FROM node:22-bookworm-slim
 # 安装 Claude Code CLI
 RUN npm install -g @anthropic-ai/claude-code
 
-# 安装数据库客户端（Agent 直连数据库落库 SQL）
-# Debian bookworm 无 mysql-client 包，default-mysql-client 提供兼容的 mysql 命令
+# 安装 Python 及依赖、MySQL 客户端
 RUN apt-get update && apt-get install -y --no-install-recommends \
     default-mysql-client \
+    python3 \
+    python3-pip \
+    python3-pymysql \
+    python3-requests \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /workspace
+# 创建工具目录并放入 ask_user 交互脚本
+WORKDIR /opt/tools
+COPY ask_user.py /opt/tools/ask_user.py
+RUN chmod +x /opt/tools/ask_user.py
 
-# Claude Code 禁止 root 使用 --dangerously-skip-permissions，改用基础镜像自带的 node 用户
+# 切换为 node 用户并预置配置，跳过首次使用引导与条款提示
 USER node
+RUN mkdir -p /home/node/.claude && \
+    echo '{"hasCompletedOnboarding": true, "theme": "dark", "telemetry": false}' > /home/node/.claude.json
+
+WORKDIR /workspace/base-ry

@@ -31,6 +31,9 @@ public class AgentMonitorController extends BaseController {
     @Qualifier("agentRedisTemplate")
     private RedisTemplate<String, Object> redisTemplate;
 
+    @Autowired
+    private AgentTaskQueueManager taskQueueManager;
+
     /**
      * 查询进行中的任务（PENDING / RUNNING）
      */
@@ -45,7 +48,8 @@ public class AgentMonitorController extends BaseController {
             while (cursor.hasNext()) {
                 Map<Object, Object> entry = redisTemplate.opsForHash().entries(cursor.next());
                 Object status = entry.get("status");
-                if ("RUNNING".equals(status) || "PENDING".equals(status)) {
+                if ("RUNNING".equals(status) || "PENDING".equals(status)
+                        || "WAITING_USER_INPUT".equals(status)) {
                     tasks.add(entry);
                 }
             }
@@ -89,7 +93,7 @@ public class AgentMonitorController extends BaseController {
         } catch (Exception e) {
             return error("统计页面锁失败: " + e.getMessage());
         }
-        Map<String, Object> stats = new HashMap<>();
+        Map<String, Object> stats = new HashMap<>(taskQueueManager.getMetrics());
         stats.put("totalTasks24h", total);
         stats.put("runningTasks", running);
         stats.put("activeLocks", locks);

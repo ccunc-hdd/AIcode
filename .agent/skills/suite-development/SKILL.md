@@ -189,15 +189,42 @@ INSERT INTO sys_lc_component (
       - 任何与消息处理相关的状态流转逻辑
     * 其本质是一个**只读的消息数据汇总入口**，用户点击某条消息后，系统仅做路由跳转至对应业务表单页面，具体业务处理在目标页面中完成。
 
-12. **页面间跳转目标必须来自数据库真实页面（CRITICAL）**：
-    * 当页面中需要实现跳转到其他页面时（如点击列表行跳转详情、消息点击跳转业务表单、按钮跳转关联页等），**绝对禁止硬编码一个猜测的或不存在的目标路径**。
-    * **[REQUIRED] 跳转前必须查询 `sys_lc_page_source`**：AI 必须先连接数据库查询 `sys_lc_page_source` 表，获取当前系统中真实存在的页面清单，并按以下优先级匹配合适的目标页面：
-      1. **同 category_id 匹配**：优先匹配同一 `page_category`（即同一 `folder_name`）下的其他页面。
-      2. **页面名称/功能匹配**：根据业务语义，匹配 `page_code` 或 `page_name` 中包含关联关键词（如目标模型表名、业务模块名）的页面。
-      3. **表单/详情页匹配**：若需要跳转至业务数据表单，优先查找 `page_category` 下带 `_form`、`_detail` 后缀或 `page_name` 含"表单"、"详情"的页面。
-    * **[EXCEPTION INTERRUPT] 找不到合适目标页面时**：若按上述优先级在 `sys_lc_page_source` 中匹配不到任何合适的页面，**必须中断并提示用户**："⚠️ 未找到合适的目标跳转页面！当前系统中不存在与 `xxx` 关联的页面，请确认目标页面是否已创建。"，**绝对禁止**退而求其次使用推测路径或硬编码占位路径。
+12. **页面间跳转地址必须从数据库获取（CRITICAL）**：
+    * 当页面中需要实现跳转到其他页面时（如点击列表行跳转详情、消息点击跳转业务表单、按钮跳转关联页等），**绝对禁止硬编码猜测路径**，也**禁止自行拼接** `/dynamic/{表名}/{pageCode}` 后直接使用。
+    * **[REQUIRED — 两步查库]** 跳转地址必须按下列顺序从数据库取得：
+      1. **先查 `sys_lc_page_source` 定位目标页**：按 `terminal_type`（与当前页一致，通常 `pc`）匹配真实存在的页面；优先级为：
+         - 同 `page_category`（同一目录/folder）下的其他页面；
+         - `page_code` / `page_name` 含关联关键词（目标模型表名、业务模块名）的页面；
+         - 表单/详情页：带 `_form`、`_detail` 后缀或名称含「表单」「详情」的页面。
+      2. **再查 `sys_lc_page_registry.route_path` 取真实路由**：用上一步得到的 `page_code` + `terminal_type` +（`model_id` 或 `page_category`）查询注册表，**`route_path` 才是最终写入 `router.push` / `getRoutePath` / `link` 的地址**。
+    * **[REQUIRED — 跳转写法]** 前端统一使用 `router.push(getRoutePath(routePath + '?id=' + id + '&mode=view'))` 等形式；子应用前缀由 `getRoutePath`/`getAppPath` 自动补全，**禁止**把 `/app/{appKey}` 写进注册表路径或硬编码进源码。
+    * **[EXCEPTION INTERRUPT]** 若 `sys_lc_page_source` 匹配不到目标页，或匹配到了但 `sys_lc_page_registry` 无对应 `route_path`（页面未发布），**必须中断并提示用户**：「⚠️ 未找到合适的目标跳转页面 / 目标页尚未发布注册路由，请确认目标页面是否已创建并发布。」**绝对禁止**退而求其次使用推测路径。
 
-13. **低代码模型表 INSERT 必须显式提供雪花 ID（CRITICAL）**：
+13. **功能按钮权限必须按模型 id 查询角色模块权限（CRITICAL）**：
+    * 页面上的新增 / 修改 / 删除 / 查看 / 导入 / 导出 / 下载 / 预览等功能按钮，**必须**按当前业务模块的 `model_id` 控制显隐，**绝对禁止**省略权限控制，也**禁止**用 `v-hasPermi` + `sys_menu.perms`（菜单权限）代替模块权限。
+    * **[REQUIRED — 查角色模块权限，不查菜单]** 低代码业务按钮权限存储在 **`sys_lc_model_role`**（角色 × 模型），字段为：`can_add` / `can_edit` / `can_view` / `can_delete` / `can_download` / `can_preview` / `can_import` / `can_export`（1 有权 / 0 无权）。前端标准取法：
+      1. 从当前页 `sys_lc_page_source.model_id`（或关联 `sys_lc_model_table.id`）取得 `modelId`；
+      2. 调用接口：`GET /lowCode/modelRole/currentUserInfo/{modelId}`（封装：`getCurrentUserPermission(modelId)`，来自 `@/api/lowCode/modelRole`）；
+      3. 该接口会合并当前用户所有角色在该模型上的权限并返回 `canAdd` / `canEdit` / `canView` / `canDelete` / `canDownload` / `canPreview` / `canImport` / `canExport`。
+    * **[REQUIRED — 写入 Vue]** 在 `onMounted`（或进入页时）拉取权限到 `ref`，按钮用 `v-if` 控制，例如：
+      ```js
+      import { getCurrentUserPermission } from '@/api/lowCode/modelRole'
+      const modelPerm = ref({})
+      const modelId = <来自页面 model_id，禁止手写猜测>
+      onMounted(async () => {
+        const res = await getCurrentUserPermission(modelId)
+        modelPerm.value = res.data || {}
+      })
+      ```
+      ```html
+      <el-button v-if="modelPerm.canAdd === 1" @click="handleAdd">新增</el-button>
+      <el-button v-if="modelPerm.canEdit === 1" @click="handleEdit">修改</el-button>
+      <el-button v-if="modelPerm.canDelete === 1" @click="handleDelete">删除</el-button>
+      ```
+    * **[EXCEPTION]** 当前页无 `model_id`（纯门户/独立页、不绑定模型）时，可不拉模块权限；一旦页面操作具体业务模型数据，就必须按该模型的 `modelId` 拉取并控制按钮。
+    * **[EXCEPTION INTERRUPT]** 若缺少 `modelId` 却需要增删改按钮，或接口返回异常导致无法判定权限，**必须暂停并提示用户**，**禁止**擅自放开全部按钮或改查 `sys_menu`。
+
+14. **低代码模型表 INSERT 必须显式提供雪花 ID（CRITICAL）**：
     * 低代码平台所有模型表（即 `sys_lc_model_table` 中注册的表）的 `id` 列均为 `BIGINT` 类型，**不具有 `AUTO_INCREMENT` 属性**。每次执行 INSERT 时**必须显式提供 `id` 列的值**。
     * Groovy 脚本中直接使用 `IdUtils` 静态方法生成 ID（**注意：`IdUtils` 是纯工具类，不是 Spring Bean，不能通过 `SpringUtils.getBean()` 获取**）：
       ```groovy
@@ -213,7 +240,7 @@ INSERT INTO sys_lc_component (
       jdbcTemplate.update(insertSql, IdUtils.getSnowflakeId(), value1, value2, ...)
       ```
 
-14. **物理表列名双重校验规则（CRITICAL — 元数据 ≠ 物理表）**：
+15. **物理表列名双重校验规则（CRITICAL — 元数据 ≠ 物理表）**：
     * **[REQUIRED] `sys_lc_model_column` 作为第一道校验**：先查询模型元数据中的 `column_name`、`column_comment`、`component_type` 了解字段的业务语义与前端展示意图。
     * **[REQUIRED] `SHOW FULL COLUMNS FROM <table>` 作为第二道校验**：模型元数据中的列名可能与物理表实际情况存在差异（如特殊字符列名 `course!`、VARCHAR 存储的关联字段 `student` 等），在编写 Groovy 脚本中的 JdbcTemplate SQL 或建表 DDL 之前，**必须用 `SHOW FULL COLUMNS` 或查询 `information_schema.COLUMNS` 确认物理表真实列名**。
     * **[CRITICAL — 禁止仅凭元数据写 SQL]** 绝对禁止仅凭 `sys_lc_model_column.column_name` 就编写 JdbcTemplate SQL 语句。物理表可能有模型元数据中不存在或命名不一致的列（如外键关联列 `category_id` 实际作为 `chapter_id` 使用），必须双重校验。
@@ -230,7 +257,7 @@ INSERT INTO sys_lc_component (
       ```
     * **[编码注意事项]** 在 Windows PowerShell 中执行 Python `pymysql` 查询中文注释时可能出现编码乱码。对于关键信息（如列名是否含特殊字符），应使用 `HEX(COLUMN_NAME)` 确认无误。
 
-15. **Groovy 脚本中操作低代码动态表的标准模式**：
+16. **Groovy 脚本中操作低代码动态表的标准模式**：
     * 当 Groovy 脚本需要操作低代码模型表（`lc_*` 业务表）时，**通过 `SpringUtils.getBean("jdbcTemplate")` 获取 `JdbcTemplate` 直接编写 SQL**，不必为每张动态表创建 MyBatis Mapper 接口和 XML 映射。
     * **[CRITICAL — 推荐方法内懒加载]** 为避免字段初始化时 `SpringUtils.getBean()` 失败导致整个类实例化崩溃，**强烈推荐在每个方法内部懒加载获取 `JdbcTemplate`**，而非在类字段初始化时获取：
       ```groovy
@@ -276,13 +303,13 @@ INSERT INTO sys_lc_component (
     * **更新模式**：`jdbcTemplate.update(sql, params...)` 返回影响行数 `int`。
     * **类型转换**：低代码模型表的大多数字段存储为 `VARCHAR` 类型（包括 numeric 字段如 `totalDuration`、`completionPercent`），使用 `CAST(xxx AS SIGNED)` 在 SQL 中转换，或在 Groovy 层用 `(map["xxx"] as String).toInteger()` 安全转换。
 
-16. **Groovy 脚本管理约定**：
+17. **Groovy 脚本管理约定**：
     * 套件开发中编写的 Groovy 脚本统一落盘至 **`groovyScripts/<page_code>.groovy`** 目录下，便于后续维护与复用。
     * 每个 Groovy 脚本文件对应一个业务模块的完整后端逻辑，文件内按方法（action）组织（如 `queryList`、`saveRecord`、`deleteRecord` 等），与前端调用的 action 名称一一对应。
     * 前端通过平台现有的 `/lowCode/component/execute` 接口或低代码页面配置中的远程方法调用 Groovy 脚本执行引擎。
     * 若接口需允许匿名访问（学员端页面），在低代码页面配置中将对应 API 标记为匿名访问。
 
-17. **临时文件清理规则**：
+18. **临时文件清理规则**：
     * 开发过程中创建的临时 Python 脚本（如 `check_columns.py`、`check_cols2.py`）、临时 dump 文件（如 `temp_vue_source.vue`）在任务完成后**必须立即删除**，避免污染代码仓库。
 
 18. **低代码模块权限控制（CRITICAL — 按钮默认无权 + 数据范围分离）**：
@@ -850,7 +877,8 @@ Groovy 脚本只能 `import` `GroovySandboxConfig` 白名单中配置的类。�
 - [ ] **[新建页面样式优化]** 页面功能编写完成后，若为新建页面，是否已根据页面需求对样式进行了优化重写？（已有页面是否保留了原有样式未做破坏性重写？）
 - [ ] 字段名与表名是否均基于数据库真实结构或新增建表模型，无凭空臆想？
 - [ ] **[待办事项/消息提醒 — 仅查询]** 涉及待办事项或消息提醒功能时，是否仅从 `sys_message` 表查询数据并以列表形式展示？是否**未**添加任何读/未读标记、处理、办理、审批、删除、归档等业务操作功能？
-- [ ] **[页面跳转 — 查 sys_lc_page_source]** 页面中涉及跳转其他页面时，是否已查询 `sys_lc_page_source` 表获取真实页面清单进行匹配？是否**未**硬编码任何不存在或猜测的目标路径？找不到合适目标时是否已向用户提示？
+- [ ] **[页面跳转 — 查库取 route_path]** 涉及跳转时，是否先查 `sys_lc_page_source` 匹配目标页，再查 `sys_lc_page_registry.route_path` 作为真实跳转地址？是否**未**硬编码/自行拼接猜测路径？未发布或找不到时是否已向用户提示？
+- [ ] **[按钮权限 — 角色模块权限]** 功能按钮是否按 `modelId` 调用 `/lowCode/modelRole/currentUserInfo/{modelId}`（`getCurrentUserPermission`）取得 `canAdd/canEdit/...`，并用 `v-if` 控制？是否**未**改用 `v-hasPermi` / 查询 `sys_menu`？无 modelId 却需要增删改时是否已向用户提示？
 - [ ] 前端 UI 组件使用是否符合需求（无自定义组件限制，可自由使用 Element Plus 及包含 `lc-*` 的各类自定义组件）？
 - [ ] **[临时文件清理]** 开发过程中产生的临时 Python 脚本、dump 文件是否已全部删除？
 - [ ] **[浏览器测试 URL 拼接 — G1 联动]** 若为子应用页面，测试 URL 是否已拼接 `/app/{appKey}/dynamic/...` 前缀？`appKey` 是否与 G1 中 `sys_app` 查询结果一致？
