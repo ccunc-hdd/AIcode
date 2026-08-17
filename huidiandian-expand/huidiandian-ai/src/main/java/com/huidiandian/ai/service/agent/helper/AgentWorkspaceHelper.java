@@ -54,6 +54,7 @@ public class AgentWorkspaceHelper {
     public void prepare(String taskId) {
         validateTaskId(taskId);
         Path source = Path.of(sourcePath).toAbsolutePath().normalize();
+        Path root = Path.of(workspaceRoot).toAbsolutePath().normalize();
         Path target = taskPath(taskId);
         try {
             cleanup(taskId);
@@ -61,6 +62,10 @@ public class AgentWorkspaceHelper {
             Files.walkFileTree(source, new SimpleFileVisitor<Path>() {
                 @Override
                 public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                    // 工作区根目录若位于源码树内（本地调试常见），不跳过会把正在写入的副本再复制进自身，无限递归
+                    if (dir.equals(root)) {
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
                     Path relative = source.relativize(dir);
                     if (!relative.toString().isEmpty()
                             && EXCLUDED_DIRS.contains(relative.getFileName().toString())) {

@@ -14,14 +14,8 @@
             "console": "integratedTerminal",
             "encoding": "utf8",
             "vmArgs": "-Djava.net.preferIPv4Stack=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dconsole.encoding=UTF-8 -Duser.language=zh -Duser.region=CN",
-            // macOS 根分区只读，Agent 的宿主机路径默认值（/data/...）不可用，本机改用 /Volumes/MacData
-            "env": {
-                "AGENT_WORKSPACE_ROOT": "/Volumes/MacData/ai-agent/workspaces",
-                "HOST_SOURCE_PATH": "/Volumes/MacData/projects/base-ry",
-                "AGENT_ENV_FILE": "/Volumes/MacData/projects/base-ry/deploy/ai-agent/.env",
-                // 须与 deploy/ai-agent/.env 中同名变量一致，否则 ask_user.py 回调被拒
-                "AGENT_INTERNAL_TOKEN": "4479ea6ba383f0ecdc89087874886df11e5d347f32ab9e9f8c72e97dbf481acc"
-            }
+            // Agent 密钥与路径统一从 deploy/ai-agent/.env 加载（含 AGENT_REDIS_PASSWORD）
+            "envFile": "${workspaceFolder}/deploy/ai-agent/.env"
         }
     ]
 }

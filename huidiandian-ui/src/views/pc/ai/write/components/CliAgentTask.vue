@@ -30,34 +30,10 @@
       :show-close="!running"
     >
       <div v-if="!started" class="cli-start-box">
-        <el-alert type="info" show-icon :closable="false" :title="confirmAlert" style="margin-bottom: 12px;" />
         <div class="cli-meta">
           <div><span class="cli-meta-label">页面编码</span>{{ page?.pageCode || '-' }}</div>
-          <div><span class="cli-meta-label">页面主键</span>{{ page?.id || '-' }}</div>
-          <div><span class="cli-meta-label">子系统</span>{{ appKey }}</div>
-          <div><span class="cli-meta-label">skill</span>{{ pendingSkill }}</div>
           <div><span class="cli-meta-label">需求来源</span>{{ requirementSourceText }}</div>
         </div>
-        <div v-if="supportsComponentCodes" class="cli-field">
-          <span class="cli-meta-label">组件编码</span>
-          <el-input
-            v-model="componentCodesInput"
-            size="small"
-            placeholder="本轮允许新增/修改的组件编码，多个用英文逗号分隔；留空表示禁止新增组件"
-          />
-        </div>
-        <el-collapse class="cli-prompt-collapse">
-          <el-collapse-item title="提示词预览（含 G1/G0/G5 门禁声明与 STAGE 协议，由前端组装后整段提交）" name="prompt">
-            <el-input type="textarea" :rows="12" readonly :model-value="promptPreview" class="cli-prompt-input" />
-          </el-collapse-item>
-        </el-collapse>
-        <el-alert
-          type="warning"
-          show-icon
-          :closable="false"
-          style="margin-top: 12px;"
-          title="任务在服务器一次性容器中执行，Agent 自行落库；同一页面同时只允许一个任务，失败时平台按快照补偿回写"
-        />
       </div>
 
       <div v-else class="cli-progress-container">
@@ -255,10 +231,6 @@ const dialogTitle = computed(() => {
   return started.value ? `${label}（执行进度与多轮微调）` : label
 })
 
-const confirmAlert = computed(
-  () => `即将通过 Claude Code CLI 在服务器上执行【${SKILLS[pendingSkill.value]?.task || ''}】，确认提示词后点击「开始执行」`
-)
-
 const requirementText = computed(() => String(props.page?.pageDescription || '').trim())
 
 const requirementSourceText = computed(() =>
@@ -266,8 +238,6 @@ const requirementSourceText = computed(() =>
     ? `页面需求说明（${requirementText.value.length} 字）`
     : '未填写需求说明，将以数据库中当前页面源码为准'
 )
-
-const promptPreview = computed(() => buildPrompt(pendingSkill.value, parseComponentCodes().codes))
 
 const questionOptions = computed(() => {
   const options = currentQuestion.value?.options
@@ -798,24 +768,6 @@ onBeforeUnmount(() => {
   display: inline-block;
   width: 76px;
   color: #909399;
-}
-
-.cli-field {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 8px 0 12px;
-  font-size: 13px;
-}
-
-.cli-prompt-collapse {
-  border-top: none;
-}
-
-.cli-prompt-input :deep(textarea) {
-  font-family: 'Consolas', 'Courier New', monospace;
-  font-size: 12px;
-  line-height: 1.6;
 }
 
 .cli-progress-bar {
