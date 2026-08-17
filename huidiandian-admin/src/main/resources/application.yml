@@ -322,8 +322,8 @@ agent:
     host-source-path: ${HOST_SOURCE_PATH:/data/projects/base-ry}
     # 全栈套件开发（Vue + Groovy + SQL + 校验 + 验证）远超 15 分钟，按长任务放宽
     timeout-seconds: 3600
-    # 11 步流程 + 6 道门禁，50 轮通常在写 Groovy 阶段即耗尽
-    max-turns: 200
+    # 效率优先：限制无效空转；复杂套件接近上限时再按部署环境覆盖
+    max-turns: 120
     # SSE 连接超时须大于任务超时，否则 done 事件发不出去
     sse-timeout-ms: 3900000
   concurrency:

@@ -7,8 +7,9 @@
     "files.autoSave": "afterDelay",
     "files.autoSaveWhenNoErrors": true,
     "git.ignoreLimitWarning": true,
-    // Java 调试输出到集成终端，避免 Debug Console 中文乱码
-    "java.debug.settings.console": "integratedTerminal",
+    // Cursor 下 integratedTerminal 易 JDWP 超时；Mac UTF-8 下 Debug Console 可正常显示中文
+    "java.debug.settings.console": "internalConsole",
+    "java.debug.settings.shortenCommandLine": "argfile",
     "java.debug.settings.vmArgs": "-Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dconsole.encoding=UTF-8",
     // Windows 终端默认切 UTF-8（代码页 65001），与 JVM UTF-8 对齐
     "terminal.integrated.env.windows": {

@@ -198,6 +198,7 @@ INSERT INTO sys_lc_data_service (
 
 7. **数据服务 SQL 自动执行写入数据库（CRITICAL — 零人工干预）**：
    * **[REQUIRED] 必须自动执行 SQL**：在生成完 `dataServiceSql/<page_code>.sql` 增量 SQL 后，**AI 必须直接通过数据库连接或终端命令行自动将该 SQL 脚本执行进数据库中**。绝对禁止要求用户手动复制。
+   * **[PLATFORM-MANAGED EXCEPTION]** 若任务提示词明确声明“G4 平台落库”，则只需生成并自检完整、幂等的 SQL 文件，禁止自行连接数据库；平台会在 Agent 退出后统一执行该文件。此模式下，文件成功生成并通过自检即视为 Agent 侧 G4 完成。
    * **[REQUIRED] 执行前必须通过 6.1 / 6.2 自检**：若 `vue_source` 正文缺失或 `req_params_json` 与 `:参数` 不一致，**禁止执行**，先修复 SQL 文件。
 
 8. **支持使用除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**：

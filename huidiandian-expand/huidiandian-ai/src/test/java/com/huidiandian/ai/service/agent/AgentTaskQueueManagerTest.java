@@ -31,6 +31,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.script.RedisScript;
 
+import com.huidiandian.ai.service.agent.helper.AgentSqlApplyHelper;
 import com.huidiandian.ai.service.agent.helper.AgentWorkspaceHelper;
 import com.huidiandian.common.exception.ServiceException;
 
@@ -61,6 +62,7 @@ class AgentTaskQueueManagerTest {
         setField(manager, "redisTemplate", redisTemplate);
         setField(manager, "stringRedisTemplate", stringRedisTemplate);
         setField(manager, "workspaceHelper", new NoopWorkspaceHelper());
+        setField(manager, "sqlApplyHelper", new NoopSqlApplyHelper());
         setField(manager, "workspaceRoot", "/tmp/agent-workspaces");
         setField(manager, "workDir", "/workspace/base-ry");
         setField(manager, "sessionVolume", "agent-sessions");
@@ -318,6 +320,14 @@ class AgentTaskQueueManagerTest {
         @Override
         public void cleanup(String taskId) {
             // 单测不落盘
+        }
+    }
+
+    private static class NoopSqlApplyHelper extends AgentSqlApplyHelper {
+
+        @Override
+        public int applyRequired(String appKey, String pageCode, String taskId) {
+            return 1;
         }
     }
 

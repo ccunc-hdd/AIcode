@@ -45,6 +45,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.ai.domain.dto.AgentTaskSubmitRequest;
 import com.huidiandian.ai.service.agent.helper.AgentSnapshotHelper;
+import com.huidiandian.ai.service.agent.helper.AgentSqlApplyHelper;
 import com.huidiandian.ai.service.agent.helper.AgentWorkspaceHelper;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
@@ -105,6 +106,9 @@ public class AgentTaskQueueManager {
 
     @Autowired
     private AgentWorkspaceHelper workspaceHelper;
+
+    @Autowired
+    private AgentSqlApplyHelper sqlApplyHelper;
 
     @Value("${agent.claude.image:claude-code-worker:latest}")
     private String claudeImage;
@@ -391,6 +395,14 @@ public class AgentTaskQueueManager {
             snapshotTaken = true;
 
             executeClaudeProcess(context);
+            if ("vue-one-click-write-online".equals(context.skillCode())) {
+                sseManager.pushProgress(taskId, 5, 6, "落库与验证", 88,
+                        "正在统一执行工作区 dataServiceSql 落库脚本...");
+                int appliedStatements = sqlApplyHelper.applyRequired(
+                        context.appKey(), context.pageCode(), taskId);
+                sseManager.pushLog(taskId,
+                        "[系统] 已统一执行落库 SQL（" + appliedStatements + " 条语句）");
+            }
             sseManager.pushProgress(taskId, 6, 6, "缓存清理与收尾", 95,
                     "正在清理数据服务缓存...");
             snapshotHelper.evictPageDataServiceCache(context.appKey(), context.pageId());

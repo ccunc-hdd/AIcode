@@ -148,7 +148,7 @@ import {
  * 提示词由本组件按部署方案第六章固定模板组装（G1/G0/G5 门禁、缓存清理、单页边界、
  * 组件边界、STAGE 协议、续轮先读库），后端只做校验、留痕与调度。
  *
- * 流程：确认并预览提示词 → 保存页面 → submit → SSE(log/progress/question/heartbeat/done)
+ * 流程：选择技能后直接执行 → 保存页面 → submit → SSE(log/progress/question/heartbeat/done)
  *      → question 交互答复 → done 终态 → 复用 sessionId 追问微调。
  *
  * @props page 父级页面表单（须含 id/pageCode/terminalType/pageDescription）
@@ -166,11 +166,13 @@ const SKILLS = {
   'lowcode-static-to-dynamic': {
     label: 'CLI 静态转动态',
     task: '静态转动态',
+    skillPath: '.claude/skills/lowcode-static-to-dynamic/SKILL.md',
     supportsComponentCodes: true
   },
   'vue-one-click-write-online': {
     label: 'CLI 一键编写',
     task: '一键编写',
+    skillPath: '.agent/skills/vue-one-click-write-online/SKILL.md',
     supportsComponentCodes: false
   }
 }
@@ -347,7 +349,7 @@ function buildPrompt(skillCode, componentCodes) {
   const lines = [
     `请对项目执行【${skill.task || skillCode}】任务。`,
     `目标页面编码：${page.pageCode || ''}`,
-    `参考 skill：.agent/skills/${skillCode}/SKILL.md`,
+    `参考 skill：${skill.skillPath || `.agent/skills/${skillCode}/SKILL.md`}`,
     '',
     '【执行模式】本次为无人值守一次性执行；如需用户确认，只能通过 /opt/tools/ask_user.py 提问，禁止空等。',
     `【G1 已通过】按提示词切换到目标子系统 app_key=${appKey.value}，其数据库由平台按子系统路由并已确认；`
@@ -357,6 +359,11 @@ function buildPrompt(skillCode, componentCodes) {
       : '【G0 需求来源】平台未提供页面需求说明，以数据库中该页面当前 sys_lc_page_source.vue_source '
         + '的静态结构为需求来源；禁止读取 pageList.md。',
     '【G5 降级】容器内无浏览器，改用 curl 带 X-App-Id 验证数据服务接口返回正确即视为通过。',
+    skillCode === 'vue-one-click-write-online'
+      ? '【G4 平台落库】必须生成完整且幂等的 dataServiceSql/' + (page.pageCode || '') + '.sql；'
+        + '无需自行连接数据库或执行脚本，平台将在任务收尾时统一执行该文件。'
+        + '文件缺失、为空或执行失败均会使任务失败，禁止只修改 Vue 而不生成 SQL。'
+      : '【G4 Agent 落库】按 skill 要求自行完成 SQL 落库；平台仅负责收尾清理缓存。',
     '【缓存清理】容器内无 redis-cli，落库后无需自行清缓存，由平台在任务收尾时统一清理。',
     `【数据服务归属】所有 sys_lc_data_service 记录的 page_id 必须为 ${page.id || ''}，禁止占位符。`,
     `【单页边界】本轮只能处理页面 ${page.pageCode || ''}，禁止读取 pageList.md 后批量修改其他页面。`,
@@ -427,6 +434,7 @@ function handleCommand(command) {
   followupInput.value = ''
   resetRunState('')
   dialogOpen.value = true
+  handleStartExecute()
 }
 
 async function handleStartExecute() {
@@ -442,17 +450,21 @@ async function handleStartExecute() {
     return
   }
 
-  try {
-    await savePageSource(props.page)
-  } catch (e) {
-    ElMessage.error('保存页面失败，无法启动 CLI Agent')
-    return
-  }
-
   started.value = true
   running.value = true
   logs.value = []
-  resetRunState('正在提交 CLI Agent 任务...')
+  resetRunState('正在保存页面并提交 CLI Agent 任务...')
+
+  try {
+    await savePageSource(props.page)
+  } catch (e) {
+    running.value = false
+    progressStatus.value = 'exception'
+    statusText.value = '保存页面失败，无法启动 CLI Agent'
+    addLog('保存页面失败，无法启动 CLI Agent', 'error')
+    ElMessage.error('保存页面失败，无法启动 CLI Agent')
+    return
+  }
   addLog(`skill: ${pendingSkill.value}`, 'info')
   addLog(`页面编码: ${props.page.pageCode}｜子系统: ${appKey.value}`, 'info')
   if (supportsComponentCodes.value) {

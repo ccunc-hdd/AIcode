@@ -6,16 +6,42 @@
     "configurations": [
         {
             "type": "java",
-            "name": "HDDApplication",
+            "name": "HDDApplication (macOS)",
             "request": "launch",
             "mainClass": "com.huidiandian.HDDApplication",
             "projectName": "huidiandian-admin",
-            // 输出到集成终端（支持 UTF-8），避免 Debug Console 在 Windows GBK 下中文乱码
-            "console": "integratedTerminal",
+            // Cursor 下 integratedTerminal 易触发 TransportTimeoutException（JDWP 握手超时）
+            "console": "internalConsole",
             "encoding": "utf8",
-            "vmArgs": "-Djava.net.preferIPv4Stack=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dconsole.encoding=UTF-8 -Duser.language=zh -Duser.region=CN",
-            // Agent 密钥与路径统一从 deploy/ai-agent/.env 加载（含 AGENT_REDIS_PASSWORD）
-            "envFile": "${workspaceFolder}/deploy/ai-agent/.env"
+            "shortenCommandLine": "argfile",
+            "timeout": 60000,
+            // preferIPv4Addresses：优先 IPv4，但不禁用 IPv6，避免 JDWP 连不上
+            "vmArgs": "-Djava.net.preferIPv4Addresses=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dconsole.encoding=UTF-8 -Duser.language=zh -Duser.region=CN",
+            // Agent 密钥从 .env 加载；路径以本配置 env 覆盖，避免 macOS/Windows 互相踩踏
+            "envFile": "${workspaceFolder}/deploy/ai-agent/.env",
+            "env": {
+                "HOST_SOURCE_PATH": "/Volumes/MacData/projects/base-ry",
+                "AGENT_WORKSPACE_ROOT": "/Volumes/MacData/projects/.ai-agent/workspaces",
+                "AGENT_ENV_FILE": "/Volumes/MacData/projects/base-ry/deploy/ai-agent/.env"
+            }
+        },
+        {
+            "type": "java",
+            "name": "HDDApplication (Windows)",
+            "request": "launch",
+            "mainClass": "com.huidiandian.HDDApplication",
+            "projectName": "huidiandian-admin",
+            "console": "internalConsole",
+            "encoding": "utf8",
+            "shortenCommandLine": "argfile",
+            "timeout": 60000,
+            "vmArgs": "-Djava.net.preferIPv4Addresses=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dconsole.encoding=UTF-8 -Duser.language=zh -Duser.region=CN",
+            "envFile": "${workspaceFolder}/deploy/ai-agent/.env",
+            "env": {
+                "HOST_SOURCE_PATH": "D:/projects/base-ry",
+                "AGENT_WORKSPACE_ROOT": "D:/projects/.ai-agent/workspaces",
+                "AGENT_ENV_FILE": "D:/projects/base-ry/deploy/ai-agent/.env"
+            }
         }
     ]
 }
