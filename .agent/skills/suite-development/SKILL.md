@@ -285,6 +285,35 @@ INSERT INTO sys_lc_component (
 17. **临时文件清理规则**：
     * 开发过程中创建的临时 Python 脚本（如 `check_columns.py`、`check_cols2.py`）、临时 dump 文件（如 `temp_vue_source.vue`）在任务完成后**必须立即删除**，避免污染代码仓库。
 
+18. **低代码模块权限控制（CRITICAL — 按钮默认无权 + 数据范围分离）**：
+    * **两套权限必须分开理解，禁止混用**：
+      | 类型 | 配置表 / 入口 | 作用 | 前端消费方式 |
+      |---|---|---|---|
+      | **按钮/操作权限** | `sys_lc_model_role`（角色管理 → 模型权限） | 控制能否看列表、看详情、增删改、导入导出 | `GET /lowCode/modelRole/currentUserInfo/{modelId}` |
+      | **数据范围权限** | `sys_lc_model_data_scope`（角色管理 → 模型数据范围） | 控制列表/详情能看到哪些行（`ALL`/`UNIT`/`DEPT`/`SELF`） | 后端按 `user_id`/`dept_id`/`unit_id` 自动过滤，前端无需再拼范围条件 |
+    * **操作权限字段含义（1=有，0=无）**：
+      | 字段 | 含义 | 典型按钮/行为 |
+      |---|---|---|
+      | `canList` | 列表权限 | 能否进入/加载列表页数据 |
+      | `canView` | 详情权限 | 查看、行点击进详情（**不等于**列表权限） |
+      | `canAdd` | 新增权限 | 新增、复制 |
+      | `canEdit` | 修改权限 | 修改、批量操作、提审/审核类按钮 |
+      | `canDelete` | 删除权限 | 单删、批删 |
+      | `canImport` / `canExport` | 导入/导出 | 导入、导出按钮 |
+    * **`canList` ≠ `canView`（CRITICAL）**：普通角色可配置「仅看本单位列表摘要、不可进详情」——即 `canList=1, canView=0`。列表标题/行点击/查看按钮必须单独判断 `canView`，禁止用 `canView` 代替列表准入。
+    * **默认无权（default-deny）**：页面初始化时所有 `can*` 置 `0`；权限接口返回后再显示按钮。`!loaded` 时禁止放行任何增删改查详情操作。
+    * **推荐实现（优先 composable）**：
+      ```javascript
+      import { useModelPermission } from '@/composables/useModelPermission'
+      const { permission: modelPerm, loadPermission, hasAction } = useModelPermission({ modelId, tableName })
+      // onMounted: await loadPermission() 后再 getList()
+      // template: v-if="hasAction('add')" / v-if="modelPerm.canEdit === 1"
+      ```
+      若未引入 composable，必须内联等价逻辑：`modelPerm` 默认全 0 → 请求 `currentUserInfo/{modelId}` → 再渲染按钮；事件处理函数内二次校验并提示。
+    * **列表/表单按钮必须包权限判断**：新增/修改/删除/复制/导入/导出/批量操作/查看详情/保存提交，一律 `v-if`（或等价）绑定对应 `can*`；表单「编辑」「提交」分别看 `canEdit` / `canAdd`。
+    * **Groovy / 自定义 SQL 注意**：走 `/lowCode/data/{tableName}/...` 时，操作权限与数据范围由平台拦截；若 Groovy/`SysLcDataService` **绕过**通用数据接口自行查写，必须自行校验当前用户模块权限与数据范围，禁止仅靠前端藏按钮。
+    * **角色配置参考（业务约定，非硬编码 roleKey）**：领导通常仅查看（`canList/canView=1`，无增删改）；员工可增删改且数据范围多为本人；普通角色可仅列表（`canList=1, canView=0`）且单位范围；超管全权限。具体以库中配置为准。
+
 ---
 
 ## Groovy 后端脚本开发规范
@@ -651,9 +680,10 @@ Groovy 脚本只能 `import` `GroovySandboxConfig` 白名单中配置的类。�
 1. 在 `huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue` 编写前端界面。
 2. 对接后端 API（无论是 Groovy 脚本接口 `/lowCode/component/execute` 还是低代码数据服务 `/api/lc/data-service/...` 或 `/lowCode/data/...`）。
 3. 统一使用 `import request from '@/utils/request';`，具备响应式 `loading`、表单校验与下拉框动态加载，无硬编码数据。
-4. **分类树 / 字典**：按约束 8.1，`:label="item.label"`、`:value="item.id"`。
-5. **列表选项列**：select/radio/复选/级联等必须 `getLabel` 将 id 转文本，禁止直接显示 id。
-6. **新建页面样式优化重写（仅限新建页面）**：功能逻辑编写完毕后，若该页面为新建页面（原文件不存在），根据需求对 `<style scoped>` 进行样式优化重写美化；若为已有页面修改，跳过此步骤，保持原有样式。
+4. **模块权限（CRITICAL — 约束 18）**：`onMounted` 先 `loadPermission()`（`useModelPermission` 或内联请求 `/lowCode/modelRole/currentUserInfo/{modelId}`），默认 `can*=0`，返回后再显示按钮并拉列表；新增/改/删/复制/导入导出/查看/保存均 `v-if` + 事件二次校验；区分 `canList` 与 `canView`。
+5. **分类树 / 字典**：按约束 8.1，`:label="item.label"`、`:value="item.id"`。
+6. **列表选项列**：select/radio/复选/级联等必须 `getLabel` 将 id 转文本，禁止直接显示 id。
+7. **新建页面样式优化重写（仅限新建页面）**：功能逻辑编写完毕后，若该页面为新建页面（原文件不存在），根据需求对 `<style scoped>` 进行样式优化重写美化；若为已有页面修改，跳过此步骤，保持原有样式。
 
 ### 第六步：页面源码同步入库（🚨 门禁 G4）
 1. 将完成的 Vue 源码**完整**写入数据库 `sys_lc_page_source.vue_source` 字段，同时设置 `is_customized = '1'`（禁止空内容/占位符）。
@@ -825,3 +855,7 @@ Groovy 脚本只能 `import` `GroovySandboxConfig` 白名单中配置的类。�
 - [ ] **[临时文件清理]** 开发过程中产生的临时 Python 脚本、dump 文件是否已全部删除？
 - [ ] **[浏览器测试 URL 拼接 — G1 联动]** 若为子应用页面，测试 URL 是否已拼接 `/app/{appKey}/dynamic/...` 前缀？`appKey` 是否与 G1 中 `sys_app` 查询结果一致？
 - [ ] 是否已进行浏览器端及接口功能验证？
+- [ ] **[模块权限 — 默认无权]** 列表/表单是否加载了 `/lowCode/modelRole/currentUserInfo/{modelId}`（或 `useModelPermission`）？初始化时 `can*` 是否默认为 0，权限返回前是否**不**显示增删改等按钮？
+- [ ] **[模块权限 — 按钮判断]** 新增/修改/删除/复制/导入/导出/批量/查看详情/保存提交是否均用 `canAdd`/`canEdit`/`canDelete`/`canImport`/`canExport`/`canView`（或 `hasAction`）包裹？事件处理是否有二次校验？
+- [ ] **[模块权限 — canList≠canView]** 是否区分了列表权限与详情权限？普通角色「只能看列表不能进详情」场景下，行点击/查看是否正确受 `canView` 控制？
+- [ ] **[数据范围 — 不混用]** 通用 `/lowCode/data` 是否交给后端 `sys_lc_model_data_scope` 过滤？若 Groovy/自定义 SQL 绕过通用接口，是否自行校验操作权限与数据范围？

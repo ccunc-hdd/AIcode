@@ -805,6 +805,11 @@ public class LearningSuiteServiceImpl implements LearningSuiteService {
             <p>分类树展示字段为 <code>label</code>、绑定值为 <code>id</code>；列表中单选/下拉/复选/级联列必须用 <code>getLabel</code> 将 id 转成文本，禁止直接显示 id。</p>
           </div>
 
+          <div class="card">
+            <div class="card-title" style="color: #f87171;">9. 模块权限（按钮 vs 数据范围）</div>
+            <p>按钮权限走 <code>sys_lc_model_role</code>（接口 <code>/lowCode/modelRole/currentUserInfo/{modelId}</code>），默认 <code>can*=0</code>，返回后再显示按钮；区分 <code>canList</code> 与 <code>canView</code>。数据范围走 <code>sys_lc_model_data_scope</code>，由后端过滤行数据，前端禁止手写假范围。Groovy/自定义 SQL 若绕过通用接口须自行校验权限。</p>
+          </div>
+
         </div>
       </section>
 

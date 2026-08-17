@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-todo-list">
+  <div class="lc-todo-list" :class="customClass" :style="customStyle">
     <!-- 简易版本 -->
     <div v-if="simple" class="simple-version">
       <div v-loading="loading" class="simple-list">
@@ -93,6 +93,8 @@ import WarmChart from '@/views/pc/flow/definition/warm_chart.vue'
 import { ref, reactive, shallowRef, getCurrentInstance, onMounted, defineAsyncComponent } from 'vue'
 
 const props = defineProps({
+  customClass: { type: String, default: '' },
+  customStyle: { type: [String, Object], default: '' },
   simple: {
     type: Boolean,
     default: false

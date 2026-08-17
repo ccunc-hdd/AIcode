@@ -7,8 +7,19 @@
 
                 <el-table-column align="center">
                     <template #header>
+                        <el-checkbox v-model="checkAll.canList"
+                            @change="(val) => handleCheckAll('canList', val)">列表</el-checkbox>
+                    </template>
+                    <template #default="scope">
+                        <el-checkbox v-if="scope.row.isModel" v-model="scope.row.canList" :true-value="1"
+                            :false-value="0"
+                            @change="(val) => handleCheckboxChange(scope.row, 'canList', val)"></el-checkbox>
+                    </template>
+                </el-table-column>
+                <el-table-column align="center">
+                    <template #header>
                         <el-checkbox v-model="checkAll.canView"
-                            @change="(val) => handleCheckAll('canView', val)">查看</el-checkbox>
+                            @change="(val) => handleCheckAll('canView', val)">详情</el-checkbox>
                     </template>
                     <template #default="scope">
                         <el-checkbox v-if="scope.row.isModel" v-model="scope.row.canView" :true-value="1"
@@ -122,6 +133,7 @@ const flatNodes = ref([]);
 
 // 全选状态
 const checkAll = ref({
+    canList: false,
     canView: false,
     canAdd: false,
     canEdit: false,
@@ -163,9 +175,10 @@ function loadData() {
                 originalId: c.id,
                 parentId: c.parentId == 0 ? 0 : `cat_${c.parentId}`,
                 isModel: false,
-                name: c.name,
+                name: c.label,
                 tableName: '',
                 tableComment: '',
+                canList: 0,
                 canAdd: 0,
                 canEdit: 0,
                 canView: 0,
@@ -184,6 +197,7 @@ function loadData() {
                 name: m.moduleName,
                 tableName: m.tableName,
                 tableComment: m.tableComment,
+                canList: perm ? perm.canList : 0,
                 canAdd: perm ? perm.canAdd : 0,
                 canEdit: perm ? perm.canEdit : 0,
                 canView: perm ? perm.canView : 0,
@@ -211,14 +225,16 @@ function loadData() {
 /** 向上冒泡同步父级状态 */
 function syncParentCheckboxes() {
     // 同步表头的全选状态
-    checkAll.value.canView = flatNodes.value.length > 0 && flatNodes.value.every(n => n.canView === 1);
-    checkAll.value.canAdd = flatNodes.value.length > 0 && flatNodes.value.every(n => n.canAdd === 1);
-    checkAll.value.canEdit = flatNodes.value.length > 0 && flatNodes.value.every(n => n.canEdit === 1);
-    checkAll.value.canDelete = flatNodes.value.length > 0 && flatNodes.value.every(n => n.canDelete === 1);
-    checkAll.value.canDownload = flatNodes.value.length > 0 && flatNodes.value.every(n => n.canDownload === 1);
-    checkAll.value.canPreview = flatNodes.value.length > 0 && flatNodes.value.every(n => n.canPreview === 1);
-    checkAll.value.canImport = flatNodes.value.length > 0 && flatNodes.value.every(n => n.canImport === 1);
-    checkAll.value.canExport = flatNodes.value.length > 0 && flatNodes.value.every(n => n.canExport === 1);
+    const modelNodes = flatNodes.value.filter(n => n.isModel);
+    checkAll.value.canList = modelNodes.length > 0 && modelNodes.every(n => n.canList === 1);
+    checkAll.value.canView = modelNodes.length > 0 && modelNodes.every(n => n.canView === 1);
+    checkAll.value.canAdd = modelNodes.length > 0 && modelNodes.every(n => n.canAdd === 1);
+    checkAll.value.canEdit = modelNodes.length > 0 && modelNodes.every(n => n.canEdit === 1);
+    checkAll.value.canDelete = modelNodes.length > 0 && modelNodes.every(n => n.canDelete === 1);
+    checkAll.value.canDownload = modelNodes.length > 0 && modelNodes.every(n => n.canDownload === 1);
+    checkAll.value.canPreview = modelNodes.length > 0 && modelNodes.every(n => n.canPreview === 1);
+    checkAll.value.canImport = modelNodes.length > 0 && modelNodes.every(n => n.canImport === 1);
+    checkAll.value.canExport = modelNodes.length > 0 && modelNodes.every(n => n.canExport === 1);
 }
 
 /** 处理整列全选/全不选 */
@@ -280,6 +296,7 @@ function submitForm() {
     const modelNodes = flatNodes.value.filter(n => n.isModel);
     const payload = modelNodes.map(item => ({
         modelId: item.modelId,
+        canList: item.canList,
         canAdd: item.canAdd,
         canEdit: item.canEdit,
         canView: item.canView,
@@ -289,7 +306,7 @@ function submitForm() {
         canImport: item.canImport,
         canExport: item.canExport
     })).filter(item =>
-        item.canAdd === 1 || item.canEdit === 1 || item.canView === 1 || item.canDelete === 1 ||
+        item.canList === 1 || item.canAdd === 1 || item.canEdit === 1 || item.canView === 1 || item.canDelete === 1 ||
         item.canDownload === 1 || item.canPreview === 1 || item.canImport === 1 || item.canExport === 1
     ); // 只保存选中的设定
 

@@ -93,7 +93,7 @@ function genTemplate(table, columns) {
       <template #header>
         <div class="card-header">
           <span>{{ modeText }}</span>
-          <div class="header-ops" v-if="currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
+          <div class="header-ops" v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
             <el-button type="primary" @click="handleEdit">编辑</el-button>
           </div>
         </div>
@@ -103,7 +103,7 @@ function genTemplate(table, columns) {
 ${formItems}
         </el-row>
       </el-form>
-      <div class="form-footer-actions" v-if="!isHideButtons">
+      <div class="form-footer-actions" v-if="canSubmit">
         <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
         <el-button @click="onReset">重置</el-button>
       </div>
@@ -262,7 +262,7 @@ ${stepNodes}
       <template #header>
         <div class="card-header">
           <span>{{ modeText }}</span>
-          <div class="header-ops" v-if="currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
+          <div class="header-ops" v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
             <el-button type="primary" @click="handleEdit">编辑</el-button>
           </div>
         </div>
@@ -280,7 +280,7 @@ ${leftNavHtml}
           <el-form :model="form" :rules="rules" ref="formRef" label-width="160px" class="lc-table-form" :disabled="isReadOnly">
 ${rightPanelsHtml}
           </el-form>
-          <div class="form-footer-actions" v-if="!isHideButtons">
+          <div class="form-footer-actions" v-if="canSubmit">
             <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
             <el-button @click="onReset">重置</el-button>
           </div>
@@ -324,7 +324,7 @@ ${allPanes}
       <template #header>
         <div class="card-header">
           <span>{{ modeText }}</span>
-          <div class="header-ops" v-if="currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
+          <div class="header-ops" v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
             <el-button type="primary" @click="handleEdit">编辑</el-button>
           </div>
         </div>
@@ -332,7 +332,7 @@ ${allPanes}
       <el-form :model="form" :rules="rules" ref="formRef" label-width="160px" class="lc-table-form" :disabled="isReadOnly">
 ${tabSection}
       </el-form>
-      <div class="form-footer-actions" v-if="!isHideButtons">
+      <div class="form-footer-actions" v-if="canSubmit">
         <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
         <el-button @click="onReset">重置</el-button>
       </div>
@@ -519,6 +519,30 @@ const submitLoading = ref(false);
 const modelId = ref('${table.id}');
 const tableName = ref('${table.tableName}');
 const appId = ref(sessionStorage.getItem('App-Id'));
+// 默认无权，权限接口返回后再显示保存和编辑按钮
+const modelPerm = reactive({
+  loaded: false,
+  canView: 0,
+  canAdd: 0,
+  canEdit: 0
+});
+const loadModelPermission = async () => {
+  try {
+    const res = await request({
+      url: '/lowCode/modelRole/currentUserInfo/' + modelId.value,
+      method: 'get'
+    });
+    if (res.code === 200 && res.data) {
+      modelPerm.canView = Number(res.data.canView) === 1 ? 1 : 0;
+      modelPerm.canAdd = Number(res.data.canAdd) === 1 ? 1 : 0;
+      modelPerm.canEdit = Number(res.data.canEdit) === 1 ? 1 : 0;
+    }
+  } catch (e) {
+    console.error('加载模块权限失败:', e);
+  } finally {
+    modelPerm.loaded = true;
+  }
+};
 ${hasRemarkTabLayout ? `
 // === 说明字段左右分组状态 ===
 const activeSection = ref(0); // 当前激活的内容区域
@@ -560,6 +584,11 @@ ${rulesFields}
 
 const isReadOnly = computed(() => ['view', 'audit'].includes(currentMode.value));
 const isHideButtons = computed(() => ['view', 'audit'].includes(currentMode.value));
+const canSubmit = computed(() => {
+  if (!modelPerm.loaded || isHideButtons.value) return false;
+  if (currentMode.value === 'edit') return modelPerm.canEdit === 1;
+  return modelPerm.canAdd === 1;
+});
 const modeText = computed(() => {
   const map = { add: '新增', edit: '修改', view: '查看', audit: '审核', copy: '复制', relate: '快速新增' };
   return map[currentMode.value] || '未知';
@@ -585,7 +614,8 @@ ${uploadDetailLogic}
   }
 };
 
-onMounted(() => {
+onMounted(async () => {
+  await loadModelPermission();
   loadOptions();
   if (currentId.value && !['add', 'relate'].includes(currentMode.value)) {
     loadDetail();
@@ -600,6 +630,11 @@ watch(() => [currentId.value, currentMode.value], ([newId, newMode]) => {
 
 const onSubmit = async () => {
   if (!formRef.value) return;
+  const requiredPerm = currentMode.value === 'edit' ? modelPerm.canEdit : modelPerm.canAdd;
+  if (!modelPerm.loaded || requiredPerm !== 1) {
+    ElMessage.warning(currentMode.value === 'edit' ? '没有修改权限' : '没有新增权限');
+    return;
+  }
   await formRef.value.validate(async (valid) => {
     if (valid) {
       submitLoading.value = true;
@@ -648,6 +683,10 @@ const onReset = () => {
 };
 
 const handleEdit = () => {
+  if (!modelPerm.loaded || modelPerm.canEdit !== 1) {
+    ElMessage.warning('没有修改权限');
+    return;
+  }
   emit('switch-mode', 'edit');
   // 只有非组件形式（无 props.mode）且路由匹配时，才允许修改全局 url
   if (!props.mode && router && route && route.path && route.path.includes('/dynamic/')) {

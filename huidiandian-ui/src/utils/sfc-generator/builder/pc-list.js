@@ -194,22 +194,22 @@ ${innerHtml}
           </el-select>`
   ).join('\n');
 
-  const flowAuditToolbarHtml = isFlow ? `          <el-col :span="1.5">
+  const flowAuditToolbarHtml = isFlow ? `          <el-col v-if="modelPerm.canEdit === 1" :span="1.5">
             <el-button type="success" plain icon="Promotion" :disabled="multiple" @click="handleBatchSubmitReview">批量提审</el-button>
           </el-col>
-          <el-col :span="1.5">
+          <el-col v-if="modelPerm.canEdit === 1" :span="1.5">
             <el-button type="warning" plain icon="Checked" :disabled="multiple" @click="handleBatchAudit">批量审核</el-button>
           </el-col>` : '';
 
   const opsButtonsHtml = isFlow
-    ? `              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">修改</el-button>
-              <el-button link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
-              <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="scope.row.audit_status == '0' || !scope.row.audit_status">提交审核</el-button>
-              <el-button link type="warning" icon="Checked" @click="handleAudit(scope.row)" v-if="scope.row.audit_status == '1'">审核</el-button>
-              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">删除</el-button>`
-    : `              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-              <el-button link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
-              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>`;
+    ? `              <el-button v-if="modelPerm.canEdit === 1 && !['1', '2'].includes(scope.row.audit_status)" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
+              <el-button v-if="modelPerm.canAdd === 1" link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
+              <el-button v-if="modelPerm.canEdit === 1 && (scope.row.audit_status == '0' || !scope.row.audit_status)" link type="success" icon="Promotion" @click="handleSubmit(scope.row)">提交审核</el-button>
+              <el-button v-if="modelPerm.canEdit === 1 && scope.row.audit_status == '1'" link type="warning" icon="Checked" @click="handleAudit(scope.row)">审核</el-button>
+              <el-button v-if="modelPerm.canDelete === 1 && !['1', '2'].includes(scope.row.audit_status)" link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>`
+    : `              <el-button v-if="modelPerm.canEdit === 1" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
+              <el-button v-if="modelPerm.canAdd === 1" link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
+              <el-button v-if="modelPerm.canDelete === 1" link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>`;
 
   const endTreeHtml = treeCol ? `      </el-col>\n    </el-row>` : '';
 
@@ -227,23 +227,23 @@ ${expandButtonHtml}
         </el-form>
 
         <el-row :gutter="10" class="mb8">
-          <el-col :span="1.5">
+          <el-col v-if="modelPerm.canAdd === 1" :span="1.5">
             <el-button type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>
           </el-col>
-          <el-col :span="1.5">
+          <el-col v-if="modelPerm.canEdit === 1" :span="1.5">
             <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate()">修改</el-button>
           </el-col>
-          <el-col :span="1.5">
+          <el-col v-if="modelPerm.canDelete === 1" :span="1.5">
             <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button>
           </el-col>
-          <el-col :span="1.5">
+          <el-col v-if="modelPerm.canAdd === 1" :span="1.5">
             <el-button type="info" plain icon="CopyDocument" :disabled="single" @click="handleCopy()">复制</el-button>
           </el-col>
 ${flowAuditToolbarHtml}
-          <el-col :span="1.5">
+          <el-col v-if="modelPerm.canImport === 1" :span="1.5">
             <el-button type="info" plain icon="Upload" @click="handleImport">导入</el-button>
           </el-col>
-          <el-col :span="1.5">
+          <el-col v-if="modelPerm.canExport === 1" :span="1.5">
             <el-dropdown @command="handleExport">
               <el-button type="warning" plain icon="Download">
                 导出<el-icon class="el-icon--right"><ArrowDown /></el-icon>
@@ -256,7 +256,7 @@ ${flowAuditToolbarHtml}
               </template>
             </el-dropdown>
           </el-col>
-          <el-col :span="1.5">
+          <el-col v-if="modelPerm.canEdit === 1" :span="1.5">
             <el-button type="primary" plain icon="Operation" @click="showBatchDialog = true">批量操作</el-button>
           </el-col>
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
@@ -268,7 +268,7 @@ ${tableColumnsHtml}
 ${flowColumnHtml}
           <el-table-column label="操作" fixed="right" align="center" class-name="small-padding fixed-width" width="280">
             <template #default="scope">
-              <el-button link type="primary" icon="View" @click="handleView(scope.row)">查看</el-button>
+              <el-button v-if="modelPerm.canView === 1" link type="primary" icon="View" @click="handleView(scope.row)">查看</el-button>
 ${opsButtonsHtml}
             </template>
           </el-table-column>
@@ -603,6 +603,40 @@ const previewTitle = ref("");
 const modelId = ref('${table.id}');
 const tableName = ref('${table.tableName}');
 const appId = ref(sessionStorage.getItem('App-Id'));
+// 默认无权，权限接口返回后再显示对应按钮
+const modelPerm = reactive({
+  loaded: false,
+  canList: 0,
+  canView: 0,
+  canAdd: 0,
+  canEdit: 0,
+  canDelete: 0,
+  canImport: 0,
+  canExport: 0
+});
+const loadModelPermission = async () => {
+  try {
+    const res = await request({
+      url: '/lowCode/modelRole/currentUserInfo/' + modelId.value,
+      method: 'get'
+    });
+    if (res.code === 200 && res.data) {
+      Object.keys(modelPerm).forEach((key) => {
+        if (key === 'loaded') return;
+        if (res.data[key] !== undefined && res.data[key] !== null) {
+          modelPerm[key] = Number(res.data[key]) === 1 ? 1 : 0;
+        }
+      });
+      if (res.data.canList == null) {
+        modelPerm.canList = Number(res.data.canView) === 1 ? 1 : 0;
+      }
+    }
+  } catch (e) {
+    console.error('加载模块权限失败:', e);
+  } finally {
+    modelPerm.loaded = true;
+  }
+};
 
 const importUploadUrl = computed(() => {
   const path = \`/lowCode/data/\${tableName.value}/import\`;
@@ -623,8 +657,9 @@ const { queryParams } = toRefs(data);
 
 ${optionsInit}
 
-onMounted(() => {
+onMounted(async () => {
   loadOptions();
+  await loadModelPermission();
   getList();
 });
 
@@ -765,10 +800,18 @@ const handleFilePreview = (file) => {
 };
 
 const handleAdd = () => {
+  if (!modelPerm.loaded || modelPerm.canAdd !== 1) {
+    ElMessage.warning('没有新增权限');
+    return;
+  }
   openForm('add', null, '新增');
 };
 
 const handleUpdate = (row) => {
+  if (!modelPerm.loaded || modelPerm.canEdit !== 1) {
+    ElMessage.warning('没有修改权限');
+    return;
+  }
   const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
   if (!id) {
     ElMessage.warning('请选择一条数据');
@@ -778,6 +821,10 @@ const handleUpdate = (row) => {
 };
 
 const handleCopy = (row) => {
+  if (!modelPerm.loaded || modelPerm.canAdd !== 1) {
+    ElMessage.warning('没有新增权限');
+    return;
+  }
   const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
   if (!id) {
     ElMessage.warning('请选择一条数据');
@@ -787,10 +834,18 @@ const handleCopy = (row) => {
 };
 
 const handleView = (row) => {
+  if (!modelPerm.loaded || modelPerm.canView !== 1) {
+    ElMessage.warning('没有查看详情权限');
+    return;
+  }
   openForm('view', row?.id, '查看');
 };
 
 const handleImport = () => {
+  if (!modelPerm.loaded || modelPerm.canImport !== 1) {
+    ElMessage.warning('没有导入权限');
+    return;
+  }
   importFile.value = null;
   uploadRef.value?.clearFiles?.();
   importDialogVisible.value = true;
@@ -815,6 +870,10 @@ const buildExportUrl = (mode) => {
 };
 
 const handleExport = (mode) => {
+  if (!modelPerm.loaded || modelPerm.canExport !== 1) {
+    ElMessage.warning('没有导出权限');
+    return;
+  }
   if (mode === 'selected') {
     if (ids.value.length === 0) {
       ElMessage.warning('请先勾选要导出的数据');
@@ -866,6 +925,10 @@ const handleImportSubmit = async () => {
 };
 
 const handleBatchSubmit = async () => {
+  if (!modelPerm.loaded || modelPerm.canEdit !== 1) {
+    ElMessage.warning('没有修改权限');
+    return;
+  }
   if (!batchForm.field || batchForm.value === '' || batchForm.value === undefined) {
     ElMessage.warning('请选择字段和值');
     return;
@@ -907,6 +970,10 @@ const handleBatchSubmit = async () => {
 ${flowSubmitLogic}
 
 const handleDelete = (row) => {
+  if (!modelPerm.loaded || modelPerm.canDelete !== 1) {
+    ElMessage.warning('没有删除权限');
+    return;
+  }
   const delIds = row?.id || ids.value.join(',');
   ElMessageBox.confirm('是否确认删除选中的数据项？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
     return request({ url: \`/lowCode/data/\${tableName.value}/\${delIds}\`, method: 'delete' });
@@ -1104,10 +1171,10 @@ function genSubTemplate(table, listCols, hasUpload) {
   return `<template>
   <div class="app-container" style="padding:20px">
     <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+      <el-col v-if="modelPerm.canAdd === 1" :span="1.5">
         <el-button type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>
       </el-col>
-      <el-col :span="1.5">
+      <el-col v-if="modelPerm.canDelete === 1" :span="1.5">
         <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button>
       </el-col>
       <right-toolbar @queryTable="getList"></right-toolbar>
@@ -1117,8 +1184,8 @@ function genSubTemplate(table, listCols, hasUpload) {
       <el-table-column type="selection" width="55" align="center" />
 ${columnsHtml}          <el-table-column label="操作" fixed="right" align="center" class-name="small-padding fixed-width" width="160">
             <template #default="scope">
-              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
+              <el-button v-if="modelPerm.canEdit === 1" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
+              <el-button v-if="modelPerm.canDelete === 1" link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
             </template>
           </el-table-column>
     </el-table>
@@ -1151,7 +1218,7 @@ const loadOptions = async () => {
 ${optionsLoad}
 };
 ` : '';
-  const onMountedBody = hasRemote ? `  loadOptions();\n  getList();` : `  getList();`;
+  const onMountedBody = hasRemote ? `  loadOptions();` : '';
 
   const getLabelFn = hasRemote ? `
 const getLabel = (options, value) => {
@@ -1226,6 +1293,37 @@ ${previewState}
 const modelId = ref('${table.id}');
 const tableName = ref('${table.tableName}');
 const appId = ref(sessionStorage.getItem('App-Id'));
+// 默认无权，权限接口返回后再显示对应按钮
+const modelPerm = reactive({
+  loaded: false,
+  canList: 0,
+  canAdd: 0,
+  canEdit: 0,
+  canDelete: 0
+});
+const loadModelPermission = async () => {
+  try {
+    const res = await request({
+      url: '/lowCode/modelRole/currentUserInfo/' + modelId.value,
+      method: 'get'
+    });
+    if (res.code === 200 && res.data) {
+      Object.keys(modelPerm).forEach((key) => {
+        if (key === 'loaded') return;
+        if (res.data[key] !== undefined && res.data[key] !== null) {
+          modelPerm[key] = Number(res.data[key]) === 1 ? 1 : 0;
+        }
+      });
+      if (res.data.canList == null) {
+        modelPerm.canList = Number(res.data.canView) === 1 ? 1 : 0;
+      }
+    }
+  } catch (e) {
+    console.error('加载模块权限失败:', e);
+  } finally {
+    modelPerm.loaded = true;
+  }
+};
 
 const data = reactive({
   queryParams: {
@@ -1237,8 +1335,10 @@ const { queryParams } = toRefs(data);
 
 ${optionsInit}
 
-onMounted(() => {
+onMounted(async () => {
 ${onMountedBody}
+  await loadModelPermission();
+  getList();
 });
 ${loadOptionsFn}
 const getList = () => {
@@ -1289,10 +1389,18 @@ const getFormPath = () => {
 };
 ${getLabelFn}${filePreviewFn}
 const handleAdd = () => {
+  if (!modelPerm.loaded || modelPerm.canAdd !== 1) {
+    ElMessage.warning('没有新增权限');
+    return;
+  }
   openForm('add', null);
 };
 
 const handleUpdate = (row) => {
+  if (!modelPerm.loaded || modelPerm.canEdit !== 1) {
+    ElMessage.warning('没有修改权限');
+    return;
+  }
   const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
   if (!id) {
     ElMessage.warning('请选择一条数据');
@@ -1302,6 +1410,10 @@ const handleUpdate = (row) => {
 };
 
 const handleDelete = (row) => {
+  if (!modelPerm.loaded || modelPerm.canDelete !== 1) {
+    ElMessage.warning('没有删除权限');
+    return;
+  }
   const delIds = row?.id || ids.value.join(',');
   ElMessageBox.confirm('是否确认删除选中的数据项？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
     return request({ url: \`/lowCode/data/\${tableName.value}/\${delIds}\`, method: 'delete' });

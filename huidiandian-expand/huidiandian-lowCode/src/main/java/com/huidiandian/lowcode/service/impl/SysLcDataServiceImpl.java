@@ -340,7 +340,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     public TableDataInfo selectList(String tableName, Map<String, Object> queryParams) {
         SysLcModelTable table = sysLcModelService.getModelTableByTableName(tableName);
         Long modelId = table.getId();
-        sysLcModelRoleService.checkModelPermission(modelId, "view");
+        sysLcModelRoleService.checkModelPermission(modelId, "list");
 
         String dataScopeSql = buildDataScopeSql(modelId);
         if (StringUtils.isNotEmpty(dataScopeSql)) {
@@ -448,6 +448,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     public long selectCount(String tableName, Map<String, Object> queryParams) {
         SysLcModelTable table = sysLcModelService.getModelTableByTableName(tableName);
         Long modelId = table.getId();
+        sysLcModelRoleService.checkModelPermission(modelId, "list");
         String dataScopeSql = buildDataScopeSql(modelId);
         if (StringUtils.isNotEmpty(dataScopeSql)) {
             queryParams.put("dataScopeSql", dataScopeSql);
@@ -1574,6 +1575,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             if (table == null) {
                 throw new ServiceException("模型不存在");
             }
+            sysLcModelRoleService.checkModelPermission(table.getId(), "export");
             List<SysLcModelColumn> columns = sysLcModelService.selectModelColumnList(table.getId())
                     .stream()
                     .filter(c -> Integer.valueOf(1).equals(c.getIsList()))
@@ -1622,6 +1624,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                     .replaceAll("\\+", "%20");
             response.setHeader("Content-disposition", "attachment;filename*=utf-8''" + fileName + ".xlsx");
             FastExcel.write(response.getOutputStream()).head(head).sheet("数据").doWrite(dataRows);
+        } catch (ServiceException e) {
+            throw e;
         } catch (Exception e) {
             log.error("导出低代码数据失败", e);
             throw new ServiceException("导出失败: " + e.getMessage());
@@ -1635,6 +1639,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             if (table == null) {
                 throw new ServiceException("模型不存在");
             }
+            sysLcModelRoleService.checkModelPermission(table.getId(), "import");
             List<SysLcModelColumn> columns = sysLcModelService.selectModelColumnList(table.getId())
                     .stream()
                     .filter(c -> Integer.valueOf(1).equals(c.getIsList()))
@@ -1652,6 +1657,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             String fileName = URLEncoder.encode(moduleName + "导入模板", "UTF-8").replaceAll("\\+", "%20");
             response.setHeader("Content-disposition", "attachment;filename*=utf-8''" + fileName + ".xlsx");
             FastExcel.write(response.getOutputStream()).head(head).sheet("导入模板").doWrite(Collections.emptyList());
+        } catch (ServiceException e) {
+            throw e;
         } catch (Exception e) {
             log.error("下载低代码导入模板失败", e);
             throw new ServiceException("下载导入模板失败: " + e.getMessage());
@@ -1665,6 +1672,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             if (table == null) {
                 throw new ServiceException("模型不存在");
             }
+            sysLcModelRoleService.checkModelPermission(table.getId(), "import");
             List<SysLcModelColumn> columns = sysLcModelService.selectModelColumnList(table.getId())
                     .stream()
                     .filter(c -> Integer.valueOf(1).equals(c.getIsList()))
@@ -1752,6 +1760,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
             insertDataBatch(tableName, importList);
             return AjaxResult.success("导入成功，共 " + importList.size() + " 条记录");
+        } catch (ServiceException e) {
+            throw e;
         } catch (Exception e) {
             log.error("导入低代码数据失败", e);
             return AjaxResult.error("导入异常: " + e.getMessage());

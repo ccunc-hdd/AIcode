@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-relate-form-list-container" :class="{ 'is-nav-top': useTopNav }" v-loading="loading">
+  <div class="lc-relate-form-list-container" :class="[{ 'is-nav-top': useTopNav }, customClass]" :style="customStyle" v-loading="loading">
     <div v-if="fieldConfigs.length > 0" class="relate-split-layout" :class="{ 'is-nav-top': useTopNav }">
       <!-- 嵌套/顶部：横向分组菜单；点击分组展开并切到该组首个模块 -->
       <aside v-if="useTopNav" class="relate-nav-panel relate-nav-panel--top">
@@ -129,6 +129,8 @@ import { getRelateFields } from '@/api/lowCode/model';
 const RELATE_FORM_LIST_NEST_KEY = 'lcRelateFormListNestDepth';
 
 const props = defineProps({
+  customClass: { type: String, default: '' },
+  customStyle: { type: [String, Object], default: '' },
   // 主表物理名
   tableName: {
     type: String,

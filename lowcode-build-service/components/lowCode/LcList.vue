@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-list-container" :class="`layout-${layoutMode}`">
+  <div class="lc-list-container" :class="[`layout-${layoutMode}`, customClass]" :style="customStyle">
     <div class="lc-list-layout">
       <!-- 0. 左侧分类/部门组织树 -->
         <div 
@@ -126,28 +126,28 @@
         <div v-if="showToolbar" class="table-toolbar">
           <div class="toolbar-left-actions">
             <slot name="toolbar" :selectedRows="api.selectedRows">
-              <el-button type="primary" icon="Plus" @click="api.handleAdd" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('add')">
+              <el-button type="primary" icon="Plus" @click="api.handleAdd" v-if="canOperate && api.hasToolbarPermission('add') && api.getButtonTypes(api.normalizedToolbarButtons).includes('add')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'add')?.label || '新增' }}
               </el-button>
-              <el-button type="primary" plain icon="DocumentCopy" :disabled="api.selectedRows.length !== 1" @click="api.handleToolbarCopy" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('copy')">
+              <el-button type="primary" plain icon="DocumentCopy" :disabled="api.selectedRows.length !== 1" @click="api.handleToolbarCopy" v-if="canOperate && api.hasToolbarPermission('copy') && api.getButtonTypes(api.normalizedToolbarButtons).includes('copy')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'copy')?.label || '复制' }}
               </el-button>
-              <el-button type="danger" icon="Delete" :disabled="api.selectedRows.length === 0" @click="api.handleBatchDelete" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchDelete')">
+              <el-button type="danger" icon="Delete" :disabled="api.selectedRows.length === 0" @click="api.handleBatchDelete" v-if="canOperate && api.hasToolbarPermission('batchDelete') && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchDelete')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'batchDelete')?.label || '批量删除' }}
               </el-button>
-              <el-button type="success" plain icon="Promotion" :disabled="api.selectedRows.length === 0" @click="api.handleBatchSubmitReview" v-if="canOperate && api.hasAuditStatus && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchSubmitReview')">
+              <el-button type="success" plain icon="Promotion" :disabled="api.selectedRows.length === 0" @click="api.handleBatchSubmitReview" v-if="canOperate && api.hasToolbarPermission('batchSubmitReview') && api.hasAuditStatus && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchSubmitReview')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'batchSubmitReview')?.label || '批量提审' }}
               </el-button>
-              <el-button type="warning" plain icon="Checked" :disabled="api.selectedRows.length === 0" @click="api.handleBatchAudit" v-if="canOperate && api.hasAuditStatus && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchAudit')">
+              <el-button type="warning" plain icon="Checked" :disabled="api.selectedRows.length === 0" @click="api.handleBatchAudit" v-if="canOperate && api.hasToolbarPermission('batchAudit') && api.hasAuditStatus && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchAudit')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'batchAudit')?.label || '批量审核' }}
               </el-button>
-              <el-button type="info" plain icon="Upload" @click="api.handleImport" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('import')">
+              <el-button type="info" plain icon="Upload" @click="api.handleImport" v-if="canOperate && api.hasToolbarPermission('import') && api.getButtonTypes(api.normalizedToolbarButtons).includes('import')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'import')?.label || '导入' }}
               </el-button>
-              <el-button type="warning" icon="Download" @click="api.handleExport" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('export')">
+              <el-button type="warning" icon="Download" @click="api.handleExport" v-if="canOperate && api.hasToolbarPermission('export') && api.getButtonTypes(api.normalizedToolbarButtons).includes('export')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'export')?.label || '导出' }}
               </el-button>
-              <el-button type="primary" plain icon="Operation" @click="api.showBatchDialog = true" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchEdit')">
+              <el-button type="primary" plain icon="Operation" @click="api.showBatchDialog = true" v-if="canOperate && api.hasToolbarPermission('batchEdit') && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchEdit')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'batchEdit')?.label || '批量修改' }}
               </el-button>
             </slot>
@@ -167,45 +167,51 @@
               style="margin-bottom: 20px;"
             >
               <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': api.isSelected(row) }">
-                <div class="card-content-click-area" @click="api.handleCardClick(row)" @dblclick.stop="canOperate && api.shouldShowRowButton('edit', row) && api.handleEdit(row)">
-                  <div class="card-header-title">
-                    {{ api.listColumns.length > 0 ? (api.isOptionsField(api.listColumns[0]) ? api.getLabel(api.fieldOptions[api.listColumns[0].columnName], row[api.listColumns[0].columnName]) : (row[api.listColumns[0].columnName] !== null ? row[api.listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
-                  </div>
-                  <div class="card-fields">
-                    <div v-for="col in api.listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line">
-                      <span class="card-field-label">{{ col.columnComment }}: </span>
-                      <span class="card-field-value">
-                        <span v-if="api.isOptionsField(col)">{{ api.getLabel(api.fieldOptions[col.columnName], row[col.columnName]) }}</span>
-                        <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
-                      </span>
+                <slot name="card" :row="row" :columns="api.listColumns">
+                  <slot :row="row" :columns="api.listColumns">
+                    <div class="card-content-click-area" @click="api.handleCardClick(row)" @dblclick.stop="canOperate && api.shouldShowRowButton('edit', row) && api.handleEdit(row)">
+                      <div class="card-header-title">
+                        {{ api.listColumns.length > 0 ? (api.isOptionsField(api.listColumns[0]) ? api.getLabel(api.fieldOptions[api.listColumns[0].columnName], row[api.listColumns[0].columnName]) : (row[api.listColumns[0].columnName] !== null ? row[api.listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
+                      </div>
+                      <div class="card-fields">
+                        <div v-for="col in api.listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line">
+                          <span class="card-field-label">{{ col.columnComment }}: </span>
+                          <span class="card-field-value">
+                            <span v-if="api.isOptionsField(col)">{{ api.getLabel(api.fieldOptions[col.columnName], row[col.columnName]) }}</span>
+                            <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  </slot>
+                </slot>
                 <!-- 行操作固定落在卡片底部 .card-actions -->
                 <div v-if="hasCardActions" class="card-actions">
                   <slot name="operation" :row="row">
-                    <el-button
-                      v-if="canOperate && api.shouldShowRowButton('edit', row)"
-                      type="primary"
-                      plain
-                      size="small"
-                      icon="Edit"
-                      @click.stop="api.handleEdit(row)"
-                    >
-                      修改
-                    </el-button>
-                    <template v-for="btn in api.normalizedRowButtons" :key="btn.type || btn">
+                    <slot name="action" :row="row">
                       <el-button
-                        v-if="(btn.type || btn) !== 'edit' && api.shouldShowRowButton(btn.type || btn, row)"
-                        link
-                        :type="api.getButtonType(btn.type || btn)"
-                        :icon="api.getButtonIcon(btn.type || btn)"
-                        :title="btn.label || api.getDefaultLabel(btn.type || btn)"
-                        @click.stop="api.handleRowAction(btn.type || btn, row)"
+                        v-if="canOperate && api.shouldShowRowButton('edit', row)"
+                        type="primary"
+                        plain
+                        size="small"
+                        icon="Edit"
+                        @click.stop="api.handleEdit(row)"
                       >
-                        {{ btn.label || api.getDefaultLabel(btn.type || btn) }}
+                        修改
                       </el-button>
-                    </template>
+                      <template v-for="btn in api.normalizedRowButtons" :key="btn.type || btn">
+                        <el-button
+                          v-if="(btn.type || btn) !== 'edit' && api.shouldShowRowButton(btn.type || btn, row)"
+                          link
+                          :type="api.getButtonType(btn.type || btn)"
+                          :icon="api.getButtonIcon(btn.type || btn)"
+                          :title="btn.label || api.getDefaultLabel(btn.type || btn)"
+                          @click.stop="api.handleRowAction(btn.type || btn, row)"
+                        >
+                          {{ btn.label || api.getDefaultLabel(btn.type || btn) }}
+                        </el-button>
+                      </template>
+                    </slot>
                   </slot>
                 </div>
               </el-card>
@@ -446,6 +452,8 @@ import DynamicRenderer from './DynamicRenderer.vue'
 import { createLcListRuntime } from './createLcListRuntime'
 
 const props = defineProps({
+  customClass: { type: String, default: '' },
+  customStyle: { type: [String, Object], default: '' },
   tableName: { type: String, default: '' },
   serviceCode: { type: String, default: '' },
   formPath: { type: String, default: '' },
@@ -516,7 +524,7 @@ const api = createLcListRuntime({
 })
 
 const hasCardActions = computed(() => {
-  if (slots.operation) return true
+  if (slots.operation || slots.action) return true
   if (props.showOperations) return true
   const buttons = props.rowButtons
   if (!buttons || !Array.isArray(buttons)) return true

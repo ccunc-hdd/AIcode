@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-audit-record" v-loading="loading">
+  <div class="lc-audit-record" :class="customClass" :style="customStyle" v-loading="loading">
     <el-scrollbar v-if="auditList.length > 0">
       <el-timeline style="padding: 15px 10px;">
         <el-timeline-item
@@ -36,6 +36,8 @@ import { ref, watch, onMounted } from 'vue'
 import request from '@/utils/request'
 
 const props = defineProps({
+  customClass: { type: String, default: '' },
+  customStyle: { type: [String, Object], default: '' },
   // 流程实例 ID
   instanceId: {
     type: [String, Number],

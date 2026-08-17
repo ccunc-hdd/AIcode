@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-gantt-container" v-loading="loading">
+  <div class="lc-gantt-container" :class="customClass" :style="customStyle" v-loading="loading">
     <!-- 顶部工具栏 -->
     <div v-if="showToolbar" class="gantt-toolbar">
       <div class="toolbar-left">
@@ -80,6 +80,8 @@ import DynamicRenderer from './DynamicRenderer.vue'
  * @event task-click 点击甘特图任务时触发，payload: { task, allTasks }
  */
 const props = defineProps({
+  customClass: { type: String, default: '' },
+  customStyle: { type: [String, Object], default: '' },
   tableName: { type: String, default: '' },
   serviceCode: { type: String, default: '' },
   formPath: { type: String, default: '' },

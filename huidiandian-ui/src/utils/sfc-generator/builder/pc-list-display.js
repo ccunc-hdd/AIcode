@@ -638,31 +638,31 @@ function buildQueryControlHtml(item, bindPrefix) {
 }
 
 function genToolbarHtml(isFlow) {
-  const flowAuditHtml = isFlow ? `<el-col :span="1.5"><el-button type="success" plain icon="Promotion" :disabled="multiple" @click="handleBatchSubmitReview">批量提审</el-button></el-col>
-          <el-col :span="1.5"><el-button type="warning" plain icon="Checked" :disabled="multiple" @click="handleBatchAudit">批量审核</el-button></el-col>` : '';
-  return `<el-col :span="1.5"><el-button type="primary" plain icon="Plus" @click="handleAdd">新增</el-button></el-col>
-          <el-col :span="1.5"><el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate()">修改</el-button></el-col>
-          <el-col :span="1.5"><el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button></el-col>
-          <el-col :span="1.5"><el-button type="info" plain icon="CopyDocument" :disabled="single" @click="handleCopy()">复制</el-button></el-col>
+  const flowAuditHtml = isFlow ? `<el-col :span="1.5"><el-button type="success" plain icon="Promotion" :disabled="multiple" @click="handleBatchSubmitReview" v-if="modelPerm.canEdit === 1">批量提审</el-button></el-col>
+          <el-col :span="1.5"><el-button type="warning" plain icon="Checked" :disabled="multiple" @click="handleBatchAudit" v-if="modelPerm.canEdit === 1">批量审核</el-button></el-col>` : '';
+  return `<el-col :span="1.5" v-if="modelPerm.canAdd === 1"><el-button type="primary" plain icon="Plus" @click="handleAdd">新增</el-button></el-col>
+          <el-col :span="1.5" v-if="modelPerm.canEdit === 1"><el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate()">修改</el-button></el-col>
+          <el-col :span="1.5" v-if="modelPerm.canDelete === 1"><el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button></el-col>
+          <el-col :span="1.5" v-if="modelPerm.canAdd === 1"><el-button type="info" plain icon="CopyDocument" :disabled="single" @click="handleCopy()">复制</el-button></el-col>
 ${flowAuditHtml}
-          <el-col :span="1.5"><el-button type="info" plain icon="Upload" @click="handleImport">导入</el-button></el-col>
-          <el-col :span="1.5"><el-dropdown @command="handleExport"><el-button type="warning" plain icon="Download">导出<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button><template #dropdown><el-dropdown-menu><el-dropdown-item command="selected" :disabled="multiple">导出所选</el-dropdown-item><el-dropdown-item command="all">导出全部</el-dropdown-item></el-dropdown-menu></template></el-dropdown></el-col>
-          <el-col :span="1.5"><el-button type="primary" plain icon="Operation" @click="showBatchDialog = true">批量操作</el-button></el-col>
+          <el-col :span="1.5" v-if="modelPerm.canImport === 1"><el-button type="info" plain icon="Upload" @click="handleImport">导入</el-button></el-col>
+          <el-col :span="1.5" v-if="modelPerm.canExport === 1"><el-dropdown @command="handleExport"><el-button type="warning" plain icon="Download">导出<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button><template #dropdown><el-dropdown-menu><el-dropdown-item command="selected" :disabled="multiple">导出所选</el-dropdown-item><el-dropdown-item command="all">导出全部</el-dropdown-item></el-dropdown-menu></template></el-dropdown></el-col>
+          <el-col :span="1.5" v-if="modelPerm.canEdit === 1"><el-button type="primary" plain icon="Operation" @click="showBatchDialog = true">批量操作</el-button></el-col>
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>`;
 }
 
 function genNormalOpsHtml() {
-  return `<el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-              <el-button link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
-              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>`;
+  return `<el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="modelPerm.canEdit === 1">修改</el-button>
+              <el-button link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)" v-if="modelPerm.canAdd === 1">复制</el-button>
+              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="modelPerm.canDelete === 1">删除</el-button>`;
 }
 
 function genFlowOpsHtml() {
-  return `<el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">修改</el-button>
-              <el-button link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
-              <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="scope.row.audit_status == '0' || !scope.row.audit_status">提交审核</el-button>
-              <el-button link type="warning" icon="Checked" @click="handleAudit(scope.row)" v-if="scope.row.audit_status == '1'">审核</el-button>
-              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">删除</el-button>`;
+  return `<el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="modelPerm.canEdit === 1 && !['1', '2'].includes(scope.row.audit_status)">修改</el-button>
+              <el-button link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)" v-if="modelPerm.canAdd === 1">复制</el-button>
+              <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="modelPerm.canEdit === 1 && (scope.row.audit_status == '0' || !scope.row.audit_status)">提交审核</el-button>
+              <el-button link type="warning" icon="Checked" @click="handleAudit(scope.row)" v-if="modelPerm.canEdit === 1 && scope.row.audit_status == '1'">审核</el-button>
+              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="modelPerm.canDelete === 1 && !['1', '2'].includes(scope.row.audit_status)">删除</el-button>`;
 }
 
 function genFlowColumnHtml() {
@@ -1111,7 +1111,6 @@ import { useRouter } from 'vue-router';
 import request from '@/utils/request';
 import useMetadataStore from '@/store/modules/metadata';
 import zhCnLocale from '@fullcalendar/core/locales/zh-cn';
-import zhCnLocale from '@fullcalendar/core/locales/zh-cn';
 
 const metadataStore = useMetadataStore();
 const router = useRouter();
@@ -1162,6 +1161,25 @@ const galleryIndex = ref(0);
 const modelId = ref('${table.id}');
 const tableName = ref('${table.tableName}');
 const appId = ref(sessionStorage.getItem('App-Id'));
+// 默认无权，权限加载完成后再显示按钮
+const modelPerm = reactive({ canList: 0, canView: 0, canAdd: 0, canEdit: 0, canDelete: 0, canImport: 0, canExport: 0 });
+const loadModelPermission = async () => {
+  try {
+    const res = await request({ url: '/lowCode/modelRole/currentUserInfo/' + modelId.value, method: 'get' });
+    if (res.code === 200 && res.data) {
+      Object.keys(modelPerm).forEach((key) => {
+        if (res.data[key] !== undefined && res.data[key] !== null) {
+          modelPerm[key] = Number(res.data[key]) === 1 ? 1 : 0;
+        }
+      });
+      if (res.data.canList == null) {
+        modelPerm.canList = Number(res.data.canView) === 1 ? 1 : 0;
+      }
+    }
+  } catch (e) {
+    console.error('加载模块权限失败:', e);
+  }
+};
 
 // === 查询参数 ===
 const data = reactive({
@@ -1259,7 +1277,7 @@ const importUploadUrl = computed(() => {
 
 onMounted(() => {
   loadOptions();
-  getList();
+  loadModelPermission().finally(() => getList());
 });
 
 ${treeWatch}
@@ -1371,18 +1389,26 @@ const handleFilePreview = (file) => {
   previewOpen.value = true;
 };
 
-const handleAdd = () => { openForm("add", null, "新增"); };
+const handleAdd = () => {
+  if (modelPerm.canAdd !== 1) { ElMessage.warning('没有新增权限'); return; }
+  openForm("add", null, "新增");
+};
 const handleUpdate = (row) => {
+  if (modelPerm.canEdit !== 1) { ElMessage.warning('没有修改权限'); return; }
   const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
   if (!id) { ElMessage.warning("请选择一条数据"); return; }
   openForm("edit", id, "修改");
 };
 const handleCopy = (row) => {
+  if (modelPerm.canAdd !== 1) { ElMessage.warning('没有新增权限'); return; }
   const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
   if (!id) { ElMessage.warning("请选择一条数据"); return; }
   openForm("copy", id, "复制");
 };
-const handleView = (row) => { openForm("view", row?.id, "查看"); };
+const handleView = (row) => {
+  if (modelPerm.canView !== 1) { ElMessage.warning('没有查看详情权限'); return; }
+  openForm("view", row?.id, "查看");
+};
 
 const buildExportUrl = (mode) => {
   const params = new URLSearchParams();
@@ -1397,11 +1423,13 @@ const buildExportUrl = (mode) => {
 };
 
 const handleExport = (mode) => {
+  if (modelPerm.canExport !== 1) { ElMessage.warning("没有导出权限"); return; }
   if (mode === "selected" && ids.value.length === 0) { ElMessage.warning("请先勾选要导出的数据"); return; }
   window.open(buildExportUrl(mode), "_blank");
 };
 
 const handleImport = () => {
+  if (modelPerm.canImport !== 1) { ElMessage.warning("没有导入权限"); return; }
   importFile.value = null;
   uploadRef.value?.clearFiles?.();
   importDialogVisible.value = true;
@@ -1429,6 +1457,7 @@ const handleImportSubmit = async () => {
 };
 
 const handleBatchSubmit = async () => {
+  if (modelPerm.canEdit !== 1) { ElMessage.warning("没有修改权限"); return; }
   if (!batchForm.field || batchForm.value === "" || batchForm.value === undefined) { ElMessage.warning("请选择字段和值"); return; }
   let targetIds = [];
   if (batchForm.scope === "selected") {
@@ -1450,6 +1479,7 @@ const handleBatchSubmit = async () => {
 ${flowSubmitLogic}
 
 const handleDelete = (row) => {
+  if (modelPerm.canDelete !== 1) { ElMessage.warning("没有删除权限"); return; }
   const delIds = row?.id || ids.value.join(",");
   ElMessageBox.confirm("是否确认删除选中的数据项？", "提示", { confirmButtonText: "确定", cancelButtonText: "取消", type: "warning" }).then(() => {
     return request({ url: "/lowCode/data/" + tableName.value + "/" + delIds, method: "delete" });

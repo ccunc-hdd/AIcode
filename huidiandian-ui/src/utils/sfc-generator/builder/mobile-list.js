@@ -36,7 +36,7 @@ function genTemplate(table, columns, bizListCols, mainCol, labelCols, queryCol) 
   const fallbackLabel = labelCols.length === 0 ? `            <div class="custom-label">ID: {{ item.id }}</div>\n` : '';
 
   const flowButtonHtml = isFlow 
-    ? `              <van-button v-if="item.audit_status == '0' || !item.audit_status" size="mini" type="success" plain @click="handleSubmit(item)">提交审核</van-button>\n`
+    ? `              <van-button v-if="modelPerm.canEdit === 1 && (item.audit_status == '0' || !item.audit_status)" size="mini" type="success" plain @click="handleSubmit(item)">提交审核</van-button>\n`
     : '';
 
   return `<template>
@@ -53,15 +53,15 @@ ${labelHtml}
 ${fallbackLabel}          </template>
           <template #value>
             <div class="item-ops" @click.stop>
-              <van-button size="mini" type="primary" plain @click="handleUpdate(item)">修改</van-button>
-              <van-button size="mini" type="danger" plain @click="handleDelete(item)">删除</van-button>
+              <van-button v-if="modelPerm.canEdit === 1" size="mini" type="primary" plain @click="handleUpdate(item)">修改</van-button>
+              <van-button v-if="modelPerm.canDelete === 1" size="mini" type="danger" plain @click="handleDelete(item)">删除</van-button>
 ${flowButtonHtml}            </div>
           </template>
         </van-cell>
       </van-list>
     </van-pull-refresh>
     
-    <van-button icon="plus" type="primary" round class="add-btn" @click="handleAdd" />
+    <van-button v-if="modelPerm.canAdd === 1" icon="plus" type="primary" round class="add-btn" @click="handleAdd" />
 
     <!-- 侧边栏表单 -->
     <van-popup v-model:show="showDetail" position="right" closeable :style="{ width: '100%', height: '100%' }">
@@ -138,14 +138,48 @@ const currentId = ref(null);
 const formMode = ref('view');
 
 const tableName = '${table.tableName}';
+const modelId = '${table.id}';
+// 默认无权，权限加载完成后再显示按钮
+const modelPerm = reactive({
+  loaded: false,
+  canList: 0,
+  canView: 0,
+  canAdd: 0,
+  canEdit: 0,
+  canDelete: 0
+});
+const loadModelPermission = async () => {
+  try {
+    const res = await request({
+      url: '/lowCode/modelRole/currentUserInfo/' + modelId,
+      method: 'get'
+    });
+    if (res.code === 200 && res.data) {
+      Object.keys(modelPerm).forEach((key) => {
+        if (key === 'loaded') return;
+        if (res.data[key] !== undefined && res.data[key] !== null) {
+          modelPerm[key] = Number(res.data[key]) === 1 ? 1 : 0;
+        }
+      });
+      if (res.data.canList == null) {
+        modelPerm.canList = Number(res.data.canView) === 1 ? 1 : 0;
+      }
+    }
+  } catch (e) {
+    console.error('加载模块权限失败:', e);
+  } finally {
+    modelPerm.loaded = true;
+  }
+};
 
 const confirmVisible = ref(false);
 const confirmMsg = ref('');
 const confirmAction = ref(null);
 
-onMounted(() => {
+onMounted(async () => {
   const appId = sessionStorage.getItem('App-Id');
 ${optionsLoad}
+  await loadModelPermission();
   onRefresh();
 });
 
@@ -180,24 +214,40 @@ const onRefresh = () => {
 };
 
 const handleAdd = () => {
+  if (!modelPerm.loaded || modelPerm.canAdd !== 1) {
+    vant.showToast('没有新增权限');
+    return;
+  }
   currentId.value = null;
   formMode.value = 'add';
   showDetail.value = true;
 };
 
 const handleView = (item) => {
+  if (!modelPerm.loaded || modelPerm.canView !== 1) {
+    vant.showToast('没有查看详情权限');
+    return;
+  }
   currentId.value = item.id;
   formMode.value = 'view';
   showDetail.value = true;
 };
 
 const handleUpdate = (item) => {
+  if (!modelPerm.loaded || modelPerm.canEdit !== 1) {
+    vant.showToast('没有修改权限');
+    return;
+  }
   currentId.value = item.id;
   formMode.value = 'edit';
   showDetail.value = true;
 };
 
 const handleDelete = (item) => {
+  if (!modelPerm.loaded || modelPerm.canDelete !== 1) {
+    vant.showToast('没有删除权限');
+    return;
+  }
   confirmMsg.value = '确定要删除该数据吗？';
   confirmAction.value = async () => {
     const res = await request({ url: \`/lowCode/data/\${tableName}/\${item.id}\`, method: 'delete' });

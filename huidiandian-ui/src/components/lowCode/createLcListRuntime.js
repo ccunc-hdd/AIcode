@@ -225,10 +225,45 @@ export function createLcListRuntime(opts = {}) {
     return !!(o('tableName') || o('formPath'))
   })
 
+  // 模块操作权限（列表/详情/增删改等）
+  // 默认无权：权限加载完成前不展示操作按钮，避免短暂闪出无权入口
+  const modelPermission = reactive({
+    loaded: false,
+    canList: 0,
+    canView: 0,
+    canAdd: 0,
+    canEdit: 0,
+    canDelete: 0,
+    canDownload: 0,
+    canPreview: 0,
+    canImport: 0,
+    canExport: 0
+  })
+  const TOOLBAR_ACTION_PERM = {
+    add: 'canAdd',
+    copy: 'canAdd',
+    edit: 'canEdit',
+    batchEdit: 'canEdit',
+    batchDelete: 'canDelete',
+    import: 'canImport',
+    export: 'canExport',
+    batchSubmitReview: 'canEdit',
+    batchAudit: 'canEdit',
+    view: 'canView'
+  }
+  const hasModelAction = (action) => {
+    if (!modelPermission.loaded) return false
+    const field = TOOLBAR_ACTION_PERM[action]
+    if (!field) return false
+    return Number(modelPermission[field]) === 1
+  }
+  const hasToolbarPermission = (type) => hasModelAction(type)
+
   // 判断行按钮是否应该显示
   const shouldShowRowButton = (type, row) => {
-    if (type === 'view') return true
+    if (type === 'view') return hasModelAction('view')
     if (!canOperate.value) return false
+    if (!hasModelAction(type)) return false
     if (type === 'edit' || type === 'delete') {
       if (hasAuditStatus.value && ['1', '2'].includes(row.audit_status)) {
         return false
@@ -752,10 +787,34 @@ export function createLcListRuntime(opts = {}) {
   }
   
   // 工具栏/操作列行为抛出
-  const handleAdd = () => openForm('add')
-  const handleView = (row) => openForm('view', row)
-  const handleEdit = (row) => openForm('edit', row)
-  const handleCopy = (row) => openForm('copy', row)
+  const handleAdd = () => {
+    if (!hasModelAction('add')) {
+      ElMessage.warning('没有新增权限')
+      return
+    }
+    openForm('add')
+  }
+  const handleView = (row) => {
+    if (!hasModelAction('view')) {
+      ElMessage.warning('没有查看详情权限')
+      return
+    }
+    openForm('view', row)
+  }
+  const handleEdit = (row) => {
+    if (!hasModelAction('edit')) {
+      ElMessage.warning('没有修改权限')
+      return
+    }
+    openForm('edit', row)
+  }
+  const handleCopy = (row) => {
+    if (!hasModelAction('copy')) {
+      ElMessage.warning('没有新增权限')
+      return
+    }
+    openForm('copy', row)
+  }
   const handleToolbarCopy = () => {
     if (selectedRows.value.length === 1) {
       handleCopy(selectedRows.value[0])
@@ -764,6 +823,10 @@ export function createLcListRuntime(opts = {}) {
   
   // 行数据单条删除逻辑
   const handleDelete = async (row) => {
+    if (!hasModelAction('delete')) {
+      ElMessage.warning('没有删除权限')
+      return
+    }
     const actionTable = getActionTableName()
     if (!row.id || !actionTable) return
     try {
@@ -787,6 +850,10 @@ export function createLcListRuntime(opts = {}) {
   
   // 批量数据删除逻辑
   const handleBatchDelete = async () => {
+    if (!hasModelAction('batchDelete')) {
+      ElMessage.warning('没有删除权限')
+      return
+    }
     const actionTable = getActionTableName()
     if (selectedRows.value.length === 0) {
       ElMessage.warning('请先勾选要删除的数据')
@@ -820,6 +887,10 @@ export function createLcListRuntime(opts = {}) {
   
   // 导出文件操作
   const handleExport = () => {
+    if (!hasModelAction('export')) {
+      ElMessage.warning('没有导出权限')
+      return
+    }
     const actionTable = getActionTableName()
     if (!actionTable) {
       ElMessage.warning('未配置表名，无法导出')
@@ -878,6 +949,7 @@ export function createLcListRuntime(opts = {}) {
     }
   
   onMounted(async () => {
+    await loadModelPermission()
     const staticColumns = o('staticColumns')
     if (staticColumns && Array.isArray(staticColumns)) {
       loading.value = true
@@ -964,6 +1036,10 @@ export function createLcListRuntime(opts = {}) {
   })
   
   const handleImport = () => {
+    if (!hasModelAction('import')) {
+      ElMessage.warning('没有导入权限')
+      return
+    }
     importFile.value = null
     uploadRef.value?.clearFiles?.()
     importDialogVisible.value = true
@@ -1090,6 +1166,36 @@ export function createLcListRuntime(opts = {}) {
       console.error('获取模型信息失败:', e)
     }
     return null
+  }
+
+  const loadModelPermission = async () => {
+    try {
+      const modelId = await getModelId()
+      if (!modelId) {
+        modelPermission.loaded = true
+        return
+      }
+      const res = await request({
+        url: `/lowCode/modelRole/currentUserInfo/${modelId}`,
+        method: 'get'
+      })
+      if (res.code === 200 && res.data) {
+        const perm = res.data
+        Object.keys(modelPermission).forEach((key) => {
+          if (key === 'loaded') return
+          if (perm[key] !== undefined && perm[key] !== null) {
+            modelPermission[key] = Number(perm[key]) === 1 ? 1 : 0
+          }
+        })
+        if (perm.canList == null) {
+          modelPermission.canList = Number(perm.canView) === 1 ? 1 : 0
+        }
+      }
+    } catch (e) {
+      console.error('加载模块权限失败:', e)
+    } finally {
+      modelPermission.loaded = true
+    }
   }
   
   const showBatchFlowResult = (res, actionLabel) => {
@@ -1334,6 +1440,9 @@ export function createLcListRuntime(opts = {}) {
     getButtonType,
     getButtonIcon,
     shouldShowRowButton,
+    hasToolbarPermission,
+    hasModelAction,
+    modelPermission,
     handleRowAction,
     canOperate,
     // #region unpack-feature:tree

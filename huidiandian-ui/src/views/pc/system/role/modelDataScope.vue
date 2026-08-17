@@ -73,7 +73,7 @@ function loadData() {
                 originalId: c.id,
                 parentId: c.parentId == 0 ? 0 : `cat_${c.parentId}`,
                 isModel: false,
-                name: c.name,
+                name: c.label,
                 dataScope: null
             });
         });

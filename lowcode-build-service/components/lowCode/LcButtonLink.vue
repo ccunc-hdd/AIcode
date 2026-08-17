@@ -1,34 +1,36 @@
 <template>
-  <el-button
-    :type="type"
-    :icon="icon"
-    :plain="plain"
-    :round="round"
-    :circle="circle"
-    :size="size"
-    :disabled="disabled"
-    class="lc-button-link"
-    @click="handleNavigate"
-  >
-    <slot>{{ name }}</slot>
-  </el-button>
+  <div class="lc-button-link-container" :class="customClass" :style="customStyle" style="display: inline-block;">
+    <el-button
+      :type="type"
+      :icon="icon"
+      :plain="plain"
+      :round="round"
+      :circle="circle"
+      :size="size"
+      :disabled="disabled"
+      class="lc-button-link"
+      @click="handleNavigate"
+    >
+      <slot>{{ name }}</slot>
+    </el-button>
 
-  <el-dialog
-    v-model="dialogVisible"
-    :title="dialogTitle || name"
-    width="80%"
-    append-to-body
-    destroy-on-close
-    class="lc-button-link-dialog"
-  >
-    <DynamicRenderer
-      v-if="dialogVisible"
-      :key="`dialog_${dialogPath}`"
-      :path="dialogPath"
-      @close="dialogVisible = false"
-      @success="handleDialogSuccess"
-    />
-  </el-dialog>
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle || name"
+      width="80%"
+      append-to-body
+      destroy-on-close
+      class="lc-button-link-dialog"
+    >
+      <DynamicRenderer
+        v-if="dialogVisible"
+        :key="`dialog_${dialogPath}`"
+        :path="dialogPath"
+        @close="dialogVisible = false"
+        @success="handleDialogSuccess"
+      />
+    </el-dialog>
+  </div>
 </template>
 
 <script setup>
@@ -37,6 +39,14 @@ import { useRouter } from 'vue-router'
 import DynamicRenderer from './DynamicRenderer.vue'
 
 const props = defineProps({
+  customClass: {
+    type: String,
+    default: ''
+  },
+  customStyle: {
+    type: [String, Object],
+    default: ''
+  },
   name: {
     type: String,
     default: '跳转链接'

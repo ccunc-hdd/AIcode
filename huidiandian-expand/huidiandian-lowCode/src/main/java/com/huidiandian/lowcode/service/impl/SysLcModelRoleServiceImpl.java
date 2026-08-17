@@ -47,9 +47,26 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
             if (list == null) {
                 list = new ArrayList<>();
             }
+            normalizeLegacyListPermission(list);
             redisCache.setCacheObject(cacheKey, list);
+        } else {
+            normalizeLegacyListPermission(list);
         }
         return list;
+    }
+
+    /**
+     * 兼容升级前的 Redis 缓存和旧版前端请求，缺少列表权限时沿用原查看权限。
+     */
+    private void normalizeLegacyListPermission(List<SysLcModelRole> permissions) {
+        if (permissions == null) {
+            return;
+        }
+        for (SysLcModelRole permission : permissions) {
+            if (permission.getCanList() == null) {
+                permission.setCanList(Integer.valueOf(1).equals(permission.getCanView()) ? 1 : 0);
+            }
+        }
     }
 
     @Override
@@ -58,6 +75,7 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
         if (SecurityUtils.isDataAdmin()) {
             SysLcModelRole adminPerm = new SysLcModelRole();
             adminPerm.setModelId(modelId);
+            adminPerm.setCanList(1);
             adminPerm.setCanAdd(1);
             adminPerm.setCanEdit(1);
             adminPerm.setCanView(1);
@@ -102,6 +120,7 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
         // 合并权限
         SysLcModelRole mergedPerm = new SysLcModelRole();
         mergedPerm.setModelId(modelId);
+        mergedPerm.setCanList(0);
         mergedPerm.setCanAdd(0);
         mergedPerm.setCanEdit(0);
         mergedPerm.setCanView(0);
@@ -112,6 +131,8 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
         mergedPerm.setCanExport(0);
 
         for (SysLcModelRole perm : applicablePerms) {
+            if (perm.getCanList() != null && perm.getCanList() == 1)
+                mergedPerm.setCanList(1);
             if (perm.getCanAdd() != null && perm.getCanAdd() == 1)
                 mergedPerm.setCanAdd(1);
             if (perm.getCanEdit() != null && perm.getCanEdit() == 1)
@@ -146,6 +167,7 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
         List<SysLcModelRole> existingConfig = sysLcModelRoleMapper.selectByModelId(modelId);
         if (existingConfig == null || existingConfig.isEmpty()) {
             // 尚未配置，兼容老系统全部放行
+            perm.setCanList(1);
             perm.setCanAdd(1);
             perm.setCanEdit(1);
             perm.setCanView(1);
@@ -156,6 +178,7 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
             perm.setCanExport(1);
         } else {
             // 已有部分角色配置了权限，但当前用户所在角色没配置，即无权限
+            perm.setCanList(0);
             perm.setCanAdd(0);
             perm.setCanEdit(0);
             perm.setCanView(0);
@@ -176,6 +199,7 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
         // 2. 插入新的配置
         int rows = 0;
         if (list != null && !list.isEmpty()) {
+            normalizeLegacyListPermission(list);
             for (SysLcModelRole role : list) {
                 role.setRoleId(roleId);
             }
@@ -199,6 +223,8 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
         Long userId = SecurityUtils.getUserId();
         SysLcModelRole perm = getMergedPermissionForUser(userId, modelId);
         switch (action) {
+            case "list":
+                return (perm.getCanList() != null && perm.getCanList() == 1);
             case "view":
                 return (perm.getCanView() != null && perm.getCanView() == 1);
             case "add":

@@ -15,7 +15,7 @@ function genTemplate(table, columns) {
       <van-cell-group inset class="form-group">
 ${formItems}
       </van-cell-group>
-      <div style="margin: 16px;" v-if="!isReadOnly">
+      <div style="margin: 16px;" v-if="canSubmit">
         <van-button round block type="primary" native-type="submit" :loading="submitLoading">提交</van-button>
       </div>
       </van-form>
@@ -103,8 +103,38 @@ const modeText = computed(() => {
 
 const metadataStore = useMetadataStore();
 const submitLoading = ref(false);
+const modelId = '${table.id}';
 const tableName = '${table.tableName}';
 const appId = sessionStorage.getItem('App-Id');
+// 默认无权，权限加载完成后再显示提交按钮
+const modelPerm = reactive({
+  loaded: false,
+  canView: 0,
+  canAdd: 0,
+  canEdit: 0
+});
+const loadModelPermission = async () => {
+  try {
+    const res = await request({
+      url: '/lowCode/modelRole/currentUserInfo/' + modelId,
+      method: 'get'
+    });
+    if (res.code === 200 && res.data) {
+      modelPerm.canView = Number(res.data.canView) === 1 ? 1 : 0;
+      modelPerm.canAdd = Number(res.data.canAdd) === 1 ? 1 : 0;
+      modelPerm.canEdit = Number(res.data.canEdit) === 1 ? 1 : 0;
+    }
+  } catch (e) {
+    console.error('加载模块权限失败:', e);
+  } finally {
+    modelPerm.loaded = true;
+  }
+};
+const canSubmit = computed(() => {
+  if (!modelPerm.loaded || isReadOnly.value) return false;
+  if (currentMode.value === 'edit') return modelPerm.canEdit === 1;
+  return modelPerm.canAdd === 1;
+});
 const refreshing = ref(false);
 const showPreview = ref(false);
 const previewImages = ref([]);
@@ -117,7 +147,8 @@ const form = reactive({
 ${formFields}
 });
 
-onMounted(() => {
+onMounted(async () => {
+  await loadModelPermission();
   loadOptions();
   if (currentId.value && currentMode.value !== 'add') {
     loadDetail();
@@ -187,6 +218,11 @@ ${parseFilesLogic}
 };
 
 const onSubmit = async () => {
+  const requiredPerm = currentMode.value === 'edit' ? modelPerm.canEdit : modelPerm.canAdd;
+  if (!modelPerm.loaded || requiredPerm !== 1) {
+    vant.showToast(currentMode.value === 'edit' ? '没有修改权限' : '没有新增权限');
+    return;
+  }
   submitLoading.value = true;
   try {
     const isEdit = currentMode.value === 'edit';

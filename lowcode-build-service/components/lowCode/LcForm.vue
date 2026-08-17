@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-form-wrapper" :class="`layout-${layoutMode}`" v-loading="api.loading">
+  <div class="lc-form-wrapper" :class="[`layout-${layoutMode}`, customClass]" :style="customStyle" v-loading="api.loading">
     <!-- 查看页 Tabs：基础信息 / 相关信息 / 审核记录 / 流程图 -->
     <template v-if="api.showViewTabs">
       <el-tabs v-model="api.viewActiveTab" class="lc-form-view-tabs">
@@ -148,15 +148,23 @@
     </div>
 
     <!-- 4. 底部标准保存操作按钮 -->
-    <div v-if="!api.isReadOnly" class="form-footer-actions">
-      <el-button type="primary" :loading="api.submitLoading" @click="api.handleSubmit">保存</el-button>
+    <div v-if="!api.isReadOnly && api.canShowSave" class="form-footer-actions">
+      <slot name="footer" :form="api.form" :mode="api.formMode" :submit="api.handleSubmit">
+        <slot name="action" :form="api.form" :mode="api.formMode">
+          <el-button type="primary" :loading="api.submitLoading" @click="api.handleSubmit">保存</el-button>
+        </slot>
+      </slot>
     </div>
     <div
       v-else-if="(api.innerMode === 'detail' || api.innerMode === 'view') && (api.canShowSubmitReview || api.canShowEditInView)"
       class="form-footer-actions"
     >
-      <el-button v-if="api.canShowSubmitReview" type="success" icon="Promotion" :loading="api.submitReviewLoading" @click="api.handleSubmitReview">提交审核</el-button>
-      <el-button v-if="api.canShowEditInView" type="primary" icon="Edit" @click="api.handleSwitchToEdit">修改</el-button>
+      <slot name="footer" :form="api.form" :mode="api.formMode">
+        <slot name="action" :form="api.form" :mode="api.formMode">
+          <el-button v-if="api.canShowSubmitReview" type="success" icon="Promotion" :loading="api.submitReviewLoading" @click="api.handleSubmitReview">提交审核</el-button>
+          <el-button v-if="api.canShowEditInView" type="primary" icon="Edit" @click="api.handleSwitchToEdit">修改</el-button>
+        </slot>
+      </slot>
     </div>
   </div>
 </template>
@@ -170,6 +178,8 @@ import { createLcFormRuntime } from './createLcFormRuntime'
  * 业务逻辑见 createLcFormRuntime.js
  */
 const props = defineProps({
+  customClass: { type: String, default: '' },
+  customStyle: { type: [String, Object], default: '' },
   tableName: { type: String, required: true },
   id: { type: [String, Number], default: null },
   mode: { type: String, default: 'add' },

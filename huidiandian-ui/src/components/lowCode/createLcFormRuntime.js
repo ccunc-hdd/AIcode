@@ -71,6 +71,17 @@ export function createLcFormRuntime(opts = {}) {
   const instanceId = ref(null)
   const resolvedTaskId = ref(null)
   const submitReviewLoading = ref(false)
+  // 默认无权：权限加载完成前不展示保存/修改等操作按钮
+  const modelPermission = reactive({
+    loaded: false,
+    canList: 0,
+    canView: 0,
+    canAdd: 0,
+    canEdit: 0,
+    canDelete: 0,
+    canImport: 0,
+    canExport: 0
+  })
 
   const innerMode = ref('add')
   watch(() => o('mode'), (newVal) => {
@@ -78,6 +89,10 @@ export function createLcFormRuntime(opts = {}) {
   }, { immediate: true })
 
   const handleSwitchToEdit = () => {
+    if (!modelPermission.loaded || Number(modelPermission.canEdit) !== 1) {
+      ElMessage.warning('没有修改权限')
+      return
+    }
     innerMode.value = 'edit'
     emit('edit')
   }
@@ -152,8 +167,20 @@ export function createLcFormRuntime(opts = {}) {
   })
 
   const canShowEditInView = computed(() => {
+    if (!modelPermission.loaded || Number(modelPermission.canEdit) !== 1) return false
     const status = form.audit_status
     return !['1', '2', 1, 2].includes(status)
+  })
+
+  const canShowSave = computed(() => {
+    if (!modelPermission.loaded) return false
+    if (innerMode.value === 'add' || innerMode.value === 'copy') {
+      return Number(modelPermission.canAdd) === 1
+    }
+    if (innerMode.value === 'edit' || innerMode.value === 'update') {
+      return Number(modelPermission.canEdit) === 1
+    }
+    return false
   })
 
   const canShowAuditActions = computed(() => {
@@ -362,6 +389,36 @@ export function createLcFormRuntime(opts = {}) {
     } catch (e) {
       console.error('查询模型表配置失败:', e)
     }
+    await loadModelPermission()
+  }
+
+  const loadModelPermission = async () => {
+    try {
+      if (!modelId.value) {
+        modelPermission.loaded = true
+        return
+      }
+      const res = await request({
+        url: `/lowCode/modelRole/currentUserInfo/${modelId.value}`,
+        method: 'get'
+      })
+      if (res.code === 200 && res.data) {
+        const perm = res.data
+        Object.keys(modelPermission).forEach((key) => {
+          if (key === 'loaded') return
+          if (perm[key] !== undefined && perm[key] !== null) {
+            modelPermission[key] = Number(perm[key]) === 1 ? 1 : 0
+          }
+        })
+        if (perm.canList == null) {
+          modelPermission.canList = Number(perm.canView) === 1 ? 1 : 0
+        }
+      }
+    } catch (e) {
+      console.error('加载模块权限失败:', e)
+    } finally {
+      modelPermission.loaded = true
+    }
   }
 
   const loadInstanceId = async () => {
@@ -416,6 +473,17 @@ export function createLcFormRuntime(opts = {}) {
 
   const handleSubmit = async () => {
     if (!formRef.value) return
+    if (innerMode.value === 'add' || innerMode.value === 'copy') {
+      if (!modelPermission.loaded || Number(modelPermission.canAdd) !== 1) {
+        ElMessage.warning('没有新增权限')
+        return
+      }
+    } else if (innerMode.value === 'edit' || innerMode.value === 'update') {
+      if (!modelPermission.loaded || Number(modelPermission.canEdit) !== 1) {
+        ElMessage.warning('没有修改权限')
+        return
+      }
+    }
 
     await formRef.value.validate(async (valid) => {
       if (!valid) return
@@ -640,7 +708,9 @@ export function createLcFormRuntime(opts = {}) {
     showViewRelateTabs,
     canShowSubmitReview,
     canShowEditInView,
+    canShowSave,
     canShowAuditActions,
+    modelPermission,
     rules,
     fieldOptions,
     tableName,

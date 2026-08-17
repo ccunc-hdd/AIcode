@@ -537,6 +537,25 @@ const treeOptions = res.data || [];</code></pre>
 &lt;/el-table-column&gt;</code></pre>
     <p>若列表走自定义 SQL，也可 <code>LEFT JOIN sys_category_tree</code> 取 <code>node_name AS statusName</code>，列绑 <code>prop="statusName"</code>（同一列表不要混用两套方案）。</p>
 
+    <h3>5.2.1 模块权限（按钮 vs 数据范围）</h3>
+    <p>低代码业务页必须区分两套权限，<strong>禁止混用</strong>：</p>
+    <table>
+        <thead>
+            <tr><th>类型</th><th>配置</th><th>作用</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><strong>按钮/操作权限</strong></td><td><code>sys_lc_model_role</code></td><td>控制能否列表、详情、增删改、导入导出</td></tr>
+            <tr><td><strong>数据范围权限</strong></td><td><code>sys_lc_model_data_scope</code></td><td>控制能看到哪些行（<code>ALL</code>/<code>UNIT</code>/<code>DEPT</code>/<code>SELF</code>），后端自动过滤</td></tr>
+        </tbody>
+    </table>
+    <p>前端加载：<code>GET /lowCode/modelRole/currentUserInfo/{modelId}</code>（推荐 <code>useModelPermission</code>）。</p>
+    <ul>
+        <li><strong>默认无权</strong>：初始化 <code>can*=0</code>，权限返回后再显示按钮。</li>
+        <li><strong><code>canList</code> ≠ <code>canView</code></strong>：可「只看列表、不能进详情」。</li>
+        <li>新增/改/删/复制/导入导出/查看/保存均用 <code>v-if</code> + 事件二次校验。</li>
+        <li>不要在前端手写假数据范围；通用 <code>/lowCode/data</code> 由后端按数据范围过滤。</li>
+    </ul>
+
     <h3>5.3 SQL 别名避坑</h3>
     <p>数据服务 SQL 中<strong>禁止使用以字母 <code>t</code> 结尾的单词作为表/子查询别名</strong>（如 <code>latest</code>、<code>result</code>、<code>list</code>），否则会被引擎正则误匹配导致入参失效。推荐使用 <code>agg_row</code>、<code>sub_q</code>、<code>tbl</code> 等。</p>
 

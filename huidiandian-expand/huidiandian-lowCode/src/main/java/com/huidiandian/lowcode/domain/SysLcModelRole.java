@@ -18,13 +18,16 @@ public class SysLcModelRole implements Serializable {
     /** 模型ID */
     private Long modelId;
 
+    /** 列表权限 (1:有 0:无) */
+    private Integer canList;
+
     /** 添加权限 (1:有 0:无) */
     private Integer canAdd;
 
     /** 修改权限 (1:有 0:无) */
     private Integer canEdit;
 
-    /** 查看权限 (1:有 0:无) */
+    /** 详情权限 (1:有 0:无) */
     private Integer canView;
 
     /** 删除权限 (1:有 0:无) */
@@ -64,6 +67,14 @@ public class SysLcModelRole implements Serializable {
 
     public void setModelId(Long modelId) {
         this.modelId = modelId;
+    }
+
+    public Integer getCanList() {
+        return canList;
+    }
+
+    public void setCanList(Integer canList) {
+        this.canList = canList;
     }
 
     public Integer getCanAdd() {
@@ -136,6 +147,7 @@ public class SysLcModelRole implements Serializable {
                 "id=" + id +
                 ", roleId=" + roleId +
                 ", modelId=" + modelId +
+                ", canList=" + canList +
                 ", canAdd=" + canAdd +
                 ", canEdit=" + canEdit +
                 ", canView=" + canView +

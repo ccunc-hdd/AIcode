@@ -126,28 +126,28 @@
         <div v-if="showToolbar" class="table-toolbar">
           <div class="toolbar-left-actions">
             <slot name="toolbar" :selectedRows="api.selectedRows">
-              <el-button type="primary" icon="Plus" @click="api.handleAdd" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('add')">
+              <el-button type="primary" icon="Plus" @click="api.handleAdd" v-if="canOperate && api.hasToolbarPermission('add') && api.getButtonTypes(api.normalizedToolbarButtons).includes('add')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'add')?.label || '新增' }}
               </el-button>
-              <el-button type="primary" plain icon="DocumentCopy" :disabled="api.selectedRows.length !== 1" @click="api.handleToolbarCopy" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('copy')">
+              <el-button type="primary" plain icon="DocumentCopy" :disabled="api.selectedRows.length !== 1" @click="api.handleToolbarCopy" v-if="canOperate && api.hasToolbarPermission('copy') && api.getButtonTypes(api.normalizedToolbarButtons).includes('copy')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'copy')?.label || '复制' }}
               </el-button>
-              <el-button type="danger" icon="Delete" :disabled="api.selectedRows.length === 0" @click="api.handleBatchDelete" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchDelete')">
+              <el-button type="danger" icon="Delete" :disabled="api.selectedRows.length === 0" @click="api.handleBatchDelete" v-if="canOperate && api.hasToolbarPermission('batchDelete') && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchDelete')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'batchDelete')?.label || '批量删除' }}
               </el-button>
-              <el-button type="success" plain icon="Promotion" :disabled="api.selectedRows.length === 0" @click="api.handleBatchSubmitReview" v-if="canOperate && api.hasAuditStatus && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchSubmitReview')">
+              <el-button type="success" plain icon="Promotion" :disabled="api.selectedRows.length === 0" @click="api.handleBatchSubmitReview" v-if="canOperate && api.hasToolbarPermission('batchSubmitReview') && api.hasAuditStatus && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchSubmitReview')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'batchSubmitReview')?.label || '批量提审' }}
               </el-button>
-              <el-button type="warning" plain icon="Checked" :disabled="api.selectedRows.length === 0" @click="api.handleBatchAudit" v-if="canOperate && api.hasAuditStatus && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchAudit')">
+              <el-button type="warning" plain icon="Checked" :disabled="api.selectedRows.length === 0" @click="api.handleBatchAudit" v-if="canOperate && api.hasToolbarPermission('batchAudit') && api.hasAuditStatus && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchAudit')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'batchAudit')?.label || '批量审核' }}
               </el-button>
-              <el-button type="info" plain icon="Upload" @click="api.handleImport" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('import')">
+              <el-button type="info" plain icon="Upload" @click="api.handleImport" v-if="canOperate && api.hasToolbarPermission('import') && api.getButtonTypes(api.normalizedToolbarButtons).includes('import')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'import')?.label || '导入' }}
               </el-button>
-              <el-button type="warning" icon="Download" @click="api.handleExport" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('export')">
+              <el-button type="warning" icon="Download" @click="api.handleExport" v-if="canOperate && api.hasToolbarPermission('export') && api.getButtonTypes(api.normalizedToolbarButtons).includes('export')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'export')?.label || '导出' }}
               </el-button>
-              <el-button type="primary" plain icon="Operation" @click="api.showBatchDialog = true" v-if="canOperate && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchEdit')">
+              <el-button type="primary" plain icon="Operation" @click="api.showBatchDialog = true" v-if="canOperate && api.hasToolbarPermission('batchEdit') && api.getButtonTypes(api.normalizedToolbarButtons).includes('batchEdit')">
                 {{ api.normalizedToolbarButtons.find(b => b.type === 'batchEdit')?.label || '批量修改' }}
               </el-button>
             </slot>

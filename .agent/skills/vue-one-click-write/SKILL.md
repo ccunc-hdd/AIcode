@@ -254,6 +254,35 @@ INSERT INTO sys_lc_data_service (
       - 照搬已有页面的布局骨架（如侧边栏+主内容区比例、卡片排列方式等）
       - 参考已有工作门户的统计卡片样式来设计新页面
 
+17. **低代码模块权限控制（CRITICAL — 按钮默认无权 + 数据范围分离）**：
+    * **两套权限必须分开理解，禁止混用**：
+      | 类型 | 配置表 / 入口 | 作用 | 前端消费方式 |
+      |---|---|---|---|
+      | **按钮/操作权限** | `sys_lc_model_role`（角色管理 → 模型权限） | 控制能否看列表、看详情、增删改、导入导出 | `GET /lowCode/modelRole/currentUserInfo/{modelId}` |
+      | **数据范围权限** | `sys_lc_model_data_scope`（角色管理 → 模型数据范围） | 控制列表/详情能看到哪些行（`ALL`/`UNIT`/`DEPT`/`SELF`） | 后端按 `user_id`/`dept_id`/`unit_id` 自动过滤，前端无需再拼范围条件 |
+    * **操作权限字段含义（1=有，0=无）**：
+      | 字段 | 含义 | 典型按钮/行为 |
+      |---|---|---|
+      | `canList` | 列表权限 | 能否进入/加载列表页数据 |
+      | `canView` | 详情权限 | 查看、行点击进详情（**不等于**列表权限） |
+      | `canAdd` | 新增权限 | 新增、复制 |
+      | `canEdit` | 修改权限 | 修改、批量操作、提审/审核类按钮 |
+      | `canDelete` | 删除权限 | 单删、批删 |
+      | `canImport` / `canExport` | 导入/导出 | 导入、导出按钮 |
+    * **`canList` ≠ `canView`（CRITICAL）**：普通角色可配置「仅看本单位列表摘要、不可进详情」——即 `canList=1, canView=0`。列表标题/行点击/查看按钮必须单独判断 `canView`，禁止用 `canView` 代替列表准入。
+    * **默认无权（default-deny）**：页面初始化时所有 `can*` 置 `0`；权限接口返回后再显示按钮。`!loaded` 时禁止放行任何增删改查详情操作。
+    * **推荐实现（优先 composable）**：
+      ```javascript
+      import { useModelPermission } from '@/composables/useModelPermission'
+      const { permission: modelPerm, loadPermission, hasAction } = useModelPermission({ modelId, tableName })
+      // onMounted: await loadPermission() 后再 getList()
+      // template: v-if="hasAction('add')" / v-if="modelPerm.canEdit === 1"
+      ```
+      若未引入 composable，必须内联等价逻辑：`modelPerm` 默认全 0 → 请求 `currentUserInfo/{modelId}` → 再渲染按钮；事件处理函数内二次校验并 `ElMessage.warning`。
+    * **列表/表单按钮必须包权限判断**：新增/修改/删除/复制/导入/导出/批量操作/查看详情/保存提交，一律 `v-if`（或等价）绑定对应 `can*`；表单「编辑」「提交」分别看 `canEdit` / `canAdd`。
+    * **不要手写数据范围 SQL**：走 `/lowCode/data/{tableName}/list` 等通用接口时，数据范围由后端按当前用户角色合并过滤；自定义 `SysLcDataService` 若绕过通用列表，需确认是否仍走平台数据权限，禁止前端用假条件冒充范围控制。
+    * **角色配置参考（业务约定，非硬编码 roleKey）**：领导通常仅查看（`canList/canView=1`，无增删改）；员工可增删改且数据范围多为本人；普通角色可仅列表（`canList=1, canView=0`）且单位范围；超管全权限。具体以库中 `sys_lc_model_role` / `sys_lc_model_data_scope` 配置为准。
+
 ---
 
 ### 第一步：目标数据库确认（🚨 门禁 G1 — 绝对首步，先于一切）
@@ -310,7 +339,7 @@ INSERT INTO sys_lc_data_service (
 #### 3.1 异步数据加载规范
 
 * 统一导入 API 请求工具 `import request from '@/utils/request';`。
-* 页面数据加载**必须在 `onMounted` 中发起**，顺序为：先加载字典/下拉依赖数据（如 `/system/categoryTree/tree`），后加载主列表/主表单数据。
+* 页面数据加载**必须在 `onMounted` 中发起**，顺序为：先加载模块权限（见约束 17）与字典/下拉依赖数据（如 `/system/categoryTree/tree`），**权限加载完成后再**加载主列表/主表单数据。
 * **[CRITICAL — 下拉框动态绑定]**：对于分类/字典类型字段（如 `status`、`category_id`），必须在 `onMounted` 中请求 `/system/categoryTree/tree` 获取选项数组并赋给 `ref([])`，在 `<el-select>` 中通过 `v-for` 渲染。**严禁在 template 中硬编码静态 `<el-option>` 选项**。
 * 所有异步请求必须包裹 `loading` 状态，使用 `ref(false)` 控制 `v-loading` 或 `ElLoading`，请求结束（含异常）时统一关闭。
 * 错误处理统一使用 `ElMessage.error(err.message || '操作失败')` 弹出提示，**禁止** `console.error` 替代用户提示。
@@ -503,6 +532,34 @@ const getLabel = (options, value) => {
   ```
   分页组件统一使用 `<el-pagination layout="total, sizes, prev, pager, next" ... />`。
 * CRUD 列表接口统一走 `/lowCode/data/${tableName}/list`，参数透传 `queryParams`。
+
+#### 3.2.1 模块按钮权限（CRITICAL — 与约束 17 一致）
+
+列表/表单页凡出现操作按钮，**必须**接入模块权限，禁止无条件渲染增删改按钮：
+
+```javascript
+import { useModelPermission } from '@/composables/useModelPermission'
+
+const modelId = ref('...') // 来自 sys_lc_model_table.id
+const tableName = 'lc_xxx'
+const { permission: modelPerm, loadPermission, hasAction } = useModelPermission({ modelId, tableName })
+
+onMounted(async () => {
+  await loadPermission() // 默认无权，返回后再显示按钮
+  await loadDictOptions()
+  getList()
+})
+```
+
+```html
+<el-button v-if="hasAction('add')" type="primary" @click="handleAdd">新增</el-button>
+<el-button v-if="hasAction('edit')" @click="handleUpdate">修改</el-button>
+<el-button v-if="hasAction('delete')" type="danger" @click="handleDelete">删除</el-button>
+<el-button v-if="hasAction('view')" link type="primary" @click="handleView(row)">查看</el-button>
+```
+
+* `canList` 控制能否加载列表；`canView` 控制进详情；二者不可互换。
+* 事件函数内再次校验权限，无权限时 `ElMessage.warning` 并 return。
 
 #### 3.3 表单校验规范
 
@@ -844,3 +901,7 @@ const handleDelete = (row) => {
 - [ ] **[浏览器测试 — G5 BLOCKING]** 是否已使用 `browser_subagent` 完成 T1 到 T5 测试？
 - [ ] **[浏览器测试 — G5 BLOCKING]** 测试中发现的 Bug 是否已修复并重新验证通过？
 - [ ] **[浏览器测试 — G5 BLOCKING]** 确认测试通过后才继续下一个页面？
+- [ ] **[模块权限 — 默认无权]** 列表/表单是否加载了 `/lowCode/modelRole/currentUserInfo/{modelId}`（或 `useModelPermission`）？初始化时 `can*` 是否默认为 0，权限返回前是否**不**显示增删改等按钮？
+- [ ] **[模块权限 — 按钮判断]** 新增/修改/删除/复制/导入/导出/批量/查看详情/保存提交是否均用 `canAdd`/`canEdit`/`canDelete`/`canImport`/`canExport`/`canView`（或 `hasAction`）包裹？事件处理是否有二次校验？
+- [ ] **[模块权限 — canList≠canView]** 是否区分了列表权限与详情权限？普通角色「只能看列表不能进详情」场景下，行点击/查看是否正确受 `canView` 控制？
+- [ ] **[数据范围 — 不混用]** 是否未在前端手写假的数据范围过滤冒充权限？行级数据过滤是否交给后端 `sys_lc_model_data_scope`（通用 `/lowCode/data` 接口）？

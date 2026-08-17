@@ -148,7 +148,7 @@
     </div>
 
     <!-- 4. 底部标准保存操作按钮 -->
-    <div v-if="!api.isReadOnly" class="form-footer-actions">
+    <div v-if="!api.isReadOnly && api.canShowSave" class="form-footer-actions">
       <slot name="footer" :form="api.form" :mode="api.formMode" :submit="api.handleSubmit">
         <slot name="action" :form="api.form" :mode="api.formMode">
           <el-button type="primary" :loading="api.submitLoading" @click="api.handleSubmit">保存</el-button>
