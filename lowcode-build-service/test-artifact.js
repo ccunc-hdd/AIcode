@@ -17,6 +17,8 @@ const {
   createHashConflictError,
   validateArtifactId,
   validateSourceHash,
+  cloneAppArtifacts,
+  deleteAppArtifacts,
 } = require('./artifact.js');
 
 const HASH_A = 'a'.repeat(64);
@@ -174,12 +176,69 @@ function testValidators() {
   console.log('[OK] validators');
 }
 
+function testCloneAppArtifacts() {
+  const outputDir = mkTempOutput();
+  const sourceAppId = 'sourceApp';
+  const targetAppId = 'targetApp';
+  const sourceArtifactId = 'sourceArtifact';
+  const sourceDist = path.join(
+    outputDir,
+    sourceAppId,
+    'orders',
+    'page1',
+    'v1',
+    sourceArtifactId
+  );
+  fs.mkdirSync(sourceDist, { recursive: true });
+  fs.writeFileSync(path.join(sourceDist, 'remoteEntry.js'), 'export {};');
+  const sourceModulePath = buildModulePath(
+    `${sourceAppId}/orders`,
+    'page1',
+    'v1',
+    sourceArtifactId
+  );
+  writeArtifactIndex(outputDir, sourceArtifactId, {
+    path: sourceDist,
+    sourceHash: HASH_A,
+    modulePath: sourceModulePath,
+    category: `${sourceAppId}/orders`,
+    pageCode: 'page1',
+    version: 'v1',
+  });
+
+  const result = cloneAppArtifacts(outputDir, sourceAppId, targetAppId);
+  assert.strictEqual(result.copied, 1);
+  assert.strictEqual(result.mappings[0].sourceModulePath, sourceModulePath);
+  assert.notStrictEqual(result.mappings[0].targetModulePath, sourceModulePath);
+  assert.ok(result.mappings[0].targetModulePath.startsWith(`/modules/${targetAppId}/orders/`));
+
+  const targetParts = result.mappings[0].targetModulePath.split('/');
+  const targetArtifactId = targetParts[targetParts.length - 2];
+  assert.notStrictEqual(targetArtifactId, sourceArtifactId);
+  const targetIndex = readArtifactIndex(outputDir, targetArtifactId);
+  assert.ok(targetIndex);
+  assert.strictEqual(targetIndex.sourceHash, HASH_A);
+  assert.strictEqual(targetIndex.category, `${targetAppId}/orders`);
+  assert.ok(fs.existsSync(path.join(targetIndex.path, 'remoteEntry.js')));
+  assert.ok(fs.existsSync(path.join(sourceDist, 'remoteEntry.js')));
+
+  const deleteResult = deleteAppArtifacts(outputDir, targetAppId);
+  assert.strictEqual(deleteResult.deleted, 1);
+  assert.strictEqual(readArtifactIndex(outputDir, targetArtifactId), null);
+  assert.ok(!fs.existsSync(path.join(outputDir, targetAppId)));
+  assert.ok(fs.existsSync(path.join(sourceDist, 'remoteEntry.js')));
+
+  fs.rmSync(outputDir, { recursive: true, force: true });
+  console.log('[OK] cloneAppArtifacts');
+}
+
 function main() {
   testResolvePaths();
   testIdempotentAndConflict();
   testDeleteMissingAndExisting();
   testAtomicPublish();
   testValidators();
+  testCloneAppArtifacts();
   console.log('\nAll artifact tests passed.');
 }
 

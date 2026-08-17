@@ -16,50 +16,63 @@
 
             <!-- 数据列 -->
             <el-col :span="20" :xs="24">
-                <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch">
-                    <el-form-item label="物理名称" prop="tableName">
-                        <el-input v-model="queryParams.tableName" placeholder="请输入物理表名" clearable style="width: 200px"
+                <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
+                    <el-form-item prop="tableName">
+                        <el-input v-model="queryParams.tableName" placeholder="请输入物理表名" clearable
                             @keyup.enter="handleQuery" />
                     </el-form-item>
-                    <el-form-item label="业务模块" prop="moduleName">
-                        <el-input v-model="queryParams.moduleName" placeholder="请输入业务模块名" clearable style="width: 200px"
+                    <el-form-item prop="moduleName">
+                        <el-input v-model="queryParams.moduleName" placeholder="请输入业务模块名" clearable
                             @keyup.enter="handleQuery" />
                     </el-form-item>
-                    <el-form-item label="表描述" prop="tableComment">
-                        <el-input v-model="queryParams.tableComment" placeholder="请输入表描述" clearable style="width: 200px"
+                    <el-form-item prop="tableComment">
+                        <el-input v-model="queryParams.tableComment" placeholder="请输入表描述" clearable
                             @keyup.enter="handleQuery" />
-                    </el-form-item>
-                    <el-form-item>
-                        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-                        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
                     </el-form-item>
                 </el-form>
 
-                <el-row :gutter="10" class="mb8">
-                    <el-col :span="1.5">
-                        <el-button type="primary" plain icon="Plus" @click="handleAdd"
-                            v-hasPermi="['lowcode:model:add']">新增</el-button>
-                    </el-col>
-                    <el-col :span="1.5">
-                        <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
-                            v-hasPermi="['lowcode:model:remove']">删除</el-button>
-                    </el-col>
+                <div class="lc-operation-toolbar mb8">
+                    <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+                    <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+                    <el-button type="primary" plain icon="Plus" @click="handleAdd"
+                        v-hasPermi="['lowcode:model:add']">添加</el-button>
+                    <el-button type="success" plain icon="Edit" :disabled="single"
+                        @click="handleUpdate(selectedRows[0])" v-hasPermi="['lowcode:model:edit']">修改</el-button>
+                    <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
+                        v-hasPermi="['lowcode:model:remove']">删除</el-button>
+                    <el-button type="primary" plain icon="View" :disabled="single"
+                        @click="handleViewColumns(selectedRows[0])"
+                        v-if="checkPermi(['lowcode:column:query'])">字段维护</el-button>
+                    <el-button type="primary" plain icon="View" :disabled="single"
+                        @click="handleViewVisualColumns(selectedRows[0])"
+                        v-if="checkPermi(['lowcode:column:query'])">可视化字段维护</el-button>
+                    <el-button type="primary" plain icon="Document" :disabled="single"
+                        @click="handleViewDynamicPage(selectedRows[0])"
+                        v-if="checkPermi(['lowcode:design:list'])">动态页面管理</el-button>
                     <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
-                </el-row>
+                </div>
 
-                <el-table v-loading="loading" :data="modelList" @selection-change="handleSelectionChange">
+                <el-table ref="rowSelectionTableRef" v-loading="loading" :data="modelList" style="width: 100%"
+                    @selection-change="handleSelectionChange" @row-click="handleTableRowClick">
                     <el-table-column type="selection" width="55" align="left" />
-                    <el-table-column label="业务模块" align="left" prop="moduleName" width="120"
+                    <el-table-column type="index" label="序号" width="70" align="center" />
+                    <el-table-column label="业务模块" align="left" prop="moduleName" :show-overflow-tooltip="true">
+                        <template #default="scope">
+                            <el-button link type="primary" @click="handleUpdate(scope.row)">{{ scope.row.moduleName
+                                }}</el-button>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="物理表名(tablename)" align="left" prop="tableName" width="220"
                         :show-overflow-tooltip="true" />
-                    <el-table-column label="物理表名(tablename)" align="left" prop="tableName"
+                    <el-table-column label="模型描述" align="left" prop="tableComment" width="220"
                         :show-overflow-tooltip="true" />
-                    <el-table-column label="模型描述" align="left" prop="tableComment" :show-overflow-tooltip="true" />
-                    <el-table-column label="绑定流程" align="center" prop="flowCode" :show-overflow-tooltip="true">
+                    <el-table-column label="绑定流程" align="center" prop="flowCode" width="140"
+                        :show-overflow-tooltip="true">
                         <template #default="scope">
                             <span>{{ scope.row.flowCode || '未绑定' }}</span>
                         </template>
                     </el-table-column>
-                    <el-table-column label="工作流" align="center" prop="isWorkflowEnabled">
+                    <el-table-column label="工作流" align="center" prop="isWorkflowEnabled" width="110">
                         <template #default="scope">
                             <el-tag :type="scope.row.isWorkflowEnabled === '1' ? 'success' : 'info'">
                                 {{ scope.row.isWorkflowEnabled === '1' ? '已启用' : '未启用' }}
@@ -69,29 +82,6 @@
                     <el-table-column label="创建时间" align="left" prop="createTime" width="160">
                         <template #default="scope">
                             <span>{{ parseTime(scope.row.createTime) }}</span>
-                        </template>
-                    </el-table-column>
-                    <el-table-column label="操作" align="left" class-name="small-padding fixed-width">
-                        <template #default="scope">
-                            <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
-                                v-hasPermi="['lowcode:model:edit']">修改</el-button>
-                            <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
-                                v-hasPermi="['lowcode:model:remove']">删除</el-button>
-                            <el-dropdown v-hasPermi="['lowcode:column:query', 'lowcode:model:query']"
-                                style="margin: 0 10px; vertical-align: middle;">
-                                <el-button link type="primary" icon="DArrowRight">更多</el-button>
-                                <template #dropdown>
-                                    <el-dropdown-menu>
-                                        <el-dropdown-item icon="view" @click="handleViewColumns(scope.row)"
-                                            v-if="checkPermi(['lowcode:column:query'])">字段维护</el-dropdown-item>
-                                        <el-dropdown-item icon="view" @click="handleViewVisualColumns(scope.row)"
-                                            v-if="checkPermi(['lowcode:column:query'])">可视化字段维护</el-dropdown-item>
-                                        <el-dropdown-item icon="document" @click="handleViewDynamicPage(scope.row)"
-                                            v-if="checkPermi(['lowcode:design:list'])">动态页面管理</el-dropdown-item>
-
-                                    </el-dropdown-menu>
-                                </template>
-                            </el-dropdown>
                         </template>
                     </el-table-column>
                 </el-table>
@@ -176,8 +166,10 @@ import { useRouter } from "vue-router";
 import { parseTime, getAppPath } from '@/utils/huidiandian'
 import { pinyin } from 'pinyin-pro';
 import { ElMessageBox } from 'element-plus';
+import { useTableRowSelection } from "@/utils/tableRowSelection";
 
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection();
 const { proxy } = getCurrentInstance();
 const router = useRouter();
 
@@ -188,6 +180,7 @@ const open = ref(false);
 const loading = ref(true);
 const showSearch = ref(true);
 const ids = ref([]);
+const selectedRows = ref([]);
 const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
@@ -319,6 +312,7 @@ function resetQuery() {
 /** 多选框选中数据 */
 function handleSelectionChange(selection) {
     ids.value = selection.map(item => item.id);
+    selectedRows.value = selection;
     single.value = selection.length != 1;
     multiple.value = !selection.length;
 }

@@ -43,13 +43,22 @@ export function buildFormItemHtml(col, tableName, modelId, spanOverride) {
 }
 
 /**
- * 生成说明字段 HTML（全宽，左侧蓝色竖线样式）。
+ * 字段分组标题 HTML（说明字段 = 分组名称：图标 + 背景色 + 左侧竖条）。
+ */
+function buildFormGroupHeaderHtml(title, indent = '            ') {
+  return `${indent}<div class="form-group-header">
+${indent}  <div class="form-group-bar"></div>
+${indent}  <div class="form-group-icon"><i class="fa fa-clipboard"></i></div>
+${indent}  <span class="form-group-title">${title}</span>
+${indent}</div>`;
+}
+
+/**
+ * 生成说明字段 HTML（全宽字段分组标题行）。
  */
 function buildRemarkHtml(col, tableName) {
-  return `          <el-col :span="24" style="margin-bottom: 8px;">
-            <div class="remark-field">
-              <div class="remark-title" style="font-weight: 600; color: #303133; font-size: 14px;">${col.columnComment}</div>
-            </div>
+  return `          <el-col :span="24" class="form-group-col">
+${buildFormGroupHeaderHtml(col.columnComment, '            ')}
           </el-col>`;
 }
 
@@ -217,6 +226,7 @@ ${itemsHtml}
         // 点击说明字段头部时展示 items
         const headerItemsHtml = sec.items.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
         rightPanels.push(`            <div v-show="activeSection === ${headerIdx}">
+${buildFormGroupHeaderHtml(sec.name)}
               <el-row :gutter="0">
 ${headerItemsHtml}
               </el-row>
@@ -828,17 +838,51 @@ function genStyle() {
   gap: 12px;
 }
 
-/* 说明字段样式 */
-.remark-field {
-  border-left: 3px solid #409eff;
-  padding: 6px 0 6px 12px;
-  margin-bottom: 4px;
+/* 字段分组标题（说明字段） */
+.lc-table-form :deep(.form-group-col) {
+  padding: 0 !important;
 }
-.remark-field p {
-  margin: 0;
-  color: #606266;
+.form-group-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px 12px 16px;
+  background: linear-gradient(90deg, #eef3fb 0%, #f5f8fc 100%);
+  position: relative;
+  min-height: 48px;
+  box-sizing: border-box;
+}
+.form-group-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: #409eff;
+}
+.form-group-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #409eff;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+.form-group-icon i {
+  color: #fff;
   font-size: 14px;
-  line-height: 1.6;
+}
+.form-group-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+  line-height: 1.5;
+}
+.lc-table-form > .form-group-header {
+  border-bottom: 1px solid #e4e7ed;
 }
 
 /* 左右分组布局 */

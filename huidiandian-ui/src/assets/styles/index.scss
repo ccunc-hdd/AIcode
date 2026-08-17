@@ -177,3 +177,50 @@ aside {
     margin-bottom: 10px;
   }
 }
+
+// 列表页统一布局：查询条件区和操作按钮区单行显示
+.lc-query-form {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  overflow: hidden;
+
+  .el-form-item {
+    flex: 0 0 200px;
+    margin-right: 0;
+  }
+
+  .el-form-item__content {
+    width: 100%;
+  }
+
+  .el-input,
+  .el-select,
+  .el-date-editor,
+  .el-cascader,
+  .el-tree-select {
+    width: 100%;
+  }
+
+  // 日期区间控件需要更大的横向空间
+  .el-form-item.is-range {
+    flex: 0 0 380px;
+  }
+}
+
+.lc-operation-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+
+  .el-button + .el-button {
+    margin-left: 0;
+  }
+
+  .right-toolbar {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+}

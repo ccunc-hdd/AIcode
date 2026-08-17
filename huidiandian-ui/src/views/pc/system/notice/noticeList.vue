@@ -93,18 +93,20 @@
             <!-- Toolbar -->
             <div class="toolbar">
               <div class="toolbar-left">
-                <el-input v-model="searchKeyword" placeholder="搜索主题或内容..." prefix-icon="Search" clearable style="width: 200px; margin-right: 10px;"></el-input>
-                <el-select v-model="filterType" placeholder="消息类型" clearable style="width: 120px; margin-right: 10px;">
+                <el-input v-model="searchKeyword" placeholder="搜索主题或内容..." prefix-icon="Search" clearable style="width: 200px;"></el-input>
+                <el-select v-model="filterType" placeholder="请选择消息类型" clearable style="width: 140px;">
+                  <el-option label="全部" value=""></el-option>
                   <el-option label="系统通知" value="system"></el-option>
                   <el-option label="工作消息" value="work"></el-option>
                   <el-option label="个人消息" value="personal"></el-option>
                 </el-select>
-                <el-select v-model="filterPriority" placeholder="优先级" clearable style="width: 100px; margin-right: 10px;">
+                <el-select v-model="filterPriority" placeholder="请选择优先级" clearable style="width: 130px;">
+                  <el-option label="全部" value=""></el-option>
                   <el-option label="普通" value="normal"></el-option>
                   <el-option label="重要" value="important"></el-option>
                   <el-option label="紧急" value="urgent"></el-option>
                 </el-select>
-                <el-date-picker v-model="filterDate" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 240px; margin-right: 10px;"></el-date-picker>
+                <el-date-picker v-model="filterDate" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 240px;"></el-date-picker>
                 <el-button type="primary" icon="Search" @click="handleInboxSearch">查询</el-button>
                 <el-button icon="Refresh" @click="resetInboxFilters">重置</el-button>
               </div>
@@ -125,7 +127,7 @@
                    class="message-card"
                    :class="{ active: selectedMessage && selectedMessage.id === msg.id, unread: !msg.isRead }"
                    @click="selectMessage(msg)">
-                <el-checkbox v-model="msg.checked" class="message-checkbox"></el-checkbox>
+                <el-checkbox v-model="msg.checked" class="message-checkbox" @click.stop></el-checkbox>
                 <div class="message-avatar">
                   <i class="fas fa-user"></i>
                 </div>
@@ -681,23 +683,26 @@
             <div class="toolbar" style="border-radius: 6px;">
               <div class="toolbar-left">
                 <el-input v-model="sentSearchKeyword" placeholder="搜索已发送消息..." prefix-icon="el-icon-search" style="width: 200px;" @keyup.enter="handleSentSearch"></el-input>
-                <el-select v-model="sentFilterStatus" placeholder="发送状态" clearable style="width: 120px;">
+                <el-select v-model="sentFilterStatus" placeholder="请选择发送状态" clearable style="width: 140px;">
+                  <el-option label="全部" value=""></el-option>
                   <el-option label="已发送" value="sent"></el-option>
                   <el-option label="已送达" value="delivered"></el-option>
                   <el-option label="已阅读" value="read"></el-option>
                   <el-option label="发送失败" value="failed"></el-option>
                 </el-select>
-                <el-select v-model="sentFilterType" placeholder="消息类型" clearable style="width: 120px;">
+                <el-select v-model="sentFilterType" placeholder="请选择消息类型" clearable style="width: 140px;">
+                  <el-option label="全部" value=""></el-option>
                   <el-option label="系统通知" value="system"></el-option>
                   <el-option label="工作消息" value="work"></el-option>
                   <el-option label="个人消息" value="personal"></el-option>
                 </el-select>
-                <el-select v-model="sentFilterPriority" placeholder="优先级" clearable style="width: 120px;">
+                <el-select v-model="sentFilterPriority" placeholder="请选择优先级" clearable style="width: 130px;">
+                  <el-option label="全部" value=""></el-option>
                   <el-option label="普通" value="normal"></el-option>
                   <el-option label="重要" value="important"></el-option>
                   <el-option label="紧急" value="urgent"></el-option>
                 </el-select>
-                <el-date-picker v-model="sentFilterDate" type="daterange" placeholder="发送时间" style="width: 240px;"></el-date-picker>
+                <el-date-picker v-model="sentFilterDate" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" style="width: 240px;"></el-date-picker>
                 <el-button size="small" @click="handleSentSearch">
                   <i class="fas fa-search"></i> 查询
                 </el-button>
@@ -708,6 +713,7 @@
             </div>
             <div class="sent-table">
               <el-table :data="sentMessages" style="width: 100%">
+                <el-table-column type="index" label="序号" width="70" align="center" />
                 <el-table-column prop="subject" label="主题" min-width="200">
                   <template #default="scope">
                     <span style="cursor: pointer; color: #409eff;" @click="viewSentDetail(scope.row)">{{ scope.row.subject }}</span>
@@ -858,6 +864,7 @@
             </div>
             <div class="draft-table">
               <el-table :data="draftList" style="width: 100%">
+                <el-table-column type="index" label="序号" width="70" align="center" />
                 <el-table-column prop="subject" label="主题" min-width="200">
                   <template #default="scope">
                     <span style="cursor: pointer; color: #409eff;" @click="editDraft(scope.row)">{{ scope.row.subject || '无主题' }}</span>
@@ -924,6 +931,7 @@
             </div>
             <div class="trash-table">
               <el-table :data="trashMessages" style="width: 100%">
+                <el-table-column type="index" label="序号" width="70" align="center" />
                 <el-table-column prop="subject" label="原消息主题" min-width="200"></el-table-column>
                 <el-table-column prop="senderName" label="发件人" min-width="120"></el-table-column>
                 <el-table-column prop="createTime" label="原发送时间" min-width="150">
@@ -1358,6 +1366,7 @@ function applyFilter(filter) {
 }
 
 function selectMessage(msg) {
+  msg.checked = !msg.checked
   selectedMessage.value = msg
 
   // 调用详情 API 获取完整信息（附件、轨迹等）
@@ -3423,8 +3432,10 @@ const displayedRecipients = computed(() => recipientSelection.value.slice(0, 10)
 
 .toolbar-left {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 15px;
+  overflow-x: auto;
 }
 
 .search-box {
@@ -3438,6 +3449,7 @@ const displayedRecipients = computed(() => recipientSelection.value.slice(0, 10)
 .toolbar-right {
   display: flex;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 /* Message cards */

@@ -4,8 +4,10 @@ FROM node:22-bookworm-slim
 # 安装 Claude Code CLI
 RUN npm install -g @anthropic-ai/claude-code
 
-# 安装 Python 及依赖、MySQL 客户端
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# 安装 Python 及依赖、MySQL 客户端（apt 走国内镜像，避免 deb.debian.org 不可达）
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources \
+    && sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y --no-install-recommends \
     default-mysql-client \
     python3 \
     python3-pip \

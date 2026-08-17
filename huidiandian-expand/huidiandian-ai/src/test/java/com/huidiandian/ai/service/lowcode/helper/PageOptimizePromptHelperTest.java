@@ -17,10 +17,7 @@ class PageOptimizePromptHelperTest {
     @BeforeEach
     void setUp() throws Exception {
         helper = new PageOptimizePromptHelper();
-        PromptTemplateLoader loader = new PromptTemplateLoader();
-        setField(loader, "externalDir", "");
-        setField(loader, "hotReload", false);
-        setField(helper, "promptTemplateLoader", loader);
+        setField(helper, "promptTemplateLoader", new PromptTemplateLoader());
     }
 
     @Test

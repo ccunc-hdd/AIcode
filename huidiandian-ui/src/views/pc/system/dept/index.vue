@@ -1,35 +1,36 @@
 <template>
    <div class="app-container">
-      <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch">
-         <el-form-item label="部门名称" prop="deptName">
-            <el-input v-model="queryParams.deptName" placeholder="请输入部门名称" clearable style="width: 200px"
-               @keyup.enter="handleQuery" />
+      <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
+         <el-form-item prop="deptName">
+            <el-input v-model="queryParams.deptName" placeholder="请输入部门名称" clearable @keyup.enter="handleQuery" />
          </el-form-item>
-         <el-form-item label="状态" prop="status">
-            <el-select v-model="queryParams.status" placeholder="部门状态" clearable style="width: 200px">
+         <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="请选择部门状态" clearable>
+               <el-option label="全部" value="" />
                <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label"
                   :value="dict.value" />
             </el-select>
          </el-form-item>
-         <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-         </el-form-item>
       </el-form>
 
-      <el-row :gutter="10" class="mb8">
-         <el-col :span="1.5">
-            <el-button type="primary" plain icon="Plus" @click="handleAdd"
-               v-hasPermi="['system:dept:add']">新增</el-button>
-         </el-col>
-         <el-col :span="1.5">
-            <el-button type="info" plain icon="Sort" @click="toggleExpandAll">展开/折叠</el-button>
-         </el-col>
+      <div class="lc-operation-toolbar mb8">
+         <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+         <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+         <el-button type="primary" plain icon="Plus" @click="handleAdd"
+            v-hasPermi="['system:dept:add']">添加</el-button>
+         <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate(selectedRows[0])"
+            v-hasPermi="['system:dept:edit']">修改</el-button>
+         <el-button type="danger" plain icon="Delete" :disabled="single || selectedRows[0]?.parentId == 0"
+            @click="handleDelete(selectedRows[0])" v-hasPermi="['system:dept:remove']">删除</el-button>
+         <el-button type="info" plain icon="Sort" @click="toggleExpandAll">展开/折叠</el-button>
          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
-      </el-row>
+      </div>
 
-      <el-table v-if="refreshTable" v-loading="loading" :data="deptList" row-key="id"
+      <el-table ref="rowSelectionTableRef" v-if="refreshTable" v-loading="loading" :data="deptList" row-key="id" style="width: 100%"
+         @selection-change="handleSelectionChange" @row-click="handleTableRowClick"
          :default-expand-all="isExpandAll" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">
+         <el-table-column type="selection" width="55" align="left" />
+         <el-table-column type="index" label="序号" width="70" align="left" />
          <el-table-column prop="deptName" label="部门名称" width="260"></el-table-column>
          <el-table-column prop="orderNum" label="排序" width="200"></el-table-column>
          <el-table-column prop="status" label="状态" width="100">
@@ -44,12 +45,8 @@
          </el-table-column>
          <el-table-column label="操作" align="left" class-name="small-padding fixed-width">
             <template #default="scope">
-               <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
-                  v-hasPermi="['system:dept:edit']">修改</el-button>
                <el-button link type="primary" icon="Plus" @click="handleAdd(scope.row)"
-                  v-hasPermi="['system:dept:add']">新增</el-button>
-               <el-button v-if="scope.row.parentId != 0" link type="primary" icon="Delete"
-                  @click="handleDelete(scope.row)" v-hasPermi="['system:dept:remove']">删除</el-button>
+                  v-hasPermi="['system:dept:add']">增加</el-button>
             </template>
          </el-table-column>
       </el-table>
@@ -158,7 +155,9 @@
 <script setup name="Dept">
 import { listDept, getDept, delDept, addDept, updateDept, listDeptExcludeChild } from "@/api/system/dept"
 import { listUser } from "@/api/system/user"
+import { useTableRowSelection } from "@/utils/tableRowSelection"
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection()
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = proxy.useDict("sys_normal_disable")
 
@@ -166,6 +165,10 @@ const deptList = ref([])
 const open = ref(false)
 const loading = ref(true)
 const showSearch = ref(true)
+const ids = ref([])
+const selectedRows = ref([])
+const single = ref(true)
+const multiple = ref(true)
 const title = ref("")
 const deptOptions = ref([])
 const isExpandAll = ref(true)
@@ -262,6 +265,14 @@ function toggleExpandAll() {
    nextTick(() => {
       refreshTable.value = true
    })
+}
+
+/** 多选框选中数据 */
+function handleSelectionChange(selection) {
+   selectedRows.value = selection
+   ids.value = selection.map(item => item.id)
+   single.value = selection.length != 1
+   multiple.value = !selection.length
 }
 
 /** 修改按钮操作 */

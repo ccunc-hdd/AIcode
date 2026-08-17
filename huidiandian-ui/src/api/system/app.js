@@ -34,6 +34,15 @@ export function addApp(data) {
   })
 }
 
+// 复制微应用
+export function copyApp(appId, data) {
+  return request({
+    url: '/system/app/copy/' + appId,
+    method: 'post',
+    data: data
+  })
+}
+
 // 修改微应用
 export function updateApp(data) {
   return request({

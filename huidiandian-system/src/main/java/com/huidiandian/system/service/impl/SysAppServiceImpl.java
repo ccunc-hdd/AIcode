@@ -1,45 +1,57 @@
 package com.huidiandian.system.service.impl;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.security.SecureRandom;
-import com.huidiandian.common.utils.DateUtils;
-import com.huidiandian.common.core.redis.RedisCache;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.constant.CacheConstants;
-import jakarta.annotation.PostConstruct;
-import java.util.Collection;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import com.huidiandian.system.mapper.SysAppMapper;
-import com.huidiandian.system.domain.SysApp;
-import com.huidiandian.system.domain.SysAppQuota;
-import com.huidiandian.system.domain.SysConfig;
-import com.huidiandian.system.mapper.SysAppQuotaMapper;
-import com.huidiandian.system.service.ISysAppService;
-import com.huidiandian.system.service.IAppDatabaseService;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.common.core.domain.entity.SysUser;
+import com.huidiandian.common.core.domain.event.AppInitEvent;
+import com.huidiandian.common.core.redis.RedisCache;
+import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.Snowflake;
-import org.springframework.beans.factory.annotation.Value;
-import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
-import com.huidiandian.system.service.ISysConfigService;
+import com.huidiandian.system.domain.SysApp;
+import com.huidiandian.system.domain.SysAppQuota;
+import com.huidiandian.system.domain.SysUserRole;
+import com.huidiandian.system.mapper.SysAppMapper;
+import com.huidiandian.system.mapper.SysAppQuotaMapper;
 import com.huidiandian.system.mapper.SysUserMapper;
 import com.huidiandian.system.mapper.SysUserRoleMapper;
-import com.huidiandian.common.core.domain.event.AppInitEvent;
-import com.huidiandian.common.core.domain.entity.SysUser;
-import com.huidiandian.system.domain.SysUserRole;
-import java.util.Collections;
-import java.util.HashMap;
+import com.huidiandian.system.service.IAppDatabaseService;
+import com.huidiandian.system.service.ISysAppService;
+import com.huidiandian.system.service.ISysConfigService;
 
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.apache.rocketmq.spring.core.RocketMQTemplate;
-import com.alibaba.fastjson2.JSON;
-import java.util.ArrayList;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 @Service
 public class SysAppServiceImpl implements ISysAppService {
@@ -70,6 +82,16 @@ public class SysAppServiceImpl implements ISysAppService {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    @Qualifier("threadPoolTaskExecutor")
+    private ThreadPoolTaskExecutor threadPoolTaskExecutor;
+
+    @Value("${huidiandian.buildServiceUrl}")
+    private String buildServiceUrl;
+
+    @Value("${huidiandian.buildServiceToken}")
+    private String buildServiceToken;
 
     @Value("${rocketmq.enabled:false}")
     private boolean mqEnabled;
@@ -173,8 +195,6 @@ public class SysAppServiceImpl implements ISysAppService {
         
         // 4. 注册事务同步：只有在事务提交后才执行物理建库和同步配置
         String appKey = sysApp.getAppKey();
-        String appName = sysApp.getAppName();
-        Long appId = sysApp.getAppId();
         // 将配额数据写入 Redis，供 QuotaInterceptor 实时判断使用
         redisCache.setCacheObject("app_quota:" + appKey + ":maxTables", quota.getMaxTables());
         redisCache.setCacheObject("app_quota:" + appKey + ":maxRowsPerTable", quota.getMaxRowsPerTable());
@@ -195,6 +215,263 @@ public class SysAppServiceImpl implements ISysAppService {
         }
         
         return rows;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int copySysApp(Long sourceAppId, String targetAppName) {
+        if (sourceAppId == null) {
+            throw new ServiceException("源应用不能为空");
+        }
+        if (StringUtils.isEmpty(targetAppName) || targetAppName.trim().isEmpty()) {
+            throw new ServiceException("目标应用名称不能为空");
+        }
+
+        SysApp sourceApp = sysAppMapper.selectSysAppByAppId(sourceAppId);
+        if (sourceApp == null) {
+            throw new ServiceException("源应用不存在");
+        }
+        if (!"1".equals(sourceApp.getStatus())) {
+            throw new ServiceException("仅正常状态的应用可以复制");
+        }
+        Long currentUserId = SecurityUtils.getUserId();
+        if (!SecurityUtils.isAdmin(currentUserId) && !currentUserId.equals(sourceApp.getOwnerId())) {
+            throw new ServiceException("无权复制该应用");
+        }
+
+        String username = SecurityUtils.getUsername();
+        SysApp targetApp = new SysApp();
+        targetApp.setAppId(Snowflake.getInstance().nextId());
+        targetApp.setAppKey(generateUniqueAppKey());
+        targetApp.setAppName(targetAppName.trim());
+        targetApp.setDbUrl(getBaseUrl(masterDbUrl) + "db_" + targetApp.getAppKey()
+                + "?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull"
+                + "&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true");
+        targetApp.setDbUsername(masterDbUsername);
+        targetApp.setDbPassword(masterDbPassword);
+        targetApp.setFrontendUrl(sourceApp.getFrontendUrl());
+        targetApp.setIsIndependentPrompt(sourceApp.getIsIndependentPrompt());
+        targetApp.setIndustryField(sourceApp.getIndustryField());
+        targetApp.setOwnerId(currentUserId);
+        targetApp.setCreateBy(username);
+        targetApp.setCreateTime(DateUtils.getNowDate());
+        targetApp.setRemark(sourceApp.getRemark());
+        targetApp.setStatus("0");
+        int rows = sysAppMapper.insertSysApp(targetApp);
+
+        SysAppQuota sourceQuota = sysAppQuotaMapper.selectSysAppQuotaByAppId(sourceAppId);
+        SysAppQuota targetQuota = new SysAppQuota();
+        targetQuota.setQuotaId(Snowflake.getInstance().nextId());
+        targetQuota.setAppId(targetApp.getAppId());
+        targetQuota.setMaxTables(sourceQuota == null ? 50 : sourceQuota.getMaxTables());
+        targetQuota.setMaxRowsPerTable(sourceQuota == null ? 10000 : sourceQuota.getMaxRowsPerTable());
+        targetQuota.setMaxUsers(sourceQuota == null ? 100 : sourceQuota.getMaxUsers());
+        targetQuota.setCreateBy(username);
+        targetQuota.setCreateTime(DateUtils.getNowDate());
+        sysAppQuotaMapper.insertSysAppQuota(targetQuota);
+
+        Integer currentTables = redisCache.getCacheObject(
+                "app_quota:" + sourceApp.getAppKey() + ":currentTables");
+        cacheAppQuota(targetApp.getAppKey(), targetQuota, currentTables == null ? 0 : currentTables);
+
+        Runnable copyTask = () -> threadPoolTaskExecutor.execute(
+                () -> copyAppResources(sourceApp, targetApp));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    copyTask.run();
+                }
+            });
+        } else {
+            copyTask.run();
+        }
+        return rows;
+    }
+
+    private void copyAppResources(SysApp sourceApp, SysApp targetApp) {
+        boolean frontendArtifactsCloned = false;
+        try {
+            log.info("开始复制应用资源: [{}] -> [{}]", sourceApp.getAppKey(), targetApp.getAppKey());
+            SysUser targetOwner = sysUserMapper.selectUserById(targetApp.getOwnerId());
+            appDatabaseService.copyAndMountAppDatabase(sourceApp.getAppKey(), targetApp.getAppKey());
+            JSONObject artifactResult = cloneFrontendArtifacts(sourceApp.getAppKey(), targetApp.getAppKey());
+            frontendArtifactsCloned = true;
+
+            DynamicDataSourceContextHolder.push(targetApp.getAppKey());
+            try {
+                updateCopiedFrontendPaths(sourceApp.getAppKey(), targetApp.getAppKey(), artifactResult);
+                configService.updateConfigValueByKey("sys.index.title", targetApp.getAppName());
+                syncCopiedAppOwner(targetOwner, targetApp.getAppKey());
+            } finally {
+                DynamicDataSourceContextHolder.poll();
+            }
+
+            SysApp completedApp = new SysApp();
+            completedApp.setAppId(targetApp.getAppId());
+            completedApp.setStatus("1");
+            sysAppMapper.updateSysApp(completedApp);
+            resetAppCache();
+            log.info("应用复制完成: [{}] -> [{}]", sourceApp.getAppKey(), targetApp.getAppKey());
+        } catch (Exception e) {
+            log.error("复制应用 [{}] 到 [{}] 失败", sourceApp.getAppKey(), targetApp.getAppKey(), e);
+            if (frontendArtifactsCloned) {
+                try {
+                    cleanupFrontendArtifacts(targetApp.getAppKey());
+                } catch (Exception cleanupException) {
+                    log.warn("清理复制失败的前端产物 [{}] 失败: {}",
+                            targetApp.getAppKey(), cleanupException.getMessage());
+                }
+            }
+            SysApp failedApp = new SysApp();
+            failedApp.setAppId(targetApp.getAppId());
+            failedApp.setStatus("2");
+            sysAppMapper.updateSysApp(failedApp);
+            resetAppCache();
+        }
+    }
+
+    private JSONObject cloneFrontendArtifacts(String sourceAppKey, String targetAppKey) throws Exception {
+        String endpoint = resolveBuildServiceEndpoint("/clone-app-artifacts");
+        JSONObject requestBody = new JSONObject();
+        requestBody.put("sourceAppId", sourceAppKey);
+        requestBody.put("targetAppId", targetAppKey);
+
+        HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
+        connection.setDoOutput(true);
+        connection.setRequestMethod("POST");
+        connection.setRequestProperty("Content-Type", "application/json;charset=utf-8");
+        connection.setRequestProperty("x-build-token", buildServiceToken);
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(1800000);
+        try {
+            try (OutputStream outputStream = connection.getOutputStream()) {
+                outputStream.write(requestBody.toJSONString().getBytes(StandardCharsets.UTF_8));
+                outputStream.flush();
+            }
+            int responseCode = connection.getResponseCode();
+            InputStream responseStream = responseCode >= 200 && responseCode < 300
+                    ? connection.getInputStream() : connection.getErrorStream();
+            StringBuilder responseText = new StringBuilder();
+            if (responseStream != null) {
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(responseStream, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        responseText.append(line);
+                    }
+                }
+            }
+            JSONObject response = JSONObject.parseObject(responseText.toString());
+            if (responseCode < 200 || responseCode >= 300
+                    || response == null || !response.getBooleanValue("success")) {
+                String error = response == null ? responseText.toString() : response.getString("error");
+                throw new ServiceException("复制前端页面产物失败: " + error);
+            }
+            return response;
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private void cleanupFrontendArtifacts(String appKey) throws Exception {
+        String endpoint = resolveBuildServiceEndpoint("/app-artifacts/" + appKey);
+        HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
+        connection.setRequestMethod("DELETE");
+        connection.setRequestProperty("x-build-token", buildServiceToken);
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(30000);
+        try {
+            int responseCode = connection.getResponseCode();
+            if (responseCode < 200 || responseCode >= 300) {
+                throw new ServiceException("构建服务返回状态码 " + responseCode);
+            }
+            try (InputStream inputStream = connection.getInputStream()) {
+                inputStream.transferTo(OutputStream.nullOutputStream());
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private String resolveBuildServiceEndpoint(String endpointPath) {
+        String baseUrl = buildServiceUrl.endsWith("/build")
+                ? buildServiceUrl.substring(0, buildServiceUrl.length() - "/build".length())
+                : buildServiceUrl.replaceAll("/+$", "");
+        return baseUrl + endpointPath;
+    }
+
+    private void updateCopiedFrontendPaths(
+            String sourceAppKey, String targetAppKey, JSONObject artifactResult) {
+        if (!currentDatabaseTableExists("sys_lc_page_version")) {
+            return;
+        }
+
+        JSONArray mappings = artifactResult.getJSONArray("mappings");
+        if (mappings != null) {
+            for (int i = 0; i < mappings.size(); i++) {
+                JSONObject mapping = mappings.getJSONObject(i);
+                jdbcTemplate.update(
+                        "UPDATE sys_lc_page_version SET module_path = ? WHERE module_path = ?",
+                        mapping.getString("targetModulePath"),
+                        mapping.getString("sourceModulePath"));
+            }
+        }
+        // 产物文件已被清理的历史版本没有映射可用，按应用前缀改写，避免残留指向源应用
+        int rewritten = jdbcTemplate.update(
+                "UPDATE sys_lc_page_version SET module_path = REPLACE(module_path, ?, ?) "
+                        + "WHERE module_path LIKE ?",
+                "/modules/" + sourceAppKey + "/",
+                "/modules/" + targetAppKey + "/",
+                "/modules/" + sourceAppKey + "/%");
+        if (rewritten > 0) {
+            log.warn("应用 [{}] -> [{}] 有 {} 个前端版本无对应产物文件，已按前缀改写路径",
+                    sourceAppKey, targetAppKey, rewritten);
+        }
+
+        if (currentDatabaseTableExists("sys_lc_page_registry")) {
+            jdbcTemplate.update(
+                    "UPDATE sys_lc_page_registry SET route_path = REPLACE(route_path, ?, ?) "
+                            + "WHERE route_path LIKE ?",
+                    "/app/" + sourceAppKey + "/",
+                    "/app/" + targetAppKey + "/",
+                    "%/app/" + sourceAppKey + "/%");
+        }
+        if (currentDatabaseTableExists("sys_lc_build_artifact_cleanup")) {
+            jdbcTemplate.update("DELETE FROM sys_lc_build_artifact_cleanup");
+        }
+    }
+
+    private boolean currentDatabaseTableExists(String tableName) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.TABLES "
+                        + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
+                Integer.class,
+                tableName);
+        return count != null && count > 0;
+    }
+
+    private void syncCopiedAppOwner(SysUser owner, String appKey) {
+        if (owner == null) {
+            return;
+        }
+        if (sysUserMapper.selectUserById(owner.getId()) == null) {
+            sysUserMapper.insertUser(owner);
+            log.info("已将复制操作人 [{}] 同步到目标应用 [{}]", owner.getUserName(), appKey);
+        }
+        sysUserRoleMapper.deleteUserRoleByUserId(owner.getId());
+        SysUserRole userRole = new SysUserRole();
+        userRole.setUserId(owner.getId());
+        userRole.setRoleId(1L);
+        sysUserRoleMapper.batchUserRole(Collections.singletonList(userRole));
+    }
+
+    private void cacheAppQuota(String appKey, SysAppQuota quota, int currentTables) {
+        redisCache.setCacheObject("app_quota:" + appKey + ":maxTables", quota.getMaxTables());
+        redisCache.setCacheObject(
+                "app_quota:" + appKey + ":maxRowsPerTable", quota.getMaxRowsPerTable());
+        redisCache.setCacheObject("app_quota:" + appKey + ":maxUsers", quota.getMaxUsers());
+        redisCache.setCacheObject("app_quota:" + appKey + ":currentTables", currentTables);
     }
     
     /** 辅助方法：从 jdbcUrl 提取到端口那一级 */

@@ -23,6 +23,10 @@ public class SysApp extends BaseEntity {
     @Excel(name = "应用名称")
     private String appName;
 
+    /** 行业领域（字典类型：sys_app_industry） */
+    @Excel(name = "行业领域")
+    private String industryField;
+
     /** 数据库URL */
     private String dbUrl;
 
@@ -67,6 +71,8 @@ public class SysApp extends BaseEntity {
     public void setAppKey(String appKey) { this.appKey = appKey; }
     public String getAppName() { return appName; }
     public void setAppName(String appName) { this.appName = appName; }
+    public String getIndustryField() { return industryField; }
+    public void setIndustryField(String industryField) { this.industryField = industryField; }
     public String getDbUrl() { return dbUrl; }
     public void setDbUrl(String dbUrl) { this.dbUrl = dbUrl; }
     public String getDbUsername() { return dbUsername; }

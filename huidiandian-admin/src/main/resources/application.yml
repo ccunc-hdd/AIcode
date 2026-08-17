@@ -342,22 +342,6 @@ agent:
 
 # AI 大模型服务配置
 ai:
-  # 提示词外挂目录：优先读磁盘，测试服改 txt 即可，无需重新打包/发版
-  # 目录结构与 resources/prompts 一致，例如：
-  #   {external-dir}/optimize/system-prompt.txt
-  #   {external-dir}/unpack-optimize/user-prompt.txt
-  #   {external-dir}/write/layout_module_classic_list.text
-  # 留空则只读 JAR 内置；首次启动若目录为空会从 JAR 自动拷贝一份
-  # ---------- 容器部署 ----------
-  # 必须把 huidiandian.profile 挂成持久卷（与上传目录相同），提示词即落在卷内 ai-prompts/
-  # Docker:  -v /data/huidiandian/uploadPath:/home/huidiandian/uploadPath
-  #          并设 huidiandian.profile=/home/huidiandian/uploadPath
-  # K8s:    把 PVC/NFS 挂到 profile；或单独 mount ConfigMap/PVC 到 .../ai-prompts
-  # 改提示词：改宿主机/卷里的文件即可（hot-reload=true 时无需重启 Pod）
-  prompts:
-    external-dir: ${huidiandian.profile}/ai-prompts
-    # 测试服 true=改完立刻生效（不用重启）；生产可 false（仍按文件 mtime 失效缓存）
-    hot-reload: true
   minimax:
     apiKey: sk-api-sLyrrGzPKk9sijrVP4TO-bG9sajcsca0SpaUuGFWF83QuatCCnGvCaCWTToF-Jm1sZYcc8sub-DjhhWO5A9KU7N9dShELdJHqaGbzcaUlhNJiux8SJT7dK0
     baseUrl: https://api.minimaxi.com

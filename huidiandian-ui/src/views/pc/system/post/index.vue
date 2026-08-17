@@ -1,52 +1,47 @@
 <template>
    <div class="app-container">
-      <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch">
-         <el-form-item label="岗位编码" prop="postCode">
-            <el-input v-model="queryParams.postCode" placeholder="请输入岗位编码" clearable style="width: 200px"
-               @keyup.enter="handleQuery" />
+      <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
+         <el-form-item prop="postCode">
+            <el-input v-model="queryParams.postCode" placeholder="请输入岗位编码" clearable @keyup.enter="handleQuery" />
          </el-form-item>
-         <el-form-item label="岗位名称" prop="postName">
-            <el-input v-model="queryParams.postName" placeholder="请输入岗位名称" clearable style="width: 200px"
-               @keyup.enter="handleQuery" />
+         <el-form-item prop="postName">
+            <el-input v-model="queryParams.postName" placeholder="请输入岗位名称" clearable @keyup.enter="handleQuery" />
          </el-form-item>
-         <el-form-item label="状态" prop="status">
-            <el-select v-model="queryParams.status" placeholder="岗位状态" clearable style="width: 200px">
+         <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="请选择状态" clearable>
+               <el-option label="全部" value="" />
                <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label"
                   :value="dict.value" />
             </el-select>
          </el-form-item>
-         <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-         </el-form-item>
       </el-form>
 
-      <el-row :gutter="10" class="mb8">
-         <el-col :span="1.5">
-            <el-button type="primary" plain icon="Plus" @click="handleAdd"
-               v-hasPermi="['system:post:add']">新增</el-button>
-         </el-col>
-         <el-col :span="1.5">
-            <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate"
-               v-hasPermi="['system:post:edit']">修改</el-button>
-         </el-col>
-         <el-col :span="1.5">
-            <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
-               v-hasPermi="['system:post:remove']">删除</el-button>
-         </el-col>
-         <el-col :span="1.5">
-            <el-button type="warning" plain icon="Download" @click="handleExport"
-               v-hasPermi="['system:post:export']">导出</el-button>
-         </el-col>
+      <div class="lc-operation-toolbar mb8">
+         <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+         <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+         <el-button type="primary" plain icon="Plus" @click="handleAdd"
+            v-hasPermi="['system:post:add']">添加</el-button>
+         <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate"
+            v-hasPermi="['system:post:edit']">修改</el-button>
+         <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
+            v-hasPermi="['system:post:remove']">删除</el-button>
+         <el-button type="warning" plain icon="Download" @click="handleExport"
+            v-hasPermi="['system:post:export']">导出</el-button>
          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
-      </el-row>
+      </div>
 
-      <el-table v-loading="loading" :data="postList" @selection-change="handleSelectionChange">
-         <el-table-column type="selection" width="55" align="left" />
-         <el-table-column label="岗位编码" align="left" prop="postCode" />
-         <el-table-column label="岗位名称" align="left" prop="postName" />
-         <el-table-column label="岗位排序" align="left" prop="postSort" />
-         <el-table-column label="状态" align="left" prop="status">
+      <el-table ref="rowSelectionTableRef" v-loading="loading" :data="postList" style="width: 100%"
+         @selection-change="handleSelectionChange" @row-click="handleTableRowClick">
+         <el-table-column type="selection" width="55" align="center" />
+         <el-table-column type="index" label="序号" width="70" align="center" />
+         <el-table-column label="岗位编码" align="left" prop="postCode" show-overflow-tooltip>
+            <template #default="scope">
+               <el-button link type="primary" @click="handleUpdate(scope.row)">{{ scope.row.postCode }}</el-button>
+            </template>
+         </el-table-column>
+         <el-table-column label="岗位名称" align="left" prop="postName" width="220" show-overflow-tooltip />
+         <el-table-column label="岗位排序" align="left" prop="postSort" width="100" />
+         <el-table-column label="状态" align="left" prop="status" width="100">
             <template #default="scope">
                <dict-tag :options="sys_normal_disable" :value="scope.row.status" />
             </template>
@@ -54,14 +49,6 @@
          <el-table-column label="创建时间" align="left" prop="createTime" width="180">
             <template #default="scope">
                <span>{{ parseTime(scope.row.createTime) }}</span>
-            </template>
-         </el-table-column>
-         <el-table-column label="操作" width="180" align="left" class-name="small-padding fixed-width">
-            <template #default="scope">
-               <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
-                  v-hasPermi="['system:post:edit']">修改</el-button>
-               <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
-                  v-hasPermi="['system:post:remove']">删除</el-button>
             </template>
          </el-table-column>
       </el-table>
@@ -103,7 +90,9 @@
 
 <script setup name="Post">
 import { listPost, addPost, delPost, getPost, updatePost } from "@/api/system/post"
+import { useTableRowSelection } from "@/utils/tableRowSelection"
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection()
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = proxy.useDict("sys_normal_disable")
 

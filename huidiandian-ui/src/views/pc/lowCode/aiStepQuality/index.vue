@@ -1,44 +1,83 @@
 <template>
   <div class="app-container">
-    <el-form ref="queryRef" :model="queryParams" :inline="true" label-width="88px">
-      <el-form-item label="步骤" prop="stepId">
-        <el-select v-model="queryParams.stepId" clearable placeholder="全部">
+    <el-form ref="queryRef" :model="queryParams" :inline="true" class="lc-query-form">
+      <el-form-item prop="stepId">
+        <el-select v-model="queryParams.stepId" clearable placeholder="请选择步骤">
+          <el-option label="全部" value="" />
           <el-option label="W1" value="W1" />
           <el-option label="W2" value="W2" />
           <el-option label="W3" value="W3" />
         </el-select>
       </el-form-item>
-      <el-form-item label="模型" prop="model">
-        <el-input v-model="queryParams.model" clearable placeholder="模型名" @keyup.enter="handleQuery" />
+      <el-form-item prop="model">
+        <el-input v-model="queryParams.model" clearable placeholder="请输入模型名" @keyup.enter="handleQuery" />
       </el-form-item>
-      <el-form-item label="首轮通过" prop="firstPass">
-        <el-select v-model="queryParams.firstPass" clearable placeholder="全部">
+      <el-form-item prop="firstPass">
+        <el-select v-model="queryParams.firstPass" clearable placeholder="请选择首轮通过">
+          <el-option label="全部" value="" />
           <el-option label="是" :value="1" />
           <el-option label="否" :value="0" />
         </el-select>
       </el-form-item>
-      <el-form-item label="最终通过" prop="finalPass">
-        <el-select v-model="queryParams.finalPass" clearable placeholder="全部">
+      <el-form-item prop="finalPass">
+        <el-select v-model="queryParams.finalPass" clearable placeholder="请选择最终通过">
+          <el-option label="全部" value="" />
           <el-option label="是" :value="1" />
           <el-option label="否" :value="0" />
         </el-select>
-      </el-form-item>
-      <el-form-item label="时间范围">
-        <el-date-picker
-          v-model="dateRange"
-          type="datetimerange"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          range-separator="-"
-          start-placeholder="开始"
-          end-placeholder="结束"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-        <el-button type="success" plain @click="loadAggregate">刷新聚合</el-button>
       </el-form-item>
     </el-form>
+
+    <div class="lc-operation-toolbar mb8">
+      <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+      <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+      <el-button icon="Filter" @click="advancedOpen = true">高级查询</el-button>
+      <el-button type="success" plain @click="loadAggregate">刷新聚合</el-button>
+    </div>
+
+    <el-drawer v-model="advancedOpen" title="高级查询" size="420px">
+      <el-form :model="queryParams" label-width="88px">
+        <el-form-item label="步骤">
+          <el-select v-model="queryParams.stepId" clearable placeholder="请选择步骤">
+            <el-option label="全部" value="" />
+            <el-option label="W1" value="W1" />
+            <el-option label="W2" value="W2" />
+            <el-option label="W3" value="W3" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="模型">
+          <el-input v-model="queryParams.model" clearable placeholder="请输入模型名" />
+        </el-form-item>
+        <el-form-item label="首轮通过">
+          <el-select v-model="queryParams.firstPass" clearable placeholder="请选择首轮通过">
+            <el-option label="全部" value="" />
+            <el-option label="是" :value="1" />
+            <el-option label="否" :value="0" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="最终通过">
+          <el-select v-model="queryParams.finalPass" clearable placeholder="请选择最终通过">
+            <el-option label="全部" value="" />
+            <el-option label="是" :value="1" />
+            <el-option label="否" :value="0" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="时间范围">
+          <el-date-picker
+            v-model="dateRange"
+            type="datetimerange"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            range-separator="-"
+            start-placeholder="开始"
+            end-placeholder="结束"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button type="primary" icon="Search" @click="handleAdvancedQuery">查询</el-button>
+        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+      </template>
+    </el-drawer>
 
     <el-alert
       class="mb8"
@@ -88,7 +127,8 @@
       <template #header>
         <span>明细日志</span>
       </template>
-      <el-table v-loading="loading" :data="rows">
+      <el-table ref="rowSelectionTableRef" v-loading="loading" :data="rows" @row-click="handleTableRowClick">
+        <el-table-column type="selection" width="55" align="center" />
         <el-table-column label="步骤" prop="stepId" width="70" align="center" />
         <el-table-column label="模型" prop="model" min-width="110" show-overflow-tooltip />
         <el-table-column label="提示词版本" prop="promptVersion" min-width="120" show-overflow-tooltip />
@@ -126,7 +166,9 @@
 
 <script setup name="AiStepQuality">
 import { listAiStepQuality, aggregateAiStepQuality } from "@/api/lowCode/aiStepQuality";
+import { useTableRowSelection } from "@/utils/tableRowSelection";
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection();
 const { proxy } = getCurrentInstance();
 const loading = ref(false);
 const aggregateLoading = ref(false);
@@ -134,6 +176,7 @@ const rows = ref([]);
 const aggregateRows = ref([]);
 const total = ref(0);
 const dateRange = ref([]);
+const advancedOpen = ref(false);
 const queryParams = reactive({
   pageNum: 1,
   pageSize: 10,
@@ -196,6 +239,11 @@ function handleQuery() {
   queryParams.pageNum = 1;
   getList();
   loadAggregate();
+}
+
+function handleAdvancedQuery() {
+  handleQuery();
+  advancedOpen.value = false;
 }
 
 function resetQuery() {

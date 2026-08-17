@@ -16,46 +16,43 @@
 
             <!-- 分类列表 -->
             <el-col :span="20" :xs="24">
-                <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch">
-                    <el-form-item label="类别类型" prop="categoryType">
+                <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
+                    <el-form-item prop="categoryType">
                         <el-input v-model="queryParams.categoryType" placeholder="请输入类别类型" clearable
                             @keyup.enter="handleQuery" />
                     </el-form-item>
-                    <el-form-item label="节点名称" prop="nodeName">
+                    <el-form-item prop="nodeName">
                         <el-input v-model="queryParams.nodeName" placeholder="请输入节点名称" clearable
                             @keyup.enter="handleQuery" />
                     </el-form-item>
-                    <el-form-item>
-                        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-                        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-                    </el-form-item>
                 </el-form>
 
-                <el-row :gutter="10" class="mb8">
-                    <el-col :span="1.5">
-                        <el-button type="primary" plain icon="Plus" @click="handleAdd">新增主分类</el-button>
-                    </el-col>
-                    <el-col :span="1.5">
-                        <el-button type="info" plain icon="Sort" @click="toggleExpandAll">展开/折叠</el-button>
-                    </el-col>
-                    <el-col :span="1.5">
-                        <el-button type="danger" plain icon="Refresh" @click="handleRefreshCache">刷新缓存</el-button>
-                    </el-col>
+                <div class="lc-operation-toolbar mb8">
+                    <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+                    <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+                    <el-button type="primary" plain icon="Plus" @click="handleAdd">添加</el-button>
+                    <el-button type="success" plain icon="Edit" :disabled="single"
+                        @click="handleUpdate(selectedRows[0])">修改</el-button>
+                    <el-button type="danger" plain icon="Delete" :disabled="single"
+                        @click="handleDelete(selectedRows[0])">删除</el-button>
+                    <el-button type="info" plain icon="Sort" @click="toggleExpandAll">展开/折叠</el-button>
+                    <el-button type="danger" plain icon="Refresh" @click="handleRefreshCache">刷新缓存</el-button>
                     <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
-                </el-row>
+                </div>
 
-                <el-table v-if="refreshTable" v-loading="loading" :data="categoryTreeList" row-key="id"
+                <el-table ref="rowSelectionTableRef" v-if="refreshTable" v-loading="loading" :data="categoryTreeList" row-key="id"
+                    style="width: 100%" @selection-change="handleSelectionChange" @row-click="handleTableRowClick"
                     :default-expand-all="isExpandAll"
                     :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">
+                    <el-table-column type="selection" width="55" align="left" />
+                    <el-table-column type="index" label="序号" width="70" align="left" />
                     <el-table-column prop="label" label="节点名称" width="260"></el-table-column>
                     <el-table-column prop="type" label="类别标识" width="150"></el-table-column>
                     <el-table-column prop="value" label="节点值" width="150"></el-table-column>
                     <el-table-column prop="sort" label="排序" width="100"></el-table-column>
                     <el-table-column label="操作" align="left" class-name="small-padding fixed-width">
                         <template #default="scope">
-                            <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-                            <el-button link type="primary" icon="Plus" @click="handleAdd(scope.row)">新增</el-button>
-                            <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
+                            <el-button link type="primary" icon="Plus" @click="handleAdd(scope.row)">增加</el-button>
                         </template>
                     </el-table-column>
                 </el-table>
@@ -123,7 +120,9 @@
 import { listCategoryTree, getCategoryTree, delCategoryTree, addCategoryTree, updateCategoryTree, refreshCache } from "@/api/system/categoryTree";
 import { getCurrentInstance, reactive, ref, toRefs, watch, nextTick } from "vue";
 import { useRoute } from "vue-router";
+import { useTableRowSelection } from "@/utils/tableRowSelection";
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection();
 const route = useRoute();
 const { proxy } = getCurrentInstance();
 const { sys_normal_disable } = proxy.useDict('sys_normal_disable');
@@ -133,6 +132,10 @@ const categoryTreeOptions = ref([]);
 const open = ref(false);
 const loading = ref(true);
 const showSearch = ref(true);
+const ids = ref([]);
+const selectedRows = ref([]);
+const single = ref(true);
+const multiple = ref(true);
 const title = ref("");
 const categoryName = ref("");
 const isExpandAll = ref(true);
@@ -276,6 +279,14 @@ function toggleExpandAll() {
     nextTick(() => {
         refreshTable.value = true;
     });
+}
+
+/** 多选框选中数据 */
+function handleSelectionChange(selection) {
+    selectedRows.value = selection;
+    ids.value = selection.map(item => item.id);
+    single.value = selection.length != 1;
+    multiple.value = !selection.length;
 }
 
 /** 修改按钮操作 */

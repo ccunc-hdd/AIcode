@@ -8,6 +8,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="appId"    column="app_id"    />
         <result property="appKey"    column="app_key"    />
         <result property="appName"    column="app_name"    />
+        <result property="industryField" column="industry_field" />
         <result property="dbUrl"    column="db_url"    />
         <result property="dbUsername"    column="db_username"    />
         <result property="dbPassword"    column="db_password"    />
@@ -29,7 +30,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
 
     <sql id="selectSysAppVo">
-        select a.app_id, a.app_key, a.app_name, a.db_url, a.db_username, a.db_password, a.frontend_url, a.status, a.owner_id, a.create_by, a.create_time, a.update_by, a.update_time, a.remark, a.del_flag,
+        select a.app_id, a.app_key, a.app_name, a.industry_field, a.db_url, a.db_username, a.db_password, a.frontend_url, a.status, a.owner_id, a.create_by, a.create_time, a.update_by, a.update_time, a.remark, a.del_flag,
                a.db_slave_url, a.db_slave_username, a.db_slave_password, a.is_independent_prompt,
 
                u.nick_name as owner_name
@@ -43,9 +44,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             AND a.del_flag = '0'
             <if test="appKey != null  and appKey != ''"> and a.app_key = #{appKey}</if>
             <if test="appName != null  and appName != ''"> and a.app_name like concat('%', #{appName}, '%')</if>
+            <if test="industryField != null and industryField != ''"> and a.industry_field = #{industryField}</if>
             <if test="status != null  and status != ''"> and a.status = #{status}</if>
             <if test="ownerId != null "> and a.owner_id = #{ownerId}</if>
         </where>
+        order by a.create_time desc
     </select>
     
     <select id="selectSysAppByAppId" parameterType="Long" resultMap="SysAppResult">
@@ -63,6 +66,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="appId != null">app_id,</if>
             <if test="appKey != null and appKey != ''">app_key,</if>
             <if test="appName != null and appName != ''">app_name,</if>
+            <if test="industryField != null and industryField != ''">industry_field,</if>
             <if test="dbUrl != null and dbUrl != ''">db_url,</if>
             <if test="dbUsername != null and dbUsername != ''">db_username,</if>
             <if test="dbPassword != null">db_password,</if>
@@ -83,6 +87,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="appId != null">#{appId},</if>
             <if test="appKey != null and appKey != ''">#{appKey},</if>
             <if test="appName != null and appName != ''">#{appName},</if>
+            <if test="industryField != null and industryField != ''">#{industryField},</if>
             <if test="dbUrl != null and dbUrl != ''">#{dbUrl},</if>
             <if test="dbUsername != null and dbUsername != ''">#{dbUsername},</if>
             <if test="dbPassword != null">#{dbPassword},</if>
@@ -105,6 +110,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update sys_app
         <trim prefix="SET" suffixOverrides=",">
             <if test="appName != null and appName != ''">app_name = #{appName},</if>
+            <if test="industryField != null and industryField != ''">industry_field = #{industryField},</if>
             <if test="status != null">status = #{status},</if>
             <if test="updateBy != null">update_by = #{updateBy},</if>
             <if test="updateTime != null">update_time = sysdate(),</if>

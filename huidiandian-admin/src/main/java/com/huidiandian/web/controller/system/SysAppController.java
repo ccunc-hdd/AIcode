@@ -11,11 +11,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
 import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.system.domain.SysApp;
+import com.huidiandian.system.domain.dto.SysAppCopyRequest;
 import com.huidiandian.system.service.ISysAppService;
 import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.utils.SecurityUtils;
@@ -67,6 +69,15 @@ public class SysAppController extends BaseController {
     @PostMapping
     public AjaxResult add(@RequestBody SysApp sysApp) throws Exception {
         return toAjax(sysAppService.insertSysApp(sysApp));
+    }
+
+    @PreAuthorize("@ss.hasPermi('system:app:add')")
+    @Log(title = "微应用管理", businessType = BusinessType.INSERT)
+    @PostMapping("/copy/{appId}")
+    public AjaxResult copy(
+            @PathVariable("appId") Long appId,
+            @Valid @RequestBody SysAppCopyRequest request) {
+        return toAjax(sysAppService.copySysApp(appId, request.getAppName()));
     }
 
     @PreAuthorize("@ss.hasPermi('system:app:edit')")

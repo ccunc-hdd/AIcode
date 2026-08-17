@@ -4,6 +4,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const ARTIFACT_ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 const SOURCE_HASH_REGEX = /^[a-fA-F0-9]{64}$/;
@@ -162,6 +163,131 @@ function createHashConflictError(artifactId) {
   return err;
 }
 
+function listRemoteEntries(dir) {
+  if (!fs.existsSync(dir)) {
+    return [];
+  }
+  const entries = [];
+  for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+    const itemPath = path.join(dir, item.name);
+    if (item.isDirectory()) {
+      entries.push(...listRemoteEntries(itemPath));
+    } else if (item.isFile() && item.name === 'remoteEntry.js') {
+      entries.push(itemPath);
+    }
+  }
+  return entries;
+}
+
+function toModulePath(appId, relativePath) {
+  return `/modules/${appId}/${relativePath.split(path.sep).join('/')}`;
+}
+
+/**
+ * 将一个子应用的不可变前端产物复制到另一个子应用目录。
+ * 新产物使用新的 artifactId，避免删除目标页面时误删源应用产物。
+ */
+function cloneAppArtifacts(outputDir, sourceAppId, targetAppId) {
+  const baseDir = outputDir || getDefaultOutputDir();
+  if (!validateArtifactId(sourceAppId) || !validateArtifactId(targetAppId)) {
+    throw new Error('Invalid sourceAppId or targetAppId');
+  }
+  if (sourceAppId === targetAppId) {
+    throw new Error('sourceAppId and targetAppId must be different');
+  }
+
+  const sourceRoot = path.join(baseDir, sourceAppId);
+  const targetRoot = path.join(baseDir, targetAppId);
+  if (!fs.existsSync(sourceRoot)) {
+    return { success: true, copied: 0, mappings: [] };
+  }
+  if (fs.existsSync(targetRoot)) {
+    throw new Error(`Target app artifact directory already exists: ${targetRoot}`);
+  }
+
+  const mappings = [];
+  const createdArtifactIds = [];
+  try {
+    for (const remoteEntry of listRemoteEntries(sourceRoot)) {
+      const sourceArtifactDir = path.dirname(remoteEntry);
+      const sourceArtifactId = path.basename(sourceArtifactDir);
+      const sourceRelativeDir = path.relative(sourceRoot, sourceArtifactDir);
+      const sourceModulePath = toModulePath(
+        sourceAppId,
+        path.join(sourceRelativeDir, 'remoteEntry.js')
+      );
+      const sourceIndex = validateArtifactId(sourceArtifactId)
+        ? readArtifactIndex(baseDir, sourceArtifactId)
+        : null;
+
+      let targetRelativeDir = sourceRelativeDir;
+      let targetArtifactId = null;
+      if (sourceIndex && sourceIndex.modulePath === sourceModulePath) {
+        targetArtifactId = crypto.randomUUID().replace(/-/g, '');
+        const relativeParent = path.dirname(sourceRelativeDir);
+        targetRelativeDir = path.join(relativeParent, targetArtifactId);
+      }
+
+      const targetArtifactDir = path.join(targetRoot, targetRelativeDir);
+      fs.mkdirSync(path.dirname(targetArtifactDir), { recursive: true });
+      fs.cpSync(sourceArtifactDir, targetArtifactDir, { recursive: true, errorOnExist: true });
+
+      const targetModulePath = toModulePath(
+        targetAppId,
+        path.join(targetRelativeDir, 'remoteEntry.js')
+      );
+      if (targetArtifactId) {
+        const targetCategory = sourceIndex.category === sourceAppId
+          ? targetAppId
+          : sourceIndex.category.replace(`${sourceAppId}/`, `${targetAppId}/`);
+        writeArtifactIndex(baseDir, targetArtifactId, {
+          path: targetArtifactDir,
+          sourceHash: sourceIndex.sourceHash,
+          modulePath: targetModulePath,
+          category: targetCategory,
+          pageCode: sourceIndex.pageCode,
+          version: sourceIndex.version,
+        });
+        createdArtifactIds.push(targetArtifactId);
+      }
+      mappings.push({ sourceModulePath, targetModulePath });
+    }
+    return { success: true, copied: mappings.length, mappings };
+  } catch (err) {
+    fs.rmSync(targetRoot, { recursive: true, force: true });
+    for (const artifactId of createdArtifactIds) {
+      fs.rmSync(artifactIndexPath(baseDir, artifactId), { force: true });
+    }
+    throw err;
+  }
+}
+
+function deleteAppArtifacts(outputDir, appId) {
+  const baseDir = outputDir || getDefaultOutputDir();
+  if (!validateArtifactId(appId)) {
+    throw new Error('Invalid appId');
+  }
+  const appRoot = path.join(baseDir, appId);
+  if (!fs.existsSync(appRoot)) {
+    return { success: true, deleted: 0 };
+  }
+
+  let deleted = 0;
+  for (const remoteEntry of listRemoteEntries(appRoot)) {
+    const artifactId = path.basename(path.dirname(remoteEntry));
+    if (!validateArtifactId(artifactId)) {
+      continue;
+    }
+    const index = readArtifactIndex(baseDir, artifactId);
+    if (index && index.modulePath && index.modulePath.startsWith(`/modules/${appId}/`)) {
+      fs.rmSync(artifactIndexPath(baseDir, artifactId), { force: true });
+      deleted++;
+    }
+  }
+  fs.rmSync(appRoot, { recursive: true, force: true });
+  return { success: true, deleted };
+}
+
 module.exports = {
   ARTIFACT_ID_REGEX,
   SOURCE_HASH_REGEX,
@@ -178,4 +304,6 @@ module.exports = {
   validateArtifactId,
   validateSourceHash,
   createHashConflictError,
+  cloneAppArtifacts,
+  deleteAppArtifacts,
 };

@@ -35,6 +35,15 @@ public interface ISysAppService {
     public int insertSysApp(SysApp sysApp) throws Exception;
 
     /**
+     * 复制应用数据库、配置和前端页面产物。
+     *
+     * @param sourceAppId 源应用ID
+     * @param targetAppName 目标应用名称
+     * @return 结果
+     */
+    int copySysApp(Long sourceAppId, String targetAppName);
+
+    /**
      * 修改应用
      * 
      * @param sysApp 应用信息

@@ -16,6 +16,14 @@ public interface IAppDatabaseService
      * @param initSqlPath 初始化脚本路径(例如 sql/init.sql)
      */
     public void createAndMountAppDatabase(String appKey, String appName, String initSqlPath) throws Exception;
+
+    /**
+     * 复制源应用数据库的全部数据表并挂载目标应用数据源。
+     *
+     * @param sourceAppKey 源应用标识
+     * @param targetAppKey 目标应用标识
+     */
+    void copyAndMountAppDatabase(String sourceAppKey, String targetAppKey) throws Exception;
     
     /**
      * 清理应用物理数据库、卸载数据源上下文

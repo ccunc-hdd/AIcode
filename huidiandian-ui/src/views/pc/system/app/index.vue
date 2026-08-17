@@ -1,69 +1,93 @@
 <template>
   <div class="app-container">
-    <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="68px">
-      <el-form-item label="应用名称" prop="appName">
-        <el-input v-model="queryParams.appName" placeholder="请输入应用名称" clearable @keyup.enter="handleQuery" />
-      </el-form-item>
-      <el-form-item label="应用标识" prop="appKey">
-        <el-input v-model="queryParams.appKey" placeholder="请输入应用标识" clearable @keyup.enter="handleQuery" />
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
+    <el-row :gutter="20">
+      <el-col :span="4" :xs="24">
+        <div class="industry-panel">
+          <div class="industry-panel__title">行业领域</div>
+          <div class="industry-panel__body">
+            <el-tree
+              ref="industryTreeRef"
+              :data="industryTreeOptions"
+              :props="{ label: 'label' }"
+              node-key="key"
+              current-node-key="__all__"
+              highlight-current
+              default-expand-all
+              :expand-on-click-node="false"
+              @node-click="handleIndustryClick"
+            />
+          </div>
+        </div>
+      </el-col>
 
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
-        <el-button type="primary" plain icon="Plus" @click="handleAdd" v-hasPermi="['system:app:add']">新增应用</el-button>
+      <el-col :span="20" :xs="24">
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
+          <el-form-item prop="appName">
+            <el-input v-model="queryParams.appName" placeholder="请输入应用名称" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+          <el-form-item prop="appKey">
+            <el-input v-model="queryParams.appKey" placeholder="请输入应用标识" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+        </el-form>
+
+        <div class="lc-operation-toolbar mb8">
+          <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+          <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          <el-button type="primary" plain icon="Plus" @click="handleAdd" v-hasPermi="['system:app:add']">添加</el-button>
+          <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate" v-hasPermi="['system:app:edit']">修改</el-button>
+          <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete" v-hasPermi="['system:app:remove']">删除</el-button>
+          <el-button type="primary" plain icon="Position" :disabled="single || selectedRows[0]?.status !== '1'"
+            @click="handleEnter(selectedRows[0])" v-hasPermi="['system:app:enter']">进入应用</el-button>
+          <el-button type="primary" plain icon="CopyDocument" :disabled="single || selectedRows[0]?.status !== '1'"
+            @click="handleCopy(selectedRows[0])" v-hasPermi="['system:app:add']">复制应用</el-button>
+          <el-button type="primary" plain icon="Setting" :disabled="single" @click="handleQuota(selectedRows[0])"
+            v-hasPermi="['system:app:edit']">配额</el-button>
+          <el-button type="primary" plain icon="Connection" :disabled="single || selectedRows[0]?.status !== '1'"
+            @click="handleSlave(selectedRows[0])" v-hasPermi="['system:app:edit']">从库配置</el-button>
+          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
+        </div>
+
+        <el-table ref="rowSelectionTableRef" v-loading="loading" :data="appList" style="width: 100%"
+          @selection-change="handleSelectionChange" @row-click="handleTableRowClick">
+          <el-table-column type="selection" width="55" align="center" />
+          <el-table-column type="index" label="序号" width="70" align="center" />
+          <el-table-column label="应用名称" align="center" prop="appName" :show-overflow-tooltip="true">
+            <template #default="scope">
+              <el-button link type="primary" @click="handleUpdate(scope.row)">{{ scope.row.appName }}</el-button>
+            </template>
+          </el-table-column>
+          <el-table-column label="应用标识" align="center" prop="appKey" width="180" :show-overflow-tooltip="true" />
+          <el-table-column label="行业领域" align="center" prop="industryField" width="140">
+            <template #default="scope">
+              <dict-tag :options="sys_app_industry" :value="scope.row.industryField" />
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" align="center" prop="status" width="120">
+            <template #default="scope">
+              <el-tag v-if="scope.row.status === '0'" type="warning">创建中...</el-tag>
+              <el-tag v-else-if="scope.row.status === '1'" type="success">正常</el-tag>
+              <el-tag v-else-if="scope.row.status === '2'" type="danger">初始化失败</el-tag>
+              <el-tag v-else type="info">已停用</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="归属人" align="center" prop="ownerName" width="140" :show-overflow-tooltip="true" />
+        </el-table>
+
+        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum"
+          v-model:limit="queryParams.pageSize" @pagination="getList" />
       </el-col>
-      <el-col :span="1.5">
-        <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate" v-hasPermi="['system:app:edit']">修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete" v-hasPermi="['system:app:remove']">删除</el-button>
-      </el-col>
-      <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
     </el-row>
-
-    <el-table v-loading="loading" :data="appList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="应用名称" align="center" prop="appName" />
-      <el-table-column label="应用标识" align="center" prop="appKey" />
-      <el-table-column label="状态" align="center" prop="status">
-        <template #default="scope">
-          <el-tag v-if="scope.row.status === '0'" type="warning">创建中...</el-tag>
-          <el-tag v-else-if="scope.row.status === '1'" type="success">正常</el-tag>
-          <el-tag v-else-if="scope.row.status === '2'" type="danger">初始化失败</el-tag>
-          <el-tag v-else type="info">已停用</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="归属人" align="center" prop="ownerName" />
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template #default="scope">
-          <el-button 
-            link 
-            type="primary" 
-            icon="Position" 
-            @click="handleEnter(scope.row)" 
-            v-hasPermi="['system:app:enter']"
-            :disabled="scope.row.status !== '1'"
-          >进入应用</el-button>
-          <el-button link type="primary" icon="Setting" @click="handleQuota(scope.row)" v-hasPermi="['system:app:edit']">配额</el-button>
-          <el-button link type="primary" icon="Connection" @click="handleSlave(scope.row)" v-hasPermi="['system:app:edit']" :disabled="scope.row.status !== '1'">从库配置</el-button>
-          <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['system:app:edit']">修改</el-button>
-          <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['system:app:remove']">删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-
-    <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
 
     <!-- 添加或修改应用对话框 -->
     <el-dialog :title="title" v-model="open" width="600px" append-to-body>
       <el-form ref="appRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="应用名称" prop="appName">
           <el-input v-model="form.appName" placeholder="请输入应用名称" />
+        </el-form-item>
+        <el-form-item label="行业领域" prop="industryField">
+          <el-select v-model="form.industryField" placeholder="请选择行业领域" style="width: 100%">
+            <el-option v-for="dict in sys_app_industry" :key="dict.value" :label="dict.label" :value="dict.value" />
+          </el-select>
         </el-form-item>
         <!-- <el-form-item label="前端地址" prop="frontendUrl">
           <el-input v-model="form.frontendUrl" placeholder="请输入应用前端访问地址" />
@@ -83,6 +107,30 @@
         <div class="dialog-footer">
           <el-button type="primary" @click="submitForm">确 定</el-button>
           <el-button @click="cancel">取 消</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <!-- 复制应用对话框 -->
+    <el-dialog title="复制应用" v-model="openCopy" width="500px" append-to-body @closed="resetCopy">
+      <el-alert
+        title="将复制源应用的数据库、配额和已发布前端页面。数据量较大时需要较长时间。"
+        type="warning"
+        :closable="false"
+        style="margin-bottom: 20px;"
+      />
+      <el-form ref="copyRef" :model="copyForm" :rules="copyRules" label-width="100px">
+        <el-form-item label="源应用">
+          <el-input v-model="copyForm.sourceAppName" disabled />
+        </el-form-item>
+        <el-form-item label="新应用名称" prop="appName">
+          <el-input v-model="copyForm.appName" placeholder="请输入新应用名称" maxlength="100" show-word-limit />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button type="primary" :loading="copySubmitting" @click="submitCopy">确 定</el-button>
+          <el-button :disabled="copySubmitting" @click="openCopy = false">取 消</el-button>
         </div>
       </template>
     </el-dialog>
@@ -134,41 +182,61 @@
 </template>
 
 <script setup name="App">
-import { listApp, getApp, delApp, addApp, updateApp } from "@/api/system/app";
+import { listApp, getApp, delApp, addApp, copyApp, updateApp } from "@/api/system/app";
 import { getQuota, updateQuota } from "@/api/system/quota";
 import request from "@/utils/request";
+import { useTableRowSelection } from "@/utils/tableRowSelection";
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection();
 const { proxy } = getCurrentInstance();
+const { sys_app_industry } = proxy.useDict("sys_app_industry");
 
 const appList = ref([]);
 const open = ref(false);
+const openCopy = ref(false);
 const openQuota = ref(false);
 const openSlave = ref(false);
+const copySubmitting = ref(false);
 const loading = ref(true);
 const showSearch = ref(true);
 const ids = ref([]);
+const selectedRows = ref([]);
 const appNames = ref([]);
 const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
 const title = ref("");
+const industryTreeOptions = computed(() => [
+  { key: "__all__", label: "全部" },
+  ...sys_app_industry.value.map(item => ({
+    key: item.value,
+    label: item.label,
+    value: item.value
+  }))
+]);
 
 const data = reactive({
   form: {},
+  copyForm: {},
   quotaForm: {},
   slaveForm: {},
   queryParams: {
     pageNum: 1,
     pageSize: 10,
     appName: undefined,
-    appKey: undefined
+    appKey: undefined,
+    industryField: undefined
   },
   rules: {
-    appName: [{ required: true, message: "应用名称不能为空", trigger: "blur" }]
+    appName: [{ required: true, message: "应用名称不能为空", trigger: "blur" }],
+    industryField: [{ required: true, message: "行业领域不能为空", trigger: "change" }]
+  },
+  copyRules: {
+    appName: [{ required: true, message: "新应用名称不能为空", trigger: "blur" }]
   }
 });
 
-const { queryParams, form, rules, quotaForm, slaveForm } = toRefs(data);
+const { queryParams, form, copyForm, rules, copyRules, quotaForm, slaveForm } = toRefs(data);
 let intervalId = null;
 
 function getList() {
@@ -181,6 +249,11 @@ function getList() {
     // Check if there are apps in 'Creating' status
     checkPolling();
   });
+}
+
+function handleIndustryClick(data) {
+  queryParams.value.industryField = data.key === "__all__" ? undefined : data.value;
+  handleQuery();
 }
 
 function checkPolling() {
@@ -217,6 +290,7 @@ function reset() {
     appId: undefined,
     appKey: undefined,
     appName: undefined,
+    industryField: undefined,
     dbUrl: undefined,
     frontendUrl: undefined,
     status: "0",
@@ -233,10 +307,13 @@ function handleQuery() {
 
 function resetQuery() {
   proxy.resetForm("queryRef");
+  queryParams.value.industryField = undefined;
+  proxy.$refs["industryTreeRef"].setCurrentKey("__all__");
   handleQuery();
 }
 
 function handleSelectionChange(selection) {
+  selectedRows.value = selection;
   ids.value = selection.map(item => item.appId);
   appNames.value = selection.map(item => item.appName);
   single.value = selection.length != 1;
@@ -296,6 +373,37 @@ function handleAdd() {
   reset();
   open.value = true;
   title.value = "添加微应用";
+}
+
+function handleCopy(row) {
+  copyForm.value = {
+    sourceAppId: row.appId,
+    sourceAppName: row.appName,
+    appName: row.appName + "_副本"
+  };
+  openCopy.value = true;
+}
+
+function resetCopy() {
+  copySubmitting.value = false;
+  copyForm.value = {};
+  proxy.resetForm("copyRef");
+}
+
+function submitCopy() {
+  proxy.$refs["copyRef"].validate(valid => {
+    if (!valid) {
+      return;
+    }
+    copySubmitting.value = true;
+    copyApp(copyForm.value.sourceAppId, { appName: copyForm.value.appName }).then(() => {
+      proxy.$modal.msgSuccess("复制申请已提交，系统正在复制数据库和前端页面...");
+      openCopy.value = false;
+      getList();
+    }).finally(() => {
+      copySubmitting.value = false;
+    });
+  });
 }
 
 function handleUpdate(row) {
@@ -376,3 +484,38 @@ function handleEnter(row) {
 
 getList();
 </script>
+
+<style scoped lang="scss">
+.industry-panel {
+  padding: 12px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  background: var(--el-bg-color);
+}
+
+.industry-panel__title {
+  padding: 0 8px 12px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.industry-panel__body {
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+
+.industry-panel :deep(.el-tree-node__content) {
+  height: 42px;
+  margin-bottom: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.industry-panel :deep(.el-tree-node__content:hover),
+.industry-panel :deep(.el-tree-node.is-current > .el-tree-node__content) {
+  border-color: var(--el-color-primary);
+  background-color: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+</style>

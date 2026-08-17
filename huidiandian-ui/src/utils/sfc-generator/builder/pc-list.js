@@ -15,11 +15,15 @@ function buildAllQueryParams(queryCols, isFlow) {
 }
 
 const INLINE_QUERY_CONTROL_WIDTH = '200px';
+const EXCLUDED_LIST_COMPONENTS = ['textarea', 'editor', 'code-editor', 'remark'];
+const MAX_LIST_COLUMNS = 6;
+const LIST_COLUMN_WIDTH = 160;
 
 function buildQueryControlHtml(item, bindPrefix, compact = false) {
   const controlWidth = compact ? INLINE_QUERY_CONTROL_WIDTH : '100%';
   if (item.type === 'flow') {
-    return `            <el-select v-model="${bindPrefix}.audit_status" placeholder="审核状态" clearable style="width:${controlWidth}">
+    return `            <el-select v-model="${bindPrefix}.audit_status" placeholder="请选择审核状态" clearable style="width:${controlWidth}">
+              <el-option label="全部" value="" />
               <el-option label="待提交" value="0" />
               <el-option label="审核中" value="1" />
               <el-option label="已通过" value="2" />
@@ -35,13 +39,14 @@ function buildQueryControlHtml(item, bindPrefix, compact = false) {
     return `            <el-date-picker v-model="${bindPrefix}.${item.prop}" type="date" placeholder="请选择${item.label}" value-format="YYYY-MM-DD" clearable style="width:${controlWidth}" />`;
   }
   if (item.comp === 'cascader') {
-    return `            <el-cascader v-model="${bindPrefix}.${item.prop}" :options="${item.prop}Options" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${item.label}" clearable style="width:${controlWidth}" />`;
+    return `            <el-cascader v-model="${bindPrefix}.${item.prop}" :options="[{ id: '', label: '全部' }, ...${item.prop}Options]" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${item.label}" clearable style="width:${controlWidth}" />`;
   }
   if (item.comp === 'tree-select') {
-    return `            <el-tree-select v-model="${bindPrefix}.${item.prop}" :data="${item.prop}Options" :props="{ label: 'label', value: 'id', children: 'children' }" placeholder="请选择${item.label}" clearable style="width:${controlWidth}" />`;
+    return `            <el-tree-select v-model="${bindPrefix}.${item.prop}" :data="[{ id: '', label: '全部' }, ...${item.prop}Options]" :props="{ label: 'label', value: 'id', children: 'children' }" placeholder="请选择${item.label}" clearable style="width:${controlWidth}" />`;
   }
   if (REMOTE_DATA_COMPONENTS.includes(item.comp)) {
     return `            <el-select v-model="${bindPrefix}.${item.prop}" placeholder="请选择${item.label}" clearable style="width:${controlWidth}">
+              <el-option label="全部" value="" />
               <el-option v-for="opt in ${item.prop}Options" :key="opt.id" :label="opt.name" :value="opt.id" />
             </el-select>`;
   }
@@ -81,24 +86,13 @@ function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batch
         </div>` : '';
 
   const allQueryParams = buildAllQueryParams(queryCols, isFlow);
-  const hasAdvancedQuery = allQueryParams.length > 0;
-  const overflow = allQueryParams.length > 4;
+  const hasAdvancedQuery = allQueryParams.length > 4;
 
-  const queryItemsHtml = allQueryParams.map((item, i) => {
-    const isHidden = overflow && i >= 4;
-    let html = '';
-    if (isHidden && i === 4) html += `          <template v-if="searchExpanded">\n`;
-    html += `          <el-form-item prop="${item.prop}">\n${buildQueryControlHtml(item, 'queryParams', true)}\n          </el-form-item>`;
-    if (isHidden && i === allQueryParams.length - 1) html += `\n          </template>`;
-    return html;
-  }).join('\n');
+  const queryItemsHtml = allQueryParams.slice(0, 4).map(item =>
+    `          <el-form-item prop="${item.prop}">\n${buildQueryControlHtml(item, 'queryParams', true)}\n          </el-form-item>`
+  ).join('\n');
 
-  const expandButtonHtml = overflow ? `            <el-button link type="primary" @click="searchExpanded = !searchExpanded">
-              {{ searchExpanded ? '收起' : '展开' }}
-              <el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon>
-            </el-button>` : '';
-
-  const advancedQueryButtonHtml = hasAdvancedQuery ? `            <el-button icon="Operation" @click="showAdvancedQuery = true">高级查询</el-button>` : '';
+  const advancedQueryButtonHtml = hasAdvancedQuery ? `          <el-button icon="Operation" @click="openAdvancedQuery">高级查询</el-button>` : '';
 
   const advancedQueryItemsHtml = allQueryParams.map(item =>
     `        <el-form-item label="${item.label}" prop="${item.prop}">
@@ -137,7 +131,7 @@ ${firstColHtml}
     for (let i = 1; i < listCols.length; i++) {
       const col = listCols[i];
       let innerHtml = '';
-      let widthAttr = '';
+      let widthAttr = ` width="${LIST_COLUMN_WIDTH}"`;
       if (REMOTE_DATA_COMPONENTS.includes(col.componentType)) {
         innerHtml = `              <span>{{ getLabel(${col.columnName}Options, scope.row.${col.columnName}) }}</span>`;
       } else if (col.componentType === 'city-select') {
@@ -161,10 +155,10 @@ ${firstColHtml}
               </div>`;
       } else if (col.componentType === 'input-relate') {
         const dType = col.relateType || 'select';
-        widthAttr = ' min-width="150"';
+        widthAttr = ' width="160"';
         innerHtml = `              <RelatedField v-model="scope.row.${col.columnName}" table-name="${table.tableName}" column-name="${col.columnName}" dialog-type="${dType}" show-type="title" :disabled="true" />`;
       } else {
-        tableColumnsHtml += `          <el-table-column label="${col.columnComment}" align="center" prop="${col.columnName}" :show-overflow-tooltip="true" />\n`;
+        tableColumnsHtml += `          <el-table-column label="${col.columnComment}" align="center" prop="${col.columnName}" width="${LIST_COLUMN_WIDTH}" :show-overflow-tooltip="true" />\n`;
         continue;
       }
       tableColumnsHtml += `          <el-table-column label="${col.columnComment}" align="center"${widthAttr}>
@@ -175,7 +169,7 @@ ${innerHtml}
     }
   }
 
-  const flowColumnHtml = isFlow ? `          <el-table-column label="审核状态" align="center" prop="audit_status">
+  const flowColumnHtml = isFlow ? `          <el-table-column label="审核状态" align="center" prop="audit_status" width="120">
             <template #default="scope">
               <el-tag v-if="scope.row.audit_status == '0' || !scope.row.audit_status" type="info">待提交</el-tag>
               <el-tag v-else-if="scope.row.audit_status == '1'" type="warning">审核中</el-tag>
@@ -194,22 +188,8 @@ ${innerHtml}
           </el-select>`
   ).join('\n');
 
-  const flowAuditToolbarHtml = isFlow ? `          <el-col v-if="modelPerm.canEdit === 1" :span="1.5">
-            <el-button type="success" plain icon="Promotion" :disabled="multiple" @click="handleBatchSubmitReview">批量提审</el-button>
-          </el-col>
-          <el-col v-if="modelPerm.canEdit === 1" :span="1.5">
-            <el-button type="warning" plain icon="Checked" :disabled="multiple" @click="handleBatchAudit">批量审核</el-button>
-          </el-col>` : '';
-
-  const opsButtonsHtml = isFlow
-    ? `              <el-button v-if="modelPerm.canEdit === 1 && !['1', '2'].includes(scope.row.audit_status)" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-              <el-button v-if="modelPerm.canAdd === 1" link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
-              <el-button v-if="modelPerm.canEdit === 1 && (scope.row.audit_status == '0' || !scope.row.audit_status)" link type="success" icon="Promotion" @click="handleSubmit(scope.row)">提交审核</el-button>
-              <el-button v-if="modelPerm.canEdit === 1 && scope.row.audit_status == '1'" link type="warning" icon="Checked" @click="handleAudit(scope.row)">审核</el-button>
-              <el-button v-if="modelPerm.canDelete === 1 && !['1', '2'].includes(scope.row.audit_status)" link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>`
-    : `              <el-button v-if="modelPerm.canEdit === 1" link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-              <el-button v-if="modelPerm.canAdd === 1" link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
-              <el-button v-if="modelPerm.canDelete === 1" link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>`;
+  const flowAuditToolbarHtml = isFlow ? `          <el-button v-if="modelPerm.canEdit === 1" type="success" plain icon="Promotion" :disabled="multiple" @click="handleBatchSubmitReview">批量提审</el-button>
+          <el-button v-if="modelPerm.canEdit === 1" type="warning" plain icon="Checked" :disabled="multiple" @click="handleBatchAudit">批量审核</el-button>` : '';
 
   const endTreeHtml = treeCol ? `      </el-col>\n    </el-row>` : '';
 
@@ -218,66 +198,44 @@ ${innerHtml}
 ${treeHtml}
         <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
 ${queryItemsHtml}
-          <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-${advancedQueryButtonHtml}
-${expandButtonHtml}
-          </el-form-item>
         </el-form>
 
-        <el-row :gutter="10" class="mb8">
-          <el-col v-if="modelPerm.canAdd === 1" :span="1.5">
-            <el-button type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>
-          </el-col>
-          <el-col v-if="modelPerm.canEdit === 1" :span="1.5">
-            <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate()">修改</el-button>
-          </el-col>
-          <el-col v-if="modelPerm.canDelete === 1" :span="1.5">
-            <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button>
-          </el-col>
-          <el-col v-if="modelPerm.canAdd === 1" :span="1.5">
-            <el-button type="info" plain icon="CopyDocument" :disabled="single" @click="handleCopy()">复制</el-button>
-          </el-col>
+        <div class="operation-toolbar mb8">
+          <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+          <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+${advancedQueryButtonHtml}
+          <el-button v-if="modelPerm.canAdd === 1" type="primary" plain icon="Plus" @click="handleAdd">添加</el-button>
+          <el-button v-if="modelPerm.canEdit === 1" type="success" plain icon="Edit" :disabled="single" @click="handleUpdate()">修改</el-button>
+          <el-button v-if="modelPerm.canDelete === 1" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button>
+          <el-button v-if="modelPerm.canAdd === 1" type="info" plain icon="CopyDocument" :disabled="single" @click="handleCopy()">复制</el-button>
 ${flowAuditToolbarHtml}
-          <el-col v-if="modelPerm.canImport === 1" :span="1.5">
-            <el-button type="info" plain icon="Upload" @click="handleImport">导入</el-button>
-          </el-col>
-          <el-col v-if="modelPerm.canExport === 1" :span="1.5">
-            <el-dropdown @command="handleExport">
-              <el-button type="warning" plain icon="Download">
-                导出<el-icon class="el-icon--right"><ArrowDown /></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="selected" :disabled="multiple">导出所选</el-dropdown-item>
-                  <el-dropdown-item command="all">导出全部</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </el-col>
-          <el-col v-if="modelPerm.canEdit === 1" :span="1.5">
-            <el-button type="primary" plain icon="Operation" @click="showBatchDialog = true">批量操作</el-button>
-          </el-col>
+          <el-button v-if="modelPerm.canImport === 1" type="info" plain icon="Upload" @click="handleImport">导入</el-button>
+          <el-dropdown v-if="modelPerm.canExport === 1" @command="handleExport">
+            <el-button type="warning" plain icon="Download">
+              导出<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="selected" :disabled="multiple">导出所选</el-dropdown-item>
+                <el-dropdown-item command="all">导出全部</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <el-button v-if="modelPerm.canEdit === 1" type="primary" plain icon="Operation" @click="showBatchDialog = true">批量操作</el-button>
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
-        </el-row>
+        </div>
 
-        <el-table v-loading="loading" :data="dataList" @selection-change="handleSelectionChange">
+        <el-table v-loading="loading" :data="dataList" width="100%" style="width: 100%" @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="55" align="center" />
+          <el-table-column type="index" label="序号" width="70" align="center" />
 ${tableColumnsHtml}
 ${flowColumnHtml}
-          <el-table-column label="操作" fixed="right" align="center" class-name="small-padding fixed-width" width="280">
-            <template #default="scope">
-              <el-button v-if="modelPerm.canView === 1" link type="primary" icon="View" @click="handleView(scope.row)">查看</el-button>
-${opsButtonsHtml}
-            </template>
-          </el-table-column>
         </el-table>
 
         <pagination v-show="total>0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
 
 ${endTreeHtml}
-    <el-dialog v-model="formOpen" width="1120px" append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleDialogClose">
+    <el-dialog v-model="formOpen" :title="formTitle" width="80%" align-center draggable append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleDialogClose">
        <dynamic-renderer v-if="formOpen" :path="getFormPath()" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />
     </el-dialog>
 
@@ -344,7 +302,7 @@ ${advancedQueryDrawerHtml}
 }
 
 function genScript(table, treeCol, queryCols, isFlow, uniqueRemoteCols, batchCols) {
-  const hasAdvancedQuery = queryCols.length > 0 || isFlow;
+  const hasAdvancedQuery = queryCols.length + (isFlow ? 1 : 0) > 4;
   const queryDefaults = queryCols.map(c => {
     if (c.componentType && c.componentType.includes('-range')) {
       return `    ${c.columnName}_begin: undefined,\n    ${c.columnName}_end: undefined,`;
@@ -406,12 +364,28 @@ function genScript(table, treeCol, queryCols, isFlow, uniqueRemoteCols, batchCol
     isFlow ? `  advancedParams.audit_status = undefined;` : ''
   ].filter(Boolean).join('\n');
 
+  const syncAdvancedFieldLines = [
+    ...queryCols.map(c => {
+      if (c.componentType && c.componentType.includes('-range')) {
+        return `  advancedParams.${c.columnName}_begin = queryParams.value.${c.columnName}_begin;
+  advancedParams.${c.columnName}_end = queryParams.value.${c.columnName}_end;`;
+      }
+      return `  advancedParams.${c.columnName} = queryParams.value.${c.columnName};`;
+    }),
+    isFlow ? `  advancedParams.audit_status = queryParams.value.audit_status;` : ''
+  ].filter(Boolean).join('\n');
+
   const advancedQueryScript = hasAdvancedQuery ? `
 const showAdvancedQuery = ref(false);
 const advancedParams = reactive({
 ${advancedDefaults}
 ${advancedFlowDefault}
 });
+
+const openAdvancedQuery = () => {
+${syncAdvancedFieldLines}
+  showAdvancedQuery.value = true;
+};
 
 const applyAdvancedSearch = () => {
 ${applyAdvancedSearchLines}
@@ -567,7 +541,6 @@ const metadataStore = useMetadataStore();
 const router = useRouter();
 const loading = ref(true);
 const showSearch = ref(true);
-const searchExpanded = ref(false);
 const showTree = ref(true);
 const ids = ref([]);
 const selectedRows = ref([]);
@@ -1019,18 +992,48 @@ function genStyle() {
   background: #f0f7ff;
 }
 .query-form {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
   margin-bottom: 15px;
   background: #fff;
   padding: 15px 15px 0 15px;
   border-radius: 4px;
+  overflow: hidden;
+}
+.query-form :deep(.el-form-item) {
+  flex: 0 0 ${INLINE_QUERY_CONTROL_WIDTH};
+  margin-right: 0;
+}
+.operation-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+}
+.operation-toolbar :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.operation-toolbar :deep(.right-toolbar) {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.form-dialog {
+  display: flex;
+  flex-direction: column;
+  height: 90vh;
 }
 .form-dialog :deep(.el-dialog__header) {
-  padding: 0 !important;
   margin: 0 !important;
-  display: none;
+  padding: 15px 20px;
+  border-bottom: 1px solid #f2f2f2;
+  cursor: move;
 }
 .form-dialog :deep(.el-dialog__body) {
   padding: 0 !important;
+  flex: 1;
+  overflow: auto;
 }
 .form-dialog :deep(.app-container) {
   padding: 0 !important;
@@ -1061,6 +1064,9 @@ export function buildListSfcFromParts(table, columns, { treeCol = null, queryCol
   }
   if (!Array.isArray(queryCols)) queryCols = [];
   if (!Array.isArray(listCols)) listCols = [];
+  listCols = listCols
+    .filter((column) => !EXCLUDED_LIST_COMPONENTS.includes(column.componentType))
+    .slice(0, MAX_LIST_COLUMNS);
   
   const isFlow = table.isWorkflowEnabled === '1';
   const usedNames = new Set([
@@ -1091,7 +1097,7 @@ export function buildListSfcTemplate(table, columns) {
   }
   
   // 检测是否使用非表格展示形式
-  const displayType = table.listDisplayType || 'card';
+  const displayType = table.listDisplayType || 'table';
   const DISPLAY_MODES = ['image-text', 'text-only', 'gallery', 'card', 'collapse', 'timeline', 'calendar', 'gantt'];
   if (DISPLAY_MODES.includes(displayType)) {
     console.log('[buildListSfcTemplate] 使用 buildListDisplaySfc 生成, displayType:', displayType);
@@ -1192,7 +1198,7 @@ ${columnsHtml}          <el-table-column label="操作" fixed="right" align="cen
 
     <pagination v-show="total>0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
 
-    <el-dialog v-model="formOpen" width="1120px" append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleDialogClose">
+    <el-dialog v-model="formOpen" :title="formMode === 'add' ? '新增' : '修改'" width="80%" align-center draggable append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleDialogClose">
        <dynamic-renderer v-if="formOpen" :path="getFormPath()" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />
     </el-dialog>
 ${previewDialogHtml}
@@ -1476,7 +1482,7 @@ export function buildSubListSfcTemplate(table, columns) {
   }
   
   // 检测是否使用非表格展示形式
-  const displayType = table.listDisplayType || 'card';
+  const displayType = table.listDisplayType || 'table';
   const DISPLAY_MODES = ['image-text', 'text-only', 'gallery', 'card', 'collapse', 'timeline', 'calendar', 'gantt'];
   
   if (DISPLAY_MODES.includes(displayType)) {

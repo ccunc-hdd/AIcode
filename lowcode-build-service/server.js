@@ -19,6 +19,8 @@ const {
     deleteArtifactById,
     validateArtifactId,
     validateSourceHash,
+    cloneAppArtifacts,
+    deleteAppArtifacts,
 } = require('./artifact.js');
 
 const app = express();
@@ -274,6 +276,42 @@ app.delete('/artifacts/:artifactId', (req, res) => {
         res.json({ success: true, deleted: !!result.deleted });
     } catch (err) {
         logToFile(`[ARTIFACT DELETE ERROR] ${err.message}`);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+app.post('/clone-app-artifacts', (req, res) => {
+    if (!requireBuildToken(req, res)) {
+        return;
+    }
+    const { sourceAppId, targetAppId } = req.body;
+    if (!validateArtifactId(sourceAppId) || !validateArtifactId(targetAppId)) {
+        return res.status(400).json({ error: 'Invalid sourceAppId or targetAppId' });
+    }
+    try {
+        const result = cloneAppArtifacts(getDefaultOutputDir(), sourceAppId, targetAppId);
+        logToFile(`[ARTIFACT CLONE] source=${sourceAppId} target=${targetAppId} copied=${result.copied}`);
+        res.json(result);
+    } catch (err) {
+        logToFile(`[ARTIFACT CLONE ERROR] source=${sourceAppId} target=${targetAppId} error=${err.message}`);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+app.delete('/app-artifacts/:appId', (req, res) => {
+    if (!requireBuildToken(req, res)) {
+        return;
+    }
+    const { appId } = req.params;
+    if (!validateArtifactId(appId)) {
+        return res.status(400).json({ error: 'Invalid appId' });
+    }
+    try {
+        const result = deleteAppArtifacts(getDefaultOutputDir(), appId);
+        logToFile(`[APP ARTIFACT DELETE] appId=${appId} deleted=${result.deleted}`);
+        res.json(result);
+    } catch (err) {
+        logToFile(`[APP ARTIFACT DELETE ERROR] appId=${appId} error=${err.message}`);
         res.status(500).json({ success: false, error: err.message });
     }
 });

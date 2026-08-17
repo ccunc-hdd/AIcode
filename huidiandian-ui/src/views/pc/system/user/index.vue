@@ -19,66 +19,66 @@
         <!--用户数据-->
         <pane size="84">
           <el-col>
-            <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="68px">
-              <el-form-item label="用户名称" prop="userName">
-                <el-input v-model="queryParams.userName" placeholder="请输入用户名称" clearable style="width: 240px"
+            <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
+              <el-form-item prop="userName">
+                <el-input v-model="queryParams.userName" placeholder="请输入用户名称" clearable @keyup.enter="handleQuery" />
+              </el-form-item>
+              <el-form-item prop="phonenumber">
+                <el-input v-model="queryParams.phonenumber" placeholder="请输入手机号码" clearable
                   @keyup.enter="handleQuery" />
               </el-form-item>
-              <el-form-item label="手机号码" prop="phonenumber">
-                <el-input v-model="queryParams.phonenumber" placeholder="请输入手机号码" clearable style="width: 240px"
-                  @keyup.enter="handleQuery" />
-              </el-form-item>
-              <el-form-item label="状态" prop="status">
-                <el-select v-model="queryParams.status" placeholder="用户状态" clearable style="width: 240px">
+              <el-form-item prop="status">
+                <el-select v-model="queryParams.status" placeholder="请选择用户状态" clearable>
+                  <el-option label="全部" value="" />
                   <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label"
                     :value="dict.value" />
                 </el-select>
               </el-form-item>
-              <el-form-item label="创建时间" style="width: 308px">
+              <el-form-item class="is-range">
                 <el-date-picker v-model="dateRange" value-format="YYYY-MM-DD" type="daterange" range-separator="-"
                   start-placeholder="开始日期" end-placeholder="结束日期"></el-date-picker>
               </el-form-item>
-              <el-form-item>
-                <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-                <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-              </el-form-item>
             </el-form>
 
-            <el-row :gutter="10" class="mb8">
-              <el-col :span="1.5">
-                <el-button type="primary" plain icon="Plus" @click="handleAdd"
-                  v-hasPermi="['system:user:add']">新增</el-button>
-              </el-col>
-              <el-col :span="1.5">
-                <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate"
-                  v-hasPermi="['system:user:edit']">修改</el-button>
-              </el-col>
-              <el-col :span="1.5">
-                <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
-                  v-hasPermi="['system:user:remove']">删除</el-button>
-              </el-col>
-              <el-col :span="1.5">
-                <el-button type="info" plain icon="Upload" @click="handleImport"
-                  v-hasPermi="['system:user:import']">导入</el-button>
-              </el-col>
-              <el-col :span="1.5">
-                <el-button type="warning" plain icon="Download" @click="handleExport"
-                  v-hasPermi="['system:user:export']">导出</el-button>
-              </el-col>
+            <div class="lc-operation-toolbar mb8">
+              <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+              <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+              <el-button type="primary" plain icon="Plus" @click="handleAdd"
+                v-hasPermi="['system:user:add']">添加</el-button>
+              <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate"
+                v-hasPermi="['system:user:edit']">修改</el-button>
+              <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
+                v-hasPermi="['system:user:remove']">删除</el-button>
+              <el-button type="info" plain icon="Upload" @click="handleImport"
+                v-hasPermi="['system:user:import']">导入</el-button>
+              <el-button type="warning" plain icon="Download" @click="handleExport"
+                v-hasPermi="['system:user:export']">导出</el-button>
+              <el-button v-if="!selectedRows[0] || selectedRows[0].id !== 1" type="primary" plain icon="Key"
+                :disabled="single" @click="handleResetPwd(selectedRows[0])"
+                v-hasPermi="['system:user:resetPwd']">重置密码</el-button>
+              <el-button v-if="!selectedRows[0] || selectedRows[0].id !== 1" type="primary" plain icon="CircleCheck"
+                :disabled="single" @click="handleAuthRole(selectedRows[0])"
+                v-hasPermi="['system:user:edit']">分配角色</el-button>
               <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" :columns="columns"></right-toolbar>
-            </el-row>
+            </div>
 
-            <el-table v-loading="loading" :data="userList" @selection-change="handleSelectionChange">
+            <el-table ref="rowSelectionTableRef" v-loading="loading" :data="userList" style="width: 100%"
+              @selection-change="handleSelectionChange" @row-click="handleTableRowClick">
               <el-table-column type="selection" width="50" align="left" />
+              <el-table-column type="index" label="序号" width="70" align="left" />
               <el-table-column label="用户名称" align="left" key="userName" prop="userName" v-if="columns.userName.visible"
-                :show-overflow-tooltip="true" />
+                :show-overflow-tooltip="true">
+                <template #default="scope">
+                  <el-button link type="primary" @click="handleUpdate(scope.row)">{{ scope.row.userName }}</el-button>
+                </template>
+              </el-table-column>
               <el-table-column label="用户昵称" align="left" key="nickName" prop="nickName" v-if="columns.nickName.visible"
-                :show-overflow-tooltip="true" />
+                width="140" :show-overflow-tooltip="true" />
               <el-table-column label="部门" align="left" key="deptName" prop="dept.deptName"
-                v-if="columns.deptName.visible" :show-overflow-tooltip="true" />
+                v-if="columns.deptName.visible" width="180" :show-overflow-tooltip="true" />
               <el-table-column label="手机号码" align="left" key="phonenumber" prop="phonenumber"
                 v-if="columns.phonenumber.visible" width="120" />
-              <el-table-column label="状态" align="left" key="status" v-if="columns.status.visible">
+              <el-table-column label="状态" align="left" key="status" v-if="columns.status.visible" width="100">
                 <template #default="scope">
                   <el-switch v-model="scope.row.status" active-value="0" inactive-value="1"
                     @change="handleStatusChange(scope.row)"></el-switch>
@@ -88,26 +88,6 @@
                 width="160">
                 <template #default="scope">
                   <span>{{ parseTime(scope.row.createTime) }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="操作" align="left" width="150" class-name="small-padding fixed-width">
-                <template #default="scope">
-                  <el-tooltip content="修改" placement="top" v-if="scope.row.id !== 1">
-                    <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
-                      v-hasPermi="['system:user:edit']"></el-button>
-                  </el-tooltip>
-                  <el-tooltip content="删除" placement="top" v-if="scope.row.id !== 1">
-                    <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
-                      v-hasPermi="['system:user:remove']"></el-button>
-                  </el-tooltip>
-                  <el-tooltip content="重置密码" placement="top" v-if="scope.row.id !== 1">
-                    <el-button link type="primary" icon="Key" @click="handleResetPwd(scope.row)"
-                      v-hasPermi="['system:user:resetPwd']"></el-button>
-                  </el-tooltip>
-                  <el-tooltip content="分配角色" placement="top" v-if="scope.row.id !== 1">
-                    <el-button link type="primary" icon="CircleCheck" @click="handleAuthRole(scope.row)"
-                      v-hasPermi="['system:user:edit']"></el-button>
-                  </el-tooltip>
                 </template>
               </el-table-column>
             </el-table>
@@ -256,7 +236,9 @@ import { getAppPath } from "@/utils/huidiandian";
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, updateUser, addUser, deptTreeSelect } from "@/api/system/user"
 import { Splitpanes, Pane } from "splitpanes"
 import "splitpanes/dist/splitpanes.css"
+import { useTableRowSelection } from "@/utils/tableRowSelection"
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection()
 const router = useRouter()
 const appStore = useAppStore()
 const { proxy } = getCurrentInstance()
@@ -267,6 +249,7 @@ const open = ref(false)
 const loading = ref(true)
 const showSearch = ref(true)
 const ids = ref([])
+const selectedRows = ref([])
 const single = ref(true)
 const multiple = ref(true)
 const total = ref(0)
@@ -460,6 +443,7 @@ function handleResetPwd(row) {
 
 /** 选择条数  */
 function handleSelectionChange(selection) {
+  selectedRows.value = selection
   ids.value = selection.map(item => item.id)
   single.value = selection.length != 1
   multiple.value = !selection.length

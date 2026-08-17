@@ -1,36 +1,37 @@
 <template>
    <div class="app-container">
-      <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch">
-         <el-form-item label="菜单名称" prop="menuName">
-            <el-input v-model="queryParams.menuName" placeholder="请输入菜单名称" clearable style="width: 200px"
-               @keyup.enter="handleQuery" />
+      <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
+         <el-form-item prop="menuName">
+            <el-input v-model="queryParams.menuName" placeholder="请输入菜单名称" clearable @keyup.enter="handleQuery" />
          </el-form-item>
-         <el-form-item label="状态" prop="status">
-            <el-select v-model="queryParams.status" placeholder="菜单状态" clearable style="width: 200px">
+         <el-form-item prop="status">
+            <el-select v-model="queryParams.status" placeholder="请选择菜单状态" clearable>
+               <el-option label="全部" value="" />
                <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label"
                   :value="dict.value" />
             </el-select>
          </el-form-item>
-         <el-form-item>
-            <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-         </el-form-item>
       </el-form>
 
-      <el-row :gutter="10" class="mb8">
-         <el-col :span="1.5">
-            <el-button type="primary" plain icon="Plus" @click="handleAdd"
-               v-hasPermi="['system:menu:add']">新增</el-button>
-         </el-col>
-         <el-col :span="1.5">
-            <el-button type="info" plain icon="Sort" @click="toggleExpandAll">展开/折叠</el-button>
-         </el-col>
+      <div class="lc-operation-toolbar mb8">
+         <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+         <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+         <el-button type="primary" plain icon="Plus" @click="handleAdd"
+            v-hasPermi="['system:menu:add']">添加</el-button>
+         <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate(selectedRows[0])"
+            v-hasPermi="['system:menu:edit']">修改</el-button>
+         <el-button type="danger" plain icon="Delete" :disabled="single" @click="handleDelete(selectedRows[0])"
+            v-hasPermi="['system:menu:remove']">删除</el-button>
+         <el-button type="info" plain icon="Sort" @click="toggleExpandAll">展开/折叠</el-button>
          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
-      </el-row>
+      </div>
 
-      <el-table v-if="refreshTable" v-loading="loading" :data="menuList" row-key="id" :key="tableKey" id="menuDragTable"
-         :row-class-name="getRowClassName"
+      <el-table ref="rowSelectionTableRef" v-if="refreshTable" v-loading="loading" :data="menuList" row-key="id" :key="tableKey" id="menuDragTable"
+         :row-class-name="getRowClassName" style="width: 100%" @selection-change="handleSelectionChange"
+         @row-click="handleTableRowClick"
          :default-expand-all="isExpandAll" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">
+         <el-table-column type="selection" width="55" align="left" />
+         <el-table-column type="index" label="序号" width="70" align="left" />
          <el-table-column prop="menuName" label="菜单名称" :show-overflow-tooltip="true" width="220">
             <template #default="scope">
                <el-icon v-if="scope.row.menuType !== 'F'" class="drag-handle"
@@ -62,14 +63,10 @@
                <span>{{ parseTime(scope.row.createTime) }}</span>
             </template>
          </el-table-column>
-         <el-table-column label="操作" align="left" width="210" class-name="small-padding fixed-width">
+         <el-table-column label="操作" align="left" width="100" class-name="small-padding fixed-width">
             <template #default="scope">
-               <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
-                  v-hasPermi="['system:menu:edit']">修改</el-button>
                <el-button link type="primary" icon="Plus" @click="handleAdd(scope.row)"
-                  v-hasPermi="['system:menu:add']">新增</el-button>
-               <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
-                  v-hasPermi="['system:menu:remove']">删除</el-button>
+                  v-hasPermi="['system:menu:add']">增加</el-button>
             </template>
          </el-table-column>
       </el-table>
@@ -288,7 +285,9 @@ import SvgIcon from "@/components/SvgIcon"
 import IconSelect from "@/components/IconSelect"
 import Sortable from 'sortablejs'
 import { Rank } from '@element-plus/icons-vue'
+import { useTableRowSelection } from "@/utils/tableRowSelection"
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection()
 const { proxy } = getCurrentInstance()
 const { sys_show_hide, sys_normal_disable, sys_menu_display_range } = proxy.useDict("sys_show_hide", "sys_normal_disable", "sys_menu_display_range")
 
@@ -296,6 +295,10 @@ const menuList = ref([])
 const open = ref(false)
 const loading = ref(true)
 const showSearch = ref(true)
+const ids = ref([])
+const selectedRows = ref([])
+const single = ref(true)
+const multiple = ref(true)
 const title = ref("")
 const menuOptions = ref([])
 const isExpandAll = ref(false)
@@ -403,6 +406,14 @@ function toggleExpandAll() {
    nextTick(() => {
       refreshTable.value = true
    })
+}
+
+/** 多选框选中数据 */
+function handleSelectionChange(selection) {
+   selectedRows.value = selection
+   ids.value = selection.map(item => item.id)
+   single.value = selection.length != 1
+   multiple.value = !selection.length
 }
 
 /** 修改按钮操作 */

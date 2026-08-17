@@ -16,75 +16,69 @@
 
             <!--提示词列表数据-->
             <el-col :span="20" :xs="24">
-                <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch">
-                    <el-form-item label="标题" prop="title">
-                        <el-input v-model="queryParams.title" placeholder="请输入标题" clearable style="width: 200px"
+                <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
+                    <el-form-item prop="title">
+                        <el-input v-model="queryParams.title" placeholder="请输入标题" clearable
                             @keyup.enter="handleQuery" />
                     </el-form-item>
-                    <el-form-item label="输出方式" prop="outputType">
-                        <el-select v-model="queryParams.outputType" placeholder="输出方式" clearable style="width: 200px">
+                    <el-form-item prop="outputType">
+                        <el-select v-model="queryParams.outputType" placeholder="请选择输出方式" clearable>
+                            <el-option label="全部" value="" />
                             <el-option label="文本" value="0" />
                             <el-option label="链接" value="1" />
                         </el-select>
                     </el-form-item>
-                    <el-form-item label="状态" prop="status">
-                        <el-select v-model="queryParams.status" placeholder="状态" clearable style="width: 200px">
+                    <el-form-item prop="status">
+                        <el-select v-model="queryParams.status" placeholder="请选择状态" clearable>
+                            <el-option label="全部" value="" />
                             <el-option label="正常" value="0" />
                             <el-option label="停用" value="1" />
                         </el-select>
                     </el-form-item>
-                    <el-form-item>
-                        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-                        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-                    </el-form-item>
                 </el-form>
 
-                <el-row :gutter="10" class="mb8">
-                    <el-col :span="1.5">
-                        <el-button type="primary" plain icon="Plus" @click="handleAdd"
-                            v-hasPermi="['ai:prompt:add']">新增</el-button>
-                    </el-col>
-                    <el-col :span="1.5">
-                        <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate"
-                            v-hasPermi="['ai:prompt:edit']">修改</el-button>
-                    </el-col>
-                    <el-col :span="1.5">
-                        <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
-                            v-hasPermi="['ai:prompt:remove']">删除</el-button>
-                    </el-col>
+                <div class="lc-operation-toolbar mb8">
+                    <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+                    <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+                    <el-button type="primary" plain icon="Plus" @click="handleAdd"
+                        v-hasPermi="['ai:prompt:add']">添加</el-button>
+                    <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate"
+                        v-hasPermi="['ai:prompt:edit']">修改</el-button>
+                    <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
+                        v-hasPermi="['ai:prompt:remove']">删除</el-button>
+                    <el-button type="primary" plain icon="Link" :disabled="single"
+                        @click="handleCopyInterface(selectedRows[0])" v-hasPermi="['ai:prompt:list']">复制接口</el-button>
                     <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
-                </el-row>
+                </div>
 
-                <el-table v-loading="loading" :data="promptList" @selection-change="handleSelectionChange">
+                <el-table ref="rowSelectionTableRef" v-loading="loading" :data="promptList" style="width: 100%"
+                    @selection-change="handleSelectionChange" @row-click="handleTableRowClick">
                     <el-table-column type="selection" width="55" align="center" />
-                    <el-table-column label="标题" align="center" prop="title" />
-                    <el-table-column label="类别" align="center" prop="category">
+                    <el-table-column type="index" label="序号" width="70" align="center" />
+                    <el-table-column label="标题" align="center" prop="title" :show-overflow-tooltip="true">
+                        <template #default="scope">
+                            <el-button link type="primary" @click="handleUpdate(scope.row)">{{ scope.row.title
+                                }}</el-button>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="类别" align="center" prop="category" width="140">
                         <template #default="scope">
                             <dict-tag :options="ai_prompt_category" :value="scope.row.category" />
                         </template>
                     </el-table-column>
-                    <el-table-column label="输出方式" align="center" prop="outputType">
+                    <el-table-column label="输出方式" align="center" prop="outputType" width="110">
                         <template #default="scope">
                             <el-tag :type="scope.row.outputType === '1' ? 'success' : 'info'">
                                 {{ scope.row.outputType === '1' ? '链接' : '文本' }}
                             </el-tag>
                         </template>
                     </el-table-column>
-                    <el-table-column label="功能描述" align="center" prop="description" :show-overflow-tooltip="true" />
-                    <el-table-column label="状态" align="center" prop="status">
+                    <el-table-column label="功能描述" align="center" prop="description" width="260"
+                        :show-overflow-tooltip="true" />
+                    <el-table-column label="状态" align="center" prop="status" width="100">
                         <template #default="scope">
                             <el-switch v-model="scope.row.status" active-value="0" inactive-value="1"
                                 @change="handleStatusChange(scope.row)"></el-switch>
-                        </template>
-                    </el-table-column>
-                    <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-                        <template #default="scope">
-                            <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
-                                v-hasPermi="['ai:prompt:edit']">修改</el-button>
-                            <el-button link type="primary" icon="Link" @click="handleCopyInterface(scope.row)"
-                                v-hasPermi="['ai:prompt:list']">复制接口</el-button>
-                            <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
-                                v-hasPermi="['ai:prompt:remove']">删除</el-button>
                         </template>
                     </el-table-column>
                 </el-table>
@@ -158,7 +152,9 @@
 import { listPrompt, getPrompt, delPrompt, addPrompt, updatePrompt, syncFromMaster } from "@/api/ai/prompt";
 import { Link } from '@element-plus/icons-vue';
 import { copyText } from '@/utils/huidiandian';
+import { useTableRowSelection } from "@/utils/tableRowSelection";
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection();
 const { proxy } = getCurrentInstance();
 const { ai_prompt_category, ai_prompt_tag } = proxy.useDict("ai_prompt_category", "ai_prompt_tag");
 
@@ -167,6 +163,7 @@ const open = ref(false);
 const loading = ref(true);
 const showSearch = ref(true);
 const ids = ref([]);
+const selectedRows = ref([]);
 const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
@@ -310,6 +307,7 @@ function resetQuery() {
 // 多选框选中数据
 function handleSelectionChange(selection) {
     ids.value = selection.map(item => item.id);
+    selectedRows.value = selection;
     single.value = selection.length != 1;
     multiple.value = !selection.length;
 }

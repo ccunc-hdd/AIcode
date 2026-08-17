@@ -192,18 +192,18 @@
                   <el-icon>
                     <Connection />
                   </el-icon>
-                  <span>关联本页面的数据接口 (自定义SQL)</span>
+                  <span>数据接口</span>
                 </div>
                 <div class="title-right" style="display: flex; gap: 10px;">
                   <el-button type="primary" icon="Plus" @click="handleAddService">新增数据服务</el-button>
                   <el-button type="success" plain icon="EditPen" @click="handleOpenSmartWriteService">智能编写数据服务</el-button>
                   <el-button type="primary" plain icon="MagicStick" @click="handleOpenDevWizard">动态接口开发</el-button>
-                  <el-input v-model="serviceQueryParams.code" placeholder="搜索服务编码" clearable prefix-icon="Search"
+                  <!-- <el-input v-model="serviceQueryParams.code" placeholder="搜索服务编码" clearable prefix-icon="Search"
                     style="width: 240px" @clear="handleServiceQuery" @keyup.enter="handleServiceQuery">
                     <template #append>
                       <el-button icon="Search" @click="handleServiceQuery" />
                     </template>
-                  </el-input>
+                  </el-input> -->
                 </div>
               </div>
 

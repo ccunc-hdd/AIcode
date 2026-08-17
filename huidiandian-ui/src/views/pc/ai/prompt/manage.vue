@@ -61,69 +61,75 @@
 
             <!-- 中间：编辑表单 -->
             <el-col :span="11">
-                <el-card shadow="never" class="column-card">
-                    <template #header>
-                        <div class="card-header">
-                            <span>{{ form.id ? '编辑提示词' : '新增提示词' }}</span>
-                            <div>
-                                <el-button type="primary" @click="submitForm">保存</el-button>
-                                <el-button @click="reset">重置</el-button>
+                <div class="middle-panel" :class="{ 'is-fullscreen': isMiddleFullscreen }">
+                    <el-card shadow="never" class="column-card">
+                        <template #header>
+                            <div class="card-header">
+                                <span>{{ form.id ? '编辑提示词' : '新增提示词' }}</span>
+                                <div>
+                                    <el-button type="primary" @click="submitForm">保存</el-button>
+                                    <el-button @click="reset">重置</el-button>
+                                    <el-button :icon="isMiddleFullscreen ? 'Close' : 'FullScreen'"
+                                        @click="toggleMiddleFullscreen">
+                                        {{ isMiddleFullscreen ? '退出全屏' : '全屏' }}
+                                    </el-button>
+                                </div>
                             </div>
-                        </div>
-                    </template>
+                        </template>
 
-                    <el-form ref="promptRef" :model="form" :rules="rules" label-width="80px">
-                        <el-form-item label="标题" prop="title">
-                            <el-input v-model="form.title" placeholder="请输入标题" />
-                        </el-form-item>
-                        <el-row>
-                            <el-col :span="12">
-                                <el-form-item label="类别" prop="category">
-                                    <el-select v-model="form.category" placeholder="请选择类别" style="width: 100%">
-                                        <el-option v-for="dict in ai_prompt_category" :key="dict.value"
-                                            :label="dict.label" :value="dict.value" />
-                                    </el-select>
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="12">
-                                <el-form-item label="输出方式" prop="outputType">
-                                    <el-radio-group v-model="form.outputType">
-                                        <el-radio value="0">文本</el-radio>
-                                        <el-radio value="1">链接</el-radio>
-                                    </el-radio-group>
-                                </el-form-item>
-                            </el-col>
-                        </el-row>
-                        <el-form-item label="功能描述" prop="description">
-                            <el-input v-model="form.description" type="textarea" :rows="2" placeholder="请输入描述" />
-                        </el-form-item>
-                        <el-form-item label="提示词" prop="content">
-                            <el-input v-model="form.content" type="textarea" :rows="12" placeholder="在此编写提示词内容..."
-                                ref="contentRef" />
-                        </el-form-item>
-                        <el-row>
-                            <el-col :span="12">
-                                <el-form-item label="状态" prop="status">
-                                    <el-radio-group v-model="form.status">
-                                        <el-radio value="0">正常</el-radio>
-                                        <el-radio value="1">停用</el-radio>
-                                    </el-radio-group>
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="12">
-                                <el-form-item label="模式" prop="promptMode">
-                                    <el-radio-group v-model="form.promptMode">
-                                        <el-radio value="0">标准</el-radio>
-                                        <el-radio value="1">精简</el-radio>
-                                    </el-radio-group>
-                                </el-form-item>
-                            </el-col>
-                        </el-row>
-                        <el-form-item label="备注" prop="remark">
-                            <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="请输入备注" />
-                        </el-form-item>
-                    </el-form>
-                </el-card>
+                        <el-form ref="promptRef" :model="form" :rules="rules" label-width="80px">
+                            <el-form-item label="标题" prop="title">
+                                <el-input v-model="form.title" placeholder="请输入标题" />
+                            </el-form-item>
+                            <el-row>
+                                <el-col :span="12">
+                                    <el-form-item label="类别" prop="category">
+                                        <el-select v-model="form.category" placeholder="请选择类别" style="width: 100%">
+                                            <el-option v-for="dict in ai_prompt_category" :key="dict.value"
+                                                :label="dict.label" :value="dict.value" />
+                                        </el-select>
+                                    </el-form-item>
+                                </el-col>
+                                <el-col :span="12">
+                                    <el-form-item label="输出方式" prop="outputType">
+                                        <el-radio-group v-model="form.outputType">
+                                            <el-radio value="0">文本</el-radio>
+                                            <el-radio value="1">链接</el-radio>
+                                        </el-radio-group>
+                                    </el-form-item>
+                                </el-col>
+                            </el-row>
+                            <el-form-item label="功能描述" prop="description">
+                                <el-input v-model="form.description" type="textarea" :rows="2" placeholder="请输入描述" />
+                            </el-form-item>
+                            <el-form-item label="提示词" prop="content">
+                                <el-input v-model="form.content" type="textarea" :rows="12" placeholder="在此编写提示词内容..."
+                                    ref="contentRef" />
+                            </el-form-item>
+                            <el-row>
+                                <el-col :span="12">
+                                    <el-form-item label="状态" prop="status">
+                                        <el-radio-group v-model="form.status">
+                                            <el-radio value="0">正常</el-radio>
+                                            <el-radio value="1">停用</el-radio>
+                                        </el-radio-group>
+                                    </el-form-item>
+                                </el-col>
+                                <el-col :span="12">
+                                    <el-form-item label="模式" prop="promptMode">
+                                        <el-radio-group v-model="form.promptMode">
+                                            <el-radio value="0">标准</el-radio>
+                                            <el-radio value="1">精简</el-radio>
+                                        </el-radio-group>
+                                    </el-form-item>
+                                </el-col>
+                            </el-row>
+                            <el-form-item label="备注" prop="remark">
+                                <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="请输入备注" />
+                            </el-form-item>
+                        </el-form>
+                    </el-card>
+                </div>
             </el-col>
 
             <!-- 右侧：标识标签 -->
@@ -165,7 +171,7 @@
 
 <script setup name="Manage">
 import { listPrompt, getPrompt, delPrompt, addPrompt, updatePrompt, syncFromMaster } from "@/api/ai/prompt";
-import { ref, reactive, toRefs, onMounted, computed, nextTick, getCurrentInstance } from "vue";
+import { ref, reactive, toRefs, onMounted, onUnmounted, computed, nextTick, getCurrentInstance } from "vue";
 
 const { proxy } = getCurrentInstance();
 const { ai_prompt_category, ai_prompt_tag } = proxy.useDict("ai_prompt_category", "ai_prompt_tag");
@@ -176,6 +182,19 @@ const loading = ref(true);
 const total = ref(0);
 const tagFilter = ref("");
 const tagGroupKey = ref("");
+const isMiddleFullscreen = ref(false);
+
+/** 切换中间编辑区全屏 */
+function toggleMiddleFullscreen() {
+    isMiddleFullscreen.value = !isMiddleFullscreen.value;
+}
+
+/** Esc 退出全屏 */
+function handleFullscreenKeydown(e) {
+    if (e.key === "Escape" && isMiddleFullscreen.value) {
+        isMiddleFullscreen.value = false;
+    }
+}
 
 /** 标签关键词分组规则（按占位符前缀匹配） */
 const TAG_GROUP_RULES = [
@@ -367,6 +386,11 @@ function insertTag(tagValue) {
 
 onMounted(() => {
     getList();
+    window.addEventListener("keydown", handleFullscreenKeydown);
+});
+
+onUnmounted(() => {
+    window.removeEventListener("keydown", handleFullscreenKeydown);
 });
 </script>
 
@@ -375,6 +399,22 @@ onMounted(() => {
     height: calc(100vh - 84px);
     padding: 15px;
     background-color: #f5f7fa;
+}
+
+.middle-panel {
+    height: 100%;
+}
+
+.middle-panel.is-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    padding: 15px;
+    background-color: #f5f7fa;
+}
+
+.middle-panel.is-fullscreen .column-card {
+    height: 100%;
 }
 
 .column-card {

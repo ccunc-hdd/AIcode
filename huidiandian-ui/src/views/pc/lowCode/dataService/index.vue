@@ -1,72 +1,69 @@
 <template>
     <div class="app-container">
-        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="88px">
-            <el-form-item label="服务名称" prop="name">
-                <el-input v-model="queryParams.name" placeholder="请输入接口服务名称" clearable style="width: 240px"
-                    @keyup.enter="handleQuery" />
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
+            <el-form-item prop="name">
+                <el-input v-model="queryParams.name" placeholder="请输入接口服务名称" clearable @keyup.enter="handleQuery" />
             </el-form-item>
-            <el-form-item label="服务编码" prop="code">
-                <el-input v-model="queryParams.code" placeholder="请输入服务编码" clearable style="width: 240px"
-                    @keyup.enter="handleQuery" />
+            <el-form-item prop="code">
+                <el-input v-model="queryParams.code" placeholder="请输入服务编码" clearable @keyup.enter="handleQuery" />
             </el-form-item>
-            <el-form-item label="服务类型" prop="type">
-                <el-select v-model="queryParams.type" placeholder="请选择服务类型" clearable style="width: 240px">
+            <el-form-item prop="type">
+                <el-select v-model="queryParams.type" placeholder="请选择服务类型" clearable>
+                    <el-option label="全部" value="" />
                     <el-option label="基于模型配置" value="1" />
                     <el-option label="自定义SQL查询" value="2" />
                 </el-select>
             </el-form-item>
-            <el-form-item label="状态" prop="status">
-                <el-select v-model="queryParams.status" placeholder="请选择状态" clearable style="width: 240px">
+            <el-form-item prop="status">
+                <el-select v-model="queryParams.status" placeholder="请选择状态" clearable>
+                    <el-option label="全部" value="" />
                     <el-option label="正常" value="0" />
                     <el-option label="停用" value="1" />
                 </el-select>
             </el-form-item>
-            <el-form-item>
-                <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-                <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
         </el-form>
 
-        <el-row :gutter="10" class="mb8">
-            <el-col :span="1.5">
-                <el-button type="primary" plain icon="Plus" @click="handleAdd"
-                    v-hasPermi="['lowcode:dataService:add']">新增</el-button>
-            </el-col>
-            <el-col :span="1.5">
-                <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate"
-                    v-hasPermi="['lowcode:dataService:edit']">修改</el-button>
-            </el-col>
-            <el-col :span="1.5">
-                <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
-                    v-hasPermi="['lowcode:dataService:remove']">删除</el-button>
-            </el-col>
+        <div class="lc-operation-toolbar mb8">
+            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button type="primary" plain icon="Plus" @click="handleAdd"
+                v-hasPermi="['lowcode:dataService:add']">添加</el-button>
+            <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate"
+                v-hasPermi="['lowcode:dataService:edit']">修改</el-button>
+            <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
+                v-hasPermi="['lowcode:dataService:remove']">删除</el-button>
+            <el-button type="primary" plain icon="VideoPlay" :disabled="single"
+                @click="handleTest(selectedRows[0])">测试</el-button>
+            <el-button type="primary" plain icon="DocumentCopy" :disabled="single"
+                @click="handleCopyServiceUsage(selectedRows[0])">复制调用</el-button>
+            <el-button type="primary" plain icon="Tickets" :disabled="single"
+                @click="handleLog(selectedRows[0])">日志</el-button>
             <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
-        </el-row>
+        </div>
 
         <!-- 列表展示 -->
-        <el-table v-loading="loading" :data="dataServiceList" @selection-change="handleSelectionChange">
+        <el-table ref="rowSelectionTableRef" v-loading="loading" :data="dataServiceList" style="width: 100%"
+            @selection-change="handleSelectionChange" @row-click="handleTableRowClick">
             <el-table-column type="selection" width="55" align="center" />
-            <el-table-column label="服务名称" align="center" prop="name" :show-overflow-tooltip="true" />
-            <el-table-column label="服务编码" align="center" prop="code" :show-overflow-tooltip="true" />
-            <el-table-column label="服务类型" align="center" prop="type">
+            <el-table-column type="index" label="序号" width="70" align="center" />
+            <el-table-column label="服务名称" align="center" prop="name" :show-overflow-tooltip="true">
+                <template #default="scope">
+                    <el-button link type="primary" @click="handleUpdate(scope.row)">{{ scope.row.name }}</el-button>
+                </template>
+            </el-table-column>
+            <el-table-column label="服务编码" align="center" prop="code" width="200" :show-overflow-tooltip="true" />
+            <el-table-column label="服务类型" align="center" prop="type" width="120">
                 <template #default="scope">
                     <span>{{ scope.row.type === '1' ? '模型配置' : '自定义SQL' }}</span>
                 </template>
             </el-table-column>
-            <el-table-column label="状态" align="center" prop="status">
+            <el-table-column label="状态" align="center" prop="status" width="100">
                 <template #default="scope">
                     <el-switch v-model="scope.row.status" active-value="0" inactive-value="1"
                         @change="handleStatusChange(scope.row)"></el-switch>
                 </template>
             </el-table-column>
-            <el-table-column label="开启限流" align="center" prop="isLimit">
-                <template #default="scope">
-                    <el-tag :type="scope.row.isLimit === '1' ? 'warning' : 'info'" size="small">
-                        {{ scope.row.isLimit === '1' ? '是' : '否' }}
-                    </el-tag>
-                </template>
-            </el-table-column>
-            <el-table-column label="缓存结果" align="center" prop="isCache">
+            <el-table-column label="缓存结果" align="center" prop="isCache" width="110">
                 <template #default="scope">
                     <el-tag :type="scope.row.isCache === '1' ? 'success' : 'info'" size="small">
                         {{ scope.row.isCache === '1' ? '是' : '否' }}
@@ -76,17 +73,6 @@
             <el-table-column label="创建时间" align="center" prop="createTime" width="180">
                 <template #default="scope">
                     <span>{{ parseTime(scope.row.createTime) }}</span>
-                </template>
-            </el-table-column>
-            <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="260">
-                <template #default="scope">
-                    <el-button link type="primary" icon="VideoPlay" @click="handleTest(scope.row)">测试</el-button>
-                    <el-button link type="primary" icon="DocumentCopy" @click="handleCopyServiceUsage(scope.row)">复制调用</el-button>
-                    <el-button link type="primary" icon="Tickets" @click="handleLog(scope.row)">日志</el-button>
-                    <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
-                        v-hasPermi="['lowcode:dataService:edit']">修改</el-button>
-                    <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
-                        v-hasPermi="['lowcode:dataService:remove']">删除</el-button>
                 </template>
             </el-table-column>
         </el-table>
@@ -139,7 +125,9 @@ import { parseTime, copyText } from '@/utils/huidiandian';
 import { getCurrentInstance, ref, reactive } from 'vue';
 import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
 import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
+import { useTableRowSelection } from "@/utils/tableRowSelection";
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection();
 const { proxy } = getCurrentInstance();
 
 const serviceData = ref({});
@@ -162,6 +150,7 @@ const open = ref(false);
 const loading = ref(true);
 const showSearch = ref(true);
 const ids = ref([]);
+const selectedRows = ref([]);
 const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
@@ -201,6 +190,7 @@ function resetQuery() {
 /** 多选框选中数据 */
 function handleSelectionChange(selection) {
     ids.value = selection.map(item => item.id);
+    selectedRows.value = selection;
     single.value = selection.length != 1;
     multiple.value = !selection.length;
 }

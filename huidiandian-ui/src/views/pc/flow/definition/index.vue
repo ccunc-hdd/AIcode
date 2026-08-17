@@ -1,60 +1,79 @@
 <template>
   <div class="app-container">
     <el-form :model="queryParams" ref="queryFormRef" size="small" :inline="true" v-show="showSearch"
-      label-width="100px">
-      <el-form-item label="流程编码" prop="flowCode">
+      class="lc-query-form">
+      <el-form-item prop="flowCode">
         <el-input v-model="queryParams.flowCode" placeholder="请输入流程编码" clearable @keyup.enter="handleQuery" />
       </el-form-item>
-      <el-form-item label="流程名称" prop="flowName">
+      <el-form-item prop="flowName">
         <el-input v-model="queryParams.flowName" placeholder="请输入流程名称" clearable @keyup.enter="handleQuery" />
       </el-form-item>
-      <el-form-item label="流程类别" prop="category">
+      <el-form-item prop="category">
         <el-input v-model="queryParams.category" placeholder="请输入流程类别" clearable @keyup.enter="handleQuery" />
       </el-form-item>
-      <el-form-item label="流程版本" prop="version">
+      <el-form-item prop="version">
         <el-input v-model="queryParams.version" placeholder="请输入流程版本" clearable @keyup.enter="handleQuery" />
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" icon="Search" size="mini" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" size="mini" @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
-    <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
-        <el-button type="primary" plain icon="Plus" size="mini" @click="handleAdd"
-          v-hasPermi="['flow:definition:add']">新增</el-button>
-        <el-button type="primary" plain icon="Plus" size="mini" @click="handleImport"
-          v-hasPermi="['flow:definition:importDefinition']">导入流程定义</el-button>
-      </el-col>
+    <div class="lc-operation-toolbar mb8">
+      <el-button type="primary" icon="Search" size="mini" @click="handleQuery">查询</el-button>
+      <el-button icon="Refresh" size="mini" @click="resetQuery">重置</el-button>
+      <el-button type="primary" plain icon="Plus" size="mini" @click="handleAdd"
+        v-hasPermi="['flow:definition:add']">添加</el-button>
+      <el-button type="primary" plain icon="Plus" size="mini" @click="handleImport"
+        v-hasPermi="['flow:definition:importDefinition']">导入流程定义</el-button>
+      <el-button type="success" plain icon="Edit" size="mini" :disabled="single || selectedRows[0]?.isPublish !== 0"
+        @click="handleUpdate(selectedRows[0]?.id)" v-hasPermi="['flow:definition:edit']">修改</el-button>
+      <el-button type="primary" plain icon="Setting" size="mini" :disabled="single"
+        @click="handleDesign(selectedRows[0]?.id, true)"
+        v-hasPermi="['flow:definition:queryDesign']">流程设计</el-button>
+      <el-button type="primary" plain icon="View" size="mini" :disabled="single"
+        @click="handleDesign(selectedRows[0]?.id, true, true)"
+        v-hasPermi="['flow:definition:queryDesign']">查看流程图</el-button>
+      <el-button type="primary" plain icon="Upload" size="mini" :disabled="single || selectedRows[0]?.isPublish !== 0"
+        @click="handlePublish(selectedRows[0]?.id)" v-hasPermi="['flow:definition:publish']">发布</el-button>
+      <el-button type="warning" plain icon="Download" size="mini"
+        :disabled="single || selectedRows[0]?.isPublish !== 1" @click="handleUpPublish(selectedRows[0]?.id)"
+        v-hasPermi="['flow:definition:upPublish']">取消发布</el-button>
+      <el-button type="success" plain icon="VideoPlay" size="mini"
+        :disabled="single || selectedRows[0]?.activityStatus !== 0"
+        @click="toActive(selectedRows[0]?.id)">激活</el-button>
+      <el-button type="warning" plain icon="VideoPause" size="mini"
+        :disabled="single || selectedRows[0]?.activityStatus !== 1"
+        @click="toUnActive(selectedRows[0]?.id)">挂起</el-button>
+      <el-button type="primary" plain icon="CopyDocument" size="mini" :disabled="single"
+        @click="handleCopyDef(selectedRows[0]?.id)" v-hasPermi="['flow:definition:upPublish']">复制流程</el-button>
+      <el-button type="primary" plain icon="Download" size="mini" :disabled="single"
+        @click="handleExport(selectedRows[0])"
+        v-hasPermi="['flow:definition:exportDefinition']">导出流程</el-button>
+      <el-button type="danger" plain icon="Delete" size="mini" :disabled="single || selectedRows[0]?.isPublish !== 0"
+        @click="handleDelete(selectedRows[0])" v-hasPermi="['flow:definition:remove']">删除</el-button>
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
-    </el-row>
+    </div>
 
-    <el-table v-loading="loading" :data="definitionList" @selection-change="handleSelectionChange"
-      @sort-change="handleSortChange">
+    <el-table ref="rowSelectionTableRef" v-loading="loading" :data="definitionList" style="width: 100%"
+      @selection-change="handleSelectionChange" @sort-change="handleSortChange" @row-click="handleTableRowClick">
       <el-table-column type="selection" width="55" align="center" fixed />
-      <el-table-column label="序号" width="50" align="center" key="id" prop="id">
+      <el-table-column type="index" label="序号" width="70" align="center" />
+      <el-table-column label="流程编码" align="center" prop="flowCode" sortable="custom" :show-overflow-tooltip="true">
         <template #default="scope">
-          {{ scope.$index + 1 }}
+          <el-button v-if="scope.row.isPublish === 0" link type="primary" @click="handleUpdate(scope.row.id)"
+            v-hasPermi="['flow:definition:edit']">{{ scope.row.flowCode }}</el-button>
+          <el-button v-else link type="primary" @click="handleDesign(scope.row.id, true, true)"
+            v-hasPermi="['flow:definition:queryDesign']">{{ scope.row.flowCode }}</el-button>
         </template>
       </el-table-column>
-      <el-table-column label="流程编码" align="center" prop="flowCode" width="150" sortable="custom"
+      <el-table-column label="流程名称" align="center" prop="flowName" width="200" sortable="custom"
         :show-overflow-tooltip="true" />
-      <el-table-column label="流程名称" align="center" prop="flowName" sortable="custom" :show-overflow-tooltip="true" />
       <el-table-column label="流程版本" align="center" prop="version" width="100" sortable="custom"
         :show-overflow-tooltip="true">
         <template #default="scope">
           <el-tag>{{ scope.row.version }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="流程类别" align="center" prop="modelValue" sortable="custom" :show-overflow-tooltip="true">
-        <template #default="scope">
-          <el-tag v-if="scope.row.modelValue === 'CLASSICS'">经典模型</el-tag>
-          <el-tag v-else-if="scope.row.modelValue === 'MIMIC'">仿钉钉模型</el-tag>
-          <span v-else>{{ scope.row.modelValue }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="流程类别" align="center" prop="category" sortable="custom" :show-overflow-tooltip="true" />
+      <el-table-column label="流程类别" align="center" prop="category" width="160" sortable="custom"
+        :show-overflow-tooltip="true" />
       <el-table-column label="是否发布" align="center" prop="isPublish" width="140" sortable="custom"
         :show-overflow-tooltip="true">
         <template #default="scope">
@@ -65,36 +84,6 @@
         :show-overflow-tooltip="true">
         <template #default="scope">
           <dict-tag :options="activity_status" :value="scope.row.activityStatus" />
-        </template>
-      </el-table-column>
-      <el-table-column label="创建时间" align="center" prop="createTime" width="160" sortable="custom"
-        :sort-orders="['descending', 'ascending']" :show-overflow-tooltip="true">
-        <template #default="scope">
-          <span>{{ proxy.parseTime(scope.row.createTime) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" width="200" fixed="right" class-name="small-padding fixed-width">
-        <template #default="scope">
-          <el-button link type="primary" size="small" v-if="scope.row.isPublish === 0"
-            @click="handleUpdate(scope.row.id)" v-hasPermi="['flow:definition:edit']">修改</el-button>
-          <el-button link type="primary" size="small" @click="handleDesign(scope.row.id, true)"
-            v-hasPermi="['flow:definition:queryDesign']">流程设计</el-button>
-          <el-button link type="primary" size="small" @click="handleDesign(scope.row.id, true, true)"
-            v-hasPermi="['flow:definition:queryDesign']">查看流程图</el-button>
-          <el-button link type="primary" size="small" v-if="scope.row.isPublish === 0"
-            @click="handlePublish(scope.row.id)" v-hasPermi="['flow:definition:publish']">发布</el-button>
-          <el-button link type="primary" size="small" v-if="scope.row.isPublish === 1"
-            @click="handleUpPublish(scope.row.id)" v-hasPermi="['flow:definition:upPublish']">取消发布</el-button>
-          <el-button link type="primary" size="small" v-if="scope.row.activityStatus === 0"
-            @click="toActive(scope.row.id)">激活</el-button>
-          <el-button link type="primary" size="small" v-if="scope.row.activityStatus === 1"
-            @click="toUnActive(scope.row.id)">挂起</el-button>
-          <el-button link type="primary" size="small" @click="handleCopyDef(scope.row.id)"
-            v-hasPermi="['flow:definition:upPublish']">复制流程</el-button>
-          <el-button link type="primary" size="small" @click="handleExport(scope.row)"
-            v-hasPermi="['flow:definition:exportDefinition']">导出流程</el-button>
-          <el-button link type="primary" size="small" v-if="scope.row.isPublish === 0" @click="handleDelete(scope.row)"
-            v-hasPermi="['flow:definition:remove']">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -144,7 +133,9 @@ import Dialog from "@/views/pc/flow/definition/dialog";
 import { getToken } from '@/utils/auth'
 import { ref, reactive, onMounted, onActivated, getCurrentInstance } from 'vue'
 import { useRoute } from 'vue-router'
+import { useTableRowSelection } from "@/utils/tableRowSelection"
 
+const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection()
 const { proxy } = getCurrentInstance();
 const route = useRoute();
 const { is_publish, activity_status } = proxy.useDict('is_publish', 'activity_status');
@@ -154,6 +145,7 @@ const imgUrl = ref("");
 const flowChart = ref(false);
 const uniqueId = ref("");
 const ids = ref([]);
+const selectedRows = ref([]);
 const single = ref(true);
 const multiple = ref(true);
 const showSearch = ref(true);
@@ -202,6 +194,7 @@ function resetQuery() {
 
 function handleSelectionChange(selection) {
   ids.value = selection.map(item => item.id)
+  selectedRows.value = selection
   single.value = selection.length !== 1
   multiple.value = !selection.length
 }

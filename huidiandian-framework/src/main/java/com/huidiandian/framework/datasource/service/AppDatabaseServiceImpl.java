@@ -2,7 +2,13 @@ package com.huidiandian.framework.datasource.service;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,8 +19,6 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 
 import com.alibaba.druid.pool.DruidDataSource;
 import com.huidiandian.framework.datasource.DynamicDataSource;
@@ -24,14 +28,6 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
 import com.huidiandian.system.domain.SysApp;
 import com.huidiandian.system.mapper.SysAppMapper;
 import com.huidiandian.common.utils.StringUtils;
-import java.util.List;
-import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 子应用数据库核心管理实现类
@@ -171,6 +167,241 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
 
         } finally {
             PROVISION_LOCK.unlock();
+        }
+    }
+
+    @Override
+    public void copyAndMountAppDatabase(String sourceAppKey, String targetAppKey) throws Exception {
+        validateAppKey(sourceAppKey);
+        validateAppKey(targetAppKey);
+        if (sourceAppKey.equals(targetAppKey)) {
+            throw new IllegalArgumentException("源应用和目标应用不能相同");
+        }
+
+        PROVISION_LOCK.lock();
+        String sourceDbName = "db_" + sourceAppKey;
+        String targetDbName = "db_" + targetAppKey;
+        String baseUrl = "jdbc:mysql://" + confMysqlHost + ":" + confMysqlPort + "/";
+        boolean targetDatabaseCreated = false;
+        try (Connection serverConnection = DriverManager.getConnection(
+                baseUrl, masterDbUsername, masterDbPassword)) {
+            if (!databaseExists(serverConnection, sourceDbName)) {
+                throw new IllegalStateException("源应用数据库不存在: " + sourceDbName);
+            }
+            if (databaseExists(serverConnection, targetDbName)) {
+                throw new IllegalStateException("目标应用数据库已存在: " + targetDbName);
+            }
+
+            try (Statement statement = serverConnection.createStatement()) {
+                statement.executeUpdate("CREATE DATABASE `" + targetDbName
+                        + "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+                targetDatabaseCreated = true;
+            }
+
+            List<String> tableNames = selectObjectNames(serverConnection, sourceDbName, "BASE TABLE");
+            List<String> viewNames = selectObjectNames(serverConnection, sourceDbName, "VIEW");
+            List<String> triggerNames = selectTriggerNames(serverConnection, sourceDbName);
+            copyTableStructures(serverConnection, sourceDbName, targetDbName, tableNames);
+            copyTableData(serverConnection, sourceDbName, targetDbName, tableNames);
+            copyViews(serverConnection, sourceDbName, targetDbName, viewNames);
+            copyTriggers(serverConnection, sourceDbName, targetDbName, triggerNames);
+
+            String targetDbUrl = baseUrl + targetDbName
+                    + "?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull"
+                    + "&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true";
+            DruidDataSource dataSource = buildDataSource(targetDbUrl);
+            dynamicDataSource.addDataSource(targetAppKey, dataSource);
+            log.info("应用数据库复制完成并已挂载数据源: {} -> {}", sourceDbName, targetDbName);
+        } catch (Exception e) {
+            if (targetDatabaseCreated) {
+                try (Connection cleanupConnection = DriverManager.getConnection(
+                        baseUrl, masterDbUsername, masterDbPassword);
+                     Statement cleanupStatement = cleanupConnection.createStatement()) {
+                    cleanupStatement.executeUpdate("DROP DATABASE IF EXISTS `" + targetDbName + "`");
+                } catch (Exception cleanupException) {
+                    log.error("清理复制失败的目标数据库 [{}] 失败", targetDbName, cleanupException);
+                }
+            }
+            throw e;
+        } finally {
+            PROVISION_LOCK.unlock();
+        }
+    }
+
+    private boolean databaseExists(Connection connection, String databaseName) throws Exception {
+        String sql = "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, databaseName);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() && resultSet.getInt(1) > 0;
+            }
+        }
+    }
+
+    private List<String> selectObjectNames(
+            Connection connection, String databaseName, String tableType) throws Exception {
+        String sql = "SELECT TABLE_NAME FROM information_schema.TABLES "
+                + "WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = ? ORDER BY TABLE_NAME";
+        List<String> names = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, databaseName);
+            statement.setString(2, tableType);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    names.add(resultSet.getString(1));
+                }
+            }
+        }
+        return names;
+    }
+
+    private List<String> selectTriggerNames(Connection connection, String databaseName) throws Exception {
+        String sql = "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS "
+                + "WHERE TRIGGER_SCHEMA = ? ORDER BY TRIGGER_NAME";
+        List<String> names = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, databaseName);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    names.add(resultSet.getString(1));
+                }
+            }
+        }
+        return names;
+    }
+
+    private void copyTableStructures(
+            Connection connection,
+            String sourceDbName,
+            String targetDbName,
+            List<String> tableNames) throws Exception {
+        String targetDbUrl = "jdbc:mysql://" + confMysqlHost + ":" + confMysqlPort + "/" + targetDbName;
+        try (Connection targetConnection = DriverManager.getConnection(
+                targetDbUrl, masterDbUsername, masterDbPassword);
+             Statement targetStatement = targetConnection.createStatement()) {
+            targetStatement.execute("SET FOREIGN_KEY_CHECKS = 0");
+            for (String tableName : tableNames) {
+                try (Statement sourceStatement = connection.createStatement();
+                     ResultSet resultSet = sourceStatement.executeQuery(
+                             "SHOW CREATE TABLE `" + sourceDbName + "`.`" + tableName + "`")) {
+                    if (resultSet.next()) {
+                        String createTableSql = resultSet.getString("Create Table")
+                                .replace("`" + sourceDbName + "`.", "`" + targetDbName + "`.");
+                        targetStatement.execute(createTableSql);
+                    }
+                }
+            }
+        }
+    }
+
+    private void copyTableData(
+            Connection connection,
+            String sourceDbName,
+            String targetDbName,
+            List<String> tableNames) throws Exception {
+        connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+        connection.setAutoCommit(false);
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SET FOREIGN_KEY_CHECKS = 0");
+            statement.execute("SET UNIQUE_CHECKS = 0");
+            for (String tableName : tableNames) {
+                String columnList = selectInsertableColumnList(connection, sourceDbName, tableName);
+                if (!columnList.isEmpty()) {
+                    statement.executeUpdate("INSERT INTO `" + targetDbName + "`.`" + tableName
+                            + "` (" + columnList + ") SELECT " + columnList
+                            + " FROM `" + sourceDbName + "`.`" + tableName + "`");
+                }
+            }
+            connection.commit();
+        } catch (Exception e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            connection.setAutoCommit(true);
+        }
+    }
+
+    private String selectInsertableColumnList(
+            Connection connection, String databaseName, String tableName) throws Exception {
+        String sql = "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+                + "WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? "
+                + "AND (GENERATION_EXPRESSION IS NULL OR GENERATION_EXPRESSION = '') "
+                + "ORDER BY ORDINAL_POSITION";
+        List<String> columnNames = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, databaseName);
+            statement.setString(2, tableName);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    columnNames.add("`" + resultSet.getString(1).replace("`", "``") + "`");
+                }
+            }
+        }
+        return String.join(", ", columnNames);
+    }
+
+    private void copyViews(
+            Connection connection,
+            String sourceDbName,
+            String targetDbName,
+            List<String> viewNames) throws Exception {
+        String targetDbUrl = "jdbc:mysql://" + confMysqlHost + ":" + confMysqlPort + "/" + targetDbName;
+        try (Connection targetConnection = DriverManager.getConnection(
+                targetDbUrl, masterDbUsername, masterDbPassword);
+             Statement targetStatement = targetConnection.createStatement()) {
+            for (String viewName : viewNames) {
+                try (Statement sourceStatement = connection.createStatement();
+                     ResultSet resultSet = sourceStatement.executeQuery(
+                             "SHOW CREATE VIEW `" + sourceDbName + "`.`" + viewName + "`")) {
+                    if (resultSet.next()) {
+                        String createViewSql = resultSet.getString("Create View")
+                                .replace("`" + sourceDbName + "`.", "`" + targetDbName + "`.");
+                        targetStatement.execute(createViewSql);
+                    }
+                }
+            }
+        }
+    }
+
+    private void copyTriggers(
+            Connection connection,
+            String sourceDbName,
+            String targetDbName,
+            List<String> triggerNames) throws Exception {
+        String targetDbUrl = "jdbc:mysql://" + confMysqlHost + ":" + confMysqlPort + "/" + targetDbName;
+        try (Connection targetConnection = DriverManager.getConnection(
+                targetDbUrl, masterDbUsername, masterDbPassword);
+             Statement targetStatement = targetConnection.createStatement()) {
+            for (String triggerName : triggerNames) {
+                try (Statement sourceStatement = connection.createStatement();
+                     ResultSet resultSet = sourceStatement.executeQuery(
+                             "SHOW CREATE TRIGGER `" + sourceDbName + "`.`" + triggerName + "`")) {
+                    if (resultSet.next()) {
+                        String createTriggerSql = resultSet.getString("SQL Original Statement")
+                                .replace("`" + sourceDbName + "`.", "`" + targetDbName + "`.");
+                        targetStatement.execute(createTriggerSql);
+                    }
+                }
+            }
+        }
+    }
+
+    private DruidDataSource buildDataSource(String url) throws Exception {
+        DruidDataSource dataSource = new DruidDataSource();
+        dataSource.setUrl(url);
+        dataSource.setUsername(masterDbUsername);
+        dataSource.setPassword(masterDbPassword);
+        dataSource.setInitialSize(1);
+        dataSource.setMaxActive(20);
+        dataSource.setMinIdle(1);
+        dataSource.setMaxWait(60000);
+        dataSource.init();
+        return dataSource;
+    }
+
+    private void validateAppKey(String appKey) {
+        if (StringUtils.isEmpty(appKey) || !appKey.matches("[a-zA-Z0-9_-]+")) {
+            throw new IllegalArgumentException("应用标识不合法");
         }
     }
 
