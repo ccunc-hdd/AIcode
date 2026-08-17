@@ -21,8 +21,9 @@ description: 慧点点低代码平台列表/工作台类 Vue 页面「静态转�
 6. **不动后端代码**：只改前端 Vue 文件 + 数据服务落库 SQL + 文档，**严禁修改任何后端 Java 代码**；复杂业务逻辑一律通过自定义数据服务接口实现。
 7. **不动数据结构**：严禁新建表/字段/改表结构。发现表结构问题需处理时，**先询问确认，获得同意后方可执行**，不擅自动手。
 8. **一切以元数据表为准**：表名查 `sys_lc_model_table`、字段查 `sys_lc_model_column`、字典查 `sys_category_tree`，严禁臆测。
-9. **运行库确认**：先确认目标子系统的数据库（`sys_app.app_key` → `db_xxx` 映射），所有 SQL/缓存操作针对该库。
+9. **运行库确认**：先确认目标子系统的数据库（`sys_app.app_key` → `db_xxx` 映射），所有 SQL/缓存操作针对该库。**任务文件 `dbConn` 字段已提供连接信息（`url`/`username`/`password`，后端从 `sys_app` 表获取并缓存）时直接使用，无需再从本机配置重复获取**；任务文件无 `dbConn` 字段（主库场景）时再从本机配置获取。连接信息（账号/密码/连接串，**含任务文件 `dbConn` 中的密码**）**仅用于连接执行，严禁以任何形式输出**（见第 11 条凭据安全）。
 10. **目录隔离（红线）**：original 目录（原 Git 项目仓库，见任务文件 `originalDir` / `projectDir` 字段）严格只读——**禁止对其下任何文件执行写入、修改、删除、重命名、移动**；禁止在其中创建任何文件（含临时文件、`.scratch`、Vue/ts、SQL、文档）；禁止在其中执行任何 git 命令。**所有生成产出物（Vue/ts 文件、SQL 文件、改造说明文档）一律写入输出目录** `{outputDir}/{main|appKey}`（见任务文件 `outputDir` 字段，主应用为 `main`，子系统为其 `appKey`），输出目录下按页面所属模型表名建子目录。
+11. **凭据安全（红线）**：本机数据库/Redis 连接信息（账号、密码、连接串）**仅用于连接执行，严禁输出到任何位置**——禁止出现在回复正文、进度说明、命令回显、修改清单（含 `sqlScript`）、SQL 文件、改造说明文档、代码注释中；**禁止执行含明文密码的命令**（如 `mysql -p密码`、`redis-cli -a 密码`、`curl -u 账号:密码`）；Redis 清缓存一律调用 `scripts/clear-dataservice-cache.sh`（凭据在 `.redis-config` 中，命令不回显密码）；命令确需凭据时改用环境变量注入（如 `MYSQL_PWD`、`REDIS_PASSWORD`）。
 
 ---
 
@@ -168,6 +169,7 @@ FROM sys_lc_page_source WHERE page_code = '{页面编码}';
 
 SELECT app_key, app_name, db_url FROM sys_app;
 -- 例：app_key='cfuqr1' → db_cfuqr1
+-- 注：任务文件 dbConn 字段已提供连接信息（url/username/password）时直接使用，无需再执行本查询获取连接
 
 -- 查询模块（数据表）：确认相关数据表名
 SELECT id, table_name, module_name, table_comment, table_category
@@ -594,8 +596,11 @@ UPDATE sys_lc_data_service SET custom_sql='{SQL}', req_params_json='{req_params_
 
 **必须手动清除缓存**：
 
+> ⚠️ **凭据安全**：Redis 有密码时**禁止**写成 `redis-cli -h xxx -p xxx -a 明文密码 del ...`——密码会暴露在命令回显、SSE 进度、修改清单 sqlScript、SQL 文件、文档中。**有密码的机器一律改用本小节末尾的脚本**（凭据在 `scripts/.redis-config`，命令本身不含密码）；确需直接命令时，密码通过环境变量 `REDIS_PASSWORD` 注入，禁止把密码写进命令。
+
 ```bash
 # key 格式：{appKey}:{appKey}:lcDataServiceCode::{服务编码}
+# 无密码环境可直接执行；有密码一律用环境变量 REDIS_PASSWORD（禁止 -a 明文）
 redis-cli -h 127.0.0.1 -p 6379 del "cfuqr1:cfuqr1:lcDataServiceCode::kcxx_workbench_info"
 ```
 
@@ -622,7 +627,7 @@ bash .claude/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh
 bash .claude/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh cfuqr1 all
 ```
 
-> **Redis 连接配置**：脚本不写死任何环境。把 `scripts/.redis-config.example` 复制为 `scripts/.redis-config` 填你自己的地址/redis-cli 路径即可（该文件已被 git 忽略，不会提交）；也可用环境变量 `REDIS_CLI` / `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` 覆盖。
+> **Redis 连接配置**：脚本不写死任何环境。把 `scripts/.redis-config.example` 复制为 `scripts/.redis-config` 填你自己的地址/redis-cli 路径即可（该文件已被 git 忽略，不会提交）；也可用环境变量 `REDIS_CLI` / `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` 覆盖。**脚本方式凭据只在 `.redis-config` / 环境变量中，命令与输出均不含密码，是唯一推荐做法**（直接执行 `redis-cli -a 明文密码` 会把密码泄露到日志与产出物，禁止）。
 
 **排查方法**（改了 SQL 不生效时）：
 1. `redis-cli keys "*{appKey}*{code}*"` 看是否存在缓存
@@ -637,6 +642,8 @@ curl -s -X POST "http://127.0.0.1:8080/api/lc/data-service/{编码}" \
   -H "Content-Type: application/json" -H "X-App-Id: cfuqr1" \
   -d '{"id":"341100313526276096"}'
 ```
+
+> ⚠️ **凭据安全**：curl 等验证命令一律禁止携带账号密码（如 `-u 账号:密码`、URL 内嵌 `user:pass@`）；数据库命令行禁止 `-p密码` 明文写法，改用环境变量（如 `MYSQL_PWD`）注入。
 
 **⚠️ 坑**：不带 `X-App-Id` 会走主库（base-ry），查不到子系统数据服务，报"未找到编码"。
 
@@ -702,7 +709,7 @@ curl -s -X POST "http://127.0.0.1:8080/api/lc/data-service/{编码}" \
 | 接口分析明细 | 每个接口的功能需求说明、相关模块、相关字段、关联条件、SQL 语句、参数 JSON |
 | 静态转动态改动说明 | 识别并替换了哪些静态数据源，修改了哪些页面区域（HTML/JS），接口调用方式与示例代码 |
 | 测试记录 | 测试结果、通过情况、遗留问题 |
-| 需要执行的 SQL | 见第五步（含清缓存命令） |
+| 需要执行的 SQL | 见第五步（含清缓存方式：脚本调用，禁明文密码） |
 
 ### 11.5 第五步：生成需要执行的 SQL 文件
 
@@ -714,7 +721,7 @@ curl -s -X POST "http://127.0.0.1:8080/api/lc/data-service/{编码}" \
   2. 接口已存在时执行 UPDATE 修正的兼容语句（按 `code` 更新 `custom_sql` 等）；
   3. 雪花 ID 生成说明：`SELECT UUID_SHORT();`（每个接口一个唯一 ID）；
   4. 文件头部注释：接口用途、关联页面、调用方式；
-  5. 注明"必须清除 Redis 缓存"的命令（按 10.2 逐条 DEL/循环写法，禁止单条拼接过长命令）；
+  5. 注明"必须清除 Redis 缓存"的方式：优先写脚本调用 `bash .claude/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh {appKey} {code}`（凭据在 `.redis-config`，不暴露密码）；确需直接命令时按 10.2 逐条 DEL/循环写法、**禁止携带 `-a`/`-p` 明文密码**；
 - 脚本可重复执行（含存在性判断或注释说明），执行前确认 `page_id` 已替换为实际页面 ID；
 - 执行完成后需**清除 Redis 数据服务缓存**（见 10.2），前端方可正常调用。
 
@@ -764,10 +771,10 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
 **每次改造必须全套输出的文件**（一律写入输出目录 `{outputDir}/`，禁止写入 original（原 Git 仓库）目录）：
 1. **数据服务落库 SQL**：`{outputDir}/sql/insert_{模型表}_{功能}_{动作}.sql`
    - INSERT（含 `WHERE NOT EXISTS` 幂等）+ UPDATE 兼容
-   - 文件头注明"必须清除 Redis 缓存"的命令
+   - 文件头注明"必须清除 Redis 缓存"的方式（脚本调用 `clear-dataservice-cache.sh`，凭据在 `.redis-config`，禁止明文密码命令）
 2. **改造说明文档**：`{outputDir}/doc/{页面名称}改造说明.md`（结构见 11.4）
 3. **接口定义 JSON**：`req_params_json` 完整字段
-4. **自查清单**：未改后端/未改表结构/template骨架保留/字典value为节点ID/`IFNULL`判空/无自带LIMIT/ORDER BY确定列/`del_flag='0'`/清缓存
+4. **自查清单**：未改后端/未改表结构/template骨架保留/字典value为节点ID/`IFNULL`判空/无自带LIMIT/ORDER BY确定列/`del_flag='0'`/清缓存（脚本方式）/产出物无明文账号密码
 
 ---
 
@@ -792,6 +799,7 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
 | 需要新增字段/表 | 表结构未覆盖需求 | **停下，先询问确认**，获得同意后再执行，严禁擅自改结构 |
 | SQL 入参失效/参数被误替换 | 表/子查询别名以字母 `t` 结尾（如 `latest`、`result`、`main_t`），或**表名本身以 `t` 结尾且裸用 `表名.列`**（如 `lc_report.xxx`），被引擎 `t.` 正则误判为物理列引用 | 别名禁止以 `t` 结尾，改用 `agg_row`、`sub_q`、`tbl`、`main_tbl`、`u`；表名以 `t` 结尾必须加不以 `t` 结尾的别名再引用 |
 | 跳转目标 404/空白页 | 硬编码/臆造目标页面路径，系统无该页面 | 从 `sys_lc_page_source` 查询确认真实页面，匹配不到则中断提示用户 |
+| 产出物/日志出现明文密码或连接串 | 执行命令直接携带 `-a`/`-p`/`-u` 明文凭据，或把本机配置连接串写进文档 | 凭据仅用于连接，禁止输出；清缓存一律用脚本（凭据在 `.redis-config`）；命令凭据改用环境变量 |
 
 ---
 
@@ -1168,4 +1176,4 @@ const handleDelete = (row) => {
 
 ---
 
-**文档版本**：v2.4（强化硬性规则第 1、5 条：方案选型自动直选第一个 OK / 默认项，不弹菜单、不反复确认）　**适用项目**：慧点点低代码平台（苏柏亚低代码平台实施）
+**文档版本**：v2.6（运行库确认优先使用任务文件 `dbConn` 连接信息：后端从 `sys_app` 表获取并内存缓存，同一应用任务直接复用不重复获取；连接信息仅用于连接执行，禁止输出）　**适用项目**：慧点点低代码平台（苏柏亚低代码平台实施）

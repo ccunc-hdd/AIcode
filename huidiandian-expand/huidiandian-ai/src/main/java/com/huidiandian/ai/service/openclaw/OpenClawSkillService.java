@@ -45,6 +45,8 @@ import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.mapper.SysLcPageSourceMapper;
+import com.huidiandian.system.domain.SysApp;
+import com.huidiandian.system.service.ISysAppService;
 
 
 import jakarta.annotation.PostConstruct;
@@ -99,17 +101,21 @@ public class OpenClawSkillService {
     private static final Pattern URL_CREDENTIALS = Pattern.compile(
             "(?i)((?:jdbc:[a-z0-9]+|https?|redis|mysql|mongodb|postgres|mssql|amqp)://[^/\\s:@]+:)[^@\\s/]+(@)");
 
-    /** redis-cli -a 密码（如 redis-cli -h 127.0.0.1 -p 6379 -a mypassword） */
+    /** redis-cli -a 密码（如 redis-cli -h 127.0.0.1 -p 6379 -a mypassword；支持单/双引号包裹） */
     private static final Pattern REDIS_CLI_AUTH = Pattern.compile(
-            "(redis-cli[^\\r\\n;]*?)\\s+-a\\s+([^\\s\"';\\r\\n]+)");
+            "(redis-cli[^\\r\\n;]*?)\\s+-a\\s+([^\\s;\\r\\n]+)");
 
-    /** mysql/psql/mongo 等命令行 -p 密码（小写 p，避免误伤大写 -P 端口参数；保留 -p 与密码间原有空格格式） */
+    /** mysql/mongo 等命令行 -p 密码（psql 的 -p 为端口参数，不参与；保留 -p 与密码间原有空格格式） */
     private static final Pattern DB_CLI_PASS = Pattern.compile(
-            "((?:mysql|mysqldump|mysqlimport|psql|mongo|mongosh)[^\\r\\n;]*?)(\\s+-p\\s*)([^\\s\"';\\r\\n]+)");
+            "((?:mysql|mysqldump|mysqlimport|mongo|mongosh)[^\\r\\n;]*?)(\\s+-p\\s*)([^\\s\"';\\r\\n]+)");
 
-    /** 通用 --password 空格/等号形式（如 redis-cli --password xxx / mysql --password=xxx） */
+    /** 通用 --pass/--password 空格/等号形式（如 redis-cli --pass xxx / mysql --password=xxx） */
     private static final Pattern LONG_PASS_OPT = Pattern.compile(
-            "(\\s--password(?:\\s*=\\s*|\\s+))([^\\s\"';\\r\\n]+)");
+            "(\\s--pass(?:word)?(?:\\s*=\\s*|\\s+))([^\\s\"';\\r\\n]+)");
+
+    /** curl/wget 等 -u user:pass 基本认证（如 curl -u root:123456，密码替换为 ******） */
+    private static final Pattern BASIC_AUTH_OPT = Pattern.compile(
+            "(\\s-[uU]\\s+[^\\s;\\r\\n:]+:)([^\\s;\\r\\n]+)");
 
     /** Authorization: Bearer xxx 令牌 */
     private static final Pattern BEARER_TOKEN = Pattern.compile(
@@ -183,6 +189,17 @@ public class OpenClawSkillService {
         }
     }
 
+    /** 应用连接信息缓存条目：加载时间戳 + sys_app 应用信息（含 dbUrl/dbUsername/dbPassword） */
+    private static class AppConnEntry {
+        final SysApp app;
+        final long loadTime;
+
+        AppConnEntry(SysApp app, long loadTime) {
+            this.app = app;
+            this.loadTime = loadTime;
+        }
+    }
+
     @Autowired
     private OpenClawSkillConfig config;
 
@@ -195,6 +212,16 @@ public class OpenClawSkillService {
     /** 主库（平台库）连接 URL：页面不在任何子系统（appKey 为空）时，从该 URL 解析主库数据库名 */
     @Value("${spring.datasource.druid.master.url:}")
     private String masterDbUrl;
+
+    /** 应用信息服务：按 appKey 获取 sys_app 应用数据库连接信息（dbUrl/dbUsername/dbPassword） */
+    @Autowired
+    private ISysAppService sysAppService;
+
+    /** 应用连接信息内存缓存（appKey -> 缓存条目）：同一应用的任务直接复用，不重复查询 sys_app 表 */
+    private final Map<String, AppConnEntry> appConnCache = new ConcurrentHashMap<>();
+
+    /** 应用连接信息缓存有效期（毫秒）：到期后重新从 sys_app 表加载，兼顾复用与连接配置变更生效 */
+    private static final long APP_CONN_CACHE_TTL_MILLIS = 10 * 60 * 1000L;
 
     @Autowired
     @Qualifier("openclawExecutor")
@@ -245,8 +272,8 @@ public class OpenClawSkillService {
      * 脱敏文本中的敏感信息（数据库连接串、主机地址与账号密码、Redis/数据库密码、Token 等），返回前端消息前统一调用。
      *
      * <p>覆盖：URL 内嵌账号密码（jdbc/http/redis 等）、关键字=值（password/pwd/secret/token 等）、
-     * redis-cli -a、mysql/psql -p、--password、Bearer 令牌、连接语句中 host:port + 账号密码
-     * （含中文前缀）、user:pass@host、中文密码描述。仅用于展示文本/修改清单，
+     * redis-cli -a（含引号）、mysql/mongo -p、--pass/--password、curl -u user:pass、Bearer 令牌、
+     * 连接语句中 host:port + 账号密码（含中文前缀）、user:pass@host、中文密码描述。仅用于展示文本/修改清单，
      * 不作用于回填编辑器的 Vue 源码（源码中表单字段名等不能被误替换）。</p>
      */
     private String maskSensitive(String text) {
@@ -260,12 +287,14 @@ public class OpenClawSkillService {
         if (sensitiveValue != null) {
             masked = sensitiveValue.matcher(masked).replaceAll("$1=******");
         }
-        // redis-cli -a 密码
+        // redis-cli -a 密码（含引号包裹）
         masked = REDIS_CLI_AUTH.matcher(masked).replaceAll("$1 -a ******");
         // mysql/psql/mongo 等 -p 密码（保留原空格格式）
         masked = DB_CLI_PASS.matcher(masked).replaceAll("$1$2******");
-        // 通用 --password 空格/等号形式
+        // 通用 --pass/--password 空格/等号形式
         masked = LONG_PASS_OPT.matcher(masked).replaceAll("$1******");
+        // curl/wget 等 -u user:pass 基本认证
+        masked = BASIC_AUTH_OPT.matcher(masked).replaceAll("$1******");
         // Authorization: Bearer xxx
         masked = BEARER_TOKEN.matcher(masked).replaceAll("$1******");
         // 连接语句中 host:port + 账号密码（含中文前缀，如 连接 127.0.0.1:33080 root/root），整段替换
@@ -580,8 +609,10 @@ public class OpenClawSkillService {
             }
             checkCancelled(cancelFlag);
 
-            // 解析目标数据库名（非主应用为 db_ + appKey；仅告知库名，连接信息由 OpenClaw 自动获取本机数据库配置）
-            String dbName = resolveDatabaseName(appKey);
+            // 获取应用数据库连接信息（内存缓存复用，同一应用不重复查询 sys_app；主库为 null），写入任务文件供 OpenClaw 直接使用
+            SysApp appConn = resolveAppConnection(appKey);
+            // 解析目标数据库名（优先取 sys_app.dbUrl 中的库名，失败回退 db_ + appKey 约定；主库从主库连接 URL 解析）
+            String dbName = resolveDatabaseName(appKey, appConn);
             if (dbName == null) {
                 sendTaskLog(ctx, "warning",
                         "未获取到目标数据库名（" + (StringUtils.isNotEmpty(appKey) ? appKey : "主库")
@@ -589,8 +620,8 @@ public class OpenClawSkillService {
                         null);
             }
 
-            // S2 写任务文件（页面信息 + Vue 源码 + 目标数据库名 + 目录边界，供本机 OpenClaw 直接读取；按 taskId 隔离避免并发覆盖）
-            String taskFilePath = writeTaskFile(page, vueSource, taskId, appKey, appDir, outputDir, taskDir, dbName, vo, lastContext);
+            // S2 写任务文件（页面信息 + Vue 源码 + 目标数据库名 + 连接信息 + 目录边界，供本机 OpenClaw 直接读取；按 taskId 隔离避免并发覆盖）
+            String taskFilePath = writeTaskFile(page, vueSource, taskId, appKey, appDir, outputDir, taskDir, dbName, vo, lastContext, appConn);
             sendTaskLog(ctx, "info", "S1 完成，任务文件已生成: " + taskFilePath
                     + (dbName != null ? "（目标数据库: " + dbName + "）" : ""), null);
             checkCancelled(cancelFlag);
@@ -626,10 +657,13 @@ public class OpenClawSkillService {
                             : "OpenClaw 执行完成：请查看上方执行日志",
                     successPayload);
         } catch (ServiceException ex) {
-            log.warn("OpenClaw 技能执行失败 taskId={} pageId={}: {}", taskId, pageId, ex.getMessage());
+            log.warn("OpenClaw 技能执行失败 taskId={} pageId={}: {}", taskId, pageId, maskSensitive(ex.getMessage()));
             sendTaskLog(ctx, "error", ex.getMessage(), null);
         } catch (Exception ex) {
-            log.error("OpenClaw 技能执行异常 taskId={} pageId={}", taskId, pageId, ex);
+            // 异常消息可能携带 OpenClaw 响应体中的凭据，入日志前统一脱敏；完整堆栈降级到 debug 便于排查
+            log.error("OpenClaw 技能执行异常 taskId={} pageId={}, 错误: {}", taskId, pageId,
+                    maskSensitive(String.valueOf(ex.getMessage())));
+            log.debug("OpenClaw 技能执行异常堆栈 taskId={}", taskId, ex);
             sendTaskLog(ctx, "error", "OpenClaw 技能执行异常: " + ex.getMessage(), null);
         } finally {
             // 先置完成标志并清理注册表（页面刷新重连时按此判断任务是否已结束），再结束当前 SSE 流
@@ -681,24 +715,65 @@ public class OpenClawSkillService {
     }
 
     /**
-     * 解析当前任务目标数据库名（仅告知库名，连接信息由 OpenClaw 自动获取本机数据库配置）。
+     * 获取应用数据库连接信息（appKey -> sys_app 连接信息，内存缓存复用）。
      *
-     * <p>非主应用：数据库名按约定为 db_ + appKey（sys_app.app_key → db_xxx 映射，见 SKILL.md）；
+     * <p>首次请求从 sys_app 表（Redis 缓存）加载并写入内存缓存，缓存有效期内同一应用的任务
+     * 直接复用，不重复查询；主库（appKey 为空）不参与缓存，返回 null。</p>
+     *
+     * @param appKey 子系统标识（主库为 null）
+     * @return 应用信息（含 dbUrl/dbUsername/dbPassword）；未注册或未配置连接信息返回 null
+     */
+    private SysApp resolveAppConnection(String appKey) {
+        if (StringUtils.isEmpty(appKey)) {
+            return null;
+        }
+        long now = System.currentTimeMillis();
+        AppConnEntry entry = appConnCache.get(appKey);
+        if (entry != null && now - entry.loadTime < APP_CONN_CACHE_TTL_MILLIS) {
+            return entry.app;
+        }
+        // 缓存未命中或已过期：从 sys_app 表（Redis 缓存）加载，并写回内存缓存
+        SysApp app = sysAppService.selectSysAppByAppKey(appKey);
+        if (app != null) {
+            appConnCache.put(appKey, new AppConnEntry(app, now));
+        } else {
+            appConnCache.remove(appKey);
+        }
+        return app;
+    }
+
+    /**
+     * 解析当前任务目标数据库名（连接信息见任务文件 dbConn 字段，由后端从 sys_app 表获取）。
+     *
+     * <p>非主应用：优先从 sys_app.dbUrl 解析库名（连接信息同一来源），未配置或解析失败时
+     * 回退约定 db_ + appKey（sys_app.app_key → db_xxx 映射，见 SKILL.md）；
      * 主库场景：从主库连接 URL 解析库名。</p>
      *
      * @param appKey 子系统标识（主库为 null）
+     * @param app    应用连接信息（主库或未获取到为 null）
      * @return 数据库名；无法确定时返回 null
      */
-    private String resolveDatabaseName(String appKey) {
+    private String resolveDatabaseName(String appKey, SysApp app) {
         if (StringUtils.isNotEmpty(appKey)) {
-            // 非主应用：数据库名 = db_ + appKey，不依赖连接串配置
-            return "db_" + appKey;
+            // 非主应用：优先从 sys_app.dbUrl 解析库名，失败回退 db_ + appKey 约定
+            String dbName = app != null ? parseDbNameFromUrl(app.getDbUrl()) : null;
+            return StringUtils.isNotEmpty(dbName) ? dbName : "db_" + appKey;
         }
-        if (StringUtils.isEmpty(masterDbUrl)) {
+        // 主库：从主库连接 URL 解析库名
+        return parseDbNameFromUrl(masterDbUrl);
+    }
+
+    /**
+     * 从 JDBC 连接 URL 解析数据库名（如 jdbc:mysql://127.0.0.1:3306/ry-vue?useSSL=false → ry-vue）。
+     *
+     * @param url 数据库连接 URL；为空或格式异常返回 null
+     * @return 数据库名；无法解析时返回 null
+     */
+    private String parseDbNameFromUrl(String url) {
+        if (StringUtils.isEmpty(url)) {
             return null;
         }
-        // 主库：从主库连接 URL 解析库名（如 jdbc:mysql://127.0.0.1:3306/ry-vue?useSSL=false → ry-vue）
-        String jdbc = masterDbUrl.replaceFirst("(?i)^jdbc:", "");
+        String jdbc = url.replaceFirst("(?i)^jdbc:", "");
         int queryIdx = jdbc.indexOf('?');
         if (queryIdx >= 0) {
             jdbc = jdbc.substring(0, queryIdx);
@@ -849,14 +924,17 @@ public class OpenClawSkillService {
     }
 
     /**
-     * 将页面信息、Vue 源码与目标数据库名写入任务 JSON 文件，供本机 OpenClaw 直接读取
+     * 将页面信息、Vue 源码、目标数据库名与连接信息写入任务 JSON 文件，供本机 OpenClaw 直接读取
      * （页面源码较大，直接塞入提示词会撑爆上下文，落盘读取更可靠）。
      *
      * <p>文件位置：{output-dir}/{appDir}/.scratch/openclaw/{taskId}.json（输出目录内，按任务隔离）。
-     * 原 Git 项目目录（original）严格只读，任务文件一律不写入。</p>
+     * 原 Git 项目目录（original）严格只读，任务文件一律不写入。
+     * 连接信息（dbConn 字段）由后端从 sys_app 表获取（内存缓存复用），OpenClaw 直接连接使用，
+     * 无需再从本机配置重复获取；主库场景不写入（OpenClaw 按 SKILL.md 从本机配置获取）。</p>
      */
     private String writeTaskFile(SysLcPageSource page, String vueSource, String taskId, String appKey,
-            String appDir, String outputDir, String taskDir, String dbName, SkillRunReqVo vo, String lastContext) {
+            String appDir, String outputDir, String taskDir, String dbName, SkillRunReqVo vo, String lastContext,
+            SysApp appConn) {
         File dirFile = new File(taskDir);
         if (!dirFile.exists() && !dirFile.mkdirs()) {
             throw new ServiceException("无法创建任务文件目录: " + taskDir);
@@ -880,10 +958,22 @@ public class OpenClawSkillService {
         task.put("outputDir", outputDir);
         task.put("taskDir", taskDir);
         task.put("vueSource", vueSource);
-        // 目标数据库：仅告知数据库名（非主应用为 db_ + appKey），连接信息由 OpenClaw 自动获取本机数据库配置
+        // 目标数据库：数据库名（非主应用优先取 sys_app.dbUrl 中的库名，回退 db_ + appKey 约定；主库从主库连接 URL 解析）
         task.put("dbAppKey", StringUtils.isNotEmpty(appKey) ? appKey : "master");
         if (StringUtils.isNotEmpty(dbName)) {
             task.put("dbName", dbName);
+        }
+        // 目标数据库连接信息：后端从 sys_app 表获取（内存缓存复用），供 OpenClaw 直接连接执行，无需再从本机配置重复获取
+        if (appConn != null && StringUtils.isNotEmpty(appConn.getDbUrl())) {
+            JSONObject dbConn = new JSONObject();
+            dbConn.put("url", appConn.getDbUrl());
+            if (StringUtils.isNotEmpty(appConn.getDbUsername())) {
+                dbConn.put("username", appConn.getDbUsername());
+            }
+            if (StringUtils.isNotEmpty(appConn.getDbPassword())) {
+                dbConn.put("password", appConn.getDbPassword());
+            }
+            task.put("dbConn", dbConn);
         }
         // 继续优化模式：写入用户本次优化需求与上次优化上下文（修改清单，后端从输出目录读取），供 OpenClaw 基于上次改造结果继续完善
         if (vo != null && StringUtils.isNotEmpty(vo.getOptimizeReq())) {
@@ -910,15 +1000,17 @@ public class OpenClawSkillService {
                 + "SQL 编写规范（命名参数/IFNULL 判空/不写自带 LIMIT/ORDER BY 确定列/del_flag='0'/字典翻译/别名禁 t 结尾等）、"
                 + "数据服务命名规范与避坑指南；\n"
                 + "2. 任务详情与页面 Vue 源码见任务 JSON 文件（路径见 user 消息），页面源码在 vueSource 字段，"
-                + "目标数据库名在 dbName 字段（子系统标识 dbAppKey 字段，主库为 master）；"
+                + "目标数据库名在 dbName 字段（子系统标识 dbAppKey 字段，主库为 master），"
+                + "目标数据库连接信息在 dbConn 字段（url/username/password，后端从 sys_app 表获取；主库场景无该字段）；"
                 + "页面「需求分析·页面详细设计说明」在 pageDescription 字段，必须据此理解页面代码结构与各区域/数据点"
                 + "的对应关系（user 消息中也会给出）；\n"
                 + "3. 【任务边界】本次会话只处理本任务文件（taskId 字段）对应的页面，禁止读取、修改或参考"
                 + " 任务文件 taskDir 字段目录（" + taskDir + "）下其他任务文件与其他页面的内容；\n"
                 + "4. 【目标数据库】本次任务目标数据库为 " + (StringUtils.isNotEmpty(dbName) ? dbName : "（任务文件 dbName 字段）")
-                + "（子系统标识见任务文件 dbAppKey 字段），数据库连接信息由你根据本机数据库环境自动获取"
-                + "（见 SKILL.md 〇 运行库确认），所有 SQL 操作（元数据查询、SQL 校验、落库、验证）必须连接该数据库执行，"
-                + "禁止在其他数据库执行、禁止臆造数据库名；\n"
+                + "（子系统标识见任务文件 dbAppKey 字段），连接信息优先直接使用任务文件 dbConn 字段"
+                + "（url/username/password，后端从 sys_app 表获取）；任务文件无 dbConn 字段（主库场景）时"
+                + "再从本机数据库环境获取（见 SKILL.md 〇 运行库确认）。所有 SQL 操作（元数据查询、SQL 校验、落库、验证）"
+                + "必须连接该数据库执行，禁止在其他数据库执行、禁止臆造数据库名；\n"
                 + "5. 静态转动态：识别页面硬编码/Mock 静态数据点，设计并落地数据服务接口（sys_lc_data_service），"
                 + "将页面静态数据替换为数据服务接口动态获取；【数据服务归属】所有生成的数据服务必须绑定当前页面"
                 + "（sys_lc_data_service.page_id = 任务文件 pageId 字段值，即当前页面 ID），不得使用占位符、不得绑定其他页面；"
@@ -945,14 +1037,19 @@ public class OpenClawSkillService {
                 + "10. 全程使用中文输出；\n"
                 + "11. 【禁止 git 操作】本次任务全程禁止执行任何 git 命令（git add / git commit / git push / git pull / git stash"
                 + " / git checkout / git branch 等），禁止创建分支、提交代码或推送变更；尤其禁止在 originalDir"
-                + "（原 Git 项目仓库）内执行任何 git 命令；代码提交统一由人工管理。";
+                + "（原 Git 项目仓库）内执行任何 git 命令；代码提交统一由人工管理。\n"
+                + "12. 【凭据安全·红线】本机数据库/Redis 连接信息（账号、密码、连接串）仅用于连接执行，严禁以任何形式输出："
+                + "禁止出现在回复正文、进度说明、命令回显、修改清单（含 sqlScript）、SQL 文件、改造说明文档中；"
+                + "禁止执行含明文密码的命令（如 mysql -p密码、redis-cli -a 密码、curl -u 账号:密码）；"
+                + "Redis 清缓存一律调用脚本 .claude/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh"
+                + "（凭据在 .redis-config，命令不回显密码）；命令确需凭据时改用环境变量注入（如 MYSQL_PWD / REDIS_PASSWORD）。";
     }
 
     private String buildUserPrompt(SysLcPageSource page, String taskFilePath, String dbName,
             String originalDir, String outputDir, String appDir, String taskDir, SkillRunReqVo vo) {
         StringBuilder sb = new StringBuilder();
         sb.append("【SKILL.md 文件】请先读取：").append(config.getSkillPath()).append("\n");
-        sb.append("【任务文件（页面信息 + Vue 源码 + 目标数据库连接信息）】请先读取：").append(taskFilePath).append("\n");
+        sb.append("【任务文件（页面信息 + Vue 源码 + 目标数据库名与连接信息）】请先读取：").append(taskFilePath).append("\n");
         sb.append("【目录说明】original（原 Git 项目仓库，严格只读，禁止写/改/删）: ").append(originalDir).append("\n");
         sb.append("【输出目录】（所有 Vue/ts 产物写此处，按模型表建子目录）: ").append(outputDir).append("\n");
         sb.append("【appDir】").append(appDir).append("，【任务目录】").append(taskDir).append("\n\n");
@@ -970,8 +1067,9 @@ public class OpenClawSkillService {
         sb.append("\n");
         if (StringUtils.isNotEmpty(dbName)) {
             sb.append("【目标数据库】数据库名：").append(dbName)
-                    .append("（子系统标识见任务文件 dbAppKey 字段），连接信息由你自动获取本机数据库配置")
-                    .append("（见 SKILL.md 〇 运行库确认），所有 SQL 操作必须在该数据库执行。\n\n");
+                    .append("（子系统标识见任务文件 dbAppKey 字段），连接信息优先直接使用任务文件 dbConn 字段")
+                    .append("（url/username/password，后端从 sys_app 表获取）；任务文件无 dbConn 字段（主库场景）时")
+                    .append("再从本机数据库配置获取（见 SKILL.md 〇 运行库确认），所有 SQL 操作必须在该数据库执行。\n\n");
         }
         sb.append("请开始执行：\n");
         sb.append("1) 读取 SKILL.md 与任务文件，确认页面信息与元数据；\n");
@@ -980,7 +1078,8 @@ public class OpenClawSkillService {
                 .append(" 必须使用上方页面 ID（").append(page.getId()).append("），修改清单 services 每项的 pageId 也必须是该值，")
                 .append("不得使用占位符或绑定其他页面；\n");
         sb.append("4) 【自动落库】SQL 校验通过后，直接连接目标数据库执行落库（幂等 INSERT + UPDATE，SKILL.md 十），")
-                .append("执行后清除 Redis 数据服务缓存（SKILL.md 10.2），再用 curl 带 X-App-Id 验证接口（SKILL.md 10.3），")
+                .append("执行后清除 Redis 数据服务缓存（SKILL.md 10.2，一律调用 clear-dataservice-cache.sh 脚本，")
+                .append("禁止 redis-cli -a 明文密码），再用 curl 带 X-App-Id 验证接口（SKILL.md 10.3，禁止 -u 账号:密码），")
                 .append("并在进度说明中报告落库与清缓存结果；\n");
         sb.append("5) 【目录隔离】original（原 Git 项目目录）严格只读，禁止写/改/删其中任何文件；\n");
         sb.append("6) 将调整后的完整 Vue 源码落盘到输出目录 outputDir/{模型表名}/{页面编码}.vue（目录不存在则新建），")
