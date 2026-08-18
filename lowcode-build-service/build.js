@@ -719,6 +719,52 @@ function transformVueSource(vueSource, installedPkgs = []) {
     }
   );
 
+  // 5.6 Handle: import { getInfo, login, logout } from '@/api/login'
+  // 远程构建无 @/api；FINAL FALLBACK 会注释掉 import 导致 getInfo is not defined
+  transformed = transformed.replace(
+    /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/api\/login['"];?\s*/g,
+    (match, imports) => {
+      const names = imports.split(',').map(s => s.trim()).filter(Boolean);
+      return names.map(name => {
+        const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+        if (localName === 'getInfo') {
+          return `const getInfo = () => ${hcReq}({ url: '/getInfo', method: 'get' });\n`;
+        }
+        if (localName === 'login') {
+          return `const login = (data) => ${hcReq}({ url: '/login', method: 'post', data });\n`;
+        }
+        if (localName === 'logout') {
+          return `const logout = () => ${hcReq}({ url: '/logout', method: 'post' });\n`;
+        }
+        if (localName === 'refreshToken') {
+          return `const refreshToken = (token) => ${hcReq}({ url: '/auth/refresh', method: 'post', data: { refresh_token: token } });\n`;
+        }
+        return `const ${localName} = () => Promise.resolve({ code: 200, data: null });\n`;
+      }).join('');
+    }
+  );
+
+  // 5.7 Handle: import { getCurrentUserPermission, ... } from '@/api/lowCode/modelRole'
+  transformed = transformed.replace(
+    /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/api\/lowCode\/modelRole['"];?\s*/g,
+    (match, imports) => {
+      const names = imports.split(',').map(s => s.trim()).filter(Boolean);
+      return names.map(name => {
+        const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+        if (localName === 'getCurrentUserPermission') {
+          return `const getCurrentUserPermission = (modelId) => ${hcReq}({ url: '/lowCode/modelRole/currentUserInfo/' + modelId, method: 'get' });\n`;
+        }
+        if (localName === 'listModelRoleByRole') {
+          return `const listModelRoleByRole = (id) => ${hcReq}({ url: '/lowCode/modelRole/listByRole/' + id, method: 'get' });\n`;
+        }
+        if (localName === 'saveModelRoleByRole') {
+          return `const saveModelRoleByRole = (id, data) => ${hcReq}({ url: '/lowCode/modelRole/saveByRole/' + id, method: 'post', data });\n`;
+        }
+        return `const ${localName} = () => Promise.resolve({ code: 200, data: null });\n`;
+      }).join('');
+    }
+  );
+
   // 6. Handle: import { xxx } from '@/utils/file'
   transformed = transformed.replace(
     /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/utils\/file['"];?\s*/g,

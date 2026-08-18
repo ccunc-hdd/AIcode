@@ -37,10 +37,7 @@
       </div>
 
       <div v-else class="cli-progress-container">
-        <el-steps :active="Math.max(currentStage - 1, 0)" :finish-status="stepFinishStatus" align-center>
-          <el-step v-for="(stage, idx) in STAGE_STEPS" :key="idx" :title="stage.title" :description="stage.desc" />
-        </el-steps>
-
+       
         <el-progress
           class="cli-progress-bar"
           :percentage="percentage"
@@ -89,19 +86,6 @@
         </div>
 
         <div class="cli-followup-box">
-          <div class="cli-quick-tags">
-            <span class="cli-quick-title">快捷微调</span>
-            <el-tag
-              v-for="tip in QUICK_TIPS"
-              :key="tip"
-              size="small"
-              effect="plain"
-              class="cli-tag-btn"
-              @click="applyQuickMessage(tip)"
-            >
-              {{ tip }}
-            </el-tag>
-          </div>
           <el-input
             v-model="followupInput"
             size="small"
@@ -121,6 +105,7 @@
           <el-button v-if="!started" type="primary" icon="VideoPlay" @click="handleStartExecute">开始执行</el-button>
           <el-button v-if="running" type="danger" plain :loading="cancelling" @click="handleCancelTask">取消任务</el-button>
           <el-button v-if="running" type="warning" plain @click="handleStopSubscribe">断开日志</el-button>
+          <el-button v-if="previewAvailable" type="success" icon="View" :loading="previewing" @click="handlePreview">预 览</el-button>
           <el-button :disabled="running" type="primary" @click="dialogOpen = false">关 闭</el-button>
         </div>
       </template>
@@ -131,8 +116,8 @@
 <script setup>
 import { ref, computed, nextTick, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowDown, QuestionFilled } from '@element-plus/icons-vue'
-import { savePageSource } from '@/api/lowCode/dynamicPage'
+import { ArrowDown, QuestionFilled, View } from '@element-plus/icons-vue'
+import { savePageSource, publishPageVersion } from '@/api/lowCode/dynamicPage'
 import {
   submitAgentTask,
   followupAgentTask,
@@ -177,20 +162,6 @@ const SKILLS = {
   }
 }
 
-const STAGE_STEPS = [
-  { title: '准备', desc: '快照与排队' },
-  { title: '模型', desc: '扫描表结构' },
-  { title: '数据服务', desc: '构建 SQL' },
-  { title: '视图编写', desc: 'Vue + 组件' },
-  { title: '落库验证', desc: '接口测试' },
-  { title: '完成', desc: '缓存收尾' }
-]
-
-const QUICK_TIPS = [
-  '给查询表单增加重置按钮',
-  '把表格姓名列宽度设为 160px 并固定在左侧',
-  '操作栏删除按钮增加气泡确认框'
-]
 
 /** 需求说明进入提示词的长度上限，避免整体超出后端 20000 字符限制 */
 const MAX_REQUIREMENT_LENGTH = 8000
@@ -219,6 +190,7 @@ const answerSubmitting = ref(false)
 const cancelling = ref(false)
 const followupInput = ref('')
 const recoverable = ref(null)
+const previewing = ref(false)
 
 let abortController = null
 let userStopped = false
@@ -230,7 +202,7 @@ const supportsComponentCodes = computed(
 
 const dialogTitle = computed(() => {
   const label = SKILLS[pendingSkill.value]?.label || 'CLI Agent'
-  return started.value ? `${label}（执行进度与多轮微调）` : label
+  return started.value ? `${label}` : label
 })
 
 const requirementText = computed(() => String(props.page?.pageDescription || '').trim())
@@ -259,6 +231,8 @@ const followupPlaceholder = computed(() => {
   if (!currentSessionId.value) return '首轮任务成功建立会话后才能追问'
   return '输入追问或微调指令（如：把手机号字段设为必填）'
 })
+
+const previewAvailable = computed(() => !running.value && started.value && progressStatus.value === 'success')
 
 const stepFinishStatus = computed(() => (progressStatus.value === 'exception' ? 'error' : 'success'))
 
@@ -309,14 +283,7 @@ function classifyLog(text) {
   if (text.startsWith('[用户') || text.startsWith('[系统]')) return 'user'
   return 'info'
 }
-
-/** 阶段与百分比只允许单调推进，避免 Agent 重复输出旧标记造成回退 */
-function advanceStage(stage) {
-  const next = Number(stage)
-  if (Number.isFinite(next) && next > currentStage.value && next <= STAGE_STEPS.length) {
-    currentStage.value = next
-  }
-}
+ 
 
 function advancePercent(percent) {
   const next = Number(percent)
@@ -359,10 +326,12 @@ function buildPrompt(skillCode, componentCodes) {
       : '【G0 需求来源】平台未提供页面需求说明，以数据库中该页面当前 sys_lc_page_source.vue_source '
         + '的静态结构为需求来源；禁止读取 pageList.md。',
     '【G5 降级】容器内无浏览器，改用 curl 带 X-App-Id 验证数据服务接口返回正确即视为通过。',
+    '【快速模式】禁止生成 lowCodeComponents 思路文档；禁止新建页样式优化重写；禁止在 SQL 中写 vue_source UPDATE（只落盘 .vue，由平台后处理）。',
+    '【元数据】提示词末尾若有【元数据已注入】，表/字段/路由以该块为准，禁止再查库核对；仅缺表或缺字段时才允许补查一次。细则按需 Read SKILL-reference.md，不要通读。',
     skillCode === 'vue-one-click-write-online'
-      ? '【G4 平台落库】必须生成完整且幂等的 dataServiceSql/' + (page.pageCode || '') + '.sql；'
-        + '无需自行连接数据库或执行脚本，平台将在任务收尾时统一执行该文件。'
-        + '文件缺失、为空或执行失败均会使任务失败，禁止只修改 Vue 而不生成 SQL。'
+      ? '【G4 平台落库】有自定义数据服务时生成幂等的 dataServiceSql/' + (page.pageCode || '') + '.sql（仅 INSERT/DELETE 数据服务，禁止 vue_source UPDATE）；'
+        + '必须落盘 Vue 到 huidiandian-ui/src/views/pc/dynamic/；无需自行连库，平台收尾时从 .vue 回写 vue_source 并执行 SQL。'
+        + '禁止只改提示词不落盘 Vue。'
       : '【G4 Agent 落库】按 skill 要求自行完成 SQL 落库；平台仅负责收尾清理缓存。',
     '【缓存清理】容器内无 redis-cli，落库后无需自行清缓存，由平台在任务收尾时统一清理。',
     `【数据服务归属】所有 sys_lc_data_service 记录的 page_id 必须为 ${page.id || ''}，禁止占位符。`,
@@ -372,6 +341,10 @@ function buildPrompt(skillCode, componentCodes) {
       : '【组件边界】本轮未预声明任何组件编码，禁止新增自定义组件；确有必要时先用 ask_user.py 征求确认。',
     '【续轮一致性】任务工作区每轮重建；每轮开始先从 sys_lc_page_source.vue_source 和关联数据服务重读当前状态，'
       + '数据库内容优先于会话中记忆的旧代码。',
+    '【远程编译 import 约束】vue_source 发布经 lowcode-build-service 联邦编译；只允许 import vue/vue-router/echarts/element-plus/@element-plus/icons-vue 与 @/utils/request；'
+      + '禁止 @/api/*、@/store/*（会被注释导致 xxx is not defined）；获取当前用户用 request({ url: "/getInfo", method: "get" })，'
+      + '禁止 import { getInfo } from "@/api/login"；模型权限用 request({ url: "/lowCode/modelRole/currentUserInfo/" + modelId, method: "get" })。'
+      + '落盘前自检：vue_source 中不得出现 from \'@/api/ 或 from \'@/store/。',
     '【进度协议】开始扫描、构建数据服务、编写视图、落库验证时，分别单独输出',
     '[[STAGE:2/6]]',
     '[[STAGE:3/6]]',
@@ -398,6 +371,15 @@ function buildFollowupMessage(message) {
       + 'vue_source 并落盘到对应目录后，再进行微调修改与落库。',
     `【单页边界】本轮只能处理页面 ${props.page?.pageCode || ''}，禁止批量修改其他页面。`,
     '【进度协议】仅输出 [[STAGE:2/6]] 至 [[STAGE:5/6]]，禁止跳步或回退。'
+  ].join('\n')
+}
+
+function buildPreviewFixMessage(errorMessage) {
+  return [
+    '预览测试版编译失败，请直接修复这个 bug。',
+    '【修复目标】先读取当前最新页面源码与相关数据服务，再修复导致测试版编译失败的问题，完成后重新落盘。',
+    '【编译报错】',
+    String(errorMessage || '未获取到具体错误信息')
   ].join('\n')
 }
 
@@ -518,7 +500,6 @@ async function subscribe(taskId) {
           addLog(text, classifyLog(text))
         },
         onProgress: (data) => {
-          advanceStage(data.currentStage)
           advancePercent(data.progressPercent)
           statusText.value = data.detail || data.stageName || statusText.value
         },
@@ -591,7 +572,6 @@ function applyFinalStatus(status, errorMessage) {
   const normalized = String(status || 'UNKNOWN').toUpperCase()
   currentQuestion.value = null
   if (normalized === 'SUCCESS') {
-    currentStage.value = STAGE_STEPS.length
     percentage.value = 100
     progressStatus.value = 'success'
     statusText.value = '任务完成，可继续追问微调'
@@ -644,6 +624,10 @@ async function submitAnswer() {
 async function sendFollowup() {
   const message = followupInput.value.trim()
   if (!message || !followupEnabled.value) return
+  await submitFollowupMessage(message, `[用户微调指令] ${message}`, '追问任务已提交，等待调度...')
+}
+
+async function submitFollowupMessage(message, logText, pendingText) {
   const fullMessage = buildFollowupMessage(message)
   if (fullMessage.length > MAX_PROMPT_LENGTH) {
     ElMessage.error('追问指令过长，请精简后重试')
@@ -651,8 +635,8 @@ async function sendFollowup() {
   }
   followupInput.value = ''
   running.value = true
-  resetRunState('追问任务已提交，等待调度...')
-  addLog(`[用户微调指令] ${message}`, 'user')
+  resetRunState(pendingText || '追问任务已提交，等待调度...')
+  addLog(logText || `[用户微调指令] ${message}`, 'user')
 
   let taskId = ''
   try {
@@ -678,6 +662,64 @@ function applyQuickMessage(text) {
   if (followupEnabled.value) {
     followupInput.value = text
   }
+}
+
+async function handlePreview() {
+  const page = props.page
+  if (!page || !page.pageCode) return
+  previewing.value = true
+  addLog('正在编译测试版并准备预览...', 'info')
+  try {
+    const moduleName = page.modelTableName || page.pageCategory || 'common'
+    let routePath = `/dynamic/${moduleName}/${page.pageCode}`
+    if (page.terminalType === 'mobile') {
+      routePath = `/mobile${routePath}`
+    }
+    const res = await publishPageVersion({
+      pageCode: page.pageCode,
+      terminalType: page.terminalType,
+      modelId: page.modelId,
+      pageCategory: page.pageCategory,
+      routePath: routePath,
+      isTest: true
+    })
+    if (res.code === 200) {
+      const testVersion = res.data
+      addLog(`测试版编译成功: ${testVersion}`, 'user')
+      let previewPath = routePath
+      const appId = sessionStorage.getItem('App-Id')
+      if (appId) {
+        previewPath = `/app/${appId}${previewPath}`
+      }
+      previewPath += `?_version=${testVersion}`
+      window.open(window.location.origin + previewPath, '_blank')
+    } else {
+      const errorMessage = res?.msg || res?.error || '未知错误'
+      addLog(`测试版编译失败: ${errorMessage}`, 'error')
+      await triggerPreviewAutoFix(errorMessage)
+    }
+  } catch (err) {
+    const errorMessage = err?.message || String(err)
+    addLog(`预览失败: ${errorMessage}`, 'error')
+    await triggerPreviewAutoFix(errorMessage)
+  } finally {
+    previewing.value = false
+  }
+}
+
+async function triggerPreviewAutoFix(errorMessage) {
+  if (!currentSessionId.value) {
+    ElMessage.error(errorMessage || '测试版编译失败')
+    return
+  }
+  const fixMessage = buildPreviewFixMessage(errorMessage)
+  addLog('测试版编译失败，已自动提交给 CLI 继续修复', 'warning')
+  ElMessage.warning('测试版编译失败，已自动提交给 CLI 修复')
+  await submitFollowupMessage(
+    fixMessage,
+    `[系统] 预览编译失败，自动发起修复：${String(errorMessage || '未知错误')}`,
+    '预览编译失败，已自动提交 CLI 修复...'
+  )
 }
 
 async function handleCancelTask() {

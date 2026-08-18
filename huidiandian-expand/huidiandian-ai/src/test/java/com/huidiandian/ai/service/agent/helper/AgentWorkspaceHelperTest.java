@@ -68,6 +68,23 @@ class AgentWorkspaceHelperTest {
     }
 
     @Test
+    void onlineWriteCopiesOnlySlimPaths() throws Exception {
+        writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/SKILL.md"), "# skill");
+        writeFile(sourcePath.resolve("huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js"), "export {}");
+        writeFile(sourcePath.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue"), "<template></template>");
+
+        helper.prepare(TASK_ID, AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, "123", "demo_0");
+
+        Path target = workspaceRoot.resolve(TASK_ID);
+        assertTrue(Files.exists(target.resolve(".agent/skills/vue-one-click-write-online/SKILL.md")));
+        assertTrue(Files.exists(target.resolve("huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js")));
+        assertTrue(Files.exists(target.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue")));
+        assertTrue(Files.isDirectory(target.resolve("dataServiceSql")));
+        assertFalse(Files.exists(target.resolve("pom.xml")));
+        assertFalse(Files.exists(target.resolve("src/main/java/App.java")));
+    }
+
+    @Test
     void prepareOverwritesResidualWorkspace() throws Exception {
         Path target = workspaceRoot.resolve(TASK_ID);
         writeFile(target.resolve("stale/leftover.txt"), "上一轮任务残留");

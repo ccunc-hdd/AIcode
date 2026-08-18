@@ -44,6 +44,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.ai.domain.dto.AgentTaskSubmitRequest;
+import com.huidiandian.ai.service.agent.helper.AgentPromptMetadataHelper;
 import com.huidiandian.ai.service.agent.helper.AgentSnapshotHelper;
 import com.huidiandian.ai.service.agent.helper.AgentSqlApplyHelper;
 import com.huidiandian.ai.service.agent.helper.AgentWorkspaceHelper;
@@ -110,6 +111,9 @@ public class AgentTaskQueueManager {
     @Autowired
     private AgentSqlApplyHelper sqlApplyHelper;
 
+    @Autowired
+    private AgentPromptMetadataHelper promptMetadataHelper;
+
     @Value("${agent.claude.image:claude-code-worker:latest}")
     private String claudeImage;
 
@@ -150,6 +154,9 @@ public class AgentTaskQueueManager {
     private final Set<String> holdingCliPermit = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<String, Integer> taskStages = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> stageTextTails = new ConcurrentHashMap<>();
+    /** taskId → (toolUseId → 工具名)，用于 tool_result 日志回显工具类型 */
+    private final ConcurrentHashMap<String, Map<String, String>> taskToolNames = new ConcurrentHashMap<>();
+    private static final int MAX_TOOL_LOG_LENGTH = 500;
     private final AtomicLong rejectedTasks = new AtomicLong();
     private final AtomicLong completedTasks = new AtomicLong();
     private final AtomicLong failedTasks = new AtomicLong();
@@ -184,11 +191,13 @@ public class AgentTaskQueueManager {
         taskLockKeys.put(taskId, lockKey);
         try {
             List<String> componentCodes = normalizeComponentCodes(request.getComponentCodes());
+            AgentPromptMetadataHelper.Enrichment enrichment = promptMetadataHelper.enrich(
+                    request.getSkillCode(), appKey, pageId, request.getPageCode(), request.getPrompt());
             saveSessionMeta(sessionId, appKey, pageId, request.getPageCode(), request.getSkillCode(),
-                    componentCodes);
+                    componentCodes, enrichment.pageCategory());
             recordTaskStatus(taskId, sessionId, appKey, request.getPageCode(), request.getSkillCode(),
                     "PENDING", null, null);
-            recordPromptAudit(taskId, sessionId, request);
+            recordPromptAudit(taskId, sessionId, request, enrichment.prompt());
 
             int queuePosition = waitingForCliTasks.get() + globalExecutor.getQueue().size() + 1;
             updateTaskFields(taskId, Map.of(
@@ -198,8 +207,8 @@ public class AgentTaskQueueManager {
                     "当前排队位置约为 " + queuePosition);
 
             TaskContext context = new TaskContext(taskId, sessionId, appKey, pageId, request.getPageCode(),
-                    request.getSkillCode(), request.getPrompt(), componentCodes,
-                    lockKey, false, System.nanoTime());
+                    request.getSkillCode(), enrichment.prompt(), componentCodes,
+                    lockKey, false, System.nanoTime(), enrichment.pageCategory());
             submitLifecycle(context);
             return Map.of("taskId", taskId, "sessionId", sessionId);
         } catch (RuntimeException e) {
@@ -221,6 +230,8 @@ public class AgentTaskQueueManager {
         Long pageId = parseSessionPageId(sessionMeta.get("pageId"));
         String pageCode = String.valueOf(sessionMeta.get("pageCode"));
         String skillCode = String.valueOf(sessionMeta.get("skillCode"));
+        String pageCategory = sessionMeta.get("pageCategory") == null
+                ? null : String.valueOf(sessionMeta.get("pageCategory"));
         List<String> componentCodes = JSON.parseArray(
                 String.valueOf(sessionMeta.getOrDefault("componentCodes", "[]")), String.class);
         String taskId = UUID.randomUUID().toString();
@@ -228,11 +239,15 @@ public class AgentTaskQueueManager {
         acquirePageLock(lockKey, taskId);
         taskLockKeys.put(taskId, lockKey);
         try {
+            AgentPromptMetadataHelper.Enrichment enrichment = promptMetadataHelper.enrich(
+                    skillCode, appKey, pageId, pageCode, message);
+            String folder = enrichment.pageCategory() != null ? enrichment.pageCategory() : pageCategory;
             recordTaskStatus(taskId, sessionId, appKey, pageCode, skillCode, "PENDING", null, null);
             updateTaskFields(taskId, Map.of("queuedAt", Instant.now().toString()));
             sseManager.pushLog(taskId, "[用户追问] " + maskSensitive(message));
             TaskContext context = new TaskContext(taskId, sessionId, appKey, pageId, pageCode,
-                    skillCode, message, componentCodes, lockKey, true, System.nanoTime());
+                    skillCode, enrichment.prompt(), componentCodes, lockKey, true, System.nanoTime(),
+                    folder);
             submitLifecycle(context);
             return taskId;
         } catch (RuntimeException e) {
@@ -387,7 +402,7 @@ public class AgentTaskQueueManager {
             executionStarted = System.nanoTime();
             recordTaskStatus(taskId, context.sessionId(), context.appKey(), context.pageCode(),
                     context.skillCode(), "RUNNING", null, null);
-            workspaceHelper.prepare(taskId);
+            workspaceHelper.prepare(taskId, context.skillCode(), context.pageCategory(), context.pageCode());
             sseManager.pushProgress(taskId, 1, 6, "变更前快照", 10,
                     "正在快照页面源码与关联数据服务...");
             snapshotHelper.capture(context.appKey(), context.pageId(), context.pageCode(),
@@ -395,11 +410,12 @@ public class AgentTaskQueueManager {
             snapshotTaken = true;
 
             executeClaudeProcess(context);
-            if ("vue-one-click-write-online".equals(context.skillCode())) {
+            if (AgentPromptMetadataHelper.SKILL_ONLINE_WRITE.equals(context.skillCode())) {
                 sseManager.pushProgress(taskId, 5, 6, "落库与验证", 88,
                         "正在统一执行工作区 dataServiceSql 落库脚本...");
                 int appliedStatements = sqlApplyHelper.applyRequired(
-                        context.appKey(), context.pageCode(), taskId);
+                        context.appKey(), context.pageCode(), taskId,
+                        context.skillCode(), context.pageId());
                 sseManager.pushLog(taskId,
                         "[系统] 已统一执行落库 SQL（" + appliedStatements + " 条语句）");
             }
@@ -443,6 +459,7 @@ public class AgentTaskQueueManager {
             runningProcesses.remove(taskId);
             taskStages.remove(taskId);
             stageTextTails.remove(taskId);
+            taskToolNames.remove(taskId);
             releaseExecutionSlot(taskId);
             cleanupWorkspace(taskId);
             releasePageLock(context.lockKey(), taskId);
@@ -572,12 +589,216 @@ public class AgentTaskQueueManager {
                     }
                 }
             } else if ("tool_use".equals(blockType)) {
-                sseManager.pushLog(taskId, "[工具] 调用: " + block.getString("name"));
+                rememberToolUse(taskId, block);
+                sseManager.pushLog(taskId, maskSensitive(formatToolUseLog(block)));
             } else if ("tool_result".equals(blockType)) {
-                sseManager.pushLog(taskId, "[工具] 执行完毕"
-                        + (block.getBooleanValue("is_error") ? "（失败）" : ""));
+                sseManager.pushLog(taskId, maskSensitive(formatToolResultLog(taskId, block, object)));
             }
         }
+    }
+
+    private void rememberToolUse(String taskId, JSONObject block) {
+        String toolUseId = block.getString("id");
+        String name = block.getString("name");
+        if (StringUtils.isEmpty(toolUseId) || StringUtils.isEmpty(name)) {
+            return;
+        }
+        taskToolNames.computeIfAbsent(taskId, ignored -> new ConcurrentHashMap<>())
+                .put(toolUseId, name);
+    }
+
+    private String formatToolUseLog(JSONObject block) {
+        String name = StringUtils.defaultIfEmpty(block.getString("name"), "Unknown");
+        String detail = summarizeToolInput(name, block.getJSONObject("input"));
+        if (StringUtils.isEmpty(detail)) {
+            return "[工具] 调用 " + name;
+        }
+        return "[工具] 调用 " + name + ": " + detail;
+    }
+
+    private String summarizeToolInput(String toolName, JSONObject input) {
+        if (input == null || input.isEmpty()) {
+            return "";
+        }
+        return switch (toolName) {
+            case "Bash" -> summarizeBashInput(input);
+            case "Read", "Write" -> truncateForLog(input.getString("file_path"));
+            case "Edit" -> summarizeEditInput(input);
+            case "Glob" -> summarizePatternInput(input.getString("pattern"), input.getString("path"));
+            case "Grep" -> summarizeGrepInput(input);
+            case "WebFetch" -> truncateForLog(input.getString("url"));
+            case "Task" -> truncateForLog(StringUtils.defaultIfEmpty(
+                    input.getString("description"), input.getString("prompt")));
+            default -> truncateForLog(compactJson(input));
+        };
+    }
+
+    private String summarizeBashInput(JSONObject input) {
+        String command = input.getString("command");
+        String description = input.getString("description");
+        if (StringUtils.isNotEmpty(description) && StringUtils.isNotEmpty(command)) {
+            return description + " → " + truncateForLog(command);
+        }
+        return truncateForLog(StringUtils.defaultIfEmpty(command, compactJson(input)));
+    }
+
+    private String summarizeEditInput(JSONObject input) {
+        String filePath = input.getString("file_path");
+        if (StringUtils.isEmpty(filePath)) {
+            return truncateForLog(compactJson(input));
+        }
+        String oldString = input.getString("old_string");
+        if (StringUtils.isEmpty(oldString)) {
+            return filePath;
+        }
+        return filePath + " ← " + truncateForLog(oldString.replace('\n', ' '));
+    }
+
+    private String summarizeGrepInput(JSONObject input) {
+        String pattern = input.getString("pattern");
+        String path = input.getString("path");
+        String glob = input.getString("glob");
+        StringBuilder builder = new StringBuilder();
+        if (StringUtils.isNotEmpty(pattern)) {
+            builder.append('"').append(pattern).append('"');
+        }
+        if (StringUtils.isNotEmpty(path)) {
+            if (!builder.isEmpty()) {
+                builder.append(" @ ");
+            }
+            builder.append(path);
+        }
+        if (StringUtils.isNotEmpty(glob)) {
+            builder.append(" (").append(glob).append(')');
+        }
+        return truncateForLog(builder.isEmpty() ? compactJson(input) : builder.toString());
+    }
+
+    private String summarizePatternInput(String pattern, String path) {
+        if (StringUtils.isEmpty(pattern)) {
+            return truncateForLog(path);
+        }
+        if (StringUtils.isEmpty(path)) {
+            return pattern;
+        }
+        return pattern + " @ " + path;
+    }
+
+    private String formatToolResultLog(String taskId, JSONObject block, JSONObject parentObject) {
+        String toolUseId = block.getString("tool_use_id");
+        String toolName = resolveToolName(taskId, toolUseId);
+        boolean isError = block.getBooleanValue("is_error");
+        String content = extractToolResultContent(block.get("content"));
+        String preview = buildToolResultPreview(content);
+        String meta = buildToolResultMeta(parentObject == null ? null : parentObject.getJSONObject("tool_use_result"),
+                content);
+        String prefix = isError ? "[工具] " + toolName + " 执行失败" : "[工具] " + toolName + " 执行完毕";
+        if (StringUtils.isNotEmpty(meta)) {
+            prefix += " (" + meta + ")";
+        }
+        if (StringUtils.isNotEmpty(preview)) {
+            return prefix + ": " + preview;
+        }
+        return prefix;
+    }
+
+    private String resolveToolName(String taskId, String toolUseId) {
+        if (StringUtils.isEmpty(toolUseId)) {
+            return "工具";
+        }
+        Map<String, String> names = taskToolNames.get(taskId);
+        return names == null ? "工具" : StringUtils.defaultIfEmpty(names.get(toolUseId), "工具");
+    }
+
+    private String buildToolResultMeta(JSONObject toolUseResult, String content) {
+        if (toolUseResult == null && StringUtils.isEmpty(content)) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>();
+        if (toolUseResult != null) {
+            Long durationMs = toolUseResult.getLong("durationMs");
+            if (durationMs != null && durationMs > 0L) {
+                parts.add(durationMs + "ms");
+            }
+            Integer numFiles = toolUseResult.getInteger("numFiles");
+            if (numFiles != null && numFiles > 0) {
+                parts.add(numFiles + " 个文件");
+            }
+            if (toolUseResult.getBooleanValue("truncated")) {
+                parts.add("已截断");
+            }
+        }
+        if (StringUtils.isNotEmpty(content)) {
+            int lineCount = countLines(content);
+            if (lineCount > 1) {
+                parts.add(lineCount + " 行");
+            }
+        }
+        return String.join(", ", parts);
+    }
+
+    private String buildToolResultPreview(String content) {
+        if (StringUtils.isEmpty(content)) {
+            return "";
+        }
+        String singleLine = content.replace('\r', ' ').replace('\n', ' ').trim();
+        return truncateForLog(singleLine);
+    }
+
+    private String extractToolResultContent(Object rawContent) {
+        if (rawContent == null) {
+            return "";
+        }
+        if (rawContent instanceof String text) {
+            return text;
+        }
+        if (rawContent instanceof JSONArray array) {
+            StringBuilder builder = new StringBuilder();
+            for (int i = 0; i < array.size(); i++) {
+                Object item = array.get(i);
+                if (item instanceof JSONObject obj) {
+                    if ("text".equals(obj.getString("type"))) {
+                        appendWithNewline(builder, obj.getString("text"));
+                    }
+                } else if (item != null) {
+                    appendWithNewline(builder, String.valueOf(item));
+                }
+            }
+            return builder.toString().trim();
+        }
+        return String.valueOf(rawContent);
+    }
+
+    private void appendWithNewline(StringBuilder builder, String text) {
+        if (StringUtils.isEmpty(text)) {
+            return;
+        }
+        if (!builder.isEmpty()) {
+            builder.append('\n');
+        }
+        builder.append(text);
+    }
+
+    private int countLines(String content) {
+        if (StringUtils.isEmpty(content)) {
+            return 0;
+        }
+        return content.split("\\R", -1).length;
+    }
+
+    private String compactJson(JSONObject input) {
+        return JSON.toJSONString(input);
+    }
+
+    private String truncateForLog(String text) {
+        if (text == null) {
+            return "";
+        }
+        String normalized = text.trim();
+        if (normalized.length() <= MAX_TOOL_LOG_LENGTH) {
+            return normalized;
+        }
+        return normalized.substring(0, MAX_TOOL_LOG_LENGTH) + "...";
     }
 
     synchronized String parseStageProgress(String taskId, String text) {
@@ -793,17 +1014,21 @@ public class AgentTaskQueueManager {
     }
 
     private void saveSessionMeta(String sessionId, String appKey, Long pageId, String pageCode,
-                                 String skillCode, List<String> componentCodes) {
+                                 String skillCode, List<String> componentCodes, String pageCategory) {
         String key = KEY_SESSION_INFO_PREFIX + sessionId;
-        redisTemplate.opsForHash().putAll(key, Map.of(
-                "sessionId", sessionId,
-                "appKey", appKey,
-                "pageId", String.valueOf(pageId),
-                "pageCode", pageCode,
-                "skillCode", skillCode,
-                "componentCodes", JSON.toJSONString(componentCodes),
-                "firstTurnDone", "false",
-                "createdAt", Instant.now().toString()));
+        Map<String, String> fields = new HashMap<>();
+        fields.put("sessionId", sessionId);
+        fields.put("appKey", appKey);
+        fields.put("pageId", String.valueOf(pageId));
+        fields.put("pageCode", pageCode);
+        fields.put("skillCode", skillCode);
+        fields.put("componentCodes", JSON.toJSONString(componentCodes));
+        fields.put("firstTurnDone", "false");
+        fields.put("createdAt", Instant.now().toString());
+        if (pageCategory != null) {
+            fields.put("pageCategory", pageCategory);
+        }
+        redisTemplate.opsForHash().putAll(key, fields);
         redisTemplate.expire(key, Duration.ofDays(7));
     }
 
@@ -814,20 +1039,22 @@ public class AgentTaskQueueManager {
         }
     }
 
-    private void recordPromptAudit(String taskId, String sessionId, AgentTaskSubmitRequest request) {
+    private void recordPromptAudit(String taskId, String sessionId, AgentTaskSubmitRequest request,
+                                   String prompt) {
         String key = KEY_TASK_PROMPT_PREFIX + taskId;
+        String storedPrompt = prompt != null ? prompt : request.getPrompt();
         redisTemplate.opsForHash().putAll(key, Map.of(
                 "taskId", taskId,
                 "sessionId", sessionId,
                 "skillCode", request.getSkillCode(),
                 "pageCode", request.getPageCode(),
                 "componentCodes", JSON.toJSONString(normalizeComponentCodes(request.getComponentCodes())),
-                "prompt", request.getPrompt(),
+                "prompt", storedPrompt,
                 "operator", currentOperator(),
                 "createdAt", Instant.now().toString()));
         redisTemplate.expire(key, Duration.ofDays(7));
         log.info("Agent 任务提示词留痕: taskId={}, skillCode={}, promptLength={}",
-                taskId, request.getSkillCode(), request.getPrompt().length());
+                taskId, request.getSkillCode(), storedPrompt.length());
     }
 
     private void recordTaskStatus(String taskId, String sessionId, String appKey, String pageCode,
@@ -952,7 +1179,7 @@ public class AgentTaskQueueManager {
 
     record TaskContext(String taskId, String sessionId, String appKey, Long pageId, String pageCode,
                        String skillCode, String prompt, List<String> componentCodes,
-                       String lockKey, boolean followup, long submittedNanos) {
+                       String lockKey, boolean followup, long submittedNanos, String pageCategory) {
     }
 
     @FunctionalInterface

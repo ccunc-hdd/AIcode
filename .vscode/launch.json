@@ -10,8 +10,8 @@
             "request": "launch",
             "mainClass": "com.huidiandian.HDDApplication",
             "projectName": "huidiandian-admin",
-            // Cursor 下 integratedTerminal 易触发 TransportTimeoutException（JDWP 握手超时）
-            "console": "internalConsole",
+            // 使用集成终端启动，便于直接查看标准输出并交互
+            "console": "integratedTerminal",
             "encoding": "utf8",
             "shortenCommandLine": "argfile",
             "timeout": 60000,
@@ -31,16 +31,16 @@
             "request": "launch",
             "mainClass": "com.huidiandian.HDDApplication",
             "projectName": "huidiandian-admin",
-            "console": "internalConsole",
+            "console": "integratedTerminal",
             "encoding": "utf8",
             "shortenCommandLine": "argfile",
             "timeout": 60000,
             "vmArgs": "-Djava.net.preferIPv4Addresses=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dconsole.encoding=UTF-8 -Duser.language=zh -Duser.region=CN",
             "envFile": "${workspaceFolder}/deploy/ai-agent/.env",
             "env": {
-                "HOST_SOURCE_PATH": "D:/projects/base-ry",
-                "AGENT_WORKSPACE_ROOT": "D:/projects/.ai-agent/workspaces",
-                "AGENT_ENV_FILE": "D:/projects/base-ry/deploy/ai-agent/.env"
+                "HOST_SOURCE_PATH": "${workspaceFolder}",
+                "AGENT_WORKSPACE_ROOT": "${workspaceFolder}/../.ai-agent/workspaces",
+                "AGENT_ENV_FILE": "${workspaceFolder}/deploy/ai-agent/.env"
             }
         }
     ]

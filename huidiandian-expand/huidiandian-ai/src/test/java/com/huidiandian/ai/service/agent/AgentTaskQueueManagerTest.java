@@ -121,6 +121,41 @@ class AgentTaskQueueManagerTest {
     }
 
     @Test
+    void toolUseLogIncludesCommandDetail() {
+        manager.processStreamLine(TASK_ID, """
+                {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"ls -la /workspace","description":"列出工作区文件"}}]}}
+                """.trim());
+
+        assertEquals(1, sseManager.logs.size());
+        assertEquals("[工具] 调用 Bash: 列出工作区文件 → ls -la /workspace", sseManager.logs.get(0));
+    }
+
+    @Test
+    void toolResultLogIncludesToolNamePreviewAndMeta() {
+        manager.processStreamLine(TASK_ID, """
+                {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Glob","input":{"pattern":"**/*.vue"}}]}}
+                """.trim());
+        manager.processStreamLine(TASK_ID, """
+                {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"a.vue\\nb.vue\\nc.vue"}]},"tool_use_result":{"durationMs":45,"numFiles":3}}
+                """.trim());
+
+        assertEquals(2, sseManager.logs.size());
+        assertTrue(sseManager.logs.get(1).startsWith("[工具] Glob 执行完毕 (45ms, 3 个文件, 3 行): a.vue b.vue c.vue"));
+    }
+
+    @Test
+    void toolResultLogMarksFailureWithPreview() {
+        manager.processStreamLine(TASK_ID, """
+                {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_2","name":"Bash","input":{"command":"exit 1"}}]}}
+                """.trim());
+        manager.processStreamLine(TASK_ID, """
+                {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_2","is_error":true,"content":"command failed"}]}}
+                """.trim());
+
+        assertEquals("[工具] Bash 执行失败: command failed", sseManager.logs.get(1));
+    }
+
+    @Test
     void validatesCompleteUuidAndRejectsShortId() {
         AgentTaskQueueManager.validateUuid(TASK_ID, "taskId");
         assertThrows(ServiceException.class, () ->
@@ -273,7 +308,7 @@ class AgentTaskQueueManagerTest {
     private AgentTaskQueueManager.TaskContext context(boolean followup) {
         return new AgentTaskQueueManager.TaskContext(
                 TASK_ID, SESSION_ID, "main", 100L, "demo_page", "suite-development",
-                "请执行任务", List.of("LcDemo"), LOCK_KEY, followup, System.nanoTime());
+                "请执行任务", List.of("LcDemo"), LOCK_KEY, followup, System.nanoTime(), null);
     }
 
     private static long occurrences(List<String> values, String expected) {
@@ -318,6 +353,11 @@ class AgentTaskQueueManagerTest {
     private static class NoopWorkspaceHelper extends AgentWorkspaceHelper {
 
         @Override
+        public void prepare(String taskId, String skillCode, String pageCategory, String pageCode) {
+            // 单测不落盘
+        }
+
+        @Override
         public void cleanup(String taskId) {
             // 单测不落盘
         }
@@ -326,7 +366,7 @@ class AgentTaskQueueManagerTest {
     private static class NoopSqlApplyHelper extends AgentSqlApplyHelper {
 
         @Override
-        public int applyRequired(String appKey, String pageCode, String taskId) {
+        public int applyRequired(String appKey, String pageCode, String taskId, String skillCode, Long pageId) {
             return 1;
         }
     }
@@ -334,13 +374,14 @@ class AgentTaskQueueManagerTest {
     private static class CapturingSseManager extends AgentTaskSseManager {
 
         private final List<Integer> stages = new ArrayList<>();
+        private final List<String> logs = Collections.synchronizedList(new ArrayList<>());
         private final Map<String, String> completedStatus = new ConcurrentHashMap<>();
         private final Map<String, String> questionIds = new ConcurrentHashMap<>();
         private final List<String> discarded = Collections.synchronizedList(new ArrayList<>());
 
         @Override
         public void pushLog(String taskId, String logLine) {
-            // 单测忽略日志事件
+            logs.add(logLine);
         }
 
         @Override

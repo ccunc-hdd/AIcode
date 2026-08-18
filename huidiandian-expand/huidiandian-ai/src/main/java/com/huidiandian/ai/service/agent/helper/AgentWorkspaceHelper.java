@@ -9,12 +9,14 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.common.utils.StringUtils;
 
 /**
  * 一次性任务工作区管理器。
@@ -40,6 +42,16 @@ public class AgentWorkspaceHelper {
             ".scratch",
             "logs");
 
+    /** 在线一键编写按需复制的相对路径（相对源码根） */
+    private static final List<String> SLIM_PATHS = List.of(
+            ".agent/skills/vue-one-click-write-online",
+            "CLAUDE.md",
+            "AGENTS.md",
+            ".claude/CLAUDE.md",
+            ".claude/rules",
+            "huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js",
+            "huidiandian-ui/src/api");
+
     @Value("${agent.claude.host-source-path:/data/projects/base-ry}")
     private String sourcePath;
 
@@ -52,6 +64,15 @@ public class AgentWorkspaceHelper {
      * @param taskId 任务 ID
      */
     public void prepare(String taskId) {
+        prepare(taskId, null, null, null);
+    }
+
+    /**
+     * @param skillCode    在线一键编写走精简复制，其它 skill 仍整仓复制（排除重型目录）
+     * @param pageCategory 动态页目录名
+     * @param pageCode     页面编码，用于复制已有 Vue（若存在）并预创建落盘目录
+     */
+    public void prepare(String taskId, String skillCode, String pageCategory, String pageCode) {
         validateTaskId(taskId);
         Path source = Path.of(sourcePath).toAbsolutePath().normalize();
         Path root = Path.of(workspaceRoot).toAbsolutePath().normalize();
@@ -59,32 +80,12 @@ public class AgentWorkspaceHelper {
         try {
             cleanup(taskId);
             Files.createDirectories(target);
-            Files.walkFileTree(source, new SimpleFileVisitor<Path>() {
-                @Override
-                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-                    // 工作区根目录若位于源码树内（本地调试常见），不跳过会把正在写入的副本再复制进自身，无限递归
-                    if (dir.equals(root)) {
-                        return FileVisitResult.SKIP_SUBTREE;
-                    }
-                    Path relative = source.relativize(dir);
-                    if (!relative.toString().isEmpty()
-                            && EXCLUDED_DIRS.contains(relative.getFileName().toString())) {
-                        return FileVisitResult.SKIP_SUBTREE;
-                    }
-                    Path targetDir = target.resolve(relative);
-                    Files.createDirectories(targetDir);
-                    grantContainerWrite(targetDir);
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                    Path targetFile = target.resolve(source.relativize(file));
-                    Files.copy(file, targetFile, StandardCopyOption.REPLACE_EXISTING);
-                    grantContainerWrite(targetFile);
-                    return FileVisitResult.CONTINUE;
-                }
-            });
+            grantContainerWrite(target);
+            if (AgentPromptMetadataHelper.SKILL_ONLINE_WRITE.equals(skillCode)) {
+                copySlim(source, root, target, pageCategory, pageCode);
+            } else {
+                copyFull(source, root, target);
+            }
         } catch (IOException e) {
             try {
                 cleanup(taskId);
@@ -93,6 +94,48 @@ public class AgentWorkspaceHelper {
             }
             throw new ServiceException("创建任务独立工作区失败: " + e.getMessage());
         }
+    }
+
+    private void copySlim(Path source, Path workspaceRootDir, Path target,
+                          String pageCategory, String pageCode) throws IOException {
+        for (String relative : SLIM_PATHS) {
+            copyRelative(source, workspaceRootDir, target, Path.of(relative));
+        }
+        Path dataSql = target.resolve("dataServiceSql");
+        Files.createDirectories(dataSql);
+        grantContainerWrite(dataSql);
+        String folder = StringUtils.isEmpty(pageCategory) ? nvl(pageCode, "unknown") : pageCategory;
+        Path pageDir = target.resolve("huidiandian-ui").resolve("src").resolve("views")
+                .resolve("pc").resolve("dynamic").resolve(folder);
+        Files.createDirectories(pageDir);
+        grantContainerWrite(pageDir);
+        if (StringUtils.isNotEmpty(pageCode)) {
+            copyRelative(source, workspaceRootDir, target,
+                    Path.of("huidiandian-ui", "src", "views", "pc", "dynamic", folder, pageCode + ".vue"));
+        }
+    }
+
+    private void copyRelative(Path source, Path workspaceRootDir, Path target, Path relative)
+            throws IOException {
+        Path from = source.resolve(relative).normalize();
+        if (!from.startsWith(source) || !Files.exists(from)) {
+            return;
+        }
+        Path to = target.resolve(relative).normalize();
+        if (!to.startsWith(target)) {
+            throw new ServiceException("任务工作区路径越界");
+        }
+        if (Files.isDirectory(from)) {
+            Files.walkFileTree(from, new CopyVisitor(source, workspaceRootDir, target));
+        } else {
+            Files.createDirectories(to.getParent());
+            Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
+            grantContainerWrite(to);
+        }
+    }
+
+    private void copyFull(Path source, Path workspaceRootDir, Path target) throws IOException {
+        Files.walkFileTree(source, new CopyVisitor(source, workspaceRootDir, target));
     }
 
     /**
@@ -151,6 +194,50 @@ public class AgentWorkspaceHelper {
             Files.setPosixFilePermissions(path, permissions);
         } catch (UnsupportedOperationException ignored) {
             // Linux 部署环境支持 POSIX 权限；非 POSIX 文件系统仅用于本地调试
+        }
+    }
+
+    private static String nvl(String value, String fallback) {
+        return StringUtils.isEmpty(value) ? fallback : value;
+    }
+
+    private final class CopyVisitor extends SimpleFileVisitor<Path> {
+
+        private final Path source;
+
+        private final Path workspaceRootDir;
+
+        private final Path target;
+
+        private CopyVisitor(Path source, Path workspaceRootDir, Path target) {
+            this.source = source;
+            this.workspaceRootDir = workspaceRootDir;
+            this.target = target;
+        }
+
+        @Override
+        public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+            if (dir.equals(workspaceRootDir)) {
+                return FileVisitResult.SKIP_SUBTREE;
+            }
+            Path relative = source.relativize(dir);
+            if (!relative.toString().isEmpty()
+                    && EXCLUDED_DIRS.contains(relative.getFileName().toString())) {
+                return FileVisitResult.SKIP_SUBTREE;
+            }
+            Path targetDir = target.resolve(relative);
+            Files.createDirectories(targetDir);
+            grantContainerWrite(targetDir);
+            return FileVisitResult.CONTINUE;
+        }
+
+        @Override
+        public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+            Path targetFile = target.resolve(source.relativize(file));
+            Files.createDirectories(targetFile.getParent());
+            Files.copy(file, targetFile, StandardCopyOption.REPLACE_EXISTING);
+            grantContainerWrite(targetFile);
+            return FileVisitResult.CONTINUE;
         }
     }
 
