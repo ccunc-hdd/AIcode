@@ -145,6 +145,33 @@ async function handleContinueGenerate() {
   await performStreamRequest(continuationPrompt, newTaskId, true);
 }
 
+/** 从 SSE data 行提取文本片段（兼容纯文本、JSON 字符串、{content} 包装） */
+function extractStreamChunkText(rawContent) {
+  const text = rawContent.trim();
+  if (!text || text === '[DONE]') {
+    return '';
+  }
+  try {
+    const parsed = JSON.parse(text);
+    if (typeof parsed === 'string') {
+      return parsed;
+    }
+    if (parsed && parsed.content != null) {
+      return String(parsed.content);
+    }
+    if (parsed?.choices?.[0]?.delta?.content != null) {
+      return String(parsed.choices[0].delta.content);
+    }
+    // 已解析为 JSON 对象但无文本内容（如 role 元数据），跳过
+    if (typeof parsed === 'object' && parsed !== null) {
+      return '';
+    }
+  } catch (e) {
+    // 非 JSON，按原样追加
+  }
+  return text;
+}
+
 /** 统一的流式请求方法 */
 async function performStreamRequest(content, taskId, isAppend = false) {
   dialogState.loading = true;
@@ -206,14 +233,11 @@ async function performStreamRequest(content, taskId, isAppend = false) {
               return;
             }
             if (content !== '') {
-              try {
-                const jsonObj = JSON.parse(content);
-                fullText += jsonObj.content;
-              } catch (e) {
-                // 如果后端返回非 JSON 格式（如老数据或异常），则按原样追加
-                fullText += content;
+              const chunkText = extractStreamChunkText(content);
+              if (chunkText) {
+                fullText += chunkText;
+                dialogState.result = originalResult + fullText;
               }
-              dialogState.result = originalResult + fullText;
             }
           }
         }

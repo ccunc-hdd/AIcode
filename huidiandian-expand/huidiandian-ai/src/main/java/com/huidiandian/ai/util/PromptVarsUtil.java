@@ -731,11 +731,12 @@ public class PromptVarsUtil {
             return replaceVal(content, "{target_nodes_modules_columns_relate}", "");
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         StringBuilder sb = new StringBuilder();
+        List<SysDictData> dictCache = DictUtils.getDictCache("lc_component_to_mysql_type");
         for (SysLcModelTable table : tables) {
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
             String relateCols = columns.stream()
                     .filter(c -> "relate".equals(c.getComponentType()) || "input-relate".equals(c.getComponentType()))
-                    .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
+                    .map(c -> formatBusinessColumnDesc(c, dictCache))
                     .collect(Collectors.joining("、"));
             if (!relateCols.isEmpty()) {
                 sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName())
@@ -1207,20 +1208,7 @@ public class PromptVarsUtil {
                 List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
                 String cols = columns.stream()
                         .filter(c -> "business".equals(c.getColumnCategory()))
-                        .map(c -> {
-                            String remark = "";
-                            if (dictCache != null) {
-                                SysDictData dict = dictCache.stream()
-                                        .filter(d -> d.getDictLabel().equals(c.getComponentType()))
-                                        .findFirst()
-                                        .orElse(null);
-                                if (dict != null) {
-                                    remark = dict.getRemark();
-                                }
-                            }
-                            return c.getColumnComment() + "[" + c.getColumnName()
-                                    + (remark != null && !remark.isEmpty() ? "," + remark : "") + "]";
-                        })
+                        .map(c -> formatBusinessColumnDesc(c, dictCache))
                         .collect(Collectors.joining("、"));
                 if (!cols.isEmpty()) {
                     sb.append("- **所属子系统：").append(subsystemName)
@@ -1236,13 +1224,14 @@ public class PromptVarsUtil {
     /** 构建所有子系统模块相关字段 */
     private String buildAllModulesColumnsRelate() {
         StringBuilder sb = new StringBuilder();
+        List<SysDictData> dictCache = DictUtils.getDictCache("lc_component_to_mysql_type");
         SysLcModelTable query = new SysLcModelTable();
         List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
         for (SysLcModelTable table : tables) {
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
             String relateCols = columns.stream()
                     .filter(c -> "input-relate".equals(c.getComponentType()))
-                    .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
+                    .map(c -> formatBusinessColumnDesc(c, dictCache))
                     .collect(Collectors.joining("、"));
             if (!relateCols.isEmpty()) {
                 sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName())
@@ -1271,14 +1260,9 @@ public class PromptVarsUtil {
                                     : "yyyy-MM-dd";
                             extra = "（格式为“" + format + "”）";
                         }
-                        // 2. 相关字段
-                        else if ("input-relate".equals(componentType)) {
-                            String relateTableName = c.getRelate();
-                            if (StringUtils.isNotEmpty(relateTableName)) {
-                                SysLcModelTable relTable = modelService.getModelTableByTableName(relateTableName);
-                                extra = "（关联到" + (relTable != null ? relTable.getModuleName() + ":" + relateTableName
-                                        : relateTableName) + "）";
-                            }
+                        // 2. 相关字段（无字段名模式时括号外展示）
+                        else if (!withColumnName && ("input-relate".equals(componentType) || "relate".equals(componentType))) {
+                            extra = buildRelateModuleExtra(c);
                         }
                         // 3. 选择类字段 (包含常规选择、单选、多选、树选、转映、嵌套选择等)
                         else if ("select".equals(componentType) || "radio".equals(componentType)
@@ -1314,8 +1298,13 @@ public class PromptVarsUtil {
                                     remark = dict.getRemark();
                                 }
                             }
-                            return comment + "[" + c.getColumnName()
-                                    + (remark != null && !remark.isEmpty() ? "," + remark : "") + extra + "]";
+                            StringBuilder inner = new StringBuilder(c.getColumnName());
+                            if (remark != null && !remark.isEmpty()) {
+                                inner.append(",").append(remark);
+                            }
+                            appendRelateModuleInfo(inner, c);
+                            inner.append(extra);
+                            return comment + "[" + inner + "]";
                         } else {
                             return comment + extra;
                         }
@@ -1326,6 +1315,66 @@ public class PromptVarsUtil {
                         .append(cols).append("\n");
             }
         }
+        return sb.toString();
+    }
+
+    /**
+     * 构建业务字段描述：字段注释[字段名,组件备注,关联到模块名(表名)]
+     */
+    private String formatBusinessColumnDesc(SysLcModelColumn column, List<SysDictData> dictCache) {
+        String remark = "";
+        if (dictCache != null) {
+            SysDictData dict = dictCache.stream()
+                    .filter(d -> d.getDictLabel().equals(column.getComponentType()))
+                    .findFirst()
+                    .orElse(null);
+            if (dict != null && StringUtils.isNotEmpty(dict.getRemark())) {
+                remark = dict.getRemark();
+            }
+        }
+        StringBuilder inner = new StringBuilder(column.getColumnName());
+        if (StringUtils.isNotEmpty(remark)) {
+            inner.append(",").append(remark);
+        }
+        appendRelateModuleInfo(inner, column);
+        return column.getColumnComment() + "[" + inner + "]";
+    }
+
+    /** 括号内追加关联模块信息：,关联到模块名(表名) */
+    private void appendRelateModuleInfo(StringBuilder sb, SysLcModelColumn column) {
+        if (!"input-relate".equals(column.getComponentType()) && !"relate".equals(column.getComponentType())) {
+            return;
+        }
+        String relateTableName = column.getRelate();
+        if (StringUtils.isEmpty(relateTableName)) {
+            return;
+        }
+        SysLcModelTable relTable = modelService.getModelTableByTableName(relateTableName);
+        sb.append(",关联到");
+        if (relTable != null) {
+            sb.append(relTable.getModuleName()).append("(").append(relateTableName).append(")");
+        } else {
+            sb.append(relateTableName);
+        }
+    }
+
+    /** 括号外展示关联模块信息：（关联到模块名(表名)） */
+    private String buildRelateModuleExtra(SysLcModelColumn column) {
+        if (!"input-relate".equals(column.getComponentType())) {
+            return "";
+        }
+        String relateTableName = column.getRelate();
+        if (StringUtils.isEmpty(relateTableName)) {
+            return "";
+        }
+        SysLcModelTable relTable = modelService.getModelTableByTableName(relateTableName);
+        StringBuilder sb = new StringBuilder("（关联到");
+        if (relTable != null) {
+            sb.append(relTable.getModuleName()).append("(").append(relateTableName).append(")");
+        } else {
+            sb.append(relateTableName);
+        }
+        sb.append("）");
         return sb.toString();
     }
 
