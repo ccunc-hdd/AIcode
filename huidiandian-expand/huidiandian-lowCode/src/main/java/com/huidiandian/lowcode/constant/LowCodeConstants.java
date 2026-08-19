@@ -42,6 +42,9 @@ public class LowCodeConstants {
         public static final Long PAGE_FUNC_ID_DATA_DETAIL = 2243L;
         public static final Long PAGE_FUNC_ID_PORTAL = 2244L;
         public static final Long PAGE_FUNC_ID_MANAGE = 2245L;
+        /** page_func_type 字典 nodeValue：工作台 */
+        public static final String PAGE_FUNC_NODE_WORKBENCH = "workbench";
+        public static final Long PAGE_FUNC_ID_WORKBENCH = 2246L;
 
         /**
          * 节点类型：子系统 (分类)

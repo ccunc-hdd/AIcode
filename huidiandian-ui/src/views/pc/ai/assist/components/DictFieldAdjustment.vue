@@ -367,6 +367,28 @@ function handleDeleteEntry(row) {
         proxy.$modal.msgSuccess("删除成功");
     }).catch(() => { });
 }
+/** 将 AI 返回的字典项拆成独立名称（兼容被拼成一条的逗号分隔文本） */
+function flattenDictItems(list) {
+    const result = [];
+    (list || []).forEach(item => {
+        const name = (typeof item === 'string' ? item : (item?.desc || item?.name || item?.label || '')).trim();
+        if (!name) {
+            return;
+        }
+        if (/[,，、]/.test(name)) {
+            name.split(/[,，、]+/).forEach(part => {
+                const n = part.trim();
+                if (n) {
+                    result.push(n);
+                }
+            });
+        } else {
+            result.push(name);
+        }
+    });
+    return result;
+}
+
 /** AI 生成建议 */
 function handleAiGenerate() {
     const promptId = "149";
@@ -397,11 +419,13 @@ function handleAiGenerate() {
                     }
                 }
 
+                list = flattenDictItems(list);
+
                 // 兜底：如果 JSON 无法解析出列表，则尝试匹配双引号内的内容或按标点符号分割
                 if (!list || list.length === 0) {
                     const matches = resultText.match(/"([^"]+)"/g);
                     if (matches) {
-                        list = matches.map(m => m.replace(/"/g, ''));
+                        list = flattenDictItems(matches.map(m => m.replace(/"/g, '')));
                     } else {
                         list = resultText.split(/[,\s，\n、]+/).filter(i => i.trim() && i.length < 20);
                     }

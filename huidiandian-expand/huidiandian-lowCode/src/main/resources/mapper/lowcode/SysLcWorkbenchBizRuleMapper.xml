@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcWorkbenchBizRuleMapper">
+
+    <resultMap id="BaseResultMap" type="com.huidiandian.lowcode.domain.SysLcWorkbenchBizRule">
+        <id property="id" column="id"/>
+        <result property="workbenchId" column="workbench_id"/>
+        <result property="serviceCode" column="service_code"/>
+        <result property="serviceName" column="service_name"/>
+        <result property="orderNum" column="order_num"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <select id="selectByWorkbenchId" resultMap="BaseResultMap">
+        SELECT id, workbench_id, service_code, service_name, order_num, create_by, create_time
+        FROM sys_lc_workbench_biz_rule
+        WHERE workbench_id = #{workbenchId}
+        ORDER BY order_num
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcWorkbenchBizRule">
+        INSERT INTO sys_lc_workbench_biz_rule (id, workbench_id, service_code, service_name, order_num, create_by, create_time)
+        VALUES (#{id}, #{workbenchId}, #{serviceCode}, #{serviceName}, #{orderNum}, #{createBy}, #{createTime})
+    </insert>
+
+    <delete id="deleteByWorkbenchId">
+        DELETE FROM sys_lc_workbench_biz_rule WHERE workbench_id = #{workbenchId}
+    </delete>
+
+</mapper>

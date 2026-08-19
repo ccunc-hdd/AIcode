@@ -196,6 +196,11 @@ const props = defineProps({
     type: String,
     default: 'auto',
     validator: (value) => ['auto', 'side', 'top'].includes(value)
+  },
+  /** 初始激活的关联字段名（columnName） */
+  defaultActiveField: {
+    type: String,
+    default: ''
   }
 });
 
@@ -443,8 +448,13 @@ async function initConfigs() {
   fieldConfigs.value = configs;
   nextTick(() => {
     if (configs.length > 0) {
+      const preferred = props.defaultActiveField && configs.some(c => c.columnName === props.defaultActiveField)
+        ? props.defaultActiveField
+        : null;
       const hasActiveTab = configs.some(c => c.columnName === activeTab.value);
-      if (!hasActiveTab) {
+      if (preferred) {
+        activeTab.value = preferred;
+      } else if (!hasActiveTab) {
         activeTab.value = configs[0].columnName;
       }
       ensureGroupExpandedForField(activeTab.value || configs[0].columnName);
@@ -552,9 +562,12 @@ watch(() => currentMainId.value, () => {
       });
     }
     
-    // 切换主 ID 时，重置并强行默认激活第一个，并在 nextTick 后执行以确保匹配成功
+    // 切换主 ID 时，重置并激活指定或首个关联页签
     nextTick(() => {
-      activeTab.value = fieldConfigs.value[0].columnName;
+      const preferred = props.defaultActiveField && fieldConfigs.value.some(c => c.columnName === props.defaultActiveField)
+        ? props.defaultActiveField
+        : fieldConfigs.value[0].columnName;
+      activeTab.value = preferred;
       ensureGroupExpandedForField(activeTab.value);
     });
   }

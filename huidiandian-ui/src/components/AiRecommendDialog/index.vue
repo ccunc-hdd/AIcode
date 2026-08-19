@@ -145,7 +145,11 @@ async function handleContinueGenerate() {
   await performStreamRequest(continuationPrompt, newTaskId, true);
 }
 
-/** 从 SSE data 行提取文本片段（兼容纯文本、JSON 字符串、{content} 包装） */
+/**
+ * 从 SSE data 行提取文本片段。
+ * 后端按纯文本分片推送（如 ["、国有企业、","），不能把 JSON 字符串解包：
+ * JSON.parse('","') 会得到逗号，导致数组项被拼成一条。
+ */
 function extractStreamChunkText(rawContent) {
   const text = rawContent.trim();
   if (!text || text === '[DONE]') {
@@ -153,21 +157,17 @@ function extractStreamChunkText(rawContent) {
   }
   try {
     const parsed = JSON.parse(text);
-    if (typeof parsed === 'string') {
-      return parsed;
-    }
-    if (parsed && parsed.content != null) {
-      return String(parsed.content);
-    }
-    if (parsed?.choices?.[0]?.delta?.content != null) {
-      return String(parsed.choices[0].delta.content);
-    }
-    // 已解析为 JSON 对象但无文本内容（如 role 元数据），跳过
-    if (typeof parsed === 'object' && parsed !== null) {
+    if (parsed && typeof parsed === 'object') {
+      if (parsed.content != null) {
+        return String(parsed.content);
+      }
+      if (parsed.choices?.[0]?.delta?.content != null) {
+        return String(parsed.choices[0].delta.content);
+      }
       return '';
     }
   } catch (e) {
-    // 非 JSON，按原样追加
+    // 非 JSON 对象，按原样追加
   }
   return text;
 }

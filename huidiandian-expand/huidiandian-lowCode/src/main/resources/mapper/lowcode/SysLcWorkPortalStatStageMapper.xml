@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcWorkPortalStatStageMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcWorkPortalStatStage" id="StatStageResult">
+        <result property="id" column="id"/>
+        <result property="portalConfigId" column="portal_config_id"/>
+        <result property="stageName" column="stage_name"/>
+        <result property="orderNum" column="order_num"/>
+        <result property="stageType" column="stage_type"/>
+        <result property="pageId" column="page_id"/>
+        <result property="modelId" column="model_id"/>
+        <result property="fieldId" column="field_id"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+        <result property="pageName" column="page_name"/>
+        <result property="modelName" column="model_name"/>
+        <result property="fieldName" column="field_name"/>
+    </resultMap>
+
+    <select id="selectByPortalConfigId" parameterType="Long" resultMap="StatStageResult">
+        select s.*, p.page_name, m.module_name as model_name, col.column_comment as field_name
+        from sys_lc_work_portal_stat_stage s
+        left join sys_lc_page_source p on s.page_id = p.id
+        left join sys_lc_model_table m on s.model_id = m.id
+        left join sys_lc_model_column col on s.field_id = col.id
+        where s.portal_config_id = #{portalConfigId}
+        order by s.order_num asc, s.id asc
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcWorkPortalStatStage">
+        insert into sys_lc_work_portal_stat_stage
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="portalConfigId != null">portal_config_id,</if>
+            <if test="stageName != null">stage_name,</if>
+            <if test="orderNum != null">order_num,</if>
+            <if test="stageType != null">stage_type,</if>
+            <if test="pageId != null">page_id,</if>
+            <if test="modelId != null">model_id,</if>
+            <if test="fieldId != null">field_id,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="portalConfigId != null">#{portalConfigId},</if>
+            <if test="stageName != null">#{stageName},</if>
+            <if test="orderNum != null">#{orderNum},</if>
+            <if test="stageType != null">#{stageType},</if>
+            <if test="pageId != null">#{pageId},</if>
+            <if test="modelId != null">#{modelId},</if>
+            <if test="fieldId != null">#{fieldId},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <delete id="deleteByPortalConfigId" parameterType="Long">
+        delete from sys_lc_work_portal_stat_stage where portal_config_id = #{portalConfigId}
+    </delete>
+</mapper>

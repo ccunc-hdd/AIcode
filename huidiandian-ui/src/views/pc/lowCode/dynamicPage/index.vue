@@ -151,7 +151,7 @@
 
         <!-- 选择生成类型对话框 -->
         <el-dialog title="选择生成页面类型" v-model="genOpen" width="400px" append-to-body>
-            <el-form label-width="80px">
+            <el-form label-width="100px">
                 <el-form-item label="生成类型">
                     <el-checkbox-group v-model="genForm.types">
                         <el-checkbox label="form">表单页</el-checkbox>
@@ -163,6 +163,12 @@
                         <el-checkbox label="pc">电脑端</el-checkbox>
                         <el-checkbox label="mobile">移动端</el-checkbox>
                     </el-checkbox-group>
+                </el-form-item>
+                <el-form-item label="详情页样式" v-if="genForm.types.includes('form')">
+                    <el-radio-group v-model="genForm.detailPageStyle">
+                        <el-radio label="normal">普通</el-radio>
+                        <el-radio label="workbench">工作台</el-radio>
+                    </el-radio-group>
                 </el-form-item>
             </el-form>
             <template #footer>
@@ -223,7 +229,7 @@ import { ref, reactive, toRefs, getCurrentInstance, onMounted, watch } from 'vue
 import { useRoute, useRouter } from 'vue-router';
 import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
 import { listModelTable, getModelTable, listModelColumnWithParam } from "@/api/lowCode/model";
-import { buildSfcTemplate, buildListSfcTemplate, buildAgentListSfcFromModelColumns, buildSubListSfcTemplate, isSubTableModel, buildMobileSfcTemplate, buildMobileListSfcTemplate } from "@/utils/sfcGenerator";
+import { buildSfcTemplate, buildListSfcTemplate, buildAgentListSfcFromModelColumns, buildSubListSfcTemplate, isSubTableModel, buildMobileSfcTemplate, buildMobileListSfcTemplate, buildWorkbenchDetailSfcTemplate } from "@/utils/sfcGenerator";
 import { listCategoryTree } from "@/api/system/categoryTree";
 import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
 import request from '@/utils/request';
@@ -256,7 +262,8 @@ const multiple = ref(true);
 const genOpen = ref(false);
 const genForm = reactive({
     types: ['form', 'list'],
-    terminals: ['pc', 'mobile']
+    terminals: ['pc', 'mobile'],
+    detailPageStyle: 'normal'
 });
 
 const data = reactive({
@@ -635,11 +642,17 @@ function handleRegenerateFormPage() {
 
             // 生成并保存表单页
             if (genForm.types.includes('form')) {
-                const vueFormSource = terminal === 'pc' ? buildSfcTemplate(table, columns) : buildMobileSfcTemplate(table, columns);
-                const pageName = table.moduleName + " - 表单页面" + terminalSuffix;
+                const isWorkbench = terminal === 'pc' && genForm.detailPageStyle === 'workbench';
+                const vueFormSource = isWorkbench
+                    ? buildWorkbenchDetailSfcTemplate(table, columns)
+                    : (terminal === 'pc' ? buildSfcTemplate(table, columns) : buildMobileSfcTemplate(table, columns));
+                const pageName = (isWorkbench ? table.moduleName + " - 工作台" : table.moduleName + " - 表单页面") + terminalSuffix;
+                // 页面功能类型：2246 = 工作台（page_func_type 字典），供工作门户配置引用
+                const pageFunctionType = isWorkbench ? 2246 : null;
                 if (existingForm) {
                     existingForm.vueSource = vueFormSource;
                     existingForm.pageName = pageName;
+                    existingForm.pageFunctionType = pageFunctionType;
                     tasks.push(savePageSource(existingForm));
                 } else {
                     tasks.push(savePageSource({
@@ -648,6 +661,7 @@ function handleRegenerateFormPage() {
                         modelId: table.id,
                         pageCategory: table.categoryId,
                         pageType: "form",
+                        pageFunctionType: pageFunctionType,
                         terminalType: terminal,
                         status: "0",
                         vueSource: vueFormSource
