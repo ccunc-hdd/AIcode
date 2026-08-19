@@ -10,7 +10,7 @@
       :id="id"
       @success="handleSuccess"
       @switch-mode="(m, i) => $emit('switch-mode', m, i)"
-      :key="`${path}-${id || 'new'}-${mode || 'add'}`"
+      :key="renderKey"
     />
     <!-- 远程生产模式:加载远程编译后的组件 -->
     <component
@@ -22,14 +22,14 @@
       :id="id"
       @success="handleSuccess"
       @switch-mode="(m, i) => $emit('switch-mode', m, i)"
-      :key="`${path}-${id || 'new'}-${mode || 'add'}`"
+      :key="renderKey"
     />
     <el-empty v-else-if="!loading" :description="errorMsg || '无法加载动态组件'" />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onActivated, watch, useAttrs, shallowRef, defineExpose, nextTick } from 'vue'
+import { ref, onMounted, onActivated, onDeactivated, watch, useAttrs, shallowRef, defineExpose, nextTick } from 'vue'
 import { getPageRegistry } from '@/api/lowCode/dynamicPage'
 
 const props = defineProps({
@@ -59,6 +59,10 @@ const loading = ref(true)
 const remoteComponent = shallowRef(null)
 const localComponent = shallowRef(null)
 const errorMsg = ref('')
+// 组件是否处于活跃状态（keep-alive 缓存中的页面不响应路由变化）
+const isActive = ref(true)
+// 子组件渲染 key：缓存期间冻结，避免 id 随路由变化导致子组件重建
+const renderKey = ref(`${props.path}-${props.id || 'new'}-${props.mode || 'add'}`)
 
 import { useRoute } from 'vue-router'
 
@@ -197,13 +201,25 @@ onMounted(() => {
 })
 
 onActivated(() => {
+  isActive.value = true
   if (!remoteComponent.value && !loading.value) {
     loadDynamicComponent()
   }
 })
 
-watch(() => [props.path, props.id, props.mode], () => {
-  loadDynamicComponent()
+onDeactivated(() => {
+  isActive.value = false
+})
+
+watch([() => props.path, () => props.id, () => props.mode], () => {
+  // 路由切换时，本组件会在 deactivated（keep-alive 缓存）之前先收到 props 变化
+  // （pre-flush watch 早于路由 patch），因此延迟到本轮渲染结束后再检查活跃状态，
+  // 避免缓存页面因 id 随路由变化而被错误重建子组件
+  nextTick(() => {
+    if (!isActive.value) return
+    renderKey.value = `${props.path}-${props.id || 'new'}-${props.mode || 'add'}`
+    loadDynamicComponent()
+  })
 })
 
 // 1. 内部真实子组件ref
