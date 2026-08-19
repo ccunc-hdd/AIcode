@@ -11,7 +11,7 @@
  Target Server Version : 80028 (8.0.28)
  File Encoding         : 65001
 
- Date: 18/08/2026 13:48:40
+ Date: 19/08/2026 09:30:12
 */
 
 SET NAMES utf8mb4;
@@ -6004,15 +6004,6 @@ INSERT INTO `sys_lc_model_column` VALUES (343400000000002210, 343400000000002100
 INSERT INTO `sys_lc_model_column` VALUES (343400000000002211, 343400000000002100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
 INSERT INTO `sys_lc_model_column` VALUES (343400000000002212, 343400000000002100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
 INSERT INTO `sys_lc_model_column` VALUES (343400000000002213, 343400000000002100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 14, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000004200, 343400000000004100, 'id', '字典主键', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000004201, 343400000000004100, 'dict_name', '字典名称', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000004202, 343400000000004100, 'dict_type', '字典类型', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000004203, 343400000000004100, 'status', '状态（0正常 1停用）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000004204, 343400000000004100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 5, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000004205, 343400000000004100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000004206, 343400000000004100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000004207, 343400000000004100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000004208, 343400000000004100, 'remark', '备注', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
 INSERT INTO `sys_lc_model_column` VALUES (343400000000005200, 343400000000005100, 'id', '文件ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
 INSERT INTO `sys_lc_model_column` VALUES (343400000000005201, 343400000000005100, 'original_name', '原始文件名', 'varchar(255)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
 INSERT INTO `sys_lc_model_column` VALUES (343400000000005202, 343400000000005100, 'file_path', '文件物理路径', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
@@ -6209,7 +6200,6 @@ CREATE TABLE `sys_lc_model_table`  (
 -- ----------------------------
 INSERT INTO `sys_lc_model_table` VALUES (343400000000000100, 343400000000000001, 'sys_category_tree', '全局通用多类别树形明细表', '全局通用多类别树形明细表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 1, 'top', 'table');
 INSERT INTO `sys_lc_model_table` VALUES (343400000000002100, 343400000000000001, 'sys_dept', '部门表', '部门表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 3, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000004100, 343400000000000001, 'sys_dict_type', '数据类别表', '数据类别表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 5, 'top', 'table');
 INSERT INTO `sys_lc_model_table` VALUES (343400000000005100, 343400000000000001, 'sys_file', '通用文件附件表', '通用文件附件表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 6, 'top', 'table');
 INSERT INTO `sys_lc_model_table` VALUES (343400000000011100, 343400000000000001, 'sys_lc_data_relation', '低代码数据关联中间表', '低代码数据关联中间表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 12, 'top', 'table');
 INSERT INTO `sys_lc_model_table` VALUES (343400000000029100, 343400000000000001, 'sys_message', '消息发送表', '消息发送表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 30, 'top', 'table');
