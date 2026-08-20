@@ -1,10 +1,9 @@
 /**
  * 工作台详情页生成器。
  *
- * 布局（参考截图样式）：
- * - 顶部：蓝色标题栏（主模块名称 + 主记录标题）+ 右侧操作按钮（导出等）
- *   下方：主模块单条数据基本信息横向键值对 + 提交状态等
- * - 主体：左侧子模块页签导航（带完成状态图标）+ 右侧子模块表单内容
+ * 布局（对齐 doc/form.vue 报送门户视觉）：
+ * - 浅灰底 + 顶部白色圆角卡片：蓝底表单字段信息 + 查看详情按钮
+ * - 主体：左侧卡片式子模块导航 + 右侧白色内容区（lc-relate-form-list）
  *
  * 入口：从工作门户数据列表点击进入，通过路由 query.id 携带主记录 ID。
  */
@@ -15,12 +14,12 @@ function isRelateCol(col) {
   return !!(col.relate && String(col.relate).trim());
 }
 
-/** 顶部基本信息字段：优先 isList=1，最多 8 个，排除关联字段 */
+/** 顶部基本信息字段：优先 isList=1，最多 6 个，排除关联字段 */
 function resolveInfoFields(columns) {
   const businessCols = (columns || []).filter(c => c.columnCategory === 'business');
   const listCols = businessCols.filter(c => Number(c.isList) === 1 && !isRelateCol(c));
   const source = listCols.length > 0 ? listCols : businessCols.filter(c => !isRelateCol(c));
-  const picked = source.slice(0, 8).map(c => ({
+  const picked = source.slice(0, 6).map(c => ({
     columnName: c.columnName,
     columnComment: c.columnComment || c.columnName
   }));
@@ -36,28 +35,27 @@ function genTemplate(table, infoFields) {
     <!-- 顶部信息栏 -->
     <div class="wb-header">
       <div class="wb-header-bar">
-        <div class="wb-header-bar-left">
-          <span class="wb-header-name">{{ detail.title || mainModelName }}</span>
+        <div class="wb-header-title">
+          <div v-for="f in infoFields.slice(1)" :key="f.columnName" class="wb-info-item">
+            <span class="wb-info-label">{{ f.columnComment }}：</span>
+            <span class="wb-info-value">{{ formatValue(detail[f.columnName]) }}</span>
+          </div>
         </div>
-        <div class="wb-header-bar-right">
-          <el-button type="primary" icon="Download" @click="handleExport">导出</el-button>
-        </div>
-      </div>
-      <div class="wb-header-info">
-        <div v-for="f in infoFields" :key="f.columnName" class="wb-info-item">
-          <span class="wb-info-label">{{ f.columnComment }}：</span>
-          <span class="wb-info-value">{{ formatValue(detail[f.columnName]) }}</span>
-        </div>
-        <div class="wb-info-item" v-if="detail.update_time">
-          <span class="wb-info-label">修改时间：</span>
-          <span class="wb-info-value">{{ detail.update_time }}</span>
+        <div class="wb-header-actions">
+          <el-button type="primary" icon="View" @click="openDetail">查看详情</el-button>
         </div>
       </div>
     </div>
 
     <!-- 左右布局：子模块导航 + 内容区 -->
     <div class="wb-body">
-      <lc-relate-form-list :table-name="tableName" :id="currentId" nav-position="side" />
+      <lc-relate-form-list
+        custom-class="wb-relate"
+        :table-name="tableName"
+        :id="currentId"
+        nav-position="side"
+        :custom-groups="relateNavGroups"
+      />
     </div>
 
     <!-- 全屏详情弹窗 -->
@@ -70,16 +68,26 @@ function genTemplate(table, infoFields) {
 
 function genScript(table, infoFields) {
   return `<script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import request from '@/utils/request';
 
+const props = defineProps({
+  id: { type: [String, Number], default: undefined }
+});
+
 const route = useRoute();
 const tableName = ref('${table.tableName}');
-const mainModelName = ref('${table.tableComment || table.moduleName || table.tableName}');
-const currentId = computed(() => route.query?.id || route.query?.mainId);
+const currentId = computed(() => {
+  return props.id ?? route.query?.id ?? route.query?.mainId ?? undefined;
+});
 
 const infoFields = ${JSON.stringify(infoFields)};
+
+/** 相关字段导航分组（字段>5 或需自定义分组时填写；≤5 且留空则不显示分组）
+ * 例：[{ key: 'g1', label: '基础信息', icon: 'Star', fields: ['related_xxx', 'related_yyy'] }]
+ */
+const relateNavGroups = [];
 
 const detail = ref({});
 const detailDialog = ref({ open: false, title: '' });
@@ -93,13 +101,8 @@ function formatValue(v) {
 }
 
 function openDetail() {
-  detailDialog.value.title = mainModelName.value + ' - 详情';
+  detailDialog.value.title = '${table.moduleName || table.tableName}' + ' - 详情';
   detailDialog.value.open = true;
-}
-
-async function handleExport() {
-  if (!currentId.value) return;
-  window.open('/lowCode/data/' + tableName.value + '/export?id=' + currentId.value, '_blank');
 }
 
 async function loadDetail() {
@@ -114,7 +117,11 @@ async function loadDetail() {
   }
 }
 
-onMounted(loadDetail);
+watch(currentId, (newId) => {
+  if (newId) {
+    loadDetail();
+  }
+}, { immediate: true });
 </script>`;
 }
 
@@ -123,43 +130,44 @@ function genStyle() {
 .wb-detail {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  height: 100%;
+  overflow: hidden;
   box-sizing: border-box;
   background: #f0f2f5;
 }
 
-/* ===== 顶部信息栏 ===== */
+/* ===== 顶部信息栏（对齐 form.vue 白卡片 + 渐变标题条） ===== */
 .wb-header {
   flex-shrink: 0;
+  margin: 16px 16px 12px;
   background: #fff;
-  border-bottom: 1px solid #e4e7ed;
+  border-radius: 8px;
+  overflow: hidden;
 }
 
 .wb-header-bar {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  padding: 12px 20px;
+  gap: 16px;
+  padding: 12px 16px;
   background: linear-gradient(135deg, #409eff 0%, #337ecc 100%);
   color: #fff;
 }
 
-.wb-header-bar-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.wb-header-title {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px 20px;
+  flex: 1;
+  min-width: 0;
 }
 
-.wb-header-name {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.wb-header-bar-right {
+.wb-header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 
   :deep(.el-button) {
     color: #fff;
@@ -173,39 +181,126 @@ function genStyle() {
   }
 }
 
-.wb-header-info {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
-  padding: 10px 20px;
-  border-top: 1px solid #ebeef5;
-}
-
 .wb-info-item {
   display: flex;
   align-items: center;
-  padding: 4px 20px 4px 0;
   font-size: 13px;
-  line-height: 1.6;
-  white-space: nowrap;
+  min-width: 0;
 }
 
 .wb-info-label {
-  color: #909399;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+  margin-right: 4px;
   flex-shrink: 0;
 }
 
 .wb-info-value {
-  color: #303133;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ===== 主体区域 ===== */
 .wb-body {
   flex: 1;
-  min-height: 480px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0;
+  padding: 0 16px 16px;
+}
+
+:deep(.wb-relate) {
+  height: 100%;
+}
+
+:deep(.wb-relate .relate-split-layout) {
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+:deep(.wb-relate .relate-nav-panel) {
+  flex-basis: 260px;
+  width: 260px;
+  background: #fff;
+}
+
+:deep(.wb-relate .relate-nav-header) {
+  display: flex;
+  align-items: center;
+  padding: 10px 16px;
+  margin: 0;
+  background: linear-gradient(135deg, #e6f7ff 0%, #f0f5ff 100%);
+  border-bottom: 1px solid #e8e8e8;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #666;
+  text-transform: none;
+}
+
+:deep(.wb-relate .relate-nav-scroll) {
+  padding: 8px 10px;
+}
+
+:deep(.wb-relate .relate-nav-group-title) {
+  height: 60px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: #f0f5ff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+:deep(.wb-relate .relate-nav-group-title:hover),
+:deep(.wb-relate .relate-nav-group-title.is-expanded) {
+  background: #dbeafe;
+  border-color: #409eff;
+}
+
+:deep(.wb-relate .relate-nav-item) {
+  height: 50px;
+  padding: 0 16px;
+  border-radius: 8px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+:deep(.wb-relate .relate-nav-item:hover) {
+  background: #eef4ff;
+  border-color: #409eff;
+  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.12);
+}
+
+:deep(.wb-relate .relate-nav-item.is-active) {
+  background: #dbeafe;
+  border-color: #409eff;
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.25);
+}
+
+:deep(.wb-relate .relate-content-header) {
+  padding: 10px 16px;
+  background: linear-gradient(135deg, #e6f7ff 0%, #f0f5ff 100%);
+}
+
+:deep(.wb-relate .relate-content-eyebrow) {
+  display: none;
+}
+
+:deep(.wb-relate .relate-content-title) {
+  font-size: 14px;
+  font-weight: 600;
+  color: #666;
+}
+
+:deep(.wb-relate .shared-relate-content) {
+  background: #f0f2f5;
+  padding: 16px;
+}
+
+:deep(.wb-relate .relate-list-wrapper) {
+  border-radius: 8px;
+  background: #fff;
 }
 </style>`;
 }

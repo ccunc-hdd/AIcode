@@ -165,10 +165,10 @@
                     </el-checkbox-group>
                 </el-form-item>
                 <el-form-item label="详情页样式" v-if="genForm.types.includes('form')">
-                    <el-radio-group v-model="genForm.detailPageStyle">
-                        <el-radio label="normal">普通</el-radio>
-                        <el-radio label="workbench">工作台</el-radio>
-                    </el-radio-group>
+                    <el-checkbox-group v-model="genForm.detailPageStyles">
+                        <el-checkbox label="normal">普通</el-checkbox>
+                        <el-checkbox label="workbench">工作台</el-checkbox>
+                    </el-checkbox-group>
                 </el-form-item>
             </el-form>
             <template #footer>
@@ -263,7 +263,7 @@ const genOpen = ref(false);
 const genForm = reactive({
     types: ['form', 'list'],
     terminals: ['pc', 'mobile'],
-    detailPageStyle: 'normal'
+    detailPageStyles: ['normal']
 });
 
 const data = reactive({
@@ -602,6 +602,7 @@ function handleShowGenDialog() {
         proxy.$modal.msgError("缺少模型参数，请先从模型管理进入或选择模型");
         return;
     }
+    genForm.detailPageStyles = ['normal'];
     genOpen.value = true;
 }
 
@@ -613,6 +614,10 @@ function handleRegenerateFormPage() {
     }
     if (genForm.terminals.length === 0) {
         proxy.$modal.msgError("请至少选择一个终端类型");
+        return;
+    }
+    if (genForm.types.includes('form') && genForm.detailPageStyles.length === 0) {
+        proxy.$modal.msgError("请至少选择一种详情页样式");
         return;
     }
     genOpen.value = false;
@@ -635,24 +640,22 @@ function handleRegenerateFormPage() {
             const pageRes = await listPageSource({ modelId: modelId, terminalType: terminal });
             const pageSources = pageRes.rows || pageRes.data?.records || pageRes.data || [];
 
-            const existingForm = pageSources.find(p => p.pageType === 'form');
+            const existingForm = pageSources.find(p => p.pageType === 'form' && Number(p.pageFunctionType) !== 2246);
+            const existingWorkbench = pageSources.find(p => p.pageType === 'form' && (Number(p.pageFunctionType) === 2246 || p.pageCode === 'workbench'));
             const existingList = pageSources.find(p => p.pageType === 'list');
 
             const terminalSuffix = terminal === 'pc' ? '' : '（移动端）';
 
-            // 生成并保存表单页
-            if (genForm.types.includes('form')) {
-                const isWorkbench = terminal === 'pc' && genForm.detailPageStyle === 'workbench';
-                const vueFormSource = isWorkbench
-                    ? buildWorkbenchDetailSfcTemplate(table, columns)
-                    : (terminal === 'pc' ? buildSfcTemplate(table, columns) : buildMobileSfcTemplate(table, columns));
-                const pageName = (isWorkbench ? table.moduleName + " - 工作台" : table.moduleName + " - 表单页面") + terminalSuffix;
-                // 页面功能类型：2246 = 工作台（page_func_type 字典），供工作门户配置引用
-                const pageFunctionType = isWorkbench ? 2246 : null;
+            // 生成并保存普通表单页
+            if (genForm.types.includes('form') && genForm.detailPageStyles.includes('normal')) {
+                const vueFormSource = terminal === 'pc'
+                    ? buildSfcTemplate(table, columns)
+                    : buildMobileSfcTemplate(table, columns);
+                const pageName = table.moduleName + " - 表单页面" + terminalSuffix;
                 if (existingForm) {
                     existingForm.vueSource = vueFormSource;
                     existingForm.pageName = pageName;
-                    existingForm.pageFunctionType = pageFunctionType;
+                    existingForm.pageFunctionType = null;
                     tasks.push(savePageSource(existingForm));
                 } else {
                     tasks.push(savePageSource({
@@ -661,10 +664,35 @@ function handleRegenerateFormPage() {
                         modelId: table.id,
                         pageCategory: table.categoryId,
                         pageType: "form",
-                        pageFunctionType: pageFunctionType,
+                        pageFunctionType: null,
                         terminalType: terminal,
                         status: "0",
                         vueSource: vueFormSource
+                    }));
+                }
+            }
+
+            // 生成并保存工作台详情页（仅 PC，与普通表单独立）
+            if (genForm.types.includes('form') && terminal === 'pc' && genForm.detailPageStyles.includes('workbench')) {
+                const vueWorkbenchSource = buildWorkbenchDetailSfcTemplate(table, columns);
+                const pageName = table.moduleName + " - 工作台" + terminalSuffix;
+                const pageFunctionType = 2246;
+                if (existingWorkbench) {
+                    existingWorkbench.vueSource = vueWorkbenchSource;
+                    existingWorkbench.pageName = pageName;
+                    existingWorkbench.pageFunctionType = pageFunctionType;
+                    tasks.push(savePageSource(existingWorkbench));
+                } else {
+                    tasks.push(savePageSource({
+                        pageName: pageName,
+                        pageCode: "workbench",
+                        modelId: table.id,
+                        pageCategory: table.categoryId,
+                        pageType: "form",
+                        pageFunctionType: pageFunctionType,
+                        terminalType: terminal,
+                        status: "0",
+                        vueSource: vueWorkbenchSource
                     }));
                 }
             }

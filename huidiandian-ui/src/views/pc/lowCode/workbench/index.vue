@@ -94,26 +94,24 @@
                     <el-input v-model="form.remark" type="textarea" :rows="3" placeholder="请输入备注" />
                 </el-form-item>
 
-                <!-- 业务规则 -->
-                <el-divider content-position="left">业务规则（数据服务接口）</el-divider>
-                <el-table :data="form.bizRules" border size="small" style="margin-bottom: 16px">
-                    <el-table-column label="接口编码" min-width="200">
-                        <template #default="{ row }">
-                            <el-input v-model="row.serviceCode" placeholder="数据服务接口编码" />
-                        </template>
-                    </el-table-column>
-                    <el-table-column label="接口名称" min-width="200">
-                        <template #default="{ row }">
-                            <el-input v-model="row.serviceName" placeholder="接口名称(可选)" />
-                        </template>
-                    </el-table-column>
-                    <el-table-column label="操作" width="80" align="center">
-                        <template #default="{ $index }">
-                            <el-button link type="danger" icon="Delete" @click="form.bizRules.splice($index, 1)" />
-                        </template>
-                    </el-table-column>
-                </el-table>
-                <el-button type="primary" plain size="small" icon="Plus" @click="addBizRule">添加接口</el-button>
+                <!-- 业务规则：新增时隐藏，生成后仅允许修改 -->
+                <template v-if="form.id">
+                    <el-divider content-position="left">业务规则（数据服务接口）</el-divider>
+                    <el-alert v-if="!form.bizRules?.length" type="info" :closable="false" show-icon
+                        title="业务规则将在「生成」工作台时自动创建，生成后可在此修改。" style="margin-bottom: 16px" />
+                    <el-table v-else :data="form.bizRules" border size="small" style="margin-bottom: 16px">
+                        <el-table-column label="接口编码" min-width="200">
+                            <template #default="{ row }">
+                                <el-input v-model="row.serviceCode" placeholder="数据服务接口编码" />
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="接口名称" min-width="200">
+                            <template #default="{ row }">
+                                <el-input v-model="row.serviceName" placeholder="接口名称(可选)" />
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                </template>
             </el-form>
             <template #footer>
                 <el-button @click="open = false">取 消</el-button>
@@ -125,6 +123,15 @@
 
 <script setup>
 import { ref, reactive, getCurrentInstance } from 'vue'
+import {
+    listWorkbench,
+    getWorkbench,
+    addWorkbench,
+    updateWorkbench,
+    delWorkbench,
+    generateWorkbench
+} from '@/api/lowCode/workbench'
+import { listPortalModels, listPortalSubModels } from '@/api/lowCode/workPortal'
 
 const { proxy } = getCurrentInstance()
 
@@ -152,7 +159,7 @@ const rules = {
 
 function getList() {
     loading.value = true
-    proxy.$http.get('/lowcode/workbench/list', { params: queryParams }).then(res => {
+    listWorkbench(queryParams).then(res => {
         dataList.value = res.rows || []
         total.value = res.total || 0
     }).finally(() => { loading.value = false })
@@ -163,12 +170,12 @@ function resetQuery() { proxy.$refs.queryRef.resetFields(); handleQuery() }
 function handleSelectionChange(selection) { ids.value = selection.map(item => item.id); multiple.value = !selection.length }
 
 function loadModels() {
-    proxy.$http.get('/lowcode/workPortal/models').then(res => { modelList.value = res.data || [] })
+    listPortalModels().then(res => { modelList.value = res.data || [] })
 }
 
 function onMainModelChange(val) {
     if (val) {
-        proxy.$http.get('/lowcode/workPortal/subModels', { params: { mainModelId: val } }).then(res => {
+        listPortalSubModels(val).then(res => {
             subModelOptions.value = res.data || []
         })
     } else {
@@ -190,7 +197,7 @@ function handleAdd() {
 function handleUpdate(row) {
     const id = row.id || ids.value[0]
     loadModels()
-    proxy.$http.get('/lowcode/workbench/' + id).then(res => {
+    getWorkbench(id).then(res => {
         const data = res.data
         data.subModelIdArr = data.subModelIds ? JSON.parse(data.subModelIds) : []
         if (!data.bizRules) data.bizRules = []
@@ -201,19 +208,17 @@ function handleUpdate(row) {
     })
 }
 
-function addBizRule() {
-    if (!form.value.bizRules) form.value.bizRules = []
-    form.value.bizRules.push({ serviceCode: '', serviceName: '', orderNum: form.value.bizRules.length })
-}
-
 function submitForm() {
     proxy.$refs.formRef.validate(valid => {
         if (!valid) return
         const data = { ...form.value }
         data.subModelIds = JSON.stringify(data.subModelIdArr || [])
         delete data.subModelIdArr
-        const method = data.id ? 'put' : 'post'
-        proxy.$http({ url: '/lowcode/workbench', method, data }).then(() => {
+        if (!data.id) {
+            delete data.bizRules
+        }
+        const req = data.id ? updateWorkbench(data) : addWorkbench(data)
+        req.then(() => {
             proxy.$modal.msgSuccess(data.id ? '修改成功' : '新增成功')
             open.value = false
             getList()
@@ -224,13 +229,13 @@ function submitForm() {
 function handleDelete(row) {
     const delIds = row.id ? [row.id] : ids.value
     proxy.$modal.confirm('是否确认删除?').then(() => {
-        return proxy.$http.delete('/lowcode/workbench/' + delIds.join(','))
+        return delWorkbench(delIds.join(','))
     }).then(() => { getList(); proxy.$modal.msgSuccess('删除成功') })
 }
 
 function handleGenerate(row) {
     proxy.$modal.confirm('确认生成工作台页面？将自动生成页面、数据服务接口、编译并生成菜单。').then(() => {
-        return proxy.$http.post('/lowcode/workbench/generate/' + row.id)
+        return generateWorkbench(row.id)
     }).then(res => {
         proxy.$modal.msgSuccess(res.msg || '生成成功')
         getList()

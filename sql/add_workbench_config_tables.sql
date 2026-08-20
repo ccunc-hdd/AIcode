@@ -33,7 +33,7 @@ CREATE TABLE `sys_lc_workbench_biz_rule` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通用工作台业务规则(数据服务接口)';
 
 -- 菜单：通用工作台配置（挂在低代码 ID=5 下）
-DELETE FROM `sys_menu` WHERE `id` IN (300, 301, 302, 303, 304, 305);
+ 
 INSERT INTO `sys_menu` VALUES (300, '通用工作台', 5, 7, 'workbench', 'lowCode/workbench/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:workbench:list', 'dashboard', 'admin', NOW(), 'admin', NOW(), '通用工作台配置管理', '0');
 INSERT INTO `sys_menu` VALUES (301, '工作台查询', 300, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workbench:query', '#', 'admin', NOW(), '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (302, '工作台新增', 300, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workbench:add', '#', 'admin', NOW(), '', NULL, '', '0');

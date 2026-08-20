@@ -99,10 +99,9 @@ function genTemplate(table, columns) {
     return `<template>
   <div>
     <el-card shadow="hover">
-      <template #header>
+      <template #header v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
         <div class="card-header">
-          <span>{{ modeText }}</span>
-          <div class="header-ops" v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
+          <div class="header-ops">
             <el-button type="primary" @click="handleEdit">编辑</el-button>
           </div>
         </div>
@@ -269,10 +268,9 @@ ${stepNodes}
     return `<template>
   <div>
     <el-card shadow="hover">
-      <template #header>
+      <template #header v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
         <div class="card-header">
-          <span>{{ modeText }}</span>
-          <div class="header-ops" v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
+          <div class="header-ops">
             <el-button type="primary" @click="handleEdit">编辑</el-button>
           </div>
         </div>
@@ -331,10 +329,9 @@ ${allPanes}
   return `<template>
   <div>
     <el-card shadow="hover">
-      <template #header>
+      <template #header v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
         <div class="card-header">
-          <span>{{ modeText }}</span>
-          <div class="header-ops" v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
+          <div class="header-ops">
             <el-button type="primary" @click="handleEdit">编辑</el-button>
           </div>
         </div>
@@ -599,10 +596,6 @@ const canSubmit = computed(() => {
   if (currentMode.value === 'edit') return modelPerm.canEdit === 1;
   return modelPerm.canAdd === 1;
 });
-const modeText = computed(() => {
-  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核', copy: '复制', relate: '快速新增' };
-  return map[currentMode.value] || '未知';
-});
 
 const loadOptions = async () => {
 ${loadOptionsLogic}
@@ -755,7 +748,7 @@ function genStyle() {
   return `<style scoped>
 .card-header {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
 }
 
@@ -814,22 +807,35 @@ function genStyle() {
 .el-form-item.is-vertical {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
 }
 .el-form-item.is-vertical .el-form-item__label {
-  width: auto !important;
   text-align: left;
   justify-content: flex-start;
   border-right: none;
   border-bottom: 1px solid #e4e7ed;
   width: 100% !important;
+  max-width: 100% !important;
 }
 .el-form-item.is-vertical .el-form-item__content {
   width: 100%;
+  max-width: 100%;
+  margin-left: 0 !important;
+}
+.el-form-item.is-vertical :deep(.editor),
+.el-form-item.is-vertical :deep(.ql-toolbar),
+.el-form-item.is-vertical :deep(.ql-container),
+.el-form-item.is-vertical :deep(.w-e-text-container),
+.el-form-item.is-vertical :deep(.w-e-toolbar) {
+  width: 100% !important;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .editor-content-view {
   padding: 10px 15px;
   min-height: 100px;
+  width: 100%;
+  box-sizing: border-box;
 }
 .form-footer-actions {
   margin-top: 20px;

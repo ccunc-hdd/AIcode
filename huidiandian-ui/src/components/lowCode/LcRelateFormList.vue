@@ -1,11 +1,11 @@
 <template>
   <div class="lc-relate-form-list-container" :class="[{ 'is-nav-top': useTopNav }, customClass]" :style="customStyle" v-loading="loading">
     <div v-if="fieldConfigs.length > 0" class="relate-split-layout" :class="{ 'is-nav-top': useTopNav }">
-      <!-- 嵌套/顶部：横向分组菜单；点击分组展开并切到该组首个模块 -->
+      <!-- 嵌套/顶部：横向菜单；≤5 或未配 customGroups 时扁平，否则分组 -->
       <aside v-if="useTopNav" class="relate-nav-panel relate-nav-panel--top">
         <el-menu
           v-if="activeTab"
-          :key="`top-menu-${currentMainId || 'new'}-${fieldConfigs.length}`"
+          :key="`top-menu-${currentMainId || 'new'}-${fieldConfigs.length}-${useGroupedNav}`"
           class="relate-top-menu"
           mode="horizontal"
           menu-trigger="click"
@@ -14,13 +14,26 @@
           @select="selectNavField"
           @open="onTopNavGroupOpen"
         >
-          <el-sub-menu v-for="group in navGroups" :key="group.key" :index="group.key">
-            <template #title>
-              <el-icon class="relate-top-menu-icon"><component :is="getGroupIcon(group)" /></el-icon>
-              <span>{{ group.label }}</span>
-            </template>
+          <template v-if="useGroupedNav">
+            <el-sub-menu v-for="group in navGroups" :key="group.key" :index="group.key">
+              <template #title>
+                <el-icon class="relate-top-menu-icon"><component :is="getGroupIcon(group)" /></el-icon>
+                <span>{{ group.label }}</span>
+              </template>
+              <el-menu-item
+                v-for="field in group.fields"
+                :key="field.columnName"
+                :index="field.columnName"
+                @click="selectNavField(field.columnName)"
+              >
+                <el-icon class="relate-top-menu-icon"><component :is="getFieldIcon(field)" /></el-icon>
+                <span>{{ getFieldLabel(field) }}</span>
+              </el-menu-item>
+            </el-sub-menu>
+          </template>
+          <template v-else>
             <el-menu-item
-              v-for="field in group.fields"
+              v-for="field in flatNavFields"
               :key="field.columnName"
               :index="field.columnName"
               @click="selectNavField(field.columnName)"
@@ -28,40 +41,60 @@
               <el-icon class="relate-top-menu-icon"><component :is="getFieldIcon(field)" /></el-icon>
               <span>{{ getFieldLabel(field) }}</span>
             </el-menu-item>
-          </el-sub-menu>
+          </template>
         </el-menu>
       </aside>
 
-      <!-- 顶层：左侧分组导航 -->
+      <!-- 顶层：左侧导航；≤5 扁平列表，>5 或已配 customGroups 时分组 -->
       <aside v-else class="relate-nav-panel">
         <div class="relate-nav-header">模块导航</div>
         <div class="relate-nav-scroll">
-          <div v-for="group in navGroups" :key="group.key" class="relate-nav-group">
-            <div
-              class="relate-nav-group-title"
-              :class="{ 'is-expanded': isGroupExpanded(group.key) }"
-              @click="toggleNavGroup(group.key)"
-            >
-              <el-icon class="relate-nav-group-icon"><component :is="getGroupIcon(group)" /></el-icon>
-              <span class="relate-nav-group-label">{{ group.label }}</span>
-              <el-icon class="relate-nav-group-arrow"><ArrowDown /></el-icon>
-            </div>
-            <div v-show="isGroupExpanded(group.key)" class="relate-nav-group-body">
+          <template v-if="useGroupedNav">
+            <div v-for="group in navGroups" :key="group.key" class="relate-nav-group">
               <div
-                v-for="field in group.fields"
-                :key="field.columnName"
-                class="relate-nav-item"
-                :class="{ 'is-active': activeTab === field.columnName }"
-                @click="selectNavField(field.columnName)"
+                class="relate-nav-group-title"
+                :class="{ 'is-expanded': isGroupExpanded(group.key) }"
+                @click="toggleNavGroup(group.key)"
               >
-                <div class="relate-nav-item-left">
-                  <el-icon class="relate-nav-item-icon"><component :is="getFieldIcon(field)" /></el-icon>
-                  <span class="relate-nav-item-text">{{ getFieldLabel(field) }}</span>
+                <el-icon class="relate-nav-group-icon"><component :is="getGroupIcon(group)" /></el-icon>
+                <span class="relate-nav-group-label">{{ group.label }}</span>
+                <el-icon class="relate-nav-group-arrow"><ArrowDown /></el-icon>
+              </div>
+              <div v-show="isGroupExpanded(group.key)" class="relate-nav-group-body">
+                <div
+                  v-for="field in group.fields"
+                  :key="field.columnName"
+                  class="relate-nav-item"
+                  :class="{ 'is-active': activeTab === field.columnName }"
+                  @click="selectNavField(field.columnName)"
+                >
+                  <div class="relate-nav-item-left">
+                    <el-icon class="relate-nav-item-icon"><component :is="getFieldIcon(field)" /></el-icon>
+                    <span class="relate-nav-item-text">{{ getFieldLabel(field) }}</span>
+                  </div>
+                  <div class="relate-nav-item-right">
+                    <el-tag v-if="getModuleStatus(field.columnName) === 'saved'" type="success" size="small" effect="plain">已保存</el-tag>
+                    <el-tag v-else type="info" size="small" effect="plain">未填写</el-tag>
+                  </div>
                 </div>
-                <div class="relate-nav-item-right">
-                  <el-tag v-if="getModuleStatus(field.columnName) === 'saved'" type="success" size="small" effect="plain">已保存</el-tag>
-                  <el-tag v-else type="info" size="small" effect="plain">未填写</el-tag>
-                </div>
+              </div>
+            </div>
+          </template>
+          <div v-else class="relate-nav-flat">
+            <div
+              v-for="field in flatNavFields"
+              :key="field.columnName"
+              class="relate-nav-item"
+              :class="{ 'is-active': activeTab === field.columnName }"
+              @click="selectNavField(field.columnName)"
+            >
+              <div class="relate-nav-item-left">
+                <el-icon class="relate-nav-item-icon"><component :is="getFieldIcon(field)" /></el-icon>
+                <span class="relate-nav-item-text">{{ getFieldLabel(field) }}</span>
+              </div>
+              <div class="relate-nav-item-right">
+                <el-tag v-if="getModuleStatus(field.columnName) === 'saved'" type="success" size="small" effect="plain">已保存</el-tag>
+                <el-tag v-else type="info" size="small" effect="plain">未填写</el-tag>
               </div>
             </div>
           </div>
@@ -187,6 +220,15 @@ const props = defineProps({
     default: () => ({})
   },
   /**
+   * 自定义导航分组（不解码组件时由页面显式传入）。
+   * 有有效项时优先按此分组；未传且相关字段 ≤5 时不显示分组头。
+   * 例：[{ key: 'g1', label: '基础信息', icon: 'Star', fields: ['related_a', 'related_b'] }]
+   */
+  customGroups: {
+    type: Array,
+    default: () => []
+  },
+  /**
    * 分组导航位置：
    * - auto：嵌套在另一层 lc-relate-form-list 内时自动置顶，否则左侧
    * - side：强制左侧
@@ -224,7 +266,7 @@ const appId = computed(() => sessionStorage.getItem('App-Id'));
 const activeTab = ref('');
 const loading = ref(false);
 
-/** 左侧导航每组字段数 */
+/** 自动分组阈值：超过该数量才显示分组（未配置 customGroups 时） */
 const NAV_GROUP_SIZE = 5;
 /** 已展开的分组 key，如 group_1 */
 const expandedGroupKeys = ref([]);
@@ -252,9 +294,52 @@ const fieldConfigs = ref([]);
 // 实际的主记录 ID，支持 props.id 和 props.mainId
 const currentMainId = computed(() => props.id || props.mainId);
 
-/** 左侧导航：每 5 条一组，命名 分组1、分组2… */
+/** 规范化后的自定义分组（过滤空 fields） */
+const normalizedCustomGroups = computed(() => {
+  if (!Array.isArray(props.customGroups)) return [];
+  return props.customGroups.filter(g => g && Array.isArray(g.fields) && g.fields.length > 0);
+});
+
+/** 是否展示分组头：有自定义分组，或相关字段超过 5 个 */
+const useGroupedNav = computed(() => {
+  if (normalizedCustomGroups.value.length > 0) return true;
+  return (fieldConfigs.value || []).length > NAV_GROUP_SIZE;
+});
+
+/** 扁平导航字段列表（不分组时使用） */
+const flatNavFields = computed(() => fieldConfigs.value || []);
+
+/**
+ * 导航分组：
+ * 1) customGroups 优先
+ * 2) 字段 ≤5：单组扁平（模板不渲染分组头）
+ * 3) 字段 >5：每 5 条自动分组
+ */
 const navGroups = computed(() => {
   const list = fieldConfigs.value || [];
+  const byName = new Map(list.map(f => [f.columnName, f]));
+  const custom = normalizedCustomGroups.value;
+
+  if (custom.length > 0) {
+    return custom
+      .map((g, i) => {
+        const fields = g.fields
+          .map(name => byName.get(String(name).trim()))
+          .filter(Boolean);
+        return {
+          key: String(g.key || `group_${i + 1}`),
+          label: g.label || `分组${i + 1}`,
+          icon: g.icon,
+          fields
+        };
+      })
+      .filter(g => g.fields.length > 0);
+  }
+
+  if (list.length <= NAV_GROUP_SIZE) {
+    return [{ key: 'group_all', label: '模块导航', fields: list }];
+  }
+
   const groups = [];
   for (let i = 0; i < list.length; i += NAV_GROUP_SIZE) {
     const index = Math.floor(i / NAV_GROUP_SIZE) + 1;
@@ -361,6 +446,7 @@ const GROUP_ICONS = ['Star', 'Flag', 'Collection', 'Menu'];
 const ITEM_ICONS = ['Document', 'Notebook', 'List', 'Tickets', 'Search', 'DataAnalysis'];
 
 const getGroupIcon = (group) => {
+  if (group && group.icon) return group.icon;
   const idx = navGroups.value.findIndex(g => g.key === group.key);
   return GROUP_ICONS[(idx < 0 ? 0 : idx) % GROUP_ICONS.length];
 };
@@ -386,7 +472,7 @@ const activeFormId = computed(() => {
   return ids.length > 0 ? ids[0] : null;
 });
 
-const activeFormMode = computed(() => (activeFormId.value ? 'view' : 'add'));
+const activeFormMode = computed(() => (activeFormId.value ? 'edit' : 'add'));
 
 const formInstanceKey = computed(() => {
   if (!activeField.value) return 'form';
@@ -715,6 +801,12 @@ onMounted(() => {
   &:last-child {
     margin-bottom: 0;
   }
+}
+
+.relate-nav-flat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .relate-nav-group-title {

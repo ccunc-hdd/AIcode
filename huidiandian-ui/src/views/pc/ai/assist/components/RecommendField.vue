@@ -515,6 +515,7 @@ async function saveModuleFields(mod, parsedFields) {
                 relate: relate,
                 relateType: relateType,
                 options: options,
+                optionType: resolveOptionType(componentType, needReplace && replaceField ? replaceField.optionType : f.optionType),
                 isList: f.isList || 0,
                 isInsert: 1,
                 isEdit: 1,
@@ -575,6 +576,7 @@ async function saveModuleFields(mod, parsedFields) {
                 relate: f.relate || '',
                 relateType: normalizeRelateType(f.relateType),
                 options: Array.isArray(f.options) ? f.options.join(',') : (f.options || ''),
+                optionType: resolveOptionType(fieldType, f.optionType),
                 isList: isListVal,
                 isInsert: 1,
                 isEdit: 1,
@@ -615,6 +617,13 @@ async function saveModuleFields(mod, parsedFields) {
 function mapChineseType(chineseType) {
     if (!chineseType) return 'input';
     return chineseTypeMap[chineseType] || chineseType;
+}
+
+/** 选择类字段默认使用文本选项 */
+function resolveOptionType(componentType, explicitOptionType) {
+    if (explicitOptionType) return explicitOptionType;
+    const selectTypes = ['cascader', 'select', 'radio', 'checkbox', 'tree-select', 'transfer', 'checkbox-group'];
+    return selectTypes.includes(componentType) ? 'text' : undefined;
 }
 
 /** 是否为相关字段（input-relate）类型 */

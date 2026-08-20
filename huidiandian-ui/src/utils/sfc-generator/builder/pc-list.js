@@ -122,7 +122,7 @@ ${advancedQueryItemsHtml}
               </div>`
       : `              <el-button link type="primary" @click="handleView(scope.row)">{{ scope.row.${firstCol.columnName} }}</el-button>`;
 
-    tableColumnsHtml += `          <el-table-column label="${firstCol.columnComment}" align="center" prop="${firstCol.columnName}">
+    tableColumnsHtml += `          <el-table-column label="${firstCol.columnComment}" align="left" class-name="list-title-col" prop="${firstCol.columnName}">
             <template #default="scope">
 ${firstColHtml}
             </template>
@@ -1018,6 +1018,11 @@ function genStyle() {
 .operation-toolbar :deep(.right-toolbar) {
   margin-left: auto;
   flex-shrink: 0;
+}
+.app-container :deep(.el-table .list-title-col .cell) {
+  text-align: left;
+  justify-content: flex-start;
+  padding-left: 10px;
 }
 .form-dialog {
   display: flex;

@@ -200,7 +200,7 @@ async function loadModuleFields(mod) {
                     isList: col.isList,
                     isQuery: col.isQuery,
                     options: col.options || '',
-                    optionType: col.optionType || 'remote',
+                    optionType: col.optionType || (isSelectField(col.componentType) ? 'text' : undefined),
                     added: true,
                     isNew: false // 既有字段
                 }));
@@ -543,6 +543,7 @@ function distributeFields(targetMod, columns, options = {}) {
                 }
                 if (defaultColName === 'category_id') {
                     defaultField.options = Array.isArray(f.options) ? f.options.join(',') : (f.options || '');
+                    defaultField.optionType = f.optionType || 'text';
                 }
                 replacedTypes.add(defaultColName);
                 return;
@@ -562,7 +563,7 @@ function distributeFields(targetMod, columns, options = {}) {
                 relate: fieldRelate,
                 relateType: normalizeRelateType(relateType),
                 options: Array.isArray(f.options) ? f.options.join(',') : (f.options || ''),
-                optionType: f.optionType || (isSelectField(fieldType) ? 'remote' : undefined),
+                optionType: f.optionType || (isSelectField(fieldType) ? 'text' : undefined),
                 added: false,
                 isNew: true
             });
@@ -696,7 +697,7 @@ async function handleConfirmSubmit() {
                     relate: f.relate || '',
                     relateType: normalizeRelateType(f.relateType),
                     options: f.options || '',
-                    optionType: f.optionType || (isSelectField(f.fieldType) ? 'remote' : undefined),
+                    optionType: f.optionType || (isSelectField(f.fieldType) ? 'text' : undefined),
                     isList: isListVal,
                     isInsert: 1,
                     isEdit: 1,
@@ -738,6 +739,7 @@ function goDictPage(mod, field) {
 function handleDictConfirm(options) {
     if (currentDictField.value) {
         currentDictField.value.options = options;
+        currentDictField.value.optionType = 'text';
         proxy.$modal.msgSuccess(`“${currentDictField.value.name}”数据字典已更新`);
     }
     isDictAdjusting.value = false;

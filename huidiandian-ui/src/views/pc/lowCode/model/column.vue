@@ -498,10 +498,10 @@ function handleEditCategory(row) {
     }
 }
 
-/** 解析数据源类型：显式 optionType，空值兼容为 remote */
+/** 解析数据源类型：显式 optionType，空值默认为 text */
 function resolveOptionType(field) {
-    if (!field) return 'remote';
-    return field.optionType === 'text' ? 'text' : 'remote';
+    if (!field) return 'text';
+    return field.optionType === 'remote' ? 'remote' : 'text';
 }
 
 /** 切换数据源类型（写入 optionType 并联动 SQL 类型） */

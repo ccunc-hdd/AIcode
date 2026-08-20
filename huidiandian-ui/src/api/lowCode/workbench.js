@@ -1,0 +1,46 @@
+import request from '@/utils/request'
+
+export function listWorkbench(query) {
+    return request({
+        url: '/lowcode/workbench/list',
+        method: 'get',
+        params: query
+    })
+}
+
+export function getWorkbench(id) {
+    return request({
+        url: '/lowcode/workbench/' + id,
+        method: 'get'
+    })
+}
+
+export function addWorkbench(data) {
+    return request({
+        url: '/lowcode/workbench',
+        method: 'post',
+        data
+    })
+}
+
+export function updateWorkbench(data) {
+    return request({
+        url: '/lowcode/workbench',
+        method: 'put',
+        data
+    })
+}
+
+export function delWorkbench(ids) {
+    return request({
+        url: '/lowcode/workbench/' + ids,
+        method: 'delete'
+    })
+}
+
+export function generateWorkbench(id) {
+    return request({
+        url: '/lowcode/workbench/generate/' + id,
+        method: 'post'
+    })
+}

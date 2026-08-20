@@ -61,7 +61,7 @@ CREATE TABLE `sys_lc_work_portal_stat_stage` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通用工作门户统计分析阶段配置';
 
 -- 菜单：通用工作门户配置（挂在低代码 ID=5 下）
-DELETE FROM `sys_menu` WHERE `id` IN (290, 291, 292, 293, 294, 295);
+ 
 INSERT INTO `sys_menu` VALUES (290, '通用工作门户配置', 5, 6, 'workPortal', 'lowCode/workPortal/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:workPortal:list', 'guide', 'admin', NOW(), 'admin', NOW(), '通用工作门户配置管理', '0');
 INSERT INTO `sys_menu` VALUES (291, '门户配置查询', 290, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workPortal:query', '#', 'admin', NOW(), '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (292, '门户配置新增', 290, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workPortal:add', '#', 'admin', NOW(), '', NULL, '', '0');

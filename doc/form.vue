@@ -1,1160 +1,981 @@
 <template>
-  <div class="gantt-workbench">
-    <!-- SEO -->
-    <title>项目甘特图工作台 - 企业综合管理系统套件库平台</title>
-    <meta name="keywords" content="项目甘特图,阶段管理,任务管理,进度监控,项目排程">
-    <meta name="description" content="项目甘特图工作台聚合项目信息、阶段与任务的可视化排程与进度监控，支持调度编辑与预警，提升项目计划管控与风险响应效率。">
-
-    <!-- ========== 顶部：项目概要信息栏 ========== -->
-    <!-- LC_DYNAMIC_START: summary_lc_xmxx -->
-    <div class="project-summary" data-lc-type="metrics" data-lc-table="lc_xmxx" data-lc-desc="项目概要信息栏">
-      <div class="summary-row">
-        <h2 class="project-title">{{ projectInfo.title || '项目名称' }}</h2>
-        <el-button type="primary" size="small" @click="showDetailDialog = true">
-          <el-icon><View /></el-icon> 查看详情
-        </el-button>
+  <div class="portal-container">
+    <!-- 左侧导航树区域 -->
+    <div class="left-panel">
+      <div class="panel-title">
+        <i class="fa-solid fa-sitemap"></i>
+        <span class="title-text">报送导航</span>
+<!--        <span class="title-more">更多</span>-->
       </div>
-      <div class="summary-row compact">
-        <span class="summary-item"><label>项目编号：</label>{{ projectInfo.xmbh || '--' }}</span>
-        <span class="summary-item"><label>负责人：</label>{{ projectInfo.fzrName || '--' }}</span>
-        <span class="summary-item"><label>计划开始：</label>{{ projectInfo.ksrq || '--' }}</span>
-        <span class="summary-item"><label>计划结束：</label>{{ projectInfo.jsrq || '--' }}</span>
-        <span class="summary-item"><label>项目进度：</label>
-          <el-progress :percentage="projectInfo.xmjd || 0" :stroke-width="8" :show-text="true" />
-        </span>
-      </div>
-    </div>
-    <!-- LC_DYNAMIC_END -->
-
-    <!-- ========== 下方：左右两栏布局 ========== -->
-    <div class="main-layout">
-      <!-- 左侧功能导航区（25%） -->
-      <div class="left-nav">
-        <!-- LC_DYNAMIC_START: tabs_lc_xmjd_lc_xmrw -->
-        <div class="nav-card" data-lc-type="list" data-lc-desc="功能导航页签">
-          <el-tabs v-model="activeTab" class="nav-tabs" @tab-click="handleTabClick">
-            <el-tab-pane name="gantt">
-              <template #label>
-                <span>甘特图视图 <el-badge :value="ganttTaskCount" class="tab-badge" /></span>
-              </template>
-              <!-- 快捷筛选栏 -->
-              <div class="quick-filter">
-                <el-input v-model="ganttFilter.jdmc" placeholder="请输入阶段名称" size="small" clearable />
-                <el-select v-model="ganttFilter.yxj" placeholder="请选择优先级" size="small" clearable>
-                  <el-option label="高" :value="1" />
-                  <el-option label="中" :value="2" />
-                  <el-option label="低" :value="3" />
-                </el-select>
-                <el-select v-model="ganttFilter.fxdj" placeholder="请选择风险等级" size="small" clearable>
-                  <el-option label="高" :value="1" />
-                  <el-option label="中" :value="2" />
-                  <el-option label="低" :value="3" />
-                </el-select>
-                <el-button size="small" type="primary" @click="showAdvancedDrawer = true">高级查询</el-button>
-              </div>
-            </el-tab-pane>
-            <el-tab-pane name="phase">
-              <template #label>
-                <span>项目阶段 <el-badge :value="phaseList.length" class="tab-badge" /></span>
-              </template>
-            </el-tab-pane>
-            <el-tab-pane name="task">
-              <template #label>
-                <span>项目任务 <el-badge :value="taskList.length" class="tab-badge" /></span>
-              </template>
-            </el-tab-pane>
-          </el-tabs>
-        </div>
-        <!-- LC_DYNAMIC_END -->
-
-        <!-- 阶段页签内容（在左侧导航区外部右侧渲染，这里仅作为占位） -->
-        <!-- 实际阶段列表在右侧主区域渲染，但设计上阶段/任务列表在左侧页签激活后右侧展示 -->
-      </div>
-
-      <!-- 右侧甘特图交互区（75%） -->
-      <div class="right-content">
-        <!-- 甘特图视图 -->
-        <div v-if="activeTab === 'gantt'" class="gantt-container">
-          <!-- 工具栏 -->
-          <!-- LC_DYNAMIC_START: toolbar_gantt -->
-          <div class="gantt-toolbar" data-lc-type="query" data-lc-desc="甘特图工具栏">
-            <el-radio-group v-model="timeScale" size="small" @change="changeTimeScale">
-              <el-radio-button value="day">日</el-radio-button>
-              <el-radio-button value="week">周</el-radio-button>
-              <el-radio-button value="month">月</el-radio-button>
-            </el-radio-group>
-            <el-button size="small" @click="refreshGantt"><el-icon><Refresh /></el-icon> 刷新</el-button>
-            <el-button size="small" @click="exportImage"><el-icon><Picture /></el-icon> 图片</el-button>
-            <el-button size="small" @click="exportPDF"><el-icon><Document /></el-icon> PDF</el-button>
-            <el-button size="small" @click="toggleFullscreen"><el-icon><FullScreen /></el-icon> 全屏</el-button>
-            <el-input v-model="ganttSearch" placeholder="请输入任务名称搜索" size="small" clearable style="width:200px;margin-left:auto;" />
-          </div>
-          <!-- LC_DYNAMIC_END -->
-
-          <!-- 甘特图主体 -->
-          <!-- LC_DYNAMIC_START: gantt_lc_xmjd_lc_xmrw -->
-          <div ref="ganttContainer" class="gantt-chart"
-               data-lc-type="gantt" data-lc-table="lc_xmjd,lc_xmrw"
-               data-lc-desc="项目阶段与任务甘特图"
-               style="width:100%;height:100%;"
-               @contextmenu.prevent="showGanttContextMenu"></div>
-          <!-- LC_DYNAMIC_END -->
-        </div>
-
-        <!-- 阶段列表视图 -->
-        <div v-if="activeTab === 'phase'" class="phase-list-container">
-          <!-- LC_DYNAMIC_START: query_lc_xmjd -->
-          <div class="list-toolbar" data-lc-type="query" data-lc-table="lc_xmjd" data-lc-desc="阶段查询与操作">
-            <el-input v-model="phaseQuery.title" placeholder="请输入阶段名称" size="small" clearable style="width:200px;" />
-            <el-button size="small" type="primary" @click="loadPhaseList">查询</el-button>
-            <el-button size="small" @click="resetPhaseQuery">重置</el-button>
-            <el-button size="small" type="success" @click="openPhaseForm()">添加</el-button>
-            <el-button size="small" type="warning" @click="handleEditPhase">修改</el-button>
-            <el-button size="small" type="danger" @click="handleDeletePhase">删除</el-button>
-          </div>
-          <!-- LC_DYNAMIC_END -->
-
-          <!-- LC_DYNAMIC_START: table_lc_xmjd -->
-          <div class="phase-cards" data-lc-type="list" data-lc-table="lc_xmjd" data-lc-desc="阶段卡片列表">
-            <el-card v-for="item in phaseList" :key="item.id" class="phase-card" shadow="hover">
-              <div class="phase-card-header">
-                <strong>{{ item.title }}</strong>
-                <el-tag size="small" :type="item.zt === 1 ? 'success' : 'info'">
-                  {{ item.zt === 1 ? '进行中' : '未开始' }}
-                </el-tag>
-              </div>
-              <div class="phase-card-body">
-                <p><label>负责人：</label>{{ item.fzrName || '--' }}</p>
-                <p><label>时间：</label>{{ item.ksrq || '--' }} ~ {{ item.jsrq || '--' }}</p>
-                <p><label>进度：</label><el-progress :percentage="item.jdjd || 0" :stroke-width="6" /></p>
-              </div>
-            </el-card>
-          </div>
-          <!-- LC_DYNAMIC_END -->
-        </div>
-
-        <!-- 任务列表视图 -->
-        <div v-if="activeTab === 'task'" class="task-list-container">
-          <!-- LC_DYNAMIC_START: query_lc_xmrw -->
-          <div class="list-toolbar" data-lc-type="query" data-lc-table="lc_xmrw" data-lc-desc="任务查询与操作">
-            <el-input v-model="taskQuery.title" placeholder="请输入任务名称" size="small" clearable style="width:200px;" />
-            <el-button size="small" type="primary" @click="loadTaskList">查询</el-button>
-            <el-button size="small" @click="resetTaskQuery">重置</el-button>
-            <el-button size="small" type="success" @click="openTaskForm()">添加</el-button>
-            <el-button size="small" type="warning" @click="handleEditTask">修改</el-button>
-            <el-button size="small" type="danger" @click="handleDeleteTask">删除</el-button>
-          </div>
-          <!-- LC_DYNAMIC_END -->
-
-          <!-- LC_DYNAMIC_START: table_lc_xmrw -->
-          <el-table :data="taskList" data-lc-type="table" data-lc-table="lc_xmrw" data-lc-desc="任务列表">
-            <el-table-column prop="title" label="任务名称">
-              <template #default="{ row }">
-                <el-link type="primary" @click="goTaskDetail(row.id)">{{ row.title }}</el-link>
-              </template>
-            </el-table-column>
-            <el-table-column prop="fzrName" label="负责人" />
-            <el-table-column prop="ksrq" label="开始日期" />
-            <el-table-column prop="jsrq" label="结束日期" />
-            <el-table-column prop="rwjd" label="进度">
-              <template #default="{ row }">
-                <el-progress :percentage="row.rwjd || 0" :stroke-width="6" />
-              </template>
-            </el-table-column>
-          </el-table>
-          <!-- LC_DYNAMIC_END -->
-        </div>
+      <div class="tree-wrapper" style="scrollbar-width:thin;">
+        <el-tree
+          ref="treeRef"
+          :data="treeData"
+          :props="treeProps"
+          node-key="id"
+          :current-node-key="currentNodeKey"
+          :expand-icon="() => null"
+          :indent="0"
+          highlight-current
+        >
+          <template #default="{ node, data }">
+            <div
+              v-if="data.type === 'year'"
+              class="tree-year-card"
+              :class="{ 'is-expanded': node.expanded }"
+              @click.stop="onCardClick(data, node)"
+            >
+              <span class="year-content">
+                <i class="fa-solid fa-calendar-alt"></i>
+                <span class="year-label">{{ data.label }}</span>
+              </span>
+              <i
+                :class="node.expanded ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'"
+                class="expand-icon"
+              ></i>
+            </div>
+<!--            <div-->
+<!--              v-else-->
+<!--              class="tree-type-card"-->
+<!--              :class="{-->
+<!--                'is-current': data.id === currentNodeKey,-->
+<!--                'is-disabled': !canClickType(data.reportType, data.status, data.year)-->
+<!--              }"-->
+<!--              @click.stop="canClickType(data.reportType, data.status, data.year) && onCardClick(data, node)"-->
+<!--            >-->
+<!--              <span class="type-name">{{ data.label }}</span>-->
+<!--              <el-tag-->
+<!--                :type="getStatusTagType(data.status)"-->
+<!--                size="small"-->
+<!--                effect="light"-->
+<!--                class="status-tag"-->
+<!--              >-->
+<!--                {{ getStatusText(data.status) }}-->
+<!--              </el-tag>-->
+<!--            </div>-->
+            <div
+              v-else-if="data.type === 'quarter-group'"
+              class="tree-type-card"
+              :class="{ 'is-expanded': node.expanded }"
+              @click.stop="onCardClick(data, node)"
+            >
+              <span class="type-name">{{ data.label }}</span>
+              <el-tag
+                :type="getStatusTagType(data.status)"
+                size="small"
+                effect="light"
+                class="status-tag"
+              >
+                {{ getStatusText(data.status) }}
+              </el-tag>
+              <i
+                :class="node.expanded ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'"
+                class="expand-icon"
+              ></i>
+            </div>
+            <div
+              v-else
+              class="tree-type-card"
+              :class="{
+                'is-current': data.id === currentNodeKey,
+                'tree-quarter-card': data.quarter
+              }"
+              @click.stop="onCardClick(data, node)"
+            >
+              <span class="type-name">{{ data.label }}</span>
+              <el-tag
+                :type="getStatusTagType(data.status)"
+                size="small"
+                effect="light"
+                class="status-tag"
+              >
+                {{ getStatusText(data.status) }}
+              </el-tag>
+            </div>
+          </template>
+        </el-tree>
       </div>
     </div>
 
-    <!-- ========== 项目详情弹窗 ========== -->
-    <el-dialog v-model="showDetailDialog" title="项目详情" width="600px" destroy-on-close @close="showDetailDialog = false">
-      <!-- LC_DYNAMIC_START: form_lc_xmxx -->
-      <el-form :model="projectInfo" label-width="100px" data-lc-type="form" data-lc-table="lc_xmxx" data-lc-desc="项目详情">
-        <el-form-item label="项目名称" prop="title">{{ projectInfo.title }}</el-form-item>
-        <el-form-item label="项目编号" prop="xmbh">{{ projectInfo.xmbh }}</el-form-item>
-        <el-form-item label="负责人" prop="fzrName">{{ projectInfo.fzrName }}</el-form-item>
-        <el-form-item label="计划开始" prop="ksrq">{{ projectInfo.ksrq }}</el-form-item>
-        <el-form-item label="计划结束" prop="jsrq">{{ projectInfo.jsrq }}</el-form-item>
-        <el-form-item label="项目进度" prop="xmjd">
-          <el-progress :percentage="projectInfo.xmjd || 0" />
-        </el-form-item>
-        <el-form-item label="预算金额" prop="ysje">{{ projectInfo.ysje }}</el-form-item>
-        <el-form-item label="目标" prop="mb"><div v-html="projectInfo.mb"></div></el-form-item>
-        <el-form-item label="范围" prop="fw"><div v-html="projectInfo.fw"></div></el-form-item>
-      </el-form>
-      <!-- LC_DYNAMIC_END -->
-    </el-dialog>
+    <!-- 右侧内容区域 -->
+    <div class="right-panel" style="scrollbar-width:thin;">
+      <!-- 查询条件与操作按钮区 -->
+      <div class="search-area">
+        <div class="search-row">
+          <el-form :model="queryParams" :inline="true" class="search-form">
+            <el-form-item label="报送年度" prop="reportyear" :rules="[{ required: true, message: '请选择报送年度', trigger: 'change' }]">
+              <el-select v-model="queryParams.reportyear" placeholder="请选择" @change="handleYearChange">
+                <el-option
+                  v-for="y in yearOptions"
+                  :key="y"
+                  :label="y + '年'"
+                  :value="y"
+                ></el-option>
+              </el-select>
+            </el-form-item>
+            <el-form-item label="报送类型">
+              <el-select v-model="queryParams.infotype" placeholder="请选择" clearable>
+                <el-option label="基础信息报送" value="基础信息报送"></el-option>
+                <el-option label="年度改造计划报送" value="年度改造计划报送"></el-option>
+                <el-option label="一季度信息报送" value="一季度信息报送"></el-option>
+                <el-option label="二季度信息报送" value="二季度信息报送"></el-option>
+                <el-option label="三季度信息报送" value="三季度信息报送"></el-option>
+                <el-option label="四季度信息报送" value="四季度信息报送"></el-option>
+                <el-option label="年度验收信息报送" value="年度验收信息报送"></el-option>
+              </el-select>
+            </el-form-item>
+            <el-form-item label="报送状态">
+              <el-select v-model="queryParams.status" placeholder="请选择" clearable>
+                <el-option label="全部" value=""></el-option>
+                <el-option label="未开始" value="未开始"></el-option>
+                <el-option label="进行中" value="进行中"></el-option>
+                <el-option label="已完成" value="已完成"></el-option>
+              </el-select>
+            </el-form-item>
+            <el-form-item label="报送名称">
+              <el-input v-model="queryParams.title" placeholder="模糊搜索" clearable />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="getList">查询</el-button>
+              <el-button @click="handleReset">重置</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+      </div>
 
-    <!-- ========== 高级查询抽屉 ========== -->
-    <el-drawer v-model="showAdvancedDrawer" title="高级查询" size="400px" destroy-on-close @close="showAdvancedDrawer = false">
-      <!-- LC_DYNAMIC_START: query_advanced_lc_xmjd -->
-      <el-form :model="advancedQuery" label-width="100px" data-lc-type="query" data-lc-table="lc_xmjd" data-lc-desc="高级查询">
-        <el-form-item label="阶段名称" prop="title">
-          <el-input v-model="advancedQuery.title" placeholder="请输入阶段名称" />
-        </el-form-item>
-        <el-form-item label="优先级" prop="yxj">
-          <el-select v-model="advancedQuery.yxj" placeholder="请选择优先级">
-            <el-option label="高" :value="1" />
-            <el-option label="中" :value="2" />
-            <el-option label="低" :value="3" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="风险等级" prop="fxdj">
-          <el-select v-model="advancedQuery.fxdj" placeholder="请选择风险等级">
-            <el-option label="高" :value="1" />
-            <el-option label="中" :value="2" />
-            <el-option label="低" :value="3" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="负责人" prop="fzr">
-          <el-select v-model="advancedQuery.fzr" placeholder="请选择负责人">
-            <el-option label="张工" :value="1" />
-            <el-option label="李工" :value="2" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="applyAdvancedQuery">查询</el-button>
-          <el-button @click="resetAdvancedQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
-      <!-- LC_DYNAMIC_END -->
-    </el-drawer>
+      <!-- 数据列表区 -->
+      <div class="list-area">
+        <div class="panel-title">
+          <i class="fa-solid fa-list"></i>
+          <span class="title-text">报送记录</span>
+          <span class="title-more">共 {{ filteredData.length }} 条</span>
+        </div>
+        <div class="card-list" style="scrollbar-width:thin;">
+          <div
+            v-for="item in filteredData"
+            :key="item.id"
+            class="report-card"
+          >
+            <div class="card-main">
+              <div class="card-header">
+                <div class="report-title" @click="openWorkbench(item)">
+                  <i class="fa-solid fa-file-alt"></i>
+                  <span>{{ item.title }}</span>
+                </div>
+                <div class="header-actions">
+                    <!-- :disabled="!canEditItem(item)"-->
+                  <el-button type="primary" size="small" @click="openWorkbench(item)">开始报送</el-button>
+                </div>
+              </div>
+              <div class="card-fields">
+                <div class="field-item">
+                  <span class="field-label">报送年度：</span>
+                  <span class="field-value">{{ item.reportyear }}年</span>
+                </div>
+                <div class="field-item">
+                  <span class="field-label">报送类型：</span>
+                  <el-tag size="small" effect="plain">{{ item.infotype }}</el-tag>
+                </div>
+                <div class="field-item">
+                  <span class="field-label">机构名称：</span>
+                  <span class="field-value">{{ item.jgmc }}</span>
+                </div>
+                <div class="field-item">
+                  <span class="field-label">机构代码：</span>
+                  <span class="field-value">{{ item.orgcode }}</span>
+                </div>
+<!--                <div class="field-item">-->
+<!--                  <span class="field-label">提交时间：</span>-->
+<!--                  <span class="field-value">{{ item.submit_time || '&#45;&#45;' }}</span>-->
+<!--                </div>-->
+                <div class="field-item">
+                  <span class="field-label">完成状态：</span>
+                  <el-tag :type="getStatusTagType(getStatusName(item.category_id))" size="small" effect="light">
+                    {{ getStatusText(getStatusName(item.category_id)) }}
+                  </el-tag>
+                  <span v-if="getStatusHint(item)" class="status-hint">{{ getStatusHint(item) }}</span>
+                </div>
+<!--                <div class="field-item">-->
+<!--                  <span class="field-label">联系人：</span>-->
+<!--                  <span class="field-value">{{ item.contactperson }}</span>-->
+<!--                </div>-->
+<!--                <div class="field-item">-->
+<!--                  <span class="field-label">联系电话：</span>-->
+<!--                  <span class="field-value">{{ item.contactphone }}</span>-->
+<!--                </div>-->
+              </div>
+            </div>
+          </div>
+          <div v-if="filteredData.length === 0" class="empty-tip">暂无数据</div>
+        </div>
 
-    <!-- ========== 阶段编辑弹窗 ========== -->
-    <el-dialog v-model="phaseDialogVisible" :title="phaseFormMode === 'add' ? '新增阶段' : '编辑阶段'" width="600px" destroy-on-close @close="handlePhaseDialogClose">
-      <!-- LC_DYNAMIC_START: form_lc_xmjd -->
-      <el-form ref="phaseFormRef" :model="phaseForm" :rules="phaseRules" label-width="100px" data-lc-type="form" data-lc-table="lc_xmjd" data-lc-desc="阶段表单">
-        <el-form-item label="阶段名称" prop="title">
-          <el-input v-model="phaseForm.title" />
-        </el-form-item>
-        <el-form-item label="负责人" prop="fzr">
-          <el-select v-model="phaseForm.fzr" placeholder="请选择负责人">
-            <el-option label="张工" :value="1" />
-            <el-option label="李工" :value="2" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="开始日期" prop="ksrq">
-          <el-date-picker v-model="phaseForm.ksrq" type="date" value-format="YYYY-MM-DD" />
-        </el-form-item>
-        <el-form-item label="结束日期" prop="jsrq">
-          <el-date-picker v-model="phaseForm.jsrq" type="date" value-format="YYYY-MM-DD" />
-        </el-form-item>
-        <el-form-item label="阶段状态" prop="zt">
-          <el-select v-model="phaseForm.zt" placeholder="请选择状态">
-            <el-option label="未开始" :value="0" />
-            <el-option label="进行中" :value="1" />
-            <el-option label="已完成" :value="2" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="阶段目标" prop="jdmb">
-          <el-input v-model="phaseForm.jdmb" type="textarea" :rows="3" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="submitPhaseForm">保存</el-button>
-          <el-button @click="phaseDialogVisible = false">取消</el-button>
-        </el-form-item>
-      </el-form>
-      <!-- LC_DYNAMIC_END -->
-    </el-dialog>
-
-    <!-- ========== 任务编辑弹窗 ========== -->
-    <el-dialog v-model="taskDialogVisible" :title="taskFormMode === 'add' ? '新增任务' : '编辑任务'" width="600px" destroy-on-close @close="handleTaskDialogClose">
-      <!-- LC_DYNAMIC_START: form_lc_xmrw -->
-      <el-form ref="taskFormRef" :model="taskForm" :rules="taskRules" label-width="100px" data-lc-type="form" data-lc-table="lc_xmrw" data-lc-desc="任务表单">
-        <el-form-item label="任务名称" prop="title">
-          <el-input v-model="taskForm.title" />
-        </el-form-item>
-        <el-form-item label="所属阶段" prop="ssjd">
-          <el-select v-model="taskForm.ssjd" placeholder="请选择所属阶段">
-            <el-option v-for="p in phaseList" :key="p.id" :label="p.title" :value="p.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="负责人" prop="fzr">
-          <el-select v-model="taskForm.fzr" placeholder="请选择负责人">
-            <el-option label="张工" :value="1" />
-            <el-option label="李工" :value="2" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="开始日期" prop="ksrq">
-          <el-date-picker v-model="taskForm.ksrq" type="date" value-format="YYYY-MM-DD" />
-        </el-form-item>
-        <el-form-item label="结束日期" prop="jsrq">
-          <el-date-picker v-model="taskForm.jsrq" type="date" value-format="YYYY-MM-DD" />
-        </el-form-item>
-        <el-form-item label="任务进度" prop="rwjd">
-          <el-slider v-model="taskForm.rwjd" :max="100" />
-        </el-form-item>
-        <el-form-item label="预估工时" prop="ysgs">
-          <el-input-number v-model="taskForm.ysgs" :min="0" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="submitTaskForm">保存</el-button>
-          <el-button @click="taskDialogVisible = false">取消</el-button>
-        </el-form-item>
-      </el-form>
-      <!-- LC_DYNAMIC_END -->
-    </el-dialog>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import { View, Refresh, Picture, Document, FullScreen } from '@element-plus/icons-vue';
-import { gantt } from 'dhtmlx-gantt';
-import 'dhtmlx-gantt/codebase/dhtmlxgantt.css';
+import { ref, reactive, computed, onMounted, watch, nextTick, getCurrentInstance } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import request from '@/utils/request'
+import { ElMessage } from 'element-plus'
 
-// ====== 路由 ======
-const route = useRoute();
-const router = useRouter();
-const projectId = ref(route.query.projectId || '1'); // 模拟从路由获取项目ID
 
-// ====== 项目概要 ======
-const projectInfo = reactive({
-  id: '',
-  title: '智能化办公平台研发项目',
-  xmbh: 'XM-2026-001',
-  fzr: 1,
-  fzrName: '张伟',
-  ksrq: '2026-01-01',
-  jsrq: '2026-12-31',
-  xmjd: 45,
-  ysje: 200000,
-  mb: '<p>完成平台核心功能研发</p>',
-  fw: '<p>涵盖模块A、B、C</p>'
-});
+const { proxy } = getCurrentInstance()
+const router = useRouter()
+const route = useRoute()
 
-// ====== 左侧导航 ======
-const activeTab = ref('gantt');
-const ganttTaskCount = computed(() => taskList.length);
-
-// ====== 甘特图相关 ======
-const ganttContainer = ref(null);
-const timeScale = ref('week');
-const ganttSearch = ref('');
-const ganttFilter = reactive({ jdmc: '', yxj: '', fxdj: '' });
-const showAdvancedDrawer = ref(false);
-const advancedQuery = reactive({ title: '', yxj: '', fxdj: '', fzr: '' });
-
-// ====== 甘特图数据 ======
-const phaseList = ref([]);
-const taskList = ref([]);
-
-// ====== 甘特图模拟数据 ======
-const mockGanttData = () => {
-  const phases = [
-    { id: 1, title: '需求分析', fzr: 1, fzrName: '张伟', ksrq: '2026-01-01', jsrq: '2026-02-15', jdjd: 80, zt: 1, ssxm: projectId.value },
-    { id: 2, title: '系统设计', fzr: 2, fzrName: '李芳', ksrq: '2026-02-16', jsrq: '2026-04-01', jdjd: 50, zt: 1, ssxm: projectId.value },
-    { id: 3, title: '开发实施', fzr: 3, fzrName: '王磊', ksrq: '2026-04-02', jsrq: '2026-08-30', jdjd: 30, zt: 1, ssxm: projectId.value },
-  ];
-  const tasks = [
-    { id: 1, title: '用户调研', ssjd: 1, fzr: 1, fzrName: '张伟', ksrq: '2026-01-01', jsrq: '2026-01-20', rwjd: 100, ysgs: 40, zt: 2 },
-    { id: 2, title: '需求文档编写', ssjd: 1, fzr: 2, fzrName: '李芳', ksrq: '2026-01-15', jsrq: '2026-02-10', rwjd: 70, ysgs: 60, zt: 1 },
-    { id: 3, title: '架构设计', ssjd: 2, fzr: 3, fzrName: '王磊', ksrq: '2026-02-16', jsrq: '2026-03-15', rwjd: 60, ysgs: 80, zt: 1 },
-    { id: 4, title: '数据库设计', ssjd: 2, fzr: 1, fzrName: '张伟', ksrq: '2026-03-01', jsrq: '2026-03-31', rwjd: 40, ysgs: 50, zt: 1 },
-    { id: 5, title: '前端开发', ssjd: 3, fzr: 2, fzrName: '李芳', ksrq: '2026-04-02', jsrq: '2026-06-30', rwjd: 35, ysgs: 120, zt: 1 },
-    { id: 6, title: '后端开发', ssjd: 3, fzr: 3, fzrName: '王磊', ksrq: '2026-04-15', jsrq: '2026-07-31', rwjd: 25, ysgs: 150, zt: 1 },
-  ];
-  phaseList.value = phases;
-  taskList.value = tasks;
-  return { phases, tasks };
-};
-
-// ====== 构建甘特图扁平数据（dhtmlx-gantt 使用 parent，不支持 children 嵌套） ======
-const buildGanttData = () => {
-  const { phases, tasks } = mockGanttData();
-  const ganttData = [];
-  phases.forEach(p => {
-    const phaseId = 'phase_' + p.id;
-    ganttData.push({
-      id: phaseId,
-      text: p.title,
-      start_date: p.ksrq,
-      end_date: p.jsrq,
-      progress: p.jdjd / 100,
-      open: true,
-      type: 'project',
-      phaseId: p.id,
-      parent: 0
-    });
-    tasks.filter(t => t.ssjd === p.id).forEach(t => {
-      ganttData.push({
-        id: 'task_' + t.id,
-        text: t.title,
-        start_date: t.ksrq,
-        end_date: t.jsrq,
-        progress: t.rwjd / 100,
-        type: 'task',
-        taskId: t.id,
-        parent: phaseId,
-        fzr: t.fzrName,
-        ysgs: t.ysgs
-      });
-    });
-  });
-  return ganttData;
-};
-
-const parseGanttDate = (value) => {
-  if (!value) return null;
-  if (value instanceof Date) return value;
-  const text = String(value).substring(0, 10);
-  const parsed = new Date(text);
-  return isNaN(parsed.getTime()) ? null : parsed;
-};
-
-const formatGanttDate = (value) => {
-  const date = parseGanttDate(value);
-  if (!date) return '';
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-};
-
-const isGanttTaskComplete = (item) => {
-  if (item.type === 'task') {
-    const task = taskList.value.find(t => t.id === item.taskId);
-    return task?.zt === 2 || item.progress >= 1;
+const props = defineProps({
+  id: {
+    type: [String, Number],
+    default: ''
+  },
+  mode: {
+    type: String,
+    default: 'view'
   }
-  if (item.type === 'project') {
-    const phase = phaseList.value.find(p => p.id === item.phaseId);
-    return phase?.zt === 2 || item.progress >= 1;
+})
+
+const tableName = ref('lc_jcxxtbjd')
+const allData = ref([])
+const loading = ref(false)
+
+// 分类状态名称 → ID 映射（由分类树接口获取）
+const statusNameToId = ref({})
+
+const queryParams = reactive({
+  reportyear: '',
+  infotype: '',
+  status: '',
+  title: ''
+})
+
+const treeRef = ref(null)
+const treeProps = { children: 'children', label: 'label' }
+const currentNodeKey = ref(null)
+
+const TYPES = [
+  '基础信息报送', '年度改造计划报送', '季度信息报送',
+  '年度验收信息报送'
+]
+
+// 季度报送具体子类型（树中作为“季度信息报送”的3级子节点展示）
+const QUARTER_TYPES = ['一季度信息报送', '二季度信息报送', '三季度信息报送', '四季度信息报送']
+
+const allYears = ref([])
+
+// 各类报送的初始状态
+const INITIAL_STATUS = {
+  '基础信息报送': '323254914098794496',
+  '年度改造计划报送': '323254914090405888',
+  '一季度信息报送': '323254914090405888',
+  '二季度信息报送': '323254914090405888',
+  '三季度信息报送': '323254914090405888',
+  '四季度信息报送': '323254914090405888',
+  '年度验收信息报送': '323254914090405888'
+}
+
+onMounted(async () => {
+  //分类状态树
+  await fetchStatusCategory()
+  //获取已创建年份
+  await fetchReportYear()
+  //检查当前年度数据是否存在，不存在则自动创建
+  await ensureCurrentYearData()
+  document.title = '机构报送工作门户'
+})
+
+// 获取已创建年份
+const fetchReportYear = async () => {
+  try {
+    const res = await request({
+      url: '/api/lc/data-service/jcxxtbjd_year',
+      method: 'post',
+      data: {}
+    })
+    allYears.value = res.data || []
+    console.log('已存在年份列表', allYears.value)
+  } catch (error) {
+    console.error('获取年份列表失败:', error)
   }
-  return item.progress >= 1;
-};
+}
 
-const isGanttTaskOverdue = (item) => {
-  if (isGanttTaskComplete(item)) return false;
-  const endDate = parseGanttDate(item.end_date);
-  if (!endDate) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  endDate.setHours(0, 0, 0, 0);
-  return endDate < today;
-};
-
-const buildGanttTooltip = (item) => {
-  if (item.type === 'task') {
-    const task = taskList.value.find(t => t.id === item.taskId);
-    if (!task) return item.text;
-    let tip = `<b>${task.title}</b><br/>负责人：${task.fzrName || '--'}<br/>进度：${task.rwjd || 0}%<br/>预估工时：${task.ysgs || 0}h`;
-    if (isGanttTaskOverdue(item)) {
-      const days = Math.ceil((Date.now() - parseGanttDate(item.end_date).getTime()) / 86400000);
-      tip += `<br/>⚠️ 已延期 ${days} 天`;
-    }
-    return tip;
+// 检查当前年度数据是否存在，不存在则自动创建
+const ensureCurrentYearData = async () => {
+  const curYear = new Date().getFullYear()
+  const hasCurrentYear = allYears.value.some(item => item.reportyear == curYear)
+  //直接获取数据列表
+  if (hasCurrentYear) {
+    return
   }
-  if (item.type === 'project') {
-    const phase = phaseList.value.find(p => p.id === item.phaseId);
-    if (!phase) return item.text;
-    let tip = `<b>${phase.title}</b><br/>负责人：${phase.fzrName || '--'}<br/>进度：${phase.jdjd || 0}%`;
-    if (isGanttTaskOverdue(item)) {
-      const days = Math.ceil((Date.now() - parseGanttDate(item.end_date).getTime()) / 86400000);
-      tip += `<br/>⚠️ 已延期 ${days} 天`;
+  // 季度信息报送创建时展开为具体的季度子类型
+  const batchPayload = TYPES.flatMap(type =>
+    type === '季度信息报送' ? QUARTER_TYPES : [type]
+  ).map(type => ({
+    title: `${curYear}年度${type}`,
+    reportyear: String(curYear),
+    infotype: type,
+    category_id: INITIAL_STATUS[type] || ''
+  }))
+  try {
+    const res = await request({
+      url: `/lowCode/data/${tableName.value}/batch`,
+      method: 'post',
+      data: batchPayload
+    })
+    if (res.code === 200) {
+      ElMessage.success(`已自动创建${curYear}年度报送任务`)
+      //获取已创建年份
+      await fetchReportYear()
     }
-    return tip;
+  } catch (error) {
+    console.error('自动创建年度数据失败:', error)
   }
-  return item.text;
-};
+}
 
-// ====== 初始化甘特图 ======
-let ganttInitialized = false;
-let ganttEventsAttached = false;
+// 查询分类状态树，建立名称→ID映射
+const fetchStatusCategory = async () => {
+  try {
+    const res = await request({
+      url: '/system/categoryTree/tree',
+      method: 'get',
+      params: { categoryType: 'lc_jcxxtbjd_category_id' }
+    })
+    const nodes =  res.data || [];
+    const map = {}
+    nodes.forEach(n => {
+      map[n.id] = n.label
+    })
+    console.log('状态分类映射(ID->名称):', map)
+    statusNameToId.value = map
+  } catch (error) {
+    console.error('获取状态分类树失败:', error)
+  }
+}
 
-const setupGanttConfig = () => {
-  if (ganttEventsAttached) return;
-
-  gantt.plugins({ tooltip: true });
-  gantt.config.xml_date = '%Y-%m-%d';
-  gantt.config.date_format = '%Y-%m-%d';
-  gantt.config.row_height = 36;
-  gantt.config.bar_height = 20;
-  gantt.config.columns = [
-    { name: 'text', label: '任务名称', width: 180, tree: true },
-    { name: 'start_date', label: '开始日期', align: 'center', width: 110 },
-    { name: 'end_date', label: '结束日期', align: 'center', width: 110 },
-    {
-      name: 'progress',
-      label: '进度',
-      align: 'center',
-      width: 80,
-      template: (task) => Math.round((task.progress || 0) * 100) + '%'
-    }
-  ];
-
-  gantt.templates.task_class = (start, end, task) => (isGanttTaskOverdue(task) ? 'gantt-warning' : '');
-  gantt.templates.tooltip_text = (start, end, task) => buildGanttTooltip(task);
-
-  gantt.attachEvent('onTaskClick', (id) => {
-    const item = gantt.getTask(id);
-    if (item.type === 'task') {
-      const task = taskList.value.find(t => t.id === item.taskId);
-      if (task) openTaskForm(task);
-    } else if (item.type === 'project') {
-      const phase = phaseList.value.find(p => p.id === item.phaseId);
-      if (phase) openPhaseForm(phase);
-    }
-    return true;
-  });
-
-  gantt.attachEvent('onAfterTaskUpdate', (id, item) => {
-    if (item.type === 'task') {
-      const task = taskList.value.find(t => t.id === item.taskId);
-      if (task) {
-        task.ksrq = formatGanttDate(item.start_date);
-        task.jsrq = formatGanttDate(item.end_date);
-        task.rwjd = Math.round(item.progress * 100);
-        ElMessage.success('任务日期已更新');
-      }
-    } else if (item.type === 'project') {
-      const phase = phaseList.value.find(p => p.id === item.phaseId);
-      if (phase) {
-        phase.ksrq = formatGanttDate(item.start_date);
-        phase.jsrq = formatGanttDate(item.end_date);
-        ElMessage.success('阶段日期已更新');
+// 监听年份列表变化，设置默认年份并执行查询
+watch(
+  () => allYears.value,
+  async (newYears) => {
+    if (newYears.length > 0 && !queryParams.reportyear) {
+      const curYear = new Date().getFullYear()
+      const hasCurrentYear = newYears.some(item => item.reportyear == curYear)
+      queryParams.reportyear = hasCurrentYear ? curYear : (newYears[0]?.reportyear || '')
+      // 设置默认年后执行查询
+      await getList()
+      // 数据加载完成后，等待 DOM 更新，再通过 treeRef 展开年份
+      await nextTick()
+      const targetNode = treeRef.value?.store?.getNode(`year_${queryParams.reportyear}`)
+      if (targetNode) {
+        targetNode.expand()
       }
     }
-    gantt.render();
-    return true;
-  });
+  },
+  { deep: true }
+)
 
-  ganttEventsAttached = true;
-};
+// 获取全部报送数据（数据服务方式，绕过 isList 限制）
+const getList = async () => {
+  loading.value = true
+  try {
+    const res = await request({
+      url: '/api/lc/data-service/jcxxtbjd_list_year',
+      method: 'post',
+      data: {reportyear: queryParams.reportyear}
+    })
+    allData.value = res.data || []
+    if (allData.value.length > 0) {
+      console.log('【数据服务】返回样例数据:', JSON.stringify(allData.value[0]))
+    }
+  } catch (error) {
+    console.error('获取报送数据失败:', error)
+  } finally {
+    loading.value = false
+  }
+}
 
-const initGantt = () => {
-  if (!ganttContainer.value) return;
-  setupGanttConfig();
+//已创建年份选项
+const yearOptions = computed(() => {
+  const years = allYears.value.map(item => item.reportyear)
+  return years.filter(y => y != null && y !== '').sort((a, b) => b - a)
+})
 
-  if (ganttInitialized && typeof gantt.destructor === 'function') {
-    gantt.destructor();
-    ganttInitialized = false;
+//年份选择器变更事件处理函数
+const handleYearChange = async () => {
+  await getList()
+  await nextTick()
+  const targetNode = treeRef.value?.store?.getNode(`year_${queryParams.reportyear}`)
+  if (targetNode) {
+    targetNode.expand()
+  }
+}
+
+// 右侧列表：根据查询条件过滤，默认排除"未开始"
+const filteredData = computed(() => {
+  // let list = allData.value.filter(item => {
+  //   const statusName = statusNameToId.value[item.category_id] || '未开始'
+  //   return statusName !== '未开始'
+  // })
+  let list = allData.value
+  if (queryParams.infotype) list = list.filter(item => item.infotype === queryParams.infotype)
+  if (queryParams.status) {
+    list = list.filter(item => {
+      const statusName = statusNameToId.value[item.category_id] || '未开始'
+      return statusName === queryParams.status
+    })
+  }
+  if (queryParams.title) list = list.filter(item => item.title && item.title.includes(queryParams.title))
+  return list
+})
+
+// 左侧导航树：直接使用记录本身的 status 展示
+const treeData = computed(() => {
+  const yearMap = new Map()
+  allData.value.forEach(item => {
+    const y = item.reportyear
+    if (y == null || y === '') return
+    if (!yearMap.has(y)) yearMap.set(y, [])
+    yearMap.get(y).push(item)
+  })
+  const nodes = []
+  yearOptions.value.forEach(year => {
+    if (year == null || year === '') return
+    const yearData = yearMap.get(year) || []
+    const children = TYPES.map(type => {
+      // 季度信息报送：展示为2级组节点，具体季度为3级子节点（默认不展开）
+      if (type === '季度信息报送') {
+        const quarterChildren = QUARTER_TYPES.map(qType => {
+          const record = yearData.find(r => r.infotype === qType)
+          // 通过 category_id 映射获取状态名称
+          const statusName = record ? (statusNameToId.value[record.category_id] || '未开始') : '未开始'
+          return {
+            id: `type_${year}_${qType}`,
+            label: qType,
+            type: 'type',
+            quarter: true,
+            status: statusName,
+            year: year,
+            reportType: qType,
+            recordId: record ? record.id : null
+          }
+        })
+        // 聚合状态：全部已完成→已完成；部分已开始→进行中；否则未开始
+        const statusList = quarterChildren.map(c => c.status)
+        const groupStatus = statusList.every(s => s === '已完成') ? '已完成'
+          : statusList.some(s => s !== '未开始') ? '进行中'
+          : '未开始'
+        return {
+          id: `type_${year}_季度信息报送`,
+          label: '季度信息报送',
+          type: 'quarter-group',
+          status: groupStatus,
+          year: year,
+          reportType: '季度信息报送',
+          recordId: null,
+          children: quarterChildren
+        }
+      }
+      const record = yearData.find(r => r.infotype === type)
+      // 通过 category_id 映射获取状态名称
+      const statusName = record ? (statusNameToId.value[record.category_id] || '未开始') : '未开始'
+      return {
+        id: `type_${year}_${type}`,
+        label: type,
+        type: 'type',
+        status: statusName,
+        year: year,
+        reportType: type,
+        recordId: record ? record.id : null
+      }
+    })
+    nodes.push({
+      id: 'year_' + year,
+      label: year + '年',
+      type: 'year',
+      year: year,
+      children: children
+    })
+  })
+  return nodes
+})
+
+// 判断某类型在某年度是否可点击
+const canClickType = (type, statusName, year) => {
+  if (statusName === '未开始') return false
+
+  const getRecordStatus = (t) => {
+    const r = allData.value.find(item => item.reportyear == year && item.infotype === t)
+    return r ? (statusNameToId.value[r.category_id] || '') : ''
   }
 
-  gantt.init(ganttContainer.value);
-  ganttInitialized = true;
-  refreshGantt();
-};
-
-const setTimeScale = (scale) => {
-  if (!ganttInitialized) return;
-  // dhtmlx-gantt v8+ 使用 config.scales；旧的 scale_unit/date_scale/subscales 在 v9 无效
-  switch (scale) {
-    case 'day':
-      gantt.config.scales = [
-        { unit: 'day', step: 1, format: '%m-%d' },
-        { unit: 'hour', step: 6, format: '%H' }
-      ];
-      break;
-    case 'month':
-      gantt.config.scales = [
-        { unit: 'month', step: 1, format: '%Y-%m' },
-        { unit: 'week', step: 1, format: '第%W周' }
-      ];
-      break;
-    case 'week':
+  switch (type) {
+    case '基础信息报送':
+      return true
+    case '年度改造计划报送':
+      return getRecordStatus('基础信息报送') === '已完成'
+    case '一季度信息报送':
+      return getRecordStatus('年度改造计划报送') === '已完成'
+    case '二季度信息报送':
+      return new Date().getMonth() > 2 // 3月31日之后
+    case '三季度信息报送':
+      return new Date().getMonth() > 5 // 6月30日之后
+    case '四季度信息报送':
+      return new Date().getMonth() > 8 // 9月30日之后
+    case '年度验收信息报送':
+      return getRecordStatus('四季度信息报送') === '已完成'
     default:
-      gantt.config.scales = [
-        { unit: 'week', step: 1, format: '第%W周' },
-        { unit: 'day', step: 1, format: '%m-%d' }
-      ];
-      break;
+      return true
   }
-  gantt.render();
-};
+}
 
-const changeTimeScale = (val) => {
-  setTimeScale(val || timeScale.value);
-};
-
-// ====== 右键菜单 ======
-const showGanttContextMenu = (e) => {
-  // 模拟右键菜单，使用el-dropdown或自定义菜单，简单实现用浏览器confirm
-  ElMessageBox.confirm('选择操作', '快捷菜单', {
-    distinguishCancelAndClose: true,
-    confirmButtonText: '新增阶段',
-    cancelButtonText: '新增任务'
-  }).then(() => {
-    openPhaseForm();
-  }).catch((action) => {
-    if (action === 'cancel') {
-      openTaskForm();
-    }
-  });
-};
-
-// ====== 甘特图操作 ======
-const refreshGantt = () => {
-  if (!ganttInitialized) {
-    initGantt();
-    return;
+const getStatusTagType = (status) => {
+  switch (status) {
+    case '已完成': return 'success'
+    case '进行中': return 'warning'
+    default: return 'info'
   }
-  gantt.clearAll();
-  gantt.parse({ data: buildGanttData() });
-  setTimeScale(timeScale.value);
-  gantt.setSizes();
-};
+}
 
-const exportImage = () => {
-  if (typeof gantt.exportToPNG === 'function') {
-    gantt.exportToPNG();
-    return;
+// 判断卡片列表中某条记录是否可编辑（根据当前日期）
+const canEditItem = (item) => {
+  const month = new Date().getMonth() + 1
+  if (item.infotype === '二季度信息报送') return month > 3  // 当前日期大于3月31日
+  if (item.infotype === '三季度信息报送') return month > 6  // 当前日期大于6月30日
+  if (item.infotype === '四季度信息报送') return month > 9  // 当前日期大于9月30日
+  return true
+}
+
+// 季度类型时间条件不满足时返回提示文本
+const getStatusHint = (item) => {
+  const month = new Date().getMonth() + 1
+  if (item.infotype === '二季度信息报送' && month <= 3) return '（4月1日起可报送）'
+  if (item.infotype === '三季度信息报送' && month <= 6) return '（7月1日起可报送）'
+  if (item.infotype === '四季度信息报送' && month <= 9) return '（10月1日起可报送）'
+  return ''
+}
+const getStatusText = (status) => status
+
+// 通过 category_id 获取状态名称
+const getStatusName = (categoryId) => {
+  return statusNameToId.value[categoryId] || '未开始'
+}
+
+const getFormPath = () => {
+  const path = `/dynamic/${tableName.value}/form`
+  const appId = sessionStorage.getItem('App-Id')
+  if (appId) {
+    const routePrefix = route.path.split('/')[1] || 'main'
+    return `/${routePrefix}/${appId}${path}`
   }
-  ElMessage.warning('图片导出需启用 dhtmlx-gantt 导出插件');
-};
+  return `/main${path}`
+}
 
-const exportPDF = () => {
-  if (typeof gantt.exportToPDF === 'function') {
-    gantt.exportToPDF();
-    return;
+const getAppPath = (path) => {
+  if (!path || typeof path !== 'string') return path
+
+  // 排除外链、门户、已包含前缀的路径
+  if (path.startsWith('http') || path.startsWith('//')) {
+    return path
   }
-  ElMessage.warning('PDF 导出需启用 dhtmlx-gantt 导出插件');
-};
 
-const toggleFullscreen = () => {
-  const el = ganttContainer.value;
-  if (el) {
-    if (!document.fullscreenElement) {
-      el.requestFullscreen();
-    } else {
-      document.exitFullscreen();
-    }
+  const appId = sessionStorage.getItem('App-Id')
+  if (appId && !path.startsWith('/app/')) {
+    // 确保路径以 / 开头
+    const normalizedPath = path.startsWith('/') ? path : '/' + path
+    return `/app/${appId}${normalizedPath}`
   }
-};
 
-// ====== 阶段列表 ======
-const phaseQuery = reactive({ title: '' });
-const phaseDialogVisible = ref(false);
-const phaseFormRef = ref(null);
-const phaseFormMode = ref('add');
-const phaseForm = reactive({
-  id: '',
-  title: '',
-  fzr: '',
-  ksrq: '',
-  jsrq: '',
-  zt: 0,
-  jdmb: '',
-  ssxm: projectId.value
-});
-const phaseRules = {
-  title: [{ required: true, message: '请输入阶段名称', trigger: 'blur' }],
-  fzr: [{ required: true, message: '请选择负责人', trigger: 'change' }],
-  ksrq: [{ required: true, message: '请选择开始日期', trigger: 'change' }],
-  jsrq: [{ required: true, message: '请选择结束日期', trigger: 'change' }]
-};
+  return path
+}
 
-const loadPhaseList = () => {
-  // 模拟数据已存在
-  ElMessage.success('阶段列表已刷新');
-};
-
-const resetPhaseQuery = () => {
-  phaseQuery.title = '';
-  loadPhaseList();
-};
-
-const openPhaseForm = (data) => {
-  if (data) {
-    phaseFormMode.value = 'edit';
-    Object.assign(phaseForm, {
-      id: data.id,
-      title: data.title,
-      fzr: data.fzr,
-      ksrq: data.ksrq,
-      jsrq: data.jsrq,
-      zt: data.zt || 0,
-      jdmb: data.jdmb || '',
-      ssxm: projectId.value
-    });
-  } else {
-    phaseFormMode.value = 'add';
-    Object.assign(phaseForm, {
-      id: '',
-      title: '',
-      fzr: '',
-      ksrq: '',
-      jsrq: '',
-      zt: 0,
-      jdmb: '',
-      ssxm: projectId.value
-    });
+const openWorkbench = (item, tab = '') => {
+  // 基础信息报送跳转到工作台页面
+  if (item.infotype === '基础信息报送') {
+    router.push(getAppPath(`/dynamic/323310373891608576/bxjgjcsjbsgzt_419_0?id=${item.id}`))
+    return
   }
-  phaseDialogVisible.value = true;
-};
-
-const handleEditPhase = () => {
-  if (phaseList.value.length === 0) {
-    ElMessage.warning('请先添加阶段');
-    return;
+  // 年度计划报送工作台
+  if (item.infotype === '年度改造计划报送') {
+    router.push(getAppPath(`/dynamic/323310373891608576/bxjgndgzjhbsgzt_3432_0?id=${item.id}`))
+    return
   }
-  // 编辑第一个阶段
-  openPhaseForm(phaseList.value[0]);
-};
-
-const handleDeletePhase = async () => {
-  if (phaseList.value.length === 0) {
-    ElMessage.warning('暂无阶段可删除');
-    return;
+  // 季度报送工作台
+  const quarterlyTypes = ['一季度信息报送', '二季度信息报送', '三季度信息报送', '四季度信息报送']
+  if (quarterlyTypes.includes(item.infotype)) {
+    router.push(getAppPath(`/dynamic/323310373891608576/bxjgxcxxjdbsgzt_4855_0?id=${item.id}`))
+    return
   }
-  try {
-    await ElMessageBox.confirm('确认删除该阶段？', '提示', { type: 'warning' });
-    phaseList.value.shift();
-    ElMessage.success('删除成功');
-    refreshGantt();
-  } catch (e) {}
-};
-
-const submitPhaseForm = async () => {
-  await phaseFormRef.value.validate();
-  if (phaseFormMode.value === 'add') {
-    const newPhase = {
-      id: Date.now(),
-      title: phaseForm.title,
-      fzr: phaseForm.fzr,
-      fzrName: phaseForm.fzr == 1 ? '张伟' : '李芳',
-      ksrq: phaseForm.ksrq,
-      jsrq: phaseForm.jsrq,
-      jdjd: 0,
-      zt: phaseForm.zt,
-      ssxm: projectId.value
-    };
-    phaseList.value.push(newPhase);
-    ElMessage.success('新增阶段成功');
-  } else {
-    const idx = phaseList.value.findIndex(p => p.id === phaseForm.id);
-    if (idx > -1) {
-      phaseList.value[idx] = { ...phaseList.value[idx], ...phaseForm };
-      ElMessage.success('修改阶段成功');
-    }
+  console.log(item)
+  // 年度验收信息报送
+  if (item.infotype === '年度验收信息报送') {
+    router.push(getAppPath(`/dynamic/323310373891608576/bxjgxcxxndysbsgzt_4182_0?id=${item.id}`))
+    return
   }
-  phaseDialogVisible.value = false;
-  refreshGantt();
-};
-
-const handlePhaseDialogClose = () => {
-  phaseDialogVisible.value = false;
-  loadPhaseList();
-  refreshGantt();
-};
-
-// ====== 任务列表 ======
-const taskQuery = reactive({ title: '' });
-const taskDialogVisible = ref(false);
-const taskFormRef = ref(null);
-const taskFormMode = ref('add');
-const taskForm = reactive({
-  id: '',
-  title: '',
-  ssjd: '',
-  fzr: '',
-  ksrq: '',
-  jsrq: '',
-  rwjd: 0,
-  ysgs: 0,
-  zt: 0,
-  ssxm: projectId.value
-});
-const taskRules = {
-  title: [{ required: true, message: '请输入任务名称', trigger: 'blur' }],
-  ssjd: [{ required: true, message: '请选择所属阶段', trigger: 'change' }],
-  fzr: [{ required: true, message: '请选择负责人', trigger: 'change' }],
-  ksrq: [{ required: true, message: '请选择开始日期', trigger: 'change' }],
-  jsrq: [{ required: true, message: '请选择结束日期', trigger: 'change' }]
-};
-
-const loadTaskList = () => {
-  ElMessage.success('任务列表已刷新');
-};
-
-const resetTaskQuery = () => {
-  taskQuery.title = '';
-  loadTaskList();
-};
-
-const openTaskForm = (data) => {
-  if (data) {
-    taskFormMode.value = 'edit';
-    Object.assign(taskForm, {
-      id: data.id,
-      title: data.title,
-      ssjd: data.ssjd,
-      fzr: data.fzr,
-      ksrq: data.ksrq,
-      jsrq: data.jsrq,
-      rwjd: data.rwjd || 0,
-      ysgs: data.ysgs || 0,
-      zt: data.zt || 0,
-      ssxm: projectId.value
-    });
-  } else {
-    taskFormMode.value = 'add';
-    Object.assign(taskForm, {
-      id: '',
-      title: '',
-      ssjd: '',
-      fzr: '',
-      ksrq: '',
-      jsrq: '',
-      rwjd: 0,
-      ysgs: 0,
-      zt: 0,
-      ssxm: projectId.value
-    });
-  }
-  taskDialogVisible.value = true;
-};
-
-const handleEditTask = () => {
-  if (taskList.value.length === 0) {
-    ElMessage.warning('请先添加任务');
-    return;
-  }
-  openTaskForm(taskList.value[0]);
-};
-
-const handleDeleteTask = async () => {
-  if (taskList.value.length === 0) {
-    ElMessage.warning('暂无任务可删除');
-    return;
-  }
-  try {
-    await ElMessageBox.confirm('确认删除该任务？', '提示', { type: 'warning' });
-    taskList.value.shift();
-    ElMessage.success('删除成功');
-    refreshGantt();
-  } catch (e) {}
-};
-
-const submitTaskForm = async () => {
-  await taskFormRef.value.validate();
-  if (taskFormMode.value === 'add') {
-    const newTask = {
-      id: Date.now(),
-      title: taskForm.title,
-      ssjd: taskForm.ssjd,
-      fzr: taskForm.fzr,
-      fzrName: taskForm.fzr == 1 ? '张伟' : '李芳',
-      ksrq: taskForm.ksrq,
-      jsrq: taskForm.jsrq,
-      rwjd: taskForm.rwjd,
-      ysgs: taskForm.ysgs,
-      zt: taskForm.zt,
-      ssxm: projectId.value
-    };
-    taskList.value.push(newTask);
-    ElMessage.success('新增任务成功');
-  } else {
-    const idx = taskList.value.findIndex(t => t.id === taskForm.id);
-    if (idx > -1) {
-      taskList.value[idx] = { ...taskList.value[idx], ...taskForm };
-      ElMessage.success('修改任务成功');
-    }
-  }
-  taskDialogVisible.value = false;
-  refreshGantt();
-};
-
-const handleTaskDialogClose = () => {
-  taskDialogVisible.value = false;
-  loadTaskList();
-  refreshGantt();
-};
-
-// ====== 高级查询 ======
-const applyAdvancedQuery = () => {
-  showAdvancedDrawer.value = false;
-  // 应用高级查询过滤
-  ElMessage.success('高级查询已应用');
-  refreshGantt();
-};
-
-const resetAdvancedQuery = () => {
-  Object.assign(advancedQuery, { title: '', yxj: '', fxdj: '', fzr: '' });
-};
-
-// ====== 任务详情跳转 ======
-const goTaskDetail = (taskId) => {
+  // 其他类型走通用表单页面
+  const formPath = getFormPath()
   router.push({
-    path: '/task/detail',
-    query: { id: taskId, noLayout: 1 }
-  });
-};
-
-// ====== 页签切换 ======
-const handleTabClick = (tab) => {
-  if (tab.paneName === 'gantt') {
-    nextTick(() => initGantt());
-  }
-};
-
-watch(activeTab, (tab) => {
-  if (tab === 'gantt') {
-    nextTick(() => initGantt());
-  }
-});
-
-// ====== 生命周期 ======
-onMounted(() => {
-  mockGanttData();
-  nextTick(() => {
-    if (activeTab.value === 'gantt') {
-      initGantt();
+    path: formPath,
+    query: {
+      id: item.id,
+      noLayout: 1,
+      tab: tab || undefined
     }
-  });
-});
+  })
+}
 
-onUnmounted(() => {
-  if (ganttInitialized && typeof gantt.destructor === 'function') {
-    gantt.destructor();
-    ganttInitialized = false;
+// 左侧树卡片点击
+const onCardClick = async (data, node) => {
+  if (data.type === 'year') {
+    if (node.expanded) {
+      node.collapse()
+    } else {
+      const yearChanged = data.year != queryParams.reportyear
+      queryParams.reportyear = data.year
+      // 年份不同才重新加载数据
+      if (yearChanged) {
+        await getList()
+      }
+      // 等待 DOM 更新后，从新树中获取节点并展开
+      await nextTick()
+      const targetNode = treeRef.value?.store?.getNode(data.id)
+      if (targetNode) {
+        targetNode.expand()
+      }
+      // 收起其他年份
+      const rootChildren = treeRef.value?.store?.root?.children
+      if (rootChildren) {
+        rootChildren.forEach(child => {
+          if (child.key !== data.id && child.expanded) {
+            child.collapse()
+          }
+        })
+      }
+    }
+  } else if (data.type === 'quarter-group') {
+    // 季度组节点：点击切换展开/收起（默认不展开），不改变右侧筛选条件
+    if (node.expanded) {
+      node.collapse()
+    } else {
+      node.expand()
+    }
+  } else {
+    currentNodeKey.value = data.id
+    const yearChanged = data.year != queryParams.reportyear
+    queryParams.reportyear = data.year
+    queryParams.infotype = data.reportType
+    // 年份不同才刷新右侧列表数据
+    if (yearChanged) {
+      await getList()
+    }
   }
-});
+}
 
-// ====== 关闭弹窗统一刷新 ======
-const showDetailDialog = ref(false);
-// 详情弹窗关闭时刷新
-watch(showDetailDialog, (val) => {
-  if (!val) {
-    // 刷新概要数据
-    ElMessage.info('数据已刷新');
-  }
-});
+const handleSearch = () => {
+  // 不需要分页，直接触发过滤
+}
 
-// 导出的图片/PDF功能使用gantt内置
+const handleReset = () => {
+  queryParams.infotype = ''
+  queryParams.status = ''
+  queryParams.title = ''
+  currentNodeKey.value = null
+}
+
 
 </script>
 
 <style scoped>
-.gantt-workbench {
+.portal-container {
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+  background: #f0f2f5;
+}
+.left-panel {
+  width: 260px;
+  background: #fff;
+  border-right: 1px solid #e8e8e8;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  background: #f5f7fa;
   overflow: hidden;
 }
-
-/* 顶部概要 */
-.project-summary {
-  height: 90px;
-  background: linear-gradient(135deg, #ffffff 0%, #f0f4ff 100%);
-  padding: 12px 24px;
-  border-bottom: 1px solid #e4e7ed;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-.summary-row {
+.panel-title {
   display: flex;
   align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-.summary-row.compact {
-  margin-top: 6px;
-  gap: 30px;
-}
-.project-title {
-  font-size: 20px;
-  font-weight: 600;
-  color: #1d2129;
-  margin: 0;
-  flex: 1;
-}
-.summary-item {
+  padding: 10px 16px;
+  background: linear-gradient(135deg, #e6f7ff 0%, #f0f5ff 100%);
+  border-bottom: 1px solid #e8e8e8;
   font-size: 14px;
-  color: #4e5969;
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  color: #666;
 }
-.summary-item label {
-  font-weight: 500;
-  color: #86909c;
+.panel-title i {
+  font-size: 14px;
+  color: #409eff;
+  margin-right: 6px;
 }
-.summary-item .el-progress {
-  width: 120px;
-  display: inline-block;
-}
-
-/* 主布局 */
-.main-layout {
-  display: flex;
+.panel-title .title-text {
   flex: 1;
-  overflow: hidden;
+  font-weight: 600;
 }
-
-/* 左侧导航 */
-.left-nav {
-  width: 25%;
-  min-width: 260px;
-  background: #ffffff;
-  border-right: 1px solid #e4e7ed;
-  overflow-y: auto;
-  padding: 12px 0;
+.panel-title .title-more {
+  color: #999;
+  font-size: 12px;
+  cursor: pointer;
 }
-.nav-card {
-  height: 100%;
-}
-.nav-tabs {
-  height: 100%;
-}
-.nav-tabs :deep(.el-tabs__header) {
-  margin: 0 12px 0 0;
-}
-.nav-tabs :deep(.el-tabs__content) {
-  padding: 12px 16px;
-}
-.tab-badge {
-  margin-left: 4px;
-}
-.quick-filter {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 8px;
-}
-.quick-filter .el-input,
-.quick-filter .el-select {
-  width: 100%;
-}
-
-/* 右侧内容 */
-.right-content {
-  flex: 1;
-  overflow: hidden;
-  background: #f5f7fa;
-  padding: 12px 16px;
-}
-.gantt-container,
-.phase-list-container,
-.task-list-container {
-  width: 100%;
-  height: 100%;
-  background: #ffffff;
-  border-radius: 8px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-/* 甘特图工具栏 */
-.gantt-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
-  background: #fafafa;
-  border-bottom: 1px solid #e4e7ed;
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-.gantt-chart {
-  flex: 1;
-  min-height: 0;
-  position: relative;
-}
-.gantt-chart :deep(.gantt-task-content) {
-  border-radius: 4px;
-}
-.gantt-chart :deep(.gantt-warning) .gantt-task-content {
-  background: #f56c6c !important;
-  animation: blinkWarning 1s ease-in-out infinite;
-}
-@keyframes blinkWarning {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
-}
-
-/* 阶段卡片 */
-.phase-cards {
+.tree-wrapper {
   flex: 1;
   overflow-y: auto;
-  padding: 12px;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-  align-content: start;
+  padding: 8px 10px;
 }
-.phase-card {
+
+::v-deep .el-tree-node {
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+::v-deep .el-tree-node__content {
+  height: auto !important;
+  line-height: normal !important;
+  padding-left: 0 !important;
+  background: none !important;
   margin-bottom: 0;
 }
-.phase-card-header {
+::v-deep .el-tree-node__children {
+  padding-left: 0 !important;
+  margin-left: 0 !important;
+}
+::v-deep .el-tree-node__expand-icon {
+  display: none !important;
+}
+
+.tree-year-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f0f5ff;
+  border-radius: 8px;
+  padding: 0 16px;
+  height: 60px;
+  margin-bottom: 8px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+  cursor: pointer;
+  transition: all 0.25s;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+}
+.tree-year-card:hover {
+  background: #dbeafe;
+  box-shadow: 0 4px 12px rgba(64,158,255,0.15);
+  border-color: #409eff;
+  transform: translateY(-1px);
+}
+.tree-year-card.is-expanded {
+  background: #d4e4ff;
+  border-color: #409eff;
+  box-shadow: 0 2px 8px rgba(64,158,255,0.12);
+}
+.year-content {
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+}
+.year-content i {
+  margin-right: 10px;
+  color: #409eff;
+  font-size: 16px;
+}
+.expand-icon {
+  color: #606266;
+  font-size: 14px;
+  transition: transform 0.3s;
+}
+
+.tree-type-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 0 16px;
+  height: 50px;
+  margin-bottom: 8px;
+  margin-left: 0 !important;
+  border: 1px solid #e4e7ed;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+  cursor: pointer;
+  transition: all 0.25s;
+  width: 100%;
+  box-sizing: border-box;
+}
+.tree-type-card:hover {
+  background: #eef4ff;
+  border-color: #409eff;
+  box-shadow: 0 4px 12px rgba(64,158,255,0.12);
+  transform: translateY(-1px);
+}
+.tree-type-card.is-current {
+  background: #dbeafe;
+  border-color: #409eff;
+  box-shadow: 0 0 0 2px rgba(64,158,255,0.25);
+}
+.tree-type-card.is-expanded {
+  background: #eef4ff;
+  border-color: #409eff;
+}
+.tree-quarter-card {
+  margin-left: 20px !important;
+  width: auto !important;
+}
+.tree-type-card.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.tree-type-card.is-disabled:hover {
+  background: #ffffff;
+  border-color: #e4e7ed;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+  opacity: 0.5;
+  transform: none;
+}
+.type-name {
+  font-weight: 600;
+  font-size: 13px;
+  color: #303133;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-tag {
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
+.right-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 16px;
+  background: #f0f2f5;
+}
+.search-area {
+  background: #fff;
+  padding: 16px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.search-form {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.search-form .el-form-item {
+  margin-right: 16px;
+  margin-bottom: 0;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.search-form .el-form-item:last-child {
+  margin-right: 0;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.list-area {
+  flex: 1;
+  background: #fff;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.list-area .panel-title {
+  border-radius: 8px 8px 0 0;
+}
+.card-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 16px;
+}
+.report-card {
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  transition: box-shadow 0.2s;
+}
+.report-card:hover {
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+.card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
-.phase-card-body p {
-  margin: 4px 0;
-  font-size: 13px;
-  color: #4e5969;
-}
-.phase-card-body label {
-  color: #86909c;
-}
-
-/* 列表工具栏 */
-.list-toolbar {
+.report-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #303133;
+  cursor: pointer;
+}
+.report-title:hover {
+  color: #409eff;
+}
+.report-title i {
+  margin-right: 6px;
+  color: #409eff;
+}
+.header-actions {
+  display: flex;
+  gap: 6px;
+}
+.card-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 20px;
+  margin-bottom: 10px;
+}
+.field-item {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+}
+.field-label {
+  color: #909399;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+.field-value {
+  color: #303133;
+}
+.pagination-wrapper {
   padding: 8px 16px;
-  background: #fafafa;
-  border-bottom: 1px solid #e4e7ed;
-  flex-shrink: 0;
-  flex-wrap: wrap;
+  border-top: 1px solid #ebeef5;
+  display: flex;
+  justify-content: flex-end;
 }
-
-/* 任务表格 */
-.task-list-container .el-table {
-  flex: 1;
+.empty-tip {
+  text-align: center;
+  color: #999;
+  padding: 40px 0;
 }
-
-/* 滚动条 */
-.left-nav::-webkit-scrollbar,
-.phase-cards::-webkit-scrollbar {
-  width: 6px;
-}
-.left-nav::-webkit-scrollbar-thumb,
-.phase-cards::-webkit-scrollbar-thumb {
-  background: #c0c4cc;
-  border-radius: 3px;
-}
-
-/* 响应式 */
-@media (max-width: 768px) {
-  .left-nav {
-    width: 100%;
-    min-width: auto;
-    border-right: none;
-    border-bottom: 1px solid #e4e7ed;
-    max-height: 300px;
-  }
-  .main-layout {
-    flex-direction: column;
-  }
-  .project-summary {
-    height: auto;
-    padding: 8px 12px;
-  }
-  .summary-row.compact {
-    gap: 10px;
-  }
+.status-hint {
+  font-size: 12px;
+  color: #909399;
+  margin-left: 4px;
 }
 </style>
-
-<!-- 全局样式补充 -->
 <style>
-.gantt-chart .gantt_task_progress {
-  background: #409eff;
-}
-.gantt-chart .gantt_task_content {
-  font-size: 12px;
-}
-.gantt-chart .gantt-warning .gantt_task_content::before {
-  content: '⚠️ ';
+.app-main {
+  padding-bottom: 0 !important;
 }
 </style>

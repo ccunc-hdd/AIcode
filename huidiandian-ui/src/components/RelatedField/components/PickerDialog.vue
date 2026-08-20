@@ -1,11 +1,11 @@
 <template>
   <div class="picker-container" :class="{ 'has-sidebar': ['multiple', 'select', 'multi_module', 'part_fill'].includes(currentDialogType) }">
     <div class="picker-main">
-      <div class="search-panel-complex" v-if="searchColumns.length > 0">
+      <div class="search-panel-complex" v-if="searchColumns.length > 0 || canAdd">
         <div class="dynamic-search-form">
-          <div 
-            v-for="col in searchColumns" 
-            :key="col.columnName" 
+          <div
+            v-for="col in visibleSearchColumns"
+            :key="col.columnName"
             class="custom-form-item"
           >
             <div class="custom-form-content">
@@ -56,14 +56,20 @@
               />
             </div>
           </div>
-          
-          <div class="custom-form-item actions" v-if="searchColumns.length > 0">
-            <el-button type="primary" @click="handleQuery"><el-icon><Search /></el-icon> 搜索</el-button>
-            <el-button @click="resetQuery"><el-icon><Refresh /></el-icon> 重置</el-button>
+
+          <div class="custom-form-item actions">
+            <template v-if="searchColumns.length > 0">
+              <el-button type="primary" @click="handleQuery"><el-icon><Search /></el-icon> 搜索</el-button>
+              <el-button @click="resetQuery"><el-icon><Refresh /></el-icon> 重置</el-button>
+              <el-button v-if="hasAdvancedQuery" :icon="Operation" @click="toggleAdvancedQuery">
+                {{ showAdvancedQuery ? '收起' : '高级查询' }}
+              </el-button>
+            </template>
+            <el-button v-if="canAdd" type="primary" plain :icon="Plus" @click="openAddDialog">添加</el-button>
           </div>
         </div>
       </div>
-      
+
       <el-table
         ref="tableRef"
         :data="dataList"
@@ -160,13 +166,34 @@
        </div>
     </div>
   </div>
+
+  <!-- 关联模块添加页 -->
+  <el-dialog
+    v-model="addDialogVisible"
+    title="添加"
+    width="80%"
+    append-to-body
+    destroy-on-close
+    class="picker-add-dialog"
+    :show-close="true"
+  >
+    <DynamicRenderer
+      v-if="addDialogVisible && relateFormPath"
+      :path="relateFormPath"
+      mode="add"
+      :id="null"
+      @success="handleAddSuccess"
+    />
+  </el-dialog>
 </template>
 
 <script setup>
-import { ref, watch, computed } from 'vue';
-import { Search, Refresh, Close } from '@element-plus/icons-vue';
+import { ref, watch, computed, onMounted } from 'vue';
+import { Search, Refresh, Close, Plus, Operation } from '@element-plus/icons-vue';
 import { listRelateData } from "@/api/lowCode/data";
+import { getCurrentUserPermission } from "@/api/lowCode/modelRole";
 import { parseTime } from "@/utils/huidiandian";
+import DynamicRenderer from "@/components/lowCode/DynamicRenderer.vue";
 import { getRowName } from '../utils/index';
 import { getDictLabel } from '../utils/dict';
 
@@ -202,6 +229,26 @@ const queryParams = ref({
   ...(props.extraConfig?.queryParams || {})
 });
 
+const showAdvancedQuery = ref(false);
+const canAdd = ref(false);
+const addDialogVisible = ref(false);
+
+const hasAdvancedQuery = computed(() => (props.searchColumns || []).length > 1);
+const visibleSearchColumns = computed(() => {
+  const cols = props.searchColumns || [];
+  if (!cols.length) return [];
+  if (showAdvancedQuery.value) return cols;
+  return cols.slice(0, 1);
+});
+
+const relateFormPath = computed(() => {
+  const table = props.columnConfig?.relate;
+  if (!table) return '';
+  const appId = sessionStorage.getItem('App-Id');
+  const path = `/dynamic/${table}/form`;
+  return appId ? `/app/${appId}${path}` : path;
+});
+
 // v-model computed for two-way binding with parent (selectedRows)
 const selectedRows = computed({
   get: () => props.modelValue,
@@ -216,6 +263,39 @@ const selectedRowsWithNames = computed(() => {
     };
   });
 });
+
+function toggleAdvancedQuery() {
+  showAdvancedQuery.value = !showAdvancedQuery.value;
+}
+
+async function loadRelatePermission() {
+  const modelId = props.columnConfig?.relateTableId;
+  if (!modelId) {
+    canAdd.value = false;
+    return;
+  }
+  try {
+    const res = await getCurrentUserPermission(modelId);
+    if (res.code === 200 && res.data) {
+      canAdd.value = Number(res.data.canAdd) === 1;
+    } else {
+      canAdd.value = false;
+    }
+  } catch (e) {
+    canAdd.value = false;
+  }
+}
+
+function openAddDialog() {
+  if (!canAdd.value || !relateFormPath.value) return;
+  addDialogVisible.value = true;
+}
+
+function handleAddSuccess() {
+  addDialogVisible.value = false;
+  queryParams.value.pageNum = 1;
+  handleQuery();
+}
 
 /** 列表查询逻辑 */
 async function handleQuery() {
@@ -258,6 +338,7 @@ function resetQuery() {
         pageSize: 10,
         ...(props.extraConfig?.queryParams || {})
     };
+    showAdvancedQuery.value = false;
     handleQuery();
 }
 
@@ -300,9 +381,18 @@ function clearAllSelections() {
   }
 }
 
+watch(() => props.columnConfig?.relateTableId, () => {
+  loadRelatePermission();
+}, { immediate: true });
+
+onMounted(() => {
+  loadRelatePermission();
+});
+
 // 暴露方法给父组件在打开弹窗时调用
 defineExpose({
   loadData: async () => {
+    await loadRelatePermission();
     await handleQuery();
     setTimeout(() => {
         if (['multiple', 'select', 'multi_module', 'part_fill'].includes(props.currentDialogType) && tableRef.value) {
