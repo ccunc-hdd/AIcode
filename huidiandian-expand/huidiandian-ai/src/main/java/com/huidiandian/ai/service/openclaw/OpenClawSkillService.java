@@ -57,7 +57,7 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 
 /**
- * 本机 OpenClaw（龙虾）技能执行服务（独立实现，不复用 SkillRunService / StaticToDynamicPipeline）。
+ * 本机 OpenClaw（龙虾）技能执行服务。
  *
  * <p>「AI 静态转动态（OpenClaw）」入口：前端点击按钮后，将当前页面（模板 ID + 源码）
  * 提交到本机 OpenClaw，由 OpenClaw 智能体在项目工作区中按

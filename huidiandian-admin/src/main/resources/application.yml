@@ -298,12 +298,12 @@ warm-flow:
   # 是否显示流程图顶部文字，默认为true：显示
   top-text-show: true
 
-# AI Agent（Claude Code CLI 工作容器 + 独立 Redis）
+# AI Agent（Claude Code CLI 工作容器 + 1Panel Redis）
 agent:
   redis:
     host: ${AGENT_REDIS_HOST:localhost}
-    port: ${AGENT_REDIS_PORT:6380}
-    # 与 deploy/ai-agent/.env 的 AGENT_REDIS_PASSWORD 一致
+    port: ${AGENT_REDIS_PORT:6379}
+    # 与 1Panel Redis 密码 / deploy/ai-agent/.env 的 AGENT_REDIS_PASSWORD 一致
     password: ${AGENT_REDIS_PASSWORD:}
     database: 0
   internal:

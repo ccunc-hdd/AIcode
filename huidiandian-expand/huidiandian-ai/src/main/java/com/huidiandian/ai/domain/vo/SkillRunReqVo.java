@@ -1,11 +1,10 @@
 package com.huidiandian.ai.domain.vo;
 
 /**
- * 技能点执行（按 SKILL.md 调用 DeepSeek 逐步完善页面）请求参数 VO
+ * OpenClaw 技能执行请求参数 VO
  *
- * <p>独立于 {@code StaticToDynamicPipeline} 的轻量实现入口：前端点击按钮后，
- * 将当前页面（模板 ID + 源码）提交给后端，后端按技能点步骤逐步生成数据服务、
- * 改造前端源码并落库保存，全程 SSE 实时汇报进度、支持手动结束。</p>
+ * <p>前端将当前页面（模板 ID + 源码）提交给 {@code /ai/openclaw/run}，
+ * 由本机 OpenClaw 按 SKILL.md 执行改造，全程 SSE 实时汇报进度。</p>
  *
  * @author huidiandian
  */

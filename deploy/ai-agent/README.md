@@ -1,8 +1,8 @@
-# AI Agent 部署（LiteLLM + Redis）
+# AI Agent 部署（LiteLLM + 1Panel Redis）
 
 本目录为仓库内的部署产物，对应方案文档 `doc/server_ai_agent_deploy_plan.md`。生产环境可将本目录内容拷贝至服务器（如 `/opt/ai-agent`）后部署。
 
-Compose 只常驻 LiteLLM 和 Agent 专用 Redis。Claude Code 工作镜像单独构建，由 Java 为每轮任务通过 `docker run --rm` 创建一次性容器，不通过 Compose 常驻。
+Compose 只常驻 LiteLLM。Redis 使用 1Panel 自带实例，由 Java 通过 `AGENT_REDIS_*` 直连。Claude Code 工作镜像单独构建，由 Java 为每轮任务通过 `docker run --rm` 创建一次性容器，不通过 Compose 常驻。
 
 ## 联网环境部署
 
@@ -16,7 +16,8 @@ cp .env.example .env
 # 2. 构建工作容器镜像
 docker build -t claude-code-worker:latest ./claude-code
 
-# 3. 启动两个常驻服务并创建会话命名卷
+# 3. 确认 1Panel Redis 已启动，并在 .env 填好 AGENT_REDIS_HOST/PORT/PASSWORD
+# 4. 启动 LiteLLM 并创建会话命名卷
 docker compose up -d
 ```
 
@@ -52,7 +53,7 @@ docker run --rm \
 
 - `.env.example` 只提供占位符。真实 `.env` 必须仅存在于部署环境，限制文件读取权限，不得提交、打包进镜像或写入日志。
 - `LITELLM_MASTER_KEY` 必须与任务容器使用的 `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 一致。
-- `REDIS_PASSWORD` 供 Compose Redis 启动使用，`AGENT_REDIS_PASSWORD` 供 Java Agent 连接使用；部署时两者必须设置为同一个 secret。
+- `AGENT_REDIS_HOST` / `AGENT_REDIS_PORT` / `AGENT_REDIS_PASSWORD` 必须指向 1Panel Redis 实际对外地址与密码。
 - `AGENT_INTERNAL_TOKEN` 必须是随机高强度令牌，并与 Java 的 `agent.internal.token` 一致；内部回调接口还必须在网关侧仅允许任务容器网段访问，见下节。
 - 数据库账号必须为专用可写账号：按目标库授予读取表结构所需权限，写权限仅收敛到 `sys_lc_page_source`、`sys_lc_data_service`、`sys_lc_component` 等低代码元数据表，不授予 `DROP`、`ALTER`、`GRANT`。
 - Java 进程必须可读源码模板、可读写 `AGENT_WORKSPACE_ROOT`，并具备调用 Docker 的权限。工作区应在任务结束后清理。
@@ -94,11 +95,10 @@ curl -i -X POST https://<对外域名>/api/agent/internal/ask   # 期望 403
 cd deploy/ai-agent   # 或 /opt/ai-agent
 
 docker build -t claude-code-worker:latest ./claude-code
-docker compose pull litellm redis
+docker compose pull litellm
 
 docker save \
   ghcr.io/berriai/litellm:main-latest \
-  redis:7-alpine \
   claude-code-worker:latest \
   -o ai-agent-images.tar
 
@@ -132,8 +132,8 @@ curl http://localhost:4000/health/liveliness               # LiteLLM（/health �
 docker run --rm claude-code-worker:latest claude --version
 docker run --rm claude-code-worker:latest python3 -c "import pymysql; print(pymysql.__version__)"
 docker run --rm claude-code-worker:latest python3 -c "import requests; print(requests.__version__)"
-# Redis（需与 .env 中 REDIS_PASSWORD 一致）
-docker exec redis-agent redis-cli --no-auth-warning -a "$REDIS_PASSWORD" ping
+# Redis（1Panel 实例；密码与 .env 中 AGENT_REDIS_PASSWORD 一致）
+redis-cli -h "$AGENT_REDIS_HOST" -p "$AGENT_REDIS_PORT" --no-auth-warning -a "$AGENT_REDIS_PASSWORD" ping
 ```
 
 模型路由和数据库读写验证会使用真实密钥并访问外部系统，只能在准备好受控测试凭据后执行；未通过前不得上线。
@@ -151,7 +151,7 @@ docker exec redis-agent redis-cli --no-auth-warning -a "$REDIS_PASSWORD" ping
 
 ## 目录说明
 
-- `docker-compose.yml`：LiteLLM、Redis（宿主机端口 6380）和 `claude_sessions` 命名卷。
+- `docker-compose.yml`：LiteLLM 与 `claude_sessions` 命名卷（Redis 由 1Panel 提供）。
 - `config/litellm_config.yaml`：LiteLLM 官方模型 ID 与代理重试配置。
 - `.env.example`：仅含占位符的环境变量模板。
 - `claude-code/Dockerfile`：一次性工作容器镜像。

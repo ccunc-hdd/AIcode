@@ -19,7 +19,7 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.enums.LimitType;
 
 /**
- * 本机 OpenClaw（龙虾）技能执行控制器（独立实现，不复用 SkillRunController）。
+ * 本机 OpenClaw（龙虾）技能执行控制器。
  *
  * <p>前端点击「AI 静态转动态（OpenClaw）」按钮后调用 {@code /ai/openclaw/run}，
  * 后端请求本机 OpenClaw 智能体，在项目中按 lowcode-static-to-dynamic SKILL.md

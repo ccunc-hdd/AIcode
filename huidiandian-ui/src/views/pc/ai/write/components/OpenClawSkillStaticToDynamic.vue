@@ -87,7 +87,7 @@
             </el-collapse-item>
             <el-collapse-item title="修改清单（数据服务 + 页面改造点 + 落库 SQL）" name="changeList" v-if="changeVisible">
               <el-alert type="success" show-icon :closable="false" style="margin: 8px 0;"
-                :title="'落库目标数据库：' + (changeDbName || '—') + '，数据服务绑定当前页面（pageId=' + changePageId + '），落库 SQL 已由 OpenClaw 自动执行并清理缓存'" />
+                :title="'落库目标数据库：' + (changeDbName || '—') + '，数据服务绑定当前页面（pageId=' + changePageId + '），落库 SQL 已自动执行并清理缓存'" />
               <div v-for="(svc, idx) in changeServices" :key="idx" class="openclaw-svc-line">
                 <div class="openclaw-svc-code">{{ svc.code }}（{{ svc.name }}）[{{ svc.type }}]</div>
                 <div class="openclaw-svc-purpose">{{ svc.purpose }}</div>
@@ -192,7 +192,7 @@ const currentRound = computed(() => {
 });
 /** 弹窗标题（区分执行模式与进度阶段） */
 const dialogTitle = computed(() => {
-  const base = mode.value === 'continue' ? 'AI 继续优化（OpenClaw）' : 'AI 静态转动态（OpenClaw）';
+  const base = mode.value === 'continue' ? 'AI 继续优化' : 'AI 静态转动态';
   return started.value ? base + ' 执行进度' : base;
 });
 /** 进度弹窗 */
@@ -201,11 +201,11 @@ const dialogOpen = ref(false);
 const started = ref(false);
 /** 待开始确认界面的执行流程说明 */
 const startSteps = [
-  '任务准备：保存页面并生成 OpenClaw 任务文件（含目标数据库连接信息）',
-  'OpenClaw 按 SKILL.md 分析页面静态数据点',
+  '任务准备：保存页面并生成任务文件（含目标数据库连接信息）',
+  '按 SKILL.md 分析页面静态数据点',
   '数据服务设计：设计接口与自定义 SQL',
   '前端改造：将静态数据绑定为动态接口',
-  '自动落库：OpenClaw 直接执行数据服务落库 SQL 并清理缓存',
+  '自动落库： 直接执行数据服务落库 SQL 并清理缓存',
   '返回调整后的页面源码与修改清单'
 ];
 const percentage = ref(0);

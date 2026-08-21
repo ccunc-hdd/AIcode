@@ -67,24 +67,9 @@ public final class LowcodeAgentConstants {
 
     public static final String WRITE_W1_PLACEHOLDER = "[请在此处粘贴步骤W1编排方案]";
 
-    // ==================== 静态转动态 convert 错误码（SSE / HTTP）====================
-
-    public static final String CODE_DUPLICATE_SESSION = "DUPLICATE_SESSION";
-    public static final String CODE_TOO_MANY_PENDING = "TOO_MANY_PENDING";
-    public static final String CODE_CONFIRM_TIMEOUT = "CONFIRM_TIMEOUT";
-    public static final String CODE_SESSION_NOT_FOUND = "SESSION_NOT_FOUND";
-    public static final String CODE_MISSING_MAPPING = "MISSING_MAPPING";
-    public static final String CODE_INVALID_SOURCE_DECISION = "INVALID_SOURCE_DECISION";
-    public static final String CODE_MODE_PIPELINE_MISMATCH = "MODE_PIPELINE_MISMATCH";
-    public static final String CODE_CONFIRM_ALREADY_SUBMITTED = "CONFIRM_ALREADY_SUBMITTED";
-    public static final String CODE_SQL_VALIDATE_FAILED = "SQL_VALIDATE_FAILED";
-    public static final String CODE_VUE_BUILD_FAILED = "VUE_BUILD_FAILED";
-    public static final String CODE_VERSION_CONFLICT = "VERSION_CONFLICT";
-    public static final String CODE_COMMIT_FAILED = "COMMIT_FAILED";
-
     /** 流水线类型：一键编写 */
     public static final String PIPELINE_TYPE_WRITE = "write";
 
-    /** 流水线类型：静态转动态 */
+    /** 流水线类型：静态转动态（会话管理兼容保留） */
     public static final String PIPELINE_TYPE_CONVERT = "convert";
 }
