@@ -41,6 +41,7 @@ import com.huidiandian.ai.domain.vo.SkillRunReqVo;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.enums.DataSourceType;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
@@ -732,8 +733,16 @@ public class OpenClawSkillService {
         if (entry != null && now - entry.loadTime < APP_CONN_CACHE_TTL_MILLIS) {
             return entry.app;
         }
-        // 缓存未命中或已过期：从 sys_app 表（Redis 缓存）加载，并写回内存缓存
-        SysApp app = sysAppService.selectSysAppByAppKey(appKey);
+        // 缓存未命中或已过期：从 sys_app 表（Redis 缓存）加载，并写回内存缓存。
+        // sys_app 为平台注册表仅存在于主库，而 openclaw 线程可能被 MultiAppTaskDecorator 传播了
+        // 子应用数据源上下文（appKey），查询前必须切回主库，否则会打到子应用库报表不存在
+        SysApp app;
+        DynamicDataSourceContextHolder.push(DataSourceType.MASTER.name());
+        try {
+            app = sysAppService.selectSysAppByAppKey(appKey);
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
         if (app != null) {
             appConnCache.put(appKey, new AppConnEntry(app, now));
         } else {
