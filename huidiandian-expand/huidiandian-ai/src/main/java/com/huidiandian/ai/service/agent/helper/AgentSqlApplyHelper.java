@@ -70,7 +70,7 @@ public class AgentSqlApplyHelper {
      * @param pageId    页面主键，供 UPDATE WHERE id
      */
     public int applyRequired(String appKey, String pageCode, String taskId, String skillCode, Long pageId) {
-        if (AgentPromptMetadataHelper.SKILL_ONLINE_WRITE.equals(skillCode)) {
+        if (AgentPromptMetadataHelper.isOnlinePageSkill(skillCode)) {
             return applyOnlineWrite(appKey, pageCode, taskId, pageId);
         }
         return applySqlFileRequired(appKey, pageCode, taskId);

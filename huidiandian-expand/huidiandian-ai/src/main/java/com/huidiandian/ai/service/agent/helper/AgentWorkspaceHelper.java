@@ -1,6 +1,7 @@
 package com.huidiandian.ai.service.agent.helper;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -8,6 +9,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -42,15 +44,26 @@ public class AgentWorkspaceHelper {
             ".scratch",
             "logs");
 
-    /** 在线一键编写按需复制的相对路径（相对源码根） */
-    private static final List<String> SLIM_PATHS = List.of(
-            ".agent/skills/vue-one-click-write-online",
+    /**
+     * docker/Windows 命令行长度有限，超长提示词改走工作区文件。
+     */
+    public static final int MAX_CLI_PROMPT_CHARS = 8000;
+
+    /** 在线页面类任务共用的精简路径 */
+    private static final List<String> SLIM_COMMON = List.of(
             "CLAUDE.md",
             "AGENTS.md",
             ".claude/CLAUDE.md",
             ".claude/rules",
-            "huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js",
+            "huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js");
+
+    private static final List<String> SLIM_WRITE_EXTRA = List.of(
+            ".agent/skills/vue-one-click-write-online",
             "huidiandian-ui/src/api");
+
+    private static final List<String> SLIM_OPTIMIZE_EXTRA = List.of(
+            ".agent/skills/vue-page-optimize-online",
+            ".agent/skills/vue-one-click-write-online/SKILL-reference.md");
 
     @Value("${agent.claude.host-source-path:/data/projects/base-ry}")
     private String sourcePath;
@@ -73,6 +86,13 @@ public class AgentWorkspaceHelper {
      * @param pageCode     页面编码，用于复制已有 Vue（若存在）并预创建落盘目录
      */
     public void prepare(String taskId, String skillCode, String pageCategory, String pageCode) {
+        prepare(taskId, skillCode, pageCategory, pageCode, null);
+    }
+
+    /**
+     * @param vueSource 库中当前页面源码；非空时写入工作区 .vue（覆盖仓库里可能不存在的落盘文件）
+     */
+    public void prepare(String taskId, String skillCode, String pageCategory, String pageCode, String vueSource) {
         validateTaskId(taskId);
         Path source = Path.of(sourcePath).toAbsolutePath().normalize();
         Path root = Path.of(workspaceRoot).toAbsolutePath().normalize();
@@ -81,8 +101,9 @@ public class AgentWorkspaceHelper {
             cleanup(taskId);
             Files.createDirectories(target);
             grantContainerWrite(target);
-            if (AgentPromptMetadataHelper.SKILL_ONLINE_WRITE.equals(skillCode)) {
-                copySlim(source, root, target, pageCategory, pageCode);
+            if (AgentPromptMetadataHelper.isOnlinePageSkill(skillCode)) {
+                copySlim(source, root, target, skillCode, pageCategory, pageCode);
+                writeSeededVue(target, pageCategory, pageCode, vueSource);
             } else {
                 copyFull(source, root, target);
             }
@@ -96,9 +117,9 @@ public class AgentWorkspaceHelper {
         }
     }
 
-    private void copySlim(Path source, Path workspaceRootDir, Path target,
+    private void copySlim(Path source, Path workspaceRootDir, Path target, String skillCode,
                           String pageCategory, String pageCode) throws IOException {
-        for (String relative : SLIM_PATHS) {
+        for (String relative : slimPaths(skillCode)) {
             copyRelative(source, workspaceRootDir, target, Path.of(relative));
         }
         Path dataSql = target.resolve("dataServiceSql");
@@ -113,6 +134,50 @@ public class AgentWorkspaceHelper {
             copyRelative(source, workspaceRootDir, target,
                     Path.of("huidiandian-ui", "src", "views", "pc", "dynamic", folder, pageCode + ".vue"));
         }
+    }
+
+    private void writeSeededVue(Path target, String pageCategory, String pageCode, String vueSource)
+            throws IOException {
+        if (StringUtils.isEmpty(pageCode) || StringUtils.isEmpty(vueSource)) {
+            return;
+        }
+        String folder = StringUtils.isEmpty(pageCategory) ? pageCode : pageCategory;
+        Path vueFile = target.resolve("huidiandian-ui").resolve("src").resolve("views")
+                .resolve("pc").resolve("dynamic").resolve(folder).resolve(pageCode + ".vue");
+        Files.createDirectories(vueFile.getParent());
+        Files.writeString(vueFile, vueSource, StandardCharsets.UTF_8);
+        grantContainerWrite(vueFile);
+    }
+
+    /**
+     * 超长 CLI 提示词写入工作区，避免 docker -p 撑爆 Windows/ARG_MAX。
+     */
+    public void writeTaskPrompt(String taskId, String prompt) {
+        if (StringUtils.isEmpty(prompt)
+                || prompt.length() <= MAX_CLI_PROMPT_CHARS) {
+            return;
+        }
+        validateTaskId(taskId);
+        Path file = taskPath(taskId).resolve(".agent").resolve("task-prompt.md");
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, prompt, StandardCharsets.UTF_8);
+            grantContainerWrite(file.getParent());
+            grantContainerWrite(file);
+        } catch (IOException e) {
+            throw new ServiceException("写入任务提示词文件失败: " + e.getMessage());
+        }
+    }
+
+    private static List<String> slimPaths(String skillCode) {
+        if (AgentPromptMetadataHelper.SKILL_PAGE_OPTIMIZE.equals(skillCode)) {
+            List<String> paths = new ArrayList<>(SLIM_COMMON);
+            paths.addAll(SLIM_OPTIMIZE_EXTRA);
+            return paths;
+        }
+        List<String> paths = new ArrayList<>(SLIM_COMMON);
+        paths.addAll(SLIM_WRITE_EXTRA);
+        return paths;
     }
 
     private void copyRelative(Path source, Path workspaceRootDir, Path target, Path relative)

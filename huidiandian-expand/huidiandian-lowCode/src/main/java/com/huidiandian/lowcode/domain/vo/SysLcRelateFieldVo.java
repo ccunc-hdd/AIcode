@@ -59,4 +59,3 @@ public class SysLcRelateFieldVo extends SysLcModelColumnSimpleVo implements Seri
         this.fieldConfig = fieldConfig;
     }
 }
-

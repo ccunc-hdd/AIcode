@@ -132,6 +132,7 @@ public class AgentTaskSseManager {
 
     public void pushQuestion(String taskId, String questionId, String question,
                              String type, List<Object> options, int timeoutSeconds) {
+        dropQuestionEvents(taskId);
         String data = JSON.toJSONString(Map.of(
                 "questionId", questionId,
                 "question", question,
@@ -139,6 +140,15 @@ public class AgentTaskSseManager {
                 "options", options == null ? List.of() : options,
                 "timeoutSeconds", timeoutSeconds));
         push(taskId, new SseEvent("question", data));
+    }
+
+    /**
+     * 问题已答复或超时：从缓冲去掉 question，避免重连回放已失效提问。
+     */
+    public void clearQuestion(String taskId, String questionId) {
+        dropQuestionEvents(taskId);
+        String id = questionId == null ? "" : questionId;
+        push(taskId, new SseEvent("questionCleared", JSON.toJSONString(Map.of("questionId", id))));
     }
 
     public void complete(String taskId, String finalStatus, String errorMessage) {
@@ -230,6 +240,14 @@ public class AgentTaskSseManager {
     private void cleanupBuffers(String taskId) {
         eventBuffers.remove(taskId);
         completedPayload.remove(taskId);
+    }
+
+    private void dropQuestionEvents(String taskId) {
+        CopyOnWriteArrayList<SseEvent> buffer = eventBuffers.get(taskId);
+        if (buffer == null || buffer.isEmpty()) {
+            return;
+        }
+        buffer.removeIf(event -> "question".equals(event.name()) || "questionCleared".equals(event.name()));
     }
 
     private void markTombstone(String taskId) {

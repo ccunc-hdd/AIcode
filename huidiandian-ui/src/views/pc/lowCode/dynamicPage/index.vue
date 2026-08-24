@@ -228,10 +228,7 @@
 import { ref, reactive, toRefs, getCurrentInstance, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
-import { listModelTable, getModelTable, listModelColumnWithParam } from "@/api/lowCode/model";
-import { buildSfcTemplate, buildListSfcTemplate, buildAgentListSfcFromModelColumns, buildSubListSfcTemplate, isSubTableModel, buildMobileSfcTemplate, buildMobileListSfcTemplate, buildWorkbenchDetailSfcTemplate } from "@/utils/sfcGenerator";
-import { listCategoryTree } from "@/api/system/categoryTree";
-import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
+import { getModelTable, listModelColumnWithParam } from "@/api/lowCode/model";
 import request from '@/utils/request';
 import { parseTime, getAppPath } from '@/utils/huidiandian';
 import { ElMessageBox } from 'element-plus';
@@ -385,9 +382,9 @@ onMounted(() => {
         const rawMid = Array.isArray(mId) ? mId[0] : mId;
         queryParams.value.modelId = rawMid ? String(rawMid) : undefined;
     }
-    getCategoryList();
-    getPageFuncList();
     getList();
+    // 分类/功能类型树仅用于筛选项，延后加载避免与列表争抢首屏
+    Promise.all([getCategoryList(), getPageFuncList()]);
 });
 
 /** 监听路由参数变化，处理从模型管理跳转或其他场景下的 modelId 变化 */
@@ -623,6 +620,13 @@ function handleRegenerateFormPage() {
     genOpen.value = false;
     proxy.$modal.confirm('确认要根据选择重新生成默认页面内容吗？').then(async function () {
         const modelId = queryParams.value.modelId;
+        const {
+            buildSfcTemplate,
+            buildListSfcTemplate,
+            buildMobileSfcTemplate,
+            buildMobileListSfcTemplate,
+            buildWorkbenchDetailSfcTemplate
+        } = await import('@/utils/sfcGenerator');
         // 1. 获取模型和字段
         const [tableRes, colRes] = await Promise.all([
             getModelTable(modelId),

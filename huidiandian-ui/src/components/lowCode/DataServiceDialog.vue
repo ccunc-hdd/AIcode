@@ -372,7 +372,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch, computed, getCurrentInstance, nextTick } from 'vue';
+import { ref, reactive, watch, computed, getCurrentInstance, nextTick, onMounted } from 'vue';
 import request from '@/utils/request';
 import { getToken } from "@/utils/auth";
 import { getDataService, addDataService, updateDataService } from "@/api/lowCode/dataService";
@@ -606,6 +606,12 @@ function onOpen() {
         }
     }
 }
+
+onMounted(() => {
+    if (props.modelValue) {
+        onOpen();
+    }
+});
 
 function openAiSqlDialog() {
     aiSqlDialog.open = true;

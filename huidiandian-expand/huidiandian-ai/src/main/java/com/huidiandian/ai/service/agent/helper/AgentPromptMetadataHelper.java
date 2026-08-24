@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageRegistry;
@@ -31,8 +32,15 @@ import com.huidiandian.system.mapper.SysCategoryTreeMapper;
 public class AgentPromptMetadataHelper {
 
     public static final String SKILL_ONLINE_WRITE = "vue-one-click-write-online";
+    public static final String SKILL_PAGE_OPTIMIZE = "vue-page-optimize-online";
+
+    /** 前端轻量优化提示词标记：只改样式/前端小修，跳过表字段白名单注入 */
+    public static final String LIGHT_OPTIMIZE_MARKER = "【轻量优化】";
 
     static final int MAX_METADATA_CHARS = 8000;
+
+    /** 轻量优化把 vue_source 塞进提示词的上限；超长只落工作区文件 */
+    static final int MAX_VUE_PROMPT_CHARS = 120000;
 
     static final int MAX_TABLES = 12;
 
@@ -55,21 +63,24 @@ public class AgentPromptMetadataHelper {
     /**
      * 仅在线一键编写时追加【元数据已注入】；失败不阻断任务。
      *
-     * @return prompt 可能已追加元数据；pageCategory 供工作区按需复制
+     * @return prompt 可能已追加元数据；pageCategory / vueSource 供工作区落盘
      */
     public Enrichment enrich(String skillCode, String appKey, Long pageId, String pageCode, String prompt) {
-        if (!SKILL_ONLINE_WRITE.equals(skillCode) || StringUtils.isEmpty(prompt)) {
-            return new Enrichment(prompt, null);
+        if (!isOnlinePageSkill(skillCode) || StringUtils.isEmpty(prompt)) {
+            return new Enrichment(prompt, null, null);
+        }
+        if (isLightOptimize(skillCode, prompt)) {
+            return enrichLightOptimize(appKey, pageId, pageCode, prompt);
         }
         if (prompt.contains("【元数据已注入")) {
-            return new Enrichment(prompt, extractFolderHint(prompt));
+            return new Enrichment(prompt, extractFolderHint(prompt), null);
         }
         try {
             return doEnrich(appKey, pageId, pageCode, prompt);
         } catch (Exception e) {
             log.warn("预注入元数据失败，Agent 将自行查库: pageId={}, pageCode={}", pageId, pageCode, e);
             return new Enrichment(prompt + "\n\n【元数据已注入失败】请按 G2 自行查询 sys_lc_model_table / column。\n",
-                    null);
+                    null, null);
         }
     }
 
@@ -77,13 +88,10 @@ public class AgentPromptMetadataHelper {
         String dsKey = AgentSnapshotHelper.resolveDataSourceKey(appKey);
         try {
             DynamicDataSourceContextHolder.push(dsKey);
-            SysLcPageSource page = pageId != null ? pageSourceMapper.selectByIdLite(pageId) : null;
-            if (page == null && StringUtils.isNotEmpty(pageCode)) {
-                page = pageSourceMapper.selectByPageCode(pageCode);
-            }
+            SysLcPageSource page = loadPageWithVue(pageId, pageCode);
             if (page == null) {
                 return new Enrichment(prompt + "\n\n【元数据已注入失败】未找到页面记录，请按 G2 自行查库。\n",
-                        null);
+                        null, null);
             }
             String folder = folderName(page);
             StringBuilder block = new StringBuilder();
@@ -96,18 +104,77 @@ public class AgentPromptMetadataHelper {
             block.append("vue_path=huidiandian-ui/src/views/pc/dynamic/")
                     .append(folder).append('/').append(nvl(page.getPageCode())).append(".vue\n");
             Set<String> categoryTypes = new LinkedHashSet<>();
-            appendTables(block, page, categoryTypes);
+            List<SysLcModelTable> tables = collectTables(page);
+            appendTables(block, tables, categoryTypes);
             appendCategoryOptions(block, categoryTypes);
+            appendFormNav(block, page, tables);
             appendRoutes(block, page, folder);
             block.append("【G2 已通过】以上白名单由平台注入，编写 Vue 时表名/字段名必须来自此清单。\n");
             String text = truncate(block.toString(), MAX_METADATA_CHARS);
-            return new Enrichment(prompt + "\n\n" + text, folder);
+            return new Enrichment(prompt + "\n\n" + text, folder, page.getVueSource());
         } finally {
             DynamicDataSourceContextHolder.poll();
         }
     }
 
-    private void appendTables(StringBuilder block, SysLcPageSource page, Set<String> categoryTypes) {
+    public static boolean isOnlinePageSkill(String skillCode) {
+        return SKILL_ONLINE_WRITE.equals(skillCode) || SKILL_PAGE_OPTIMIZE.equals(skillCode);
+    }
+
+    public static boolean isLightOptimize(String skillCode, String prompt) {
+        return SKILL_PAGE_OPTIMIZE.equals(skillCode)
+                && prompt != null
+                && prompt.contains(LIGHT_OPTIMIZE_MARKER);
+    }
+
+    /**
+     * 轻量优化：把当前 vue_source 写入提示词，不注入表/字段白名单。
+     */
+    Enrichment enrichLightOptimize(String appKey, Long pageId, String pageCode, String prompt) {
+        String dsKey = AgentSnapshotHelper.resolveDataSourceKey(appKey);
+        try {
+            DynamicDataSourceContextHolder.push(dsKey);
+            SysLcPageSource page = loadPageWithVue(pageId, pageCode);
+            if (page == null) {
+                return new Enrichment(prompt + "\n\n【当前页面源码缺失】未找到页面记录，禁止全仓搜索，禁止宣告完成。\n",
+                        null, null);
+            }
+            String folder = folderName(page);
+            String vuePath = "huidiandian-ui/src/views/pc/dynamic/" + folder + "/"
+                    + nvl(page.getPageCode()) + ".vue";
+            String vueSource = page.getVueSource();
+            StringBuilder block = new StringBuilder();
+            block.append("\n\n【当前页面源码已注入 — 禁止 find/grep 全仓，禁止读 page.js / public/modules / lowcode-build-service】\n");
+            block.append("vue_path=").append(vuePath).append('\n');
+            if (StringUtils.isEmpty(vueSource) || !vueSource.contains("<template")) {
+                block.append("【当前页面源码缺失】库中 vue_source 为空或不完整，禁止宣告完成。\n");
+                return new Enrichment(prompt + block, folder, vueSource);
+            }
+            block.append("平台已将下列源码写入工作区 vue_path；只按【本次优化需求】做最小修改后覆盖写回同一文件。\n");
+            if (vueSource.length() > MAX_VUE_PROMPT_CHARS) {
+                block.append("源码过长未写入提示词，请直接 Read vue_path，不要搜索其它目录。\n");
+                return new Enrichment(prompt + block, folder, vueSource);
+            }
+            block.append("\n【当前页面源码】\n```vue\n").append(vueSource).append("\n```\n");
+            return new Enrichment(prompt + block, folder, vueSource);
+        } catch (Exception e) {
+            log.warn("轻量优化注入页面源码失败: pageId={}, pageCode={}", pageId, pageCode, e);
+            return new Enrichment(prompt + "\n\n【当前页面源码缺失】读取 vue_source 失败，禁止全仓搜索。\n",
+                    null, null);
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
+    }
+
+    private SysLcPageSource loadPageWithVue(Long pageId, String pageCode) {
+        SysLcPageSource page = pageId != null ? pageSourceMapper.selectById(pageId) : null;
+        if (page == null && StringUtils.isNotEmpty(pageCode)) {
+            page = pageSourceMapper.selectByPageCode(pageCode);
+        }
+        return page;
+    }
+
+    private List<SysLcModelTable> collectTables(SysLcPageSource page) {
         List<SysLcModelTable> tables = new ArrayList<>();
         if (page.getModelId() != null) {
             SysLcModelTable byId = modelService.getModelTableById(page.getModelId());
@@ -131,9 +198,13 @@ public class AgentPromptMetadataHelper {
                 }
             }
         }
+        return tables;
+    }
+
+    private void appendTables(StringBuilder block, List<SysLcModelTable> tables, Set<String> categoryTypes) {
         block.append("tables:\n");
         categoryTypes.clear();
-        if (tables.isEmpty()) {
+        if (tables == null || tables.isEmpty()) {
             block.append("- （未查到模型表，需求涉及的表请补查 sys_lc_model_table）\n");
             return;
         }
@@ -232,6 +303,68 @@ public class AgentPromptMetadataHelper {
         }
     }
 
+    /**
+     * 添加/修改/查看跳转：优先模块「数据详情」页，找不到则用系统默认 form。
+     */
+    private void appendFormNav(StringBuilder block, SysLcPageSource page, List<SysLcModelTable> tables) {
+        block.append("form_nav:\n");
+        block.append("- 规则: 添加/修改/查看必须 router.push 到 data_detail；无则用 default_form；禁止自写 form dialog\n");
+        if (tables == null || tables.isEmpty()) {
+            return;
+        }
+        String terminal = nvl(page.getTerminalType(), "pc");
+        int count = 0;
+        for (SysLcModelTable table : tables) {
+            if (table == null || StringUtils.isEmpty(table.getTableName())) {
+                continue;
+            }
+            if (count >= MAX_TABLES) {
+                block.append("- …其余表单跳转已截断\n");
+                break;
+            }
+            count++;
+            String tableName = table.getTableName();
+            String detailRoute = resolveDetailRoute(table.getId(), tableName, terminal);
+            block.append("- ").append(tableName)
+                    .append(" data_detail=").append(detailRoute == null ? "（无）" : detailRoute)
+                    .append(" default_form=/dynamic/").append(tableName).append("/form\n");
+        }
+    }
+
+    private String resolveDetailRoute(Long modelId, String tableName, String terminal) {
+        if (modelId == null) {
+            return null;
+        }
+        SysLcPageSource query = new SysLcPageSource();
+        query.setModelId(modelId);
+        query.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_DATA_DETAIL);
+        query.setTerminalType(terminal);
+        query.setPageType("dynamic");
+        List<SysLcPageSource> list = pageSourceMapper.selectList(query);
+        if (list == null || list.isEmpty()) {
+            return null;
+        }
+        SysLcPageSource source = list.get(0);
+        if (source == null || StringUtils.isEmpty(source.getPageCode())) {
+            return null;
+        }
+        String termPart = "mobile".equals(nvl(source.getTerminalType(), terminal)) ? "/mobile" : "";
+        String subCat = StringUtils.isNotEmpty(source.getModelTableName())
+                ? source.getModelTableName()
+                : (StringUtils.isNotEmpty(tableName) ? tableName : "common");
+        String defaultRoutePath = termPart + "/dynamic/" + subCat + "/" + source.getPageCode();
+        SysLcPageRegistry byCode = pageRegistryMapper.selectByPageCode(
+                source.getPageCode(), nvl(source.getTerminalType(), terminal), modelId, null);
+        if (byCode != null && StringUtils.isNotEmpty(byCode.getRoutePath())) {
+            return byCode.getRoutePath();
+        }
+        SysLcPageRegistry byPath = pageRegistryMapper.selectByRoutePath(defaultRoutePath);
+        if (byPath != null && StringUtils.isNotEmpty(byPath.getRoutePath())) {
+            return byPath.getRoutePath();
+        }
+        return defaultRoutePath;
+    }
+
     private void appendRoutes(StringBuilder block, SysLcPageSource page, String folder) {
         block.append("routes:\n");
         SysLcPageRegistry query = new SysLcPageRegistry();
@@ -258,11 +391,11 @@ public class AgentPromptMetadataHelper {
     }
 
     static String folderName(SysLcPageSource page) {
-        if (page.getPageCategory() != null) {
-            return String.valueOf(page.getPageCategory());
-        }
         if (StringUtils.isNotEmpty(page.getModelTableName())) {
             return page.getModelTableName();
+        }
+        if (page.getPageCategory() != null) {
+            return String.valueOf(page.getPageCategory());
         }
         return nvl(page.getPageCode());
     }
@@ -298,8 +431,9 @@ public class AgentPromptMetadataHelper {
 
     /**
      * @param prompt       提交给 CLI 的完整提示词
-     * @param pageCategory 工作区目录名（page_category 或表名）
+     * @param pageCategory 工作区目录名（表名或 page_category）
+     * @param vueSource    库中当前页面源码，供工作区预写入 .vue
      */
-    public record Enrichment(String prompt, String pageCategory) {
+    public record Enrichment(String prompt, String pageCategory, String vueSource) {
     }
 }

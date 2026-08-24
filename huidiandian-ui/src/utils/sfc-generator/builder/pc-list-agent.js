@@ -67,10 +67,10 @@ export function buildAgentListSfcFromModelColumns(table, columns) {
   }
   
   console.log('[buildAgentListSfcFromModelColumns] table.listDisplayType:', table.listDisplayType);
-  const treeCol = columns.find((c) => c.isTree == 1)
-    || columns.find(
-      (c) => c.isQuery == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
-    );
+  // 左树：按列顺序取第一个单选 / 下拉 / 级联 / 树形下拉查询字段（与 pc-list 一致）
+  const treeCol = columns.find(
+    (c) => c.isQuery == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
+  );
   const queryFields = columns
     .filter((c) => c.isQuery == 1 && c !== treeCol)
     .map((c) => c.columnName);

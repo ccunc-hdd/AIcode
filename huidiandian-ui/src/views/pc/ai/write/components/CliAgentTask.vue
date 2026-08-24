@@ -31,8 +31,79 @@
     >
       <div v-if="!started" class="cli-start-box">
         <div class="cli-meta">
-          <div><span class="cli-meta-label">页面编码</span>{{ page?.pageCode || '-' }}</div>
-          <div><span class="cli-meta-label">需求来源</span>{{ requirementSourceText }}</div>
+          <div class="cli-meta-item">
+            <span class="cli-meta-label">页面编码</span>
+            <span class="cli-meta-value">{{ page?.pageCode || '-' }}</span>
+          </div>
+          <div class="cli-meta-item">
+            <span class="cli-meta-label">需求来源</span>
+            <span class="cli-meta-value">{{ requirementSourceText }}</span>
+          </div>
+        </div>
+
+        <div v-if="requiresOptimizeInput" class="cli-optimize-box">
+          <div class="cli-section">
+            <div class="cli-section-head">
+              <span class="cli-section-title">优化范围</span>
+              <span class="cli-section-desc">按改动大小选择，影响耗时与执行深度</span>
+            </div>
+            <el-radio-group v-model="optimizeMode" class="cli-optimize-mode">
+              <div
+                class="cli-mode-option"
+                :class="{ 'is-active': optimizeMode === 'light' }"
+                @click="optimizeMode = 'light'"
+              >
+                <el-radio value="light">
+                  <span class="cli-mode-main">
+                    <span class="cli-mode-name">轻量优化</span>
+                    <el-tag size="small" type="success" effect="plain">推荐 · 更快</el-tag>
+                  </span>
+                  <span class="cli-mode-sub">改样式 / 修前端 bug · 不查库、不写数据服务</span>
+                </el-radio>
+              </div>
+              <div
+                class="cli-mode-option"
+                :class="{ 'is-active': optimizeMode === 'full' }"
+                @click="optimizeMode = 'full'"
+              >
+                <el-radio value="full">
+                  <span class="cli-mode-main">
+                    <span class="cli-mode-name">完整优化</span>
+                    <el-tag size="small" type="warning" effect="plain">耗时更长</el-tag>
+                  </span>
+                  <span class="cli-mode-sub">改功能 / 数据服务 / 接口 · 会注入元数据并校验</span>
+                </el-radio>
+              </div>
+            </el-radio-group>
+          </div>
+
+          <div class="cli-section">
+            <div class="cli-section-head">
+              <span class="cli-section-title">本次优化需求</span>
+              <span class="cli-section-desc">说清楚要改什么即可，尽量具体</span>
+            </div>
+            <el-input
+              v-model="optimizeRequirement"
+              type="textarea"
+              :rows="5"
+              maxlength="2000"
+              show-word-limit
+              resize="none"
+              class="cli-optimize-input"
+              :placeholder="optimizeMode === 'light'
+                ? '例如：标题加粗、卡片间距调大、修复按钮错位、去掉多余边框'
+                : '例如：列表增加状态筛选、查询区域改成两列、金额列增加千分位格式化'"
+            />
+            <el-alert
+              class="cli-optimize-alert"
+              :type="optimizeMode === 'light' ? 'success' : 'warning'"
+              show-icon
+              :closable="false"
+              :title="optimizeMode === 'light'
+                ? '轻量模式只改当前页面 Vue，适合样式和前端小修。'
+                : '完整模式会注入表字段元数据，允许按需改数据服务和接口。'"
+            />
+          </div>
         </div>
       </div>
 
@@ -102,7 +173,9 @@
 
       <template #footer>
         <div class="dialog-footer">
-          <el-button v-if="!started" type="primary" icon="VideoPlay" @click="handleStartExecute">开始执行</el-button>
+          <el-button v-if="!started" type="primary" icon="VideoPlay" @click="handleStartExecute">
+            {{ requiresOptimizeInput ? '开始优化' : '开始执行' }}
+          </el-button>
           <el-button v-if="running" type="danger" plain :loading="cancelling" @click="handleCancelTask">取消任务</el-button>
           <el-button v-if="running" type="warning" plain @click="handleStopSubscribe">断开日志</el-button>
           <el-button v-if="previewAvailable" type="success" icon="View" :loading="previewing" @click="handlePreview">预 览</el-button>
@@ -159,6 +232,13 @@ const SKILLS = {
     task: '一键编写',
     skillPath: '.agent/skills/vue-one-click-write-online/SKILL.md',
     supportsComponentCodes: false
+  },
+  'vue-page-optimize-online': {
+    label: 'CLI 优化页面',
+    task: '优化页面',
+    skillPath: '.agent/skills/vue-page-optimize-online/SKILL.md',
+    supportsComponentCodes: false,
+    requiresOptimizeInput: true
   }
 }
 
@@ -188,16 +268,22 @@ const userAnswer = ref('')
 const userMultiAnswer = ref([])
 const answerSubmitting = ref(false)
 const cancelling = ref(false)
+const optimizeRequirement = ref('')
+const optimizeMode = ref('light')
 const followupInput = ref('')
 const recoverable = ref(null)
 const previewing = ref(false)
 
 let abortController = null
 let userStopped = false
+let questionTimer = null
 
 const appKey = computed(() => resolveAppKey())
 const supportsComponentCodes = computed(
   () => SKILLS[pendingSkill.value]?.supportsComponentCodes === true
+)
+const requiresOptimizeInput = computed(
+  () => SKILLS[pendingSkill.value]?.requiresOptimizeInput === true
 )
 
 const dialogTitle = computed(() => {
@@ -254,7 +340,8 @@ function saveRecoverRecord() {
   sessionStorage.setItem(recoverKey(), JSON.stringify({
     taskId: currentTaskId.value,
     sessionId: currentSessionId.value,
-    skillCode: pendingSkill.value
+    skillCode: pendingSkill.value,
+    optimizeMode: optimizeMode.value
   }))
 }
 
@@ -309,10 +396,14 @@ function parseComponentCodes() {
  * 数据库名、需求说明等业务值只使用平台真实提供的数据，缺失时如实声明，不构造占位值。
  */
 function buildPrompt(skillCode, componentCodes) {
+  if (skillCode === 'vue-page-optimize-online' && optimizeMode.value === 'light') {
+    return buildLightOptimizePrompt()
+  }
   const page = props.page || {}
   const skill = SKILLS[skillCode] || {}
   const requirement = requirementText.value
   const truncated = requirement.length > MAX_REQUIREMENT_LENGTH
+  const platformPersist = skillCode === 'vue-one-click-write-online' || skillCode === 'vue-page-optimize-online'
   const lines = [
     `请对项目执行【${skill.task || skillCode}】任务。`,
     `目标页面编码：${page.pageCode || ''}`,
@@ -328,7 +419,7 @@ function buildPrompt(skillCode, componentCodes) {
     '【G5 降级】容器内无浏览器，改用 curl 带 X-App-Id 验证数据服务接口返回正确即视为通过。',
     '【快速模式】禁止生成 lowCodeComponents 思路文档；禁止新建页样式优化重写；禁止在 SQL 中写 vue_source UPDATE（只落盘 .vue，由平台后处理）。',
     '【元数据】提示词末尾若有【元数据已注入】，表/字段/路由以该块为准，禁止再查库核对；仅缺表或缺字段时才允许补查一次。细则按需 Read SKILL-reference.md，不要通读。',
-    skillCode === 'vue-one-click-write-online'
+    platformPersist
       ? '【G4 平台落库】有自定义数据服务时生成幂等的 dataServiceSql/' + (page.pageCode || '') + '.sql（仅 INSERT/DELETE 数据服务，禁止 vue_source UPDATE）；'
         + '必须落盘 Vue 到 huidiandian-ui/src/views/pc/dynamic/；无需自行连库，平台收尾时从 .vue 回写 vue_source 并执行 SQL。'
         + '禁止只改提示词不落盘 Vue。'
@@ -345,6 +436,9 @@ function buildPrompt(skillCode, componentCodes) {
       + '禁止 @/api/*、@/store/*（会被注释导致 xxx is not defined）；获取当前用户用 request({ url: "/getInfo", method: "get" })，'
       + '禁止 import { getInfo } from "@/api/login"；模型权限用 request({ url: "/lowCode/modelRole/currentUserInfo/" + modelId, method: "get" })。'
       + '落盘前自检：vue_source 中不得出现 from \'@/api/ 或 from \'@/store/。',
+    skillCode === 'vue-page-optimize-online'
+      ? '【优化模式】本次不是首轮整页生成，而是基于当前数据库中的最新页面源码、已存在数据服务与当前页面现状做增量优化；禁止抛弃现有实现后整页重写。'
+      : '【首轮模式】若当前页面尚未完成编写，可按需求进行首次生成并落盘。',
     '【进度协议】开始扫描、构建数据服务、编写视图、落库验证时，分别单独输出',
     '[[STAGE:2/6]]',
     '[[STAGE:3/6]]',
@@ -360,11 +454,50 @@ function buildPrompt(skillCode, componentCodes) {
       lines.push('（需求说明过长已截断，完整内容以平台页面需求分析为准）')
     }
   }
+  if (skillCode === 'vue-page-optimize-online') {
+    lines.push(
+      '',
+      '【本次优化需求】',
+      String(optimizeRequirement.value || '').trim(),
+      '【优化要求】只修改满足本次需求所必需的部分；保持现有可用功能、已有数据服务和页面结构稳定，避免无关重构。'
+    )
+  }
   return lines.join('\n')
+}
+
+function buildLightOptimizePrompt() {
+  const page = props.page || {}
+  const folder = page.modelTableName || page.pageCategory || page.pageCode || ''
+  return [
+    '请对项目执行【优化页面】任务。',
+    '【轻量优化】本次只改样式或修复前端小 bug，禁止当做成功能改造或重新一键编写。',
+    `目标页面编码：${page.pageCode || ''}`,
+    `参考 skill：.agent/skills/vue-page-optimize-online/SKILL.md`,
+    `工作区 Vue：huidiandian-ui/src/views/pc/dynamic/${folder}/${page.pageCode || ''}.vue`,
+    `【G1 已通过】app_key=${appKey.value}，轻量模式禁止再切库、禁止查 sys_app / 模型表 / 数据服务。`,
+    '【执行模式】无人值守；平台会注入【当前页面源码】并写入工作区 vue_path。直接按【本次优化需求】改源码后覆盖写回，禁止 find/grep 全仓。',
+    '【禁止】读 SKILL-reference.md、pageList.md、其它页面；禁止写 dataServiceSql；禁止 curl 验证接口；禁止整页重写。',
+    '【G4 平台落库】必须落盘上述 .vue；无需自行连库，平台收尾从 .vue 回写 vue_source。',
+    `【单页边界】本轮只能处理页面 ${page.pageCode || ''}。`,
+    '【远程编译 import 约束】只允许 import vue/vue-router/echarts/element-plus/@element-plus/icons-vue 与 @/utils/request；禁止 @/api/*、@/store/*。',
+    '【进度协议】只输出 [[STAGE:4/6]]，不要输出 2/3/5。',
+    '',
+    '【本次优化需求】',
+    String(optimizeRequirement.value || '').trim()
+  ].join('\n')
 }
 
 /** 续轮指令：工作区每轮重建，必须要求 Agent 先回读数据库最新产物 */
 function buildFollowupMessage(message) {
+  if (pendingSkill.value === 'vue-page-optimize-online' && optimizeMode.value === 'light') {
+    return [
+      '【轻量优化】续轮仍只改当前页面 Vue，禁止查库、禁止写 SQL、禁止 curl。',
+      message,
+      '【续轮工作区说明】工作区已重置；平台会再次注入【当前页面源码】。直接按本条追问改源码并落盘，禁止全仓搜索，不要查询 sys_lc_page_source。',
+      `【单页边界】本轮只能处理页面 ${props.page?.pageCode || ''}。`,
+      '【进度协议】只输出 [[STAGE:4/6]]。'
+    ].join('\n')
+  }
   return [
     message,
     '【续轮工作区说明】本轮工作区已重置，若需修改现有代码，请先查询 sys_lc_page_source 获取当前最新 '
@@ -383,6 +516,37 @@ function buildPreviewFixMessage(errorMessage) {
   ].join('\n')
 }
 
+function clearQuestionTimer() {
+  if (questionTimer) {
+    clearTimeout(questionTimer)
+    questionTimer = null
+  }
+}
+
+function applyQuestion(data) {
+  if (!data || !data.questionId) return
+  currentQuestion.value = data
+  userAnswer.value = ''
+  userMultiAnswer.value = []
+  statusText.value = '等待用户确认...'
+  clearQuestionTimer()
+  const timeoutMs = Math.max(Number(data.timeoutSeconds) || 300, 1) * 1000
+  questionTimer = setTimeout(() => {
+    if (currentQuestion.value?.questionId === data.questionId) {
+      currentQuestion.value = null
+      statusText.value = '确认已超时，等待 AI 继续'
+      addLog('[系统] 待答问题已超时', 'warning')
+    }
+  }, timeoutMs)
+}
+
+function clearCurrentQuestion(questionId) {
+  if (!currentQuestion.value) return
+  if (questionId && currentQuestion.value.questionId !== questionId) return
+  currentQuestion.value = null
+  clearQuestionTimer()
+}
+
 function resetRunState(detail) {
   currentStage.value = 1
   percentage.value = 0
@@ -391,6 +555,7 @@ function resetRunState(detail) {
   currentQuestion.value = null
   userAnswer.value = ''
   userMultiAnswer.value = []
+  clearQuestionTimer()
 }
 
 function handleCommand(command) {
@@ -407,8 +572,39 @@ function handleCommand(command) {
     ElMessage.warning('CLI Agent 任务进行中，请先等待或断开日志')
     return
   }
+  if (command === 'vue-page-optimize-online') {
+    pendingSkill.value = command
+    componentCodesInput.value = ''
+    started.value = false
+    currentTaskId.value = ''
+    currentSessionId.value = ''
+    logs.value = []
+    optimizeRequirement.value = ''
+    optimizeMode.value = 'light'
+    followupInput.value = ''
+    resetRunState('')
+    dialogOpen.value = true
+    return
+  }
+  const prevSkillCode = pendingSkill.value
+  // 已成功建立会话后，重复打开面板/再次选择同一技能时应复用 sessionId，
+  // 否则会再次触发一键编写（重复提交任务）
+  const shouldReuseSuccessSession = command === prevSkillCode
+    && !!currentSessionId.value
+    && progressStatus.value === 'success'
+
   pendingSkill.value = command
   componentCodesInput.value = ''
+  optimizeRequirement.value = ''
+
+  if (shouldReuseSuccessSession) {
+    started.value = true
+    dialogOpen.value = true
+    statusText.value = '任务完成，可继续追问微调'
+    recoverable.value = null
+    return
+  }
+
   started.value = false
   currentTaskId.value = ''
   currentSessionId.value = ''
@@ -421,6 +617,10 @@ function handleCommand(command) {
 
 async function handleStartExecute() {
   if (running.value) return
+  if (requiresOptimizeInput.value && !String(optimizeRequirement.value || '').trim()) {
+    ElMessage.warning('请先填写本次优化需求')
+    return
+  }
   const { codes, invalid } = parseComponentCodes()
   if (invalid.length) {
     ElMessage.warning(`组件编码格式非法：${invalid.join(', ')}（须字母开头，仅含字母数字下划线中划线）`)
@@ -504,12 +704,12 @@ async function subscribe(taskId) {
           statusText.value = data.detail || data.stageName || statusText.value
         },
         onQuestion: (data) => {
-          currentQuestion.value = data
-          userAnswer.value = ''
-          userMultiAnswer.value = []
-          statusText.value = '等待用户确认...'
+          applyQuestion(data)
           addLog(`[系统] AI 提问：${data.question}`, 'user')
           ElMessage.warning('AI 任务需要您确认，请在面板中答复')
+        },
+        onQuestionCleared: (data) => {
+          clearCurrentQuestion(data?.questionId)
         },
         onDone: async (data) => {
           if (userStopped) return
@@ -571,13 +771,15 @@ function isUnresolved(status) {
 function applyFinalStatus(status, errorMessage) {
   const normalized = String(status || 'UNKNOWN').toUpperCase()
   currentQuestion.value = null
+  clearQuestionTimer()
   if (normalized === 'SUCCESS') {
     percentage.value = 100
     progressStatus.value = 'success'
     statusText.value = '任务完成，可继续追问微调'
     addLog('CLI Agent 任务成功（页面源码与数据服务已落库）', 'user')
     ElMessage.success('CLI Agent 任务完成，可继续追问微调')
-    clearRecoverRecord()
+    // 保留恢复记录（taskId/sessionId），以便你关闭面板后可直接继续追问微调
+    recoverable.value = null
     emit('success')
     return
   }
@@ -611,11 +813,16 @@ async function submitAnswer() {
   try {
     await replyAgentQuestion(currentTaskId.value, { questionId: question.questionId, answer })
     addLog(`[用户答复] ${Array.isArray(answer) ? answer.join(' / ') : answer}`, 'user')
-    currentQuestion.value = null
+    clearCurrentQuestion(question.questionId)
     statusText.value = '答复已提交，AI 继续执行'
     ElMessage.success('答复已提交，AI 继续执行')
   } catch (err) {
-    addLog(`答复提交失败: ${err.message || err}`, 'error')
+    const msg = err.message || err
+    addLog(`答复提交失败: ${msg}`, 'error')
+    ElMessage.error(String(msg))
+    if (String(msg).includes('不存在或已过期')) {
+      clearCurrentQuestion(question.questionId)
+    }
   } finally {
     answerSubmitting.value = false
   }
@@ -756,11 +963,24 @@ async function handleRecover() {
   pendingSkill.value = record.skillCode || pendingSkill.value
   currentTaskId.value = record.taskId
   currentSessionId.value = record.sessionId || ''
+  if (record.optimizeMode === 'full' || record.optimizeMode === 'light') {
+    optimizeMode.value = record.optimizeMode
+  }
   started.value = true
   dialogOpen.value = true
   logs.value = []
   resetRunState('正在重连任务事件流...')
   addLog(`重连任务: ${record.taskId}`, 'user')
+  try {
+    const res = await getAgentTaskStatus(record.taskId)
+    const pending = res?.data?.pendingQuestion
+    if (res?.data?.status === 'WAITING_USER_INPUT' && pending) {
+      const parsed = typeof pending === 'string' ? JSON.parse(pending) : pending
+      applyQuestion(parsed)
+    }
+  } catch (e) {
+    addLog(`恢复待答问题时查询状态失败: ${e.message || e}`, 'warning')
+  }
   await subscribe(record.taskId)
 }
 
@@ -783,10 +1003,27 @@ async function refreshRecoverable() {
     return
   }
   const { status } = await pollFinalStatus(record.taskId)
-  if (isUnresolved(String(status).toUpperCase())) {
+  const normalized = String(status || 'UNKNOWN').toUpperCase()
+  if (isUnresolved(normalized)) {
     recoverable.value = record
     return
   }
+
+  // SUCCESS 时不要清空恢复记录：允许你重新打开面板后复用 sessionId 继续追问微调
+  if (normalized === 'SUCCESS') {
+    pendingSkill.value = record.skillCode || pendingSkill.value
+    currentTaskId.value = record.taskId
+    currentSessionId.value = record.sessionId || ''
+    if (record.optimizeMode === 'full' || record.optimizeMode === 'light') {
+      optimizeMode.value = record.optimizeMode
+    }
+    started.value = true
+    progressStatus.value = 'success'
+    statusText.value = '任务完成，可继续追问微调'
+    recoverable.value = null
+    return
+  }
+
   clearRecoverRecord()
 }
 
@@ -806,22 +1043,143 @@ onBeforeUnmount(() => {
 }
 
 .cli-start-box {
-  padding: 4px 0;
+  padding: 2px 0 4px;
 }
 
 .cli-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fafbfc;
+}
+
+.cli-meta-item {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
   font-size: 13px;
-  color: #606266;
-  padding: 4px 0;
+  line-height: 1.5;
 }
 
 .cli-meta-label {
-  display: inline-block;
-  width: 76px;
+  flex: none;
   color: #909399;
+}
+
+.cli-meta-value {
+  color: #303133;
+  word-break: break-all;
+}
+
+.cli-optimize-box {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cli-section {
+  padding: 14px 16px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.cli-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cli-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.cli-section-desc {
+  font-size: 12px;
+  color: #909399;
+}
+
+.cli-optimize-mode {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  width: 100%;
+}
+
+.cli-mode-option {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #e4e7ed;
+  border-radius: 8px;
+  background: #fafafa;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cli-mode-option:hover {
+  border-color: #c6e2ff;
+  background: #f5f9ff;
+}
+
+.cli-mode-option.is-active {
+  border-color: #409eff;
+  background: #ecf5ff;
+  box-shadow: inset 0 0 0 1px rgba(64, 158, 255, 0.18);
+}
+
+.cli-mode-option :deep(.el-radio) {
+  width: 100%;
+  height: auto;
+  margin-right: 0;
+  align-items: flex-start;
+  white-space: normal;
+}
+
+.cli-mode-option :deep(.el-radio__label) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 8px;
+  line-height: 1.4;
+}
+
+.cli-mode-main {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cli-mode-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.cli-mode-sub {
+  font-size: 12px;
+  color: #909399;
+}
+
+.cli-optimize-input :deep(.el-textarea__inner) {
+  border-radius: 8px;
+  padding: 12px;
+  line-height: 1.6;
+}
+
+.cli-optimize-alert {
+  margin-top: 12px;
 }
 
 .cli-progress-bar {

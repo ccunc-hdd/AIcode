@@ -63,6 +63,16 @@ public class AgentInternalController {
         return AjaxResult.success(taskQueueManager.consumeAnswer(taskId, questionId));
     }
 
+    @PostMapping("/expire/{taskId}/{questionId}")
+    public AjaxResult internalExpireQuestion(
+            @RequestHeader(value = HEADER_TOKEN, required = false) String token,
+            @PathVariable String taskId,
+            @PathVariable String questionId) {
+        checkToken(token);
+        taskQueueManager.expireQuestion(taskId, questionId);
+        return AjaxResult.success();
+    }
+
     void checkToken(String token) {
         if (StringUtils.isEmpty(internalToken)) {
             throw new ServiceException("未配置 agent.internal.token，内部接口已禁用");

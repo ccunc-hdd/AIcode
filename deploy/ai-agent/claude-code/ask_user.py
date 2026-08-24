@@ -84,6 +84,17 @@ def main():
                 sys.exit(0)
             time.sleep(2)
 
+        # 超时前再拉一次，避免与用户提交踩点竞态
+        last_resp = requests.get(poll_api, headers=headers, timeout=10).json()
+        if last_resp.get("code") == 200 and last_resp.get("data") is not None:
+            print(json.dumps(last_resp["data"], ensure_ascii=False))
+            sys.exit(0)
+
+        try:
+            expire_api = f"{backend_url}/api/agent/internal/expire/{args.task_id}/{question_id}"
+            requests.post(expire_api, headers=headers, timeout=10)
+        except Exception:
+            pass
         print("Error: 等待用户输入超时", file=sys.stderr)
         sys.exit(2)
     except Exception as e:

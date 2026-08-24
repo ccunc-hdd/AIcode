@@ -127,7 +127,7 @@
             <div id="editor-wrapper" class="editor-wrapper">
               <div id="normal-editor" class="monaco-editor-wrap">
                 <MonacoEditor
-                  v-model="form.vueSource"
+                  v-model="editorVueSource"
                   language="html"
                   theme="vs"
                   height="100%"
@@ -421,6 +421,21 @@ const form = ref({
   requirementAnalysis: '',
   vueSource: '',
   testVersion: ''
+});
+
+/** 代码为空时编辑器默认展示至少 500 行空白，便于滚动与粘贴 */
+const MIN_VUE_SOURCE_LINES = 500;
+const editorVueSource = computed({
+  get() {
+    const src = form.value.vueSource || '';
+    if (src.trim()) {
+      return src;
+    }
+    return '\n'.repeat(MIN_VUE_SOURCE_LINES - 1);
+  },
+  set(val) {
+    form.value.vueSource = val && val.trim() ? val : '';
+  }
 });
 
 const exportDescription = computed(() => {
@@ -1067,10 +1082,17 @@ function handleSkillSuccess() {
 
 /** 修改数据服务 */
 function handleEditService(row) {
-  isView.value = false;
-  dataServiceTitle.value = "修改数据服务";
-  serviceData.value = { ...row };
-  dataServiceOpen.value = true;
+  const id = row && row.id;
+  if (!id) {
+    proxy.$modal.msgWarning("缺少数据服务ID，无法修改");
+    return;
+  }
+  getDataService(id).then(response => {
+    isView.value = false;
+    dataServiceTitle.value = "修改数据服务";
+    serviceData.value = response.data || { ...row };
+    dataServiceOpen.value = true;
+  });
 }
 
 /** 复制数据服务接口调用 */

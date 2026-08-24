@@ -52,8 +52,14 @@ export function createLcFormRuntime(opts = {}) {
 
   function resolveMode(mode) {
     if (mode == null || mode === '') return 'add'
-    if (typeof mode === 'object') return String(mode.mode ?? mode.value ?? 'add')
-    return String(mode)
+    let raw = typeof mode === 'object' ? String(mode.mode ?? mode.value ?? 'add') : String(mode)
+    raw = raw.toLowerCase().trim()
+    if (['edit', 'update', 'modify'].includes(raw)) return 'edit'
+    if (['add', 'create', 'new'].includes(raw)) return 'add'
+    if (['copy', 'clone'].includes(raw)) return 'copy'
+    if (['view', 'detail', 'read'].includes(raw)) return 'view'
+    if (raw === 'audit') return 'audit'
+    return raw || 'add'
   }
 
   const effectiveId = computed(() => resolveRecordId(o('id')))
@@ -114,12 +120,6 @@ export function createLcFormRuntime(opts = {}) {
     return !!(col.relate && String(col.relate).trim())
   }
 
-  const isRelateFormCol = (col) => {
-    const t = col.componentType || ''
-    if (t === 'input-relate' || t === 'related') return true
-    return !!(col.relate && String(col.relate).trim())
-  }
-
   const getColSpan = (col) => {
     if (isRelateFullRowCol(col)) return 24
     if (FULL_ROW_COMPONENT_TYPES.includes(col.componentType)) return 24
@@ -145,9 +145,6 @@ export function createLcFormRuntime(opts = {}) {
     })
   })
 
-  const baseInfoColumns = computed(() => activeColumns.value.filter(col => !isRelateFormCol(col)))
-  const relateFormColumns = computed(() => activeColumns.value.filter(col => isRelateFormCol(col)))
-  const hasRelateFormCols = computed(() => relateFormColumns.value.length > 0)
   const viewActiveTab = ref('base')
   const isViewMode = computed(() => innerMode.value === 'detail' || innerMode.value === 'view')
 
@@ -155,10 +152,8 @@ export function createLcFormRuntime(opts = {}) {
     return isViewMode.value
       && effectiveId.value != null
       && effectiveId.value !== ''
-      && (hasRelateFormCols.value || isWorkflowEnabled.value || !!instanceId.value)
+      && (isWorkflowEnabled.value || !!instanceId.value)
   })
-
-  const showViewRelateTabs = showViewTabs
 
   const canShowSubmitReview = computed(() => {
     if (!isViewMode.value || !isWorkflowEnabled.value) return false
@@ -699,13 +694,9 @@ export function createLcFormRuntime(opts = {}) {
     effectiveId,
     isReadOnly,
     activeColumns,
-    baseInfoColumns,
-    relateFormColumns,
-    hasRelateFormCols,
     viewActiveTab,
     isViewMode,
     showViewTabs,
-    showViewRelateTabs,
     canShowSubmitReview,
     canShowEditInView,
     canShowSave,

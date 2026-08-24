@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.script.RedisScript;
 
@@ -96,6 +97,20 @@ class AgentTaskQueueManagerTest {
         assertTrue(command.contains("--resume"));
         assertFalse(command.contains("--session-id"));
         assertEquals(1, occurrences(command, "--resume"));
+    }
+
+    @Test
+    void longPromptIsPassedViaWorkspaceFileNotArgv() {
+        String longPrompt = "需求".repeat(AgentTaskQueueManager.MAX_CLI_PROMPT_CHARS / 2 + 1);
+        AgentTaskQueueManager.TaskContext context = new AgentTaskQueueManager.TaskContext(
+                TASK_ID, SESSION_ID, "main", 100L, "demo_page", "vue-page-optimize-online",
+                longPrompt, List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
+        List<String> command = manager.buildClaudeCommand(context);
+        int promptIndex = command.indexOf("-p") + 1;
+        String cliPrompt = command.get(promptIndex);
+        assertTrue(cliPrompt.contains(AgentTaskQueueManager.TASK_PROMPT_FILE));
+        assertTrue(cliPrompt.length() < 500);
+        assertFalse(cliPrompt.contains(longPrompt.substring(0, 20)));
     }
 
     @Test
@@ -257,6 +272,30 @@ class AgentTaskQueueManagerTest {
         AgentTaskQueueManager.validateUuid(questionId, "questionId");
         assertEquals("WAITING_USER_INPUT", redisTemplate.hash(STATUS_KEY).get("status"));
         assertEquals(questionId, sseManager.questionIds.get(TASK_ID));
+        assertEquals(questionId, redisTemplate.hash(STATUS_KEY).get("currentQuestionId"));
+    }
+
+    @Test
+    void submitAnswerAcceptsWhenQuestionHashMissingButTaskStillWaiting() {
+        redisTemplate.hash(STATUS_KEY).putAll(Map.of("taskId", TASK_ID, "status", "RUNNING"));
+        String questionId = manager.registerQuestion(TASK_ID, "请选择", "select", List.of("A"), 300);
+        String qKey = AgentTaskQueueManager.KEY_TASK_QUESTION_PREFIX + TASK_ID + ":" + questionId;
+        redisTemplate.delete(qKey);
+
+        manager.submitAnswer(TASK_ID, questionId, "A");
+
+        assertEquals("A", manager.consumeAnswer(TASK_ID, questionId));
+        assertEquals("RUNNING", redisTemplate.hash(STATUS_KEY).get("status"));
+    }
+
+    @Test
+    void submitAnswerRejectsStaleQuestionId() {
+        redisTemplate.hash(STATUS_KEY).putAll(Map.of("taskId", TASK_ID, "status", "RUNNING"));
+        manager.registerQuestion(TASK_ID, "请选择", "select", List.of("A"), 300);
+
+        ServiceException ex = assertThrows(ServiceException.class,
+                () -> manager.submitAnswer(TASK_ID, "12345678-1234-4567-8abc-1234567890ab", "A"));
+        assertTrue(ex.getMessage().contains("待答问题不存在或已过期"));
     }
 
     private Map<String, String> staleRunningStatus() {
@@ -308,7 +347,7 @@ class AgentTaskQueueManagerTest {
     private AgentTaskQueueManager.TaskContext context(boolean followup) {
         return new AgentTaskQueueManager.TaskContext(
                 TASK_ID, SESSION_ID, "main", 100L, "demo_page", "suite-development",
-                "请执行任务", List.of("LcDemo"), LOCK_KEY, followup, System.nanoTime(), null);
+                "请执行任务", List.of("LcDemo"), LOCK_KEY, followup, System.nanoTime(), null, null);
     }
 
     private static long occurrences(List<String> values, String expected) {
@@ -353,7 +392,13 @@ class AgentTaskQueueManagerTest {
     private static class NoopWorkspaceHelper extends AgentWorkspaceHelper {
 
         @Override
-        public void prepare(String taskId, String skillCode, String pageCategory, String pageCode) {
+        public void prepare(String taskId, String skillCode, String pageCategory, String pageCode,
+                            String vueSource) {
+            // 单测不落盘
+        }
+
+        @Override
+        public void writeTaskPrompt(String taskId, String prompt) {
             // 单测不落盘
         }
 
@@ -413,6 +458,7 @@ class AgentTaskQueueManagerTest {
     private static class FakeRedisTemplate extends RedisTemplate<String, Object> {
 
         private final Map<String, Map<Object, Object>> hashes = new ConcurrentHashMap<>();
+        private final Map<String, Object> values = new ConcurrentHashMap<>();
 
         private Map<Object, Object> hash(String key) {
             return hashes.computeIfAbsent(key, ignored -> new ConcurrentHashMap<>());
@@ -427,6 +473,7 @@ class AgentTaskQueueManagerTest {
                     yield null;
                 }
                 case "get" -> hash((String) args[0]).get(args[1]);
+                case "hasKey" -> hash((String) args[0]).containsKey(args[1]);
                 case "entries" -> new HashMap<>(hash((String) args[0]));
                 default -> null;
             };
@@ -435,13 +482,30 @@ class AgentTaskQueueManagerTest {
         }
 
         @Override
+        @SuppressWarnings("unchecked")
+        public ValueOperations<String, Object> opsForValue() {
+            InvocationHandler handler = (proxy, method, args) -> switch (method.getName()) {
+                case "setIfAbsent" -> {
+                    String key = (String) args[0];
+                    yield values.putIfAbsent(key, args[1]) == null;
+                }
+                case "getAndDelete" -> values.remove(args[0]);
+                default -> null;
+            };
+            return (ValueOperations<String, Object>) Proxy.newProxyInstance(
+                    getClass().getClassLoader(), new Class<?>[] {ValueOperations.class}, handler);
+        }
+
+        @Override
         public Boolean hasKey(String key) {
-            return hashes.containsKey(key);
+            return hashes.containsKey(key) || values.containsKey(key);
         }
 
         @Override
         public Boolean delete(String key) {
-            return hashes.remove(key) != null;
+            boolean hashRemoved = hashes.remove(key) != null;
+            boolean valueRemoved = values.remove(key) != null;
+            return hashRemoved || valueRemoved;
         }
 
         @Override

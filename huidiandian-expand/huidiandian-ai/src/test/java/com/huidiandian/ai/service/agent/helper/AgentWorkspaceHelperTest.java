@@ -1,5 +1,6 @@
 package com.huidiandian.ai.service.agent.helper;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -82,6 +83,56 @@ class AgentWorkspaceHelperTest {
         assertTrue(Files.isDirectory(target.resolve("dataServiceSql")));
         assertFalse(Files.exists(target.resolve("pom.xml")));
         assertFalse(Files.exists(target.resolve("src/main/java/App.java")));
+    }
+
+    @Test
+    void optimizeCopiesOptimizeSkillAndSkipsApiTree() throws Exception {
+        writeFile(sourcePath.resolve(".agent/skills/vue-page-optimize-online/SKILL.md"), "# optimize");
+        writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md"), "# ref");
+        writeFile(sourcePath.resolve("huidiandian-ui/src/api/foo.js"), "export {}");
+        writeFile(sourcePath.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue"), "<template></template>");
+
+        helper.prepare(TASK_ID, AgentPromptMetadataHelper.SKILL_PAGE_OPTIMIZE, "123", "demo_0");
+
+        Path target = workspaceRoot.resolve(TASK_ID);
+        assertTrue(Files.exists(target.resolve(".agent/skills/vue-page-optimize-online/SKILL.md")));
+        assertTrue(Files.exists(target.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md")));
+        assertTrue(Files.exists(target.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue")));
+        assertFalse(Files.exists(target.resolve("huidiandian-ui/src/api/foo.js")));
+        assertFalse(Files.exists(target.resolve("pom.xml")));
+    }
+
+    @Test
+    void optimizeSeedsVueSourceWhenHostFileMissing() throws Exception {
+        writeFile(sourcePath.resolve(".agent/skills/vue-page-optimize-online/SKILL.md"), "# optimize");
+        writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md"), "# ref");
+        writeFile(sourcePath.resolve("huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js"), "export {}");
+
+        helper.prepare(TASK_ID, AgentPromptMetadataHelper.SKILL_PAGE_OPTIMIZE, "lc_tzgg",
+                "tzgggl_1626_0", "<template><div class=\"tzgggl-page\"/></template>");
+
+        Path vue = workspaceRoot.resolve(TASK_ID)
+                .resolve("huidiandian-ui/src/views/pc/dynamic/lc_tzgg/tzgggl_1626_0.vue");
+        assertTrue(Files.exists(vue));
+        assertEquals("<template><div class=\"tzgggl-page\"/></template>",
+                Files.readString(vue, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void writeTaskPromptSkipsShortPrompt() throws Exception {
+        helper.prepare(TASK_ID);
+        helper.writeTaskPrompt(TASK_ID, "短提示词");
+        assertFalse(Files.exists(workspaceRoot.resolve(TASK_ID).resolve(".agent/task-prompt.md")));
+    }
+
+    @Test
+    void writeTaskPromptPersistsLongPrompt() throws Exception {
+        helper.prepare(TASK_ID);
+        String longPrompt = "需求".repeat(AgentWorkspaceHelper.MAX_CLI_PROMPT_CHARS / 2 + 1);
+        helper.writeTaskPrompt(TASK_ID, longPrompt);
+        Path file = workspaceRoot.resolve(TASK_ID).resolve(".agent/task-prompt.md");
+        assertTrue(Files.exists(file));
+        assertEquals(longPrompt, Files.readString(file, StandardCharsets.UTF_8));
     }
 
     @Test

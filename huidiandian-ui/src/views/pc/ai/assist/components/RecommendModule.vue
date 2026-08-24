@@ -5,11 +5,7 @@
         </div>
         <div class="recommend-panel">
             <template v-if="!isAdjusting">
-                <div class="panel-actions">
-                    <el-button type="primary" @click="handleConfirmSubmit">确认提交排序</el-button>
-                </div>
-
-                    <el-table :key="tableKey" id="moduleDragTable" :data="localSubsystemList" v-loading="moduleLoading || innerLoading"
+                    <el-table :key="tableKey" id="moduleDragTable" :data="localSubsystemList" v-loading="moduleLoading || innerLoading || sortSaving"
                         :row-key="row => row.id ? (row.nodeType + '_' + row.id) : ('new_' + row.tempId)"  
                         class="ai-tree-table" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
                         header-row-class-name="table-header">
@@ -80,6 +76,7 @@ const currentSubsystem = ref(null);
 const localSubsystemList = ref([]);
 const tableKey = ref(0);
 const innerLoading = ref(false);
+const sortSaving = ref(false);
 let sortableInstance = null;
 
 // 监听外部数据变化
@@ -150,13 +147,12 @@ async function handleDeleteNode(row) {
     }
 }
 
-/** 确认提交（全量保存排序） */
-async function handleConfirmSubmit() {
+/** 拖拽结束后自动全量保存排序 */
+async function saveSortOrder() {
     if (!localSubsystemList.value || localSubsystemList.value.length === 0) return;
-    
-    // 打开全局遮罩层
-    proxy.$modal.loading("正在保存排序...");
+    if (sortSaving.value) return;
 
+    sortSaving.value = true;
     try {
         const flatNodes = [];
         const collectNodesDfs = (list) => {
@@ -182,15 +178,14 @@ async function handleConfirmSubmit() {
             method: 'post',
             data: flatNodes
         });
-        
-        proxy.$modal.msgSuccess('排序保存成功');
-        emit('adjust-module'); // 通知父组件刷新
+
+        proxy.$modal.msgSuccess('排序已保存');
+        emit('adjust-module');
     } catch (error) {
         console.error('保存排序失败:', error);
         proxy.$modal.msgError('保存排序失败，请重试');
     } finally {
-        // 关闭全局遮罩层
-        proxy.$modal.closeLoading();
+        sortSaving.value = false;
     }
 }
 
@@ -271,7 +266,7 @@ function rowDrop() {
 
                         localSubsystemList.value = newTree;
                         tableKey.value++;
-                        proxy.$modal.msgSuccess('排序调整成功');
+                        saveSortOrder();
                     } catch (err) {
                         console.error('拖拽失败', err);
                     }
@@ -382,15 +377,6 @@ function rowDrop() {
     width: 4px;
     background: linear-gradient(180deg, #3a7bd5, #5b9ef7);
     border-radius: 0 2px 2px 0;
-}
-
-.panel-actions {
-    padding: 14px 20px;
-    border-bottom: 1px solid #f2f5fc;
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-    background: #fafcff;
 }
 
 :deep(.el-button--primary) {

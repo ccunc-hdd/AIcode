@@ -63,6 +63,9 @@ class AgentPromptMetadataHelperTest {
         assertTrue(first.prompt().contains("category_id(分类):select:BIGINT[→sys_category_tree:select]"));
         assertTrue(first.prompt().contains("category_options:"));
         assertTrue(first.prompt().contains("lc_demo_category_id: 选项A="));
+        assertTrue(first.prompt().contains("form_nav:"));
+        assertTrue(first.prompt().contains("data_detail=/dynamic/lc_demo/demo_xqy"));
+        assertTrue(first.prompt().contains("default_form=/dynamic/lc_demo/form"));
         assertEquals("123", first.pageCategory());
 
         AgentPromptMetadataHelper.Enrichment second = helper.enrich(
@@ -70,6 +73,52 @@ class AgentPromptMetadataHelperTest {
         int firstIdx = first.prompt().indexOf("【元数据已注入");
         int lastIdx = second.prompt().lastIndexOf("【元数据已注入");
         assertTrue(firstIdx >= 0 && firstIdx == lastIdx);
+    }
+
+    @Test
+    void lightOptimizeSkipsWhitelistAndInjectsVueSource() {
+        String prompt = AgentPromptMetadataHelper.LIGHT_OPTIMIZE_MARKER + " 把标题加粗\n【本次优化需求】把标题加粗";
+        AgentPromptMetadataHelper.Enrichment result = helper.enrich(
+                AgentPromptMetadataHelper.SKILL_PAGE_OPTIMIZE, "cfuqr1", 99L, "demo_0", prompt);
+        assertTrue(result.prompt().startsWith(prompt));
+        assertTrue(result.prompt().contains("【当前页面源码已注入"));
+        assertTrue(result.prompt().contains("禁止 find/grep 全仓"));
+        assertTrue(result.prompt().contains("vue_path=huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue"));
+        assertTrue(result.prompt().contains("【当前页面源码】"));
+        assertTrue(result.prompt().contains("<div class=\"demo\">标题</div>"));
+        assertTrue(!result.prompt().contains("【元数据已注入"));
+        assertEquals("123", result.pageCategory());
+        assertEquals("<template><div class=\"demo\">标题</div></template>", result.vueSource());
+    }
+
+    @Test
+    void lightOptimizeUsesModelTableNameAsFolder() throws Exception {
+        SysLcPageSource page = litePage();
+        page.setModelTableName("lc_tzgg");
+        setField(helper, "pageSourceMapper", stubPageSourceMapper(page));
+        AgentPromptMetadataHelper.Enrichment result = helper.enrich(
+                AgentPromptMetadataHelper.SKILL_PAGE_OPTIMIZE, "nlqp2t", 99L, "tzgggl_1626_0",
+                AgentPromptMetadataHelper.LIGHT_OPTIMIZE_MARKER + " 卡片化");
+        assertEquals("lc_tzgg", result.pageCategory());
+        assertTrue(result.prompt().contains("vue_path=huidiandian-ui/src/views/pc/dynamic/lc_tzgg/demo_0.vue"));
+    }
+
+    @Test
+    void fullOptimizeInjectsWhitelist() {
+        AgentPromptMetadataHelper.Enrichment result = helper.enrich(
+                AgentPromptMetadataHelper.SKILL_PAGE_OPTIMIZE, "cfuqr1", 99L, "demo_0", "增加状态筛选");
+        assertTrue(result.prompt().contains("【元数据已注入"));
+        assertEquals("123", result.pageCategory());
+    }
+
+    @Test
+    void formNavFallsBackToDefaultFormWhenNoDetailPage() throws Exception {
+        setField(helper, "pageSourceMapper", stubPageSourceMapperWithoutDetail());
+        AgentPromptMetadataHelper.Enrichment result = helper.enrich(
+                AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, "cfuqr1", 99L, "demo_0", "需求：列表页");
+        assertTrue(result.prompt().contains("form_nav:"));
+        assertTrue(result.prompt().contains("data_detail=（无）"));
+        assertTrue(result.prompt().contains("default_form=/dynamic/lc_demo/form"));
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {
@@ -85,14 +134,45 @@ class AgentPromptMetadataHelperTest {
         page.setPageCategory(123L);
         page.setModelId(7L);
         page.setTerminalType("pc");
+        page.setVueSource("<template><div class=\"demo\">标题</div></template>");
         return page;
     }
 
     private static SysLcPageSourceMapper stubPageSourceMapper() {
+        return stubPageSourceMapper(litePage());
+    }
+
+    private static SysLcPageSourceMapper stubPageSourceMapper(SysLcPageSource page) {
         return (SysLcPageSourceMapper) Proxy.newProxyInstance(
                 SysLcPageSourceMapper.class.getClassLoader(),
                 new Class<?>[] {SysLcPageSourceMapper.class},
                 (proxy, method, args) -> {
+                    if ("selectList".equals(method.getName())) {
+                        SysLcPageSource query = args != null && args.length > 0
+                                ? (SysLcPageSource) args[0] : null;
+                        if (query != null && query.getPageFunctionType() != null) {
+                            return List.of(detailPage());
+                        }
+                        return List.of(page);
+                    }
+                    if (method.getName().startsWith("select")) {
+                        if (List.class.isAssignableFrom(method.getReturnType())) {
+                            return List.of(page);
+                        }
+                        return page;
+                    }
+                    return 0;
+                });
+    }
+
+    private static SysLcPageSourceMapper stubPageSourceMapperWithoutDetail() {
+        return (SysLcPageSourceMapper) Proxy.newProxyInstance(
+                SysLcPageSourceMapper.class.getClassLoader(),
+                new Class<?>[] {SysLcPageSourceMapper.class},
+                (proxy, method, args) -> {
+                    if ("selectList".equals(method.getName())) {
+                        return List.of();
+                    }
                     if (method.getName().startsWith("select")) {
                         if (List.class.isAssignableFrom(method.getReturnType())) {
                             return List.of(litePage());
@@ -103,16 +183,35 @@ class AgentPromptMetadataHelperTest {
                 });
     }
 
+    private static SysLcPageSource detailPage() {
+        SysLcPageSource page = new SysLcPageSource();
+        page.setId(88L);
+        page.setPageCode("demo_xqy");
+        page.setPageCategory(123L);
+        page.setModelId(7L);
+        page.setModelTableName("lc_demo");
+        page.setTerminalType("pc");
+        page.setPageFunctionType(2243L);
+        return page;
+    }
+
     private static SysLcPageRegistryMapper stubRegistryMapper() {
         SysLcPageRegistry route = new SysLcPageRegistry();
         route.setPageCode("demo_form");
         route.setRoutePath("/dynamic/123/demo_form");
+        SysLcPageRegistry detailRoute = new SysLcPageRegistry();
+        detailRoute.setPageCode("demo_xqy");
+        detailRoute.setRoutePath("/dynamic/lc_demo/demo_xqy");
         return (SysLcPageRegistryMapper) Proxy.newProxyInstance(
                 SysLcPageRegistryMapper.class.getClassLoader(),
                 new Class<?>[] {SysLcPageRegistryMapper.class},
                 (proxy, method, args) -> {
                     if ("selectList".equals(method.getName())) {
                         return List.of(route);
+                    }
+                    if ("selectByPageCode".equals(method.getName())) {
+                        String pageCode = args != null && args.length > 0 ? String.valueOf(args[0]) : "";
+                        return "demo_xqy".equals(pageCode) ? detailRoute : null;
                     }
                     if (method.getReturnType() == int.class) {
                         return 0;

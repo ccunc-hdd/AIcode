@@ -54,7 +54,7 @@ await request({ url: `/lowCode/data/${tableName}/list`, method: 'get', params: q
 2. 提示词给出的 url → 按 url 调用
 3. 都没有（跨表统计/图表/复杂 JOIN）→ `POST /api/lc/data-service/${code}`，`type='2'`
 
-常用已有接口：`/lowCode/data/${tableName}/list|{id}` CRUD、`/system/categoryTree/tree`、`/system/dept/tree/list`、`/system/user/list`、`/getInfo`、`/lowCode/file/upload/${tableName}`、待办 `/flow/execute/toDoPage`、消息 `/system/message/inbox`（只读，禁止 markRead/approve）。全表与调用样例见 reference。
+常用已有接口：`/lowCode/data/${tableName}/list|{id}` CRUD、`/api/lowcode/page/customDetailPage`（数据详情路由）、`/system/categoryTree/tree`、`/system/dept/tree/list`、`/system/user/list`、`/getInfo`、`/lowCode/file/upload/${tableName}`、待办 `/flow/execute/toDoPage`、消息 `/system/message/inbox`（只读，禁止 markRead/approve）。全表与调用样例见 reference。
 
 ## 字段与控件
 
@@ -62,7 +62,22 @@ await request({ url: `/lowCode/data/${tableName}/list`, method: 'get', params: q
 - 选项字段 `categoryType=表名_字段名`，展示 `item.label`、绑定 `item.id`；列表用 `getLabel`，禁止直接显示 id
 - 控件类型按 `component_type` 对照 `pc-element.js`（Read reference 或该文件）
 - 跳转：用元数据中的 `route_path`，禁止猜路径
+- **添加 / 修改 / 查看**：`router.push` 到该模块**数据详情页**（元数据 `form_nav.data_detail`）；找不到则用系统默认 form（`form_nav.default_form` = `/dynamic/${tableName}/form`）。**禁止**再写独立 form dialog / 弹窗表单。当前页本身就是数据详情页时，表单写在本页，仍禁止 dialog。细则见 reference 约束 15
 - 按钮权限：`GET /lowCode/modelRole/currentUserInfo/{modelId}` + `v-if`
+
+## 工作流（Warm-Flow）
+
+**判定**：提示词【元数据已注入】中 `module_comment` 含「是否已启用工作流：已启用」，或 `sys_lc_model_table.is_workflow_enabled = '1'` → 本模块**必须**接入审批流 UI。
+
+**权威参考**：`huidiandian-ui/src/utils/sfc-generator/builder/pc-form.js`（详情页）、`pc-list.js`（列表页）。细则见 [SKILL-reference.md § 工作流](SKILL-reference.md#工作流warm-flow-审批流)。
+
+**要点（CRITICAL）**：
+
+- 使用平台全局组件 **`LcAuditRecord`**、**`LcFlowChart`**（`main.js` 已注册），**禁止** `import '@/components/*'`，**禁止** `<lc-form>` / 其他 `lc-*`
+- 详情页查看态：`el-tabs`（基础信息 / 审核记录 / 流程图）+ 底部「提交审核 / 修改」+ 有待办时「审批通过 / 驳回」
+- 列表页：`audit_status` 列 + 查询筛选项 + 行内/批量提审与审核跳转（`mode=audit`）
+- **禁止** `el-timeline`、硬编码假审批记录冒充工作流
+- 模块**未**启用工作流时，**禁止**强行加入上述 UI
 
 ## 数据服务 SQL（仅需要时）
 
@@ -84,4 +99,4 @@ await request({ url: `/lowCode/data/${tableName}/list`, method: 'get', params: q
 
 ## 反模式
 
-禁止参考已有 Vue；禁止未切库开工；禁止乱序门禁；禁止读 pageList.md；禁止用数据服务重写已有接口；禁止 SQL 内嵌完整 `vue_source`。
+禁止参考已有 Vue；禁止未切库开工；禁止乱序门禁；禁止读 pageList.md；禁止用数据服务重写已有接口；禁止 SQL 内嵌完整 `vue_source`；模块已启用工作流时禁止假审批 UI / 禁止漏接 `LcAuditRecord`+`LcFlowChart`；禁止为添加/修改/查看自写 form dialog（须跳转数据详情页或系统默认 form）。

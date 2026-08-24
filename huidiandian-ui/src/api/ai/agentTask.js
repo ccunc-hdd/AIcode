@@ -84,6 +84,7 @@ export function cancelAgentTask(taskId) {
  * @param {function(string):void} [handlers.onLog] 日志行（纯文本）
  * @param {function(Object):void} [handlers.onProgress] { currentStage, totalStage, stageName, progressPercent, detail }
  * @param {function(Object):void} [handlers.onQuestion] { questionId, question, type, options, timeoutSeconds }
+ * @param {function(Object):void} [handlers.onQuestionCleared] { questionId }
  * @param {function(Object):void} [handlers.onHeartbeat] { timestamp }
  * @param {function(Object|null):void} [handlers.onDone] { status, errorMessage }；流结束但无 done 时回调 null
  * @param {function(Error):void} [handlers.onError]
@@ -91,7 +92,7 @@ export function cancelAgentTask(taskId) {
  * @returns {Promise<void>}
  */
 export async function subscribeAgentTaskEvents(taskId, handlers = {}, signal) {
-  const { onLog, onProgress, onQuestion, onHeartbeat, onDone, onError } = handlers
+  const { onLog, onProgress, onQuestion, onQuestionCleared, onHeartbeat, onDone, onError } = handlers
   const appId = sessionStorage.getItem('App-Id')
 
   let response
@@ -151,6 +152,8 @@ export async function subscribeAgentTaskEvents(taskId, handlers = {}, signal) {
       onProgress?.(payload)
     } else if (eventName === 'question') {
       onQuestion?.(payload)
+    } else if (eventName === 'questionCleared') {
+      onQuestionCleared?.(payload)
     } else if (eventName === 'heartbeat') {
       onHeartbeat?.(payload)
     } else if (eventName === 'done') {

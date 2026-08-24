@@ -229,8 +229,12 @@ function transformVueSource(vueSource, installedPkgs = []) {
   })(transformed);
 
   // 脚本使用了 Vue API 但未 import 时自动补全（常见于 AI 按「全局符号无需 import」生成的 onUnmounted 等）
-  transformed = (function ensureVueApiImports(source) {
-    const vueApis = ['onUnmounted', 'onBeforeUnmount', 'onBeforeMount', 'watch', 'watchEffect', 'nextTick', 'onMounted'];
+  // 须在后续注入 uploadHeaders/recordId/formMode 等依赖 computed/ref 的 helper 之后再跑一遍
+  const ensureVueApiImports = (source) => {
+    const vueApis = [
+      'computed', 'ref', 'reactive',
+      'onUnmounted', 'onBeforeUnmount', 'onBeforeMount', 'watch', 'watchEffect', 'nextTick', 'onMounted'
+    ];
     const isImported = (api) => {
       const vueImportRegex = /import\s*\{\s*([^}]+)\s*\}\s*from\s*['"]vue['"];?/g;
       let match;
@@ -265,7 +269,8 @@ function transformVueSource(vueSource, installedPkgs = []) {
       return source.replace(scriptSetupRegex, `$1\nimport { ${needed.join(', ')} } from 'vue';\n`);
     }
     return source;
-  })(transformed);
+  };
+  transformed = ensureVueApiImports(transformed);
 
   // Prepend a console override safeguard to prevent buggy third-party logging tools (like vConsole)
   // from throwing "Cannot convert object to primitive value" when Vue 3 logs warnings/errors.
@@ -435,6 +440,9 @@ function transformVueSource(vueSource, installedPkgs = []) {
       console.log('[BUILD] Auto-injected activeStage helper');
     }
   }
+
+  // uploadHeaders / recordId / formMode / activeStage 注入后可能新增 computed/ref 用法，再补一次 import
+  transformed = ensureVueApiImports(transformed);
 
   // 移除错误的 loadDeptTreeOptions 调用（函数不存在会导致 onMounted 中断）
   if (/loadDeptTreeOptions\s*\(/.test(transformed) && !/^[ \t]*const\s+loadDeptTreeOptions\s*=/m.test(transformed)) {

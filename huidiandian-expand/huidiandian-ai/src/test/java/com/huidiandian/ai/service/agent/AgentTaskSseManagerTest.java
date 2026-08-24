@@ -52,6 +52,41 @@ class AgentTaskSseManagerTest {
     }
 
     @Test
+    void pushQuestionReplacesPreviousQuestionInBuffer() throws Exception {
+        manager.pushQuestion(TASK_ID, "12345678-1234-4567-8abc-1234567890ab",
+                "第一问", "select", List.of("A"), 300);
+        manager.pushQuestion(TASK_ID, "22345678-1234-4567-8abc-1234567890ab",
+                "第二问", "select", List.of("B"), 300);
+
+        List<?> events = eventBuffer().get(TASK_ID);
+        long questionCount = 0;
+        Object lastQuestion = null;
+        for (Object event : events) {
+            if ("question".equals(invokeRecordAccessor(event, "name"))) {
+                questionCount++;
+                lastQuestion = event;
+            }
+        }
+        assertEquals(1, questionCount);
+        JSONObject question = JSONObject.parseObject(
+                String.valueOf(invokeRecordAccessor(lastQuestion, "data")));
+        assertEquals("第二问", question.getString("question"));
+    }
+
+    @Test
+    void clearQuestionDropsBufferedQuestion() throws Exception {
+        manager.pushQuestion(TASK_ID, "12345678-1234-4567-8abc-1234567890ab",
+                "请选择", "select", List.of("A"), 300);
+        manager.clearQuestion(TASK_ID, "12345678-1234-4567-8abc-1234567890ab");
+
+        List<?> events = eventBuffer().getOrDefault(TASK_ID, List.of());
+        for (Object event : events) {
+            assertFalse("question".equals(invokeRecordAccessor(event, "name")));
+        }
+        assertEquals("questionCleared", invokeRecordAccessor(events.get(events.size() - 1), "name"));
+    }
+
+    @Test
     void storesDoneAsJsonWithFailureReason() throws Exception {
         manager.complete(TASK_ID, "FAILED", "执行失败");
 

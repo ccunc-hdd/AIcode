@@ -70,6 +70,13 @@ public class AgentTaskQueueManager {
     public static final String KEY_TASK_PROMPT_PREFIX = "lc:agent:task:prompt:";
 
     private static final int MAX_PROMPT_LENGTH = 20000;
+
+    /**
+     * docker/Windows 命令行长度有限，超长提示词（含注入的 vue_source）改走工作区文件。
+     */
+    static final int MAX_CLI_PROMPT_CHARS = AgentWorkspaceHelper.MAX_CLI_PROMPT_CHARS;
+
+    static final String TASK_PROMPT_FILE = ".agent/task-prompt.md";
     private static final long CLI_PERMIT_POLL_SECONDS = 1L;
     private static final Pattern UUID_PATTERN = Pattern.compile(
             "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
@@ -208,7 +215,7 @@ public class AgentTaskQueueManager {
 
             TaskContext context = new TaskContext(taskId, sessionId, appKey, pageId, request.getPageCode(),
                     request.getSkillCode(), enrichment.prompt(), componentCodes,
-                    lockKey, false, System.nanoTime(), enrichment.pageCategory());
+                    lockKey, false, System.nanoTime(), enrichment.pageCategory(), enrichment.vueSource());
             submitLifecycle(context);
             return Map.of("taskId", taskId, "sessionId", sessionId);
         } catch (RuntimeException e) {
@@ -247,7 +254,7 @@ public class AgentTaskQueueManager {
             sseManager.pushLog(taskId, "[用户追问] " + maskSensitive(message));
             TaskContext context = new TaskContext(taskId, sessionId, appKey, pageId, pageCode,
                     skillCode, enrichment.prompt(), componentCodes, lockKey, true, System.nanoTime(),
-                    folder);
+                    folder, enrichment.vueSource());
             submitLifecycle(context);
             return taskId;
         } catch (RuntimeException e) {
@@ -297,11 +304,20 @@ public class AgentTaskQueueManager {
                 "taskId", taskId,
                 "questionId", questionId,
                 "createdAt", Instant.now().toString()));
-        redisTemplate.expire(questionKey, Duration.ofSeconds(timeoutSeconds + 60L));
+        // 题面 TTL 必须覆盖 ask_user 轮询窗口，并留出时钟偏差余量
+        redisTemplate.expire(questionKey, Duration.ofSeconds(Math.max(timeoutSeconds, 1) + 120L));
+        String pendingQuestion = JSON.toJSONString(Map.of(
+                "questionId", questionId,
+                "question", question == null ? "" : question,
+                "type", type == null ? "select" : type,
+                "options", options == null ? List.of() : options,
+                "timeoutSeconds", timeoutSeconds));
         updateTaskFields(taskId, Map.of(
                 "status", "WAITING_USER_INPUT",
                 "waitingSince", Instant.now().toString(),
-                "updatedAt", Instant.now().toString()));
+                "updatedAt", Instant.now().toString(),
+                "currentQuestionId", questionId,
+                "pendingQuestion", pendingQuestion));
         sseManager.pushQuestion(taskId, questionId, question, type, options, timeoutSeconds);
         return questionId;
     }
@@ -309,8 +325,8 @@ public class AgentTaskQueueManager {
     public void submitAnswer(String taskId, String questionId, Object answer) {
         validateUuid(taskId, "taskId");
         validateUuid(questionId, "questionId");
-        if (Boolean.FALSE.equals(redisTemplate.hasKey(questionKey(taskId, questionId)))) {
-            throw new ServiceException("待答问题不存在或已过期");
+        if (!isPendingQuestion(taskId, questionId)) {
+            throw new ServiceException("待答问题不存在或已过期，请等待 AI 重新提问");
         }
         Boolean accepted = redisTemplate.opsForValue().setIfAbsent(
                 answerKey(taskId, questionId), answer, 10, TimeUnit.MINUTES);
@@ -324,12 +340,24 @@ public class AgentTaskQueueManager {
         validateUuid(questionId, "questionId");
         Object answer = redisTemplate.opsForValue().getAndDelete(answerKey(taskId, questionId));
         if (answer != null) {
-            redisTemplate.delete(questionKey(taskId, questionId));
-            updateTaskFields(taskId, Map.of(
-                    "status", "RUNNING",
-                    "updatedAt", Instant.now().toString()));
+            clearPendingQuestion(taskId, questionId, "RUNNING");
         }
         return answer;
+    }
+
+    /**
+     * ask_user 等待超时：清题面并通知前端，避免用户继续答复已失效问题。
+     */
+    public void expireQuestion(String taskId, String questionId) {
+        validateUuid(taskId, "taskId");
+        validateUuid(questionId, "questionId");
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(answerKey(taskId, questionId)))) {
+            return;
+        }
+        if (!questionId.equals(String.valueOf(currentQuestionId(taskId)))) {
+            return;
+        }
+        clearPendingQuestion(taskId, questionId, "RUNNING");
     }
 
     public Map<String, Object> getMetrics() {
@@ -402,7 +430,9 @@ public class AgentTaskQueueManager {
             executionStarted = System.nanoTime();
             recordTaskStatus(taskId, context.sessionId(), context.appKey(), context.pageCode(),
                     context.skillCode(), "RUNNING", null, null);
-            workspaceHelper.prepare(taskId, context.skillCode(), context.pageCategory(), context.pageCode());
+            workspaceHelper.prepare(taskId, context.skillCode(), context.pageCategory(), context.pageCode(),
+                    context.vueSource());
+            workspaceHelper.writeTaskPrompt(taskId, context.prompt());
             sseManager.pushProgress(taskId, 1, 6, "变更前快照", 10,
                     "正在快照页面源码与关联数据服务...");
             snapshotHelper.capture(context.appKey(), context.pageId(), context.pageCode(),
@@ -410,7 +440,7 @@ public class AgentTaskQueueManager {
             snapshotTaken = true;
 
             executeClaudeProcess(context);
-            if (AgentPromptMetadataHelper.SKILL_ONLINE_WRITE.equals(context.skillCode())) {
+            if (AgentPromptMetadataHelper.isOnlinePageSkill(context.skillCode())) {
                 sseManager.pushProgress(taskId, 5, 6, "落库与验证", 88,
                         "正在统一执行工作区 dataServiceSql 落库脚本...");
                 int appliedStatements = sqlApplyHelper.applyRequired(
@@ -519,7 +549,7 @@ public class AgentTaskQueueManager {
                 "-v", taskWorkspace + ":" + workDir,
                 "-v", sessionVolume + ":/home/node/.claude",
                 claudeImage,
-                "claude", "-p", context.prompt()));
+                "claude", "-p", toCliPrompt(context.prompt())));
         if (context.followup()) {
             command.addAll(List.of("--resume", context.sessionId()));
         } else {
@@ -531,6 +561,14 @@ public class AgentTaskQueueManager {
                 "--max-turns", String.valueOf(maxTurns),
                 "--dangerously-skip-permissions"));
         return command;
+    }
+
+    static String toCliPrompt(String prompt) {
+        if (prompt != null && prompt.length() > MAX_CLI_PROMPT_CHARS) {
+            return "请读取并严格执行工作区文件 `" + TASK_PROMPT_FILE
+                    + "`（平台已写入完整提示词，含页面源码与修改需求）。禁止 find/grep 全仓。";
+        }
+        return prompt;
     }
 
     private void readProcessOutput(String taskId, Process process) {
@@ -1169,6 +1207,32 @@ public class AgentTaskQueueManager {
         return "claude-agent-" + taskId;
     }
 
+    private boolean isPendingQuestion(String taskId, String questionId) {
+        String qKey = questionKey(taskId, questionId);
+        if (Boolean.TRUE.equals(redisTemplate.opsForHash().hasKey(qKey, "questionId"))) {
+            return true;
+        }
+        Object status = redisTemplate.opsForHash().get(KEY_TASK_STATUS_PREFIX + taskId, "status");
+        return "WAITING_USER_INPUT".equals(String.valueOf(status))
+                && questionId.equals(String.valueOf(currentQuestionId(taskId)));
+    }
+
+    private Object currentQuestionId(String taskId) {
+        return redisTemplate.opsForHash().get(KEY_TASK_STATUS_PREFIX + taskId, "currentQuestionId");
+    }
+
+    private void clearPendingQuestion(String taskId, String questionId, String nextStatus) {
+        redisTemplate.delete(questionKey(taskId, questionId));
+        if (questionId.equals(String.valueOf(currentQuestionId(taskId)))) {
+            updateTaskFields(taskId, Map.of(
+                    "status", nextStatus,
+                    "updatedAt", Instant.now().toString(),
+                    "currentQuestionId", "",
+                    "pendingQuestion", ""));
+        }
+        sseManager.clearQuestion(taskId, questionId);
+    }
+
     private String questionKey(String taskId, String questionId) {
         return KEY_TASK_QUESTION_PREFIX + taskId + ":" + questionId;
     }
@@ -1179,7 +1243,8 @@ public class AgentTaskQueueManager {
 
     record TaskContext(String taskId, String sessionId, String appKey, Long pageId, String pageCode,
                        String skillCode, String prompt, List<String> componentCodes,
-                       String lockKey, boolean followup, long submittedNanos, String pageCategory) {
+                       String lockKey, boolean followup, long submittedNanos, String pageCategory,
+                       String vueSource) {
     }
 
     @FunctionalInterface

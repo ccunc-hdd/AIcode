@@ -1697,7 +1697,11 @@ export function buildListDisplaySfc(table, columns, displayType) {
     columns = [];
   }
   
-  const treeCol = columns.find((c) => c.isTree == 1);
+  // 左树：按列顺序取第一个单选 / 下拉 / 级联 / 树形下拉查询字段（与 pc-list 一致）
+  const TREE_FIELD_COMPONENT_TYPES = ['radio', 'select', 'cascader', 'tree-select'];
+  const treeCol = columns.find(
+    (c) => c.isQuery == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
+  );
   const queryCols = columns.filter((c) => c.isQuery == 1 && c !== treeCol);
   const listCols = columns.filter((c) => c.isList == 1);
   const isFlow = table.isWorkflowEnabled === '1';

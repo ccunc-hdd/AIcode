@@ -70,6 +70,7 @@
    | 场景 | Method | url | 入参/说明 |
    |---|---|---|---|
    | **模型 CRUD — 分页列表** | GET | `/lowCode/data/${tableName}/list` | `pageNum`/`pageSize` + 业务字段；多表用逗号拼接 tableName |
+   | **自定义详情页路由** | GET | `/api/lowcode/page/customDetailPage` | `tableName` + `terminalType=pc`；有则返回数据详情 `route_path`，无则 `data` 为空，前端回落 `/dynamic/${tableName}/form` |
    | **模型 CRUD — 关联字段弹窗列表** | GET | `/lowCode/data/${tableName}/relateList` | 可带 `relate_search=k=v,k2=v2` |
    | **模型 CRUD — 详情** | GET | `/lowCode/data/${tableName}/{id}` | 路径 id |
    | **模型 CRUD — 按条件取一条** | GET | `/lowCode/data/${tableName}/getInfoByParams` | query 条件 |
@@ -112,6 +113,11 @@
    | **流程待办（只读）** | GET | `/flow/execute/toDoPage` | 待办事项；禁止在本页 approve/reject |
    | **流程已办（只读）** | GET | `/flow/execute/donePage` | |
    | **流程抄送（只读）** | GET | `/flow/execute/copyPage` | |
+   | **工作流 — 实例 ID** | GET | `/api/lc/flow/instanceId` | `tableName`、`recordId`；详情页加载后调用 |
+   | **工作流 — 提交审核** | POST | `/api/lc/flow/submit` | `{ modelId, recordId }` |
+   | **工作流 — 批量提审** | POST | `/api/lc/flow/batchSubmit` | `{ modelId, recordIds: [] }` |
+   | **工作流 — 审批通过** | POST | `/api/lc/flow/approve` | `{ taskId, modelId, recordId, message, data? }` |
+   | **工作流 — 审批驳回** | POST | `/api/lc/flow/reject` | `{ taskId, modelId, recordId, message }` |
    | **自定义 SQL 数据服务** | POST | `/api/lc/data-service/${code}` | **仅清单与提示词都覆盖不到时** |
 
    **发现已有接口的合法途径（禁止靠翻已有 Vue 页面）**：本清单 → 提示词给出的 url → 工作区 `huidiandian-ui/src/api/**/*.js` 中的 `url:`（只摘路径，禁止把该模块 import 进 `vue_source`）。
@@ -293,14 +299,39 @@ WHERE code = 'api_stats_xxx';
 
 15. **页面间跳转地址必须从数据库获取（CRITICAL）**：
     * 当页面中需要实现跳转到其他页面时（如点击列表行跳转详情、消息点击跳转业务表单、按钮跳转关联页等），**绝对禁止硬编码猜测路径**，也**禁止自行拼接** `/dynamic/{表名}/{pageCode}` 后直接使用。
-    * **[REQUIRED — 路由来源]** 跳转地址优先用提示词【元数据已注入】中的 `routes`；清单没有的目标页才按下列顺序补查：
+    * **[REQUIRED — 添加 / 修改 / 查看必须进数据详情页，禁止 form dialog]** 需求涉及「添加页 / 修改页 / 查看页」时，**一律路由跳转**，**禁止**在当前页再写一套 `el-dialog` + `el-form`（或抽屉）充当添加/修改/查看。优先级：
+      1. 提示词【元数据已注入】`form_nav` 中该表的 `data_detail`（模块 `page_function_type=数据详情` 的 `route_path`）；
+      2. 清单没有时补查：`sys_lc_page_source` 中同 `model_id`、`page_function_type` 为数据详情（字典 id 通常为 `2243` / `data_detail`），再取 `sys_lc_page_registry.route_path`；也可运行时 `GET /api/lowcode/page/customDetailPage?tableName=${tableName}&terminalType=pc`（用 `request`，禁止 `@/api/*`）；
+      3. **仍找不到则使用系统默认 form 页**：`/dynamic/${tableName}/form`（`form_nav.default_form`）。**禁止**因此中断，也**禁止**退而自写弹窗表单。
+      - `add`：`?mode=add`（无 id）
+      - `edit` / `copy` / `view` / `audit`：`?id=${id}&mode=...`
+      - 子应用前缀用本地 `getRoutePath`（`sessionStorage App-Id` → `/app/${appId}`），**禁止**把 `/app/{appKey}` 写进源码常量。
+      - **当前正在编写的页面本身就是该模块数据详情页**时：表单写在本页（全页 `el-form`），仍**禁止**再用 dialog 包一层。
+    * **[REQUIRED — 其它页面跳转的路由来源]** 跳转到工作台/关联页等非「本模块增改查」目标时，优先用提示词【元数据已注入】中的 `routes`；清单没有的目标页才按下列顺序补查：
       1. **先查 `sys_lc_page_source` 定位目标页**：按 `terminal_type`（与当前页一致，通常 `pc`）匹配真实存在的页面；优先级为：
          - 同 `page_category`（同一目录/folder）下的其他页面；
          - `page_code` / `page_name` 含关联关键词（目标模型表名、业务模块名）的页面；
          - 表单/详情页：带 `_form`、`_detail` 后缀或名称含「表单」「详情」的页面。
       2. **再查 `sys_lc_page_registry.route_path` 取真实路由**：用上一步得到的 `page_code` + `terminal_type` +（`model_id` 或 `page_category`）查询注册表，**`route_path` 才是最终写入 `router.push` / `getRoutePath` / `link` 的地址**。
     * **[REQUIRED — 跳转写法]** 前端统一使用 `router.push(getRoutePath(routePath + '?id=' + id + '&mode=view'))` 等形式；子应用前缀由 `getRoutePath`/`getAppPath` 自动补全，**禁止**把 `/app/{appKey}` 写进注册表路径或硬编码进源码。
-    * **[EXCEPTION INTERRUPT]** 若 `sys_lc_page_source` 匹配不到目标页，或匹配到了但 `sys_lc_page_registry` 无对应 `route_path`（页面未发布），**必须中断并提示用户**：「⚠️ 未找到合适的目标跳转页面 / 目标页尚未发布注册路由，请确认目标页面是否已创建并发布。」**绝对禁止**退而求其次使用推测路径。
+    * **[EXCEPTION]** 添加/修改/查看找不到数据详情页时，**必须**回落到 `/dynamic/${tableName}/form`，不得中断。
+    * **[EXCEPTION INTERRUPT]** 其它类型跳转（非本模块增改查）若 `sys_lc_page_source` 匹配不到目标页，或匹配到了但 `sys_lc_page_registry` 无对应 `route_path`（页面未发布），**必须中断并提示用户**：「⚠️ 未找到合适的目标跳转页面 / 目标页尚未发布注册路由，请确认目标页面是否已创建并发布。」**绝对禁止**退而求其次使用推测路径。
+
+```js
+import { useRouter } from 'vue-router'
+const router = useRouter()
+const getRoutePath = (path) => {
+  const appId = sessionStorage.getItem('App-Id')
+  if (appId && !path.startsWith('/app/')) return `/app/${appId}${path}`
+  return path
+}
+// dataDetailRoute 来自元数据 form_nav.data_detail；为（无）时用 default_form
+const dataDetailRoute = '<form_nav.data_detail 或 default_form>'
+const openRecord = (mode, row) => {
+  const q = mode === 'add' ? '?mode=add' : `?id=${row?.id}&mode=${mode}`
+  router.push(getRoutePath(dataDetailRoute + q))
+}
+```
 
 16. **功能按钮权限必须按模型 id 查询角色模块权限（CRITICAL）**：
     * 页面上的新增 / 修改 / 删除 / 查看 / 导入 / 导出 / 下载 / 预览等功能按钮，**必须**按当前业务模块的 `model_id` 控制显隐，**绝对禁止**省略权限控制，也**禁止**用 `v-hasPermi` + `sys_menu.perms`（菜单权限）代替模块权限。
@@ -325,6 +356,87 @@ WHERE code = 'api_stats_xxx';
       ```
     * **[EXCEPTION]** 当前页无 `model_id`（纯门户/独立页、不绑定模型）时，可不拉模块权限；一旦页面操作具体业务模型数据，就必须按该模型的 `modelId` 拉取并控制按钮。
     * **[EXCEPTION INTERRUPT]** 若缺少 `modelId` 却需要增删改按钮，或接口返回异常导致无法判定权限，**必须暂停并提示用户**，**禁止**擅自放开全部按钮或改查 `sys_menu`。
+
+---
+
+## 工作流（Warm-Flow 审批流）
+
+> **与约束 14 的边界**：约束 14 针对「待办汇总 / 消息收件箱」类**只读入口页**，禁止在其上办理审批。本节针对**绑定业务模型的列表页 / 详情页**，模块已启用工作流时**必须**接入完整审批闭环。
+
+### 何时启用
+
+| 条件 | 动作 |
+|---|---|
+| 提示词 `module_comment` 含 **「是否已启用工作流：已启用」** | 必须接入 |
+| 或 `sys_lc_model_table.is_workflow_enabled = '1'` | 必须接入 |
+| 含 **「未启用」** 或未声明 | **禁止**生成审核记录/流程图/提审按钮 |
+
+### 权威参考（编写前 Read）
+
+- **详情 / 表单页**：`huidiandian-ui/src/utils/sfc-generator/builder/pc-form.js`  
+  - 模板：`buildViewModeShell`（查看 Tabs）  
+  - 脚本：`buildViewLayoutScriptBlock`（`showViewTabs`、`loadInstanceId`、`handleSubmitReview` 等）
+- **列表页**：`huidiandian-ui/src/utils/sfc-generator/builder/pc-list.js`  
+  - `audit_status` 列、查询筛选项、批量提审 / 审核跳转
+
+> **注意**：第 2.1 节「流程/拓扑」指 VueFlow **业务画布**；本节指 Warm-Flow **审批流**，二者不可混用。
+
+### 全局组件（禁止 import）
+
+`LcAuditRecord`、`LcFlowChart` 已在 `main.js` 全局注册，模板中**直接使用标签名**，**禁止**：
+
+```js
+import LcAuditRecord from '@/components/...'  // ❌
+<lc-form />                                   // ❌ 本 Skill 禁 lc-*
+<el-timeline> 假审批记录                       // ❌
+```
+
+### 详情页最小结构（查看态 `mode=view` 且有 `id`）
+
+1. **`showViewTabs`**：`isViewMode && currentId && isWorkflowEnabled`（有 `id` 无 `mode` 时 `currentMode` 默认 `view`，对齐 `pc-form.js`）
+2. **Tabs**：基础信息 | 审核记录（`<LcAuditRecord :instance-id="instanceId" />`）| 流程图（`<LcFlowChart :instance-id="instanceId" />`，Tab 激活时再渲染）
+3. **底部**：`audit_status` 为待提交时显示「提交审核」；未在审核中且有权时显示「修改」
+4. **审批面板**：有待办 `taskId` 时显示意见框 + 通过 / 驳回
+5. **`audit` 模式**：列表跳转 `?mode=audit&id=...&instanceId=...`；可复用审批面板，必要时在 Tabs 外保留审核记录区
+
+**核心接口**（均 `request({ url, method, params|data })`）：
+
+```js
+// 加载实例
+GET /api/lc/flow/instanceId  params: { tableName, recordId }
+// 匹配当前用户待办（businessId = `${modelId}:${recordId}`）
+GET /flow/execute/toDoPage   params: { pageNum: 1, pageSize: 999 }
+// 提审 / 办理
+POST /api/lc/flow/submit     data: { modelId, recordId }
+POST /api/lc/flow/approve    data: { taskId, modelId, recordId, message }
+POST /api/lc/flow/reject     data: { taskId, modelId, recordId, message }
+```
+
+**`audit_status` 语义**（列表列、按钮显隐共用）：
+
+| 值 | 含义 | 常见 UI |
+|---|---|---|
+| `0` / 空 | 待提交 | 可编辑、可提审 |
+| `1` | 审核中 | 只读；审核人可办理 |
+| `2` | 已通过 | 只读；一般不可再改 |
+| `3` | 已驳回 | 视权限可修改后重提 |
+
+### 列表页要点（启用工作流时）
+
+- 表格增加 **审核状态** 列（`el-tag` 映射上表）
+- 查询区增加 **审核状态** 下拉（`queryParams.audit_status`）
+- 工具栏：**批量提审**（勾选 `audit_status` 待提交）、**批量审核**（勾选审核中，跳转详情 `mode=audit`）
+- 行操作：**提交审核** / **审核** 按 `audit_status` 与 `modelPerm.canEdit` 控制
+- 跳转详情：`router.push(getRoutePath(routePath + '?id=' + row.id + '&mode=view'))`；审核：`mode=audit` 并带 `instanceId`（若有）
+
+### 反模式
+
+- ❌ 模块未启用工作流却生成 Tabs / 假 timeline  
+- ❌ 用数据服务查流程表代替 `/api/lc/flow/*`  
+- ❌ 待办汇总页调用 approve/reject（见约束 14）  
+- ❌ 参考已有 Vue 抄工作流（须按 `pc-form.js` / `pc-list.js` 生成器逻辑手写）
+
+---
 
 17. **禁止参考已有页面结构编写新页面（CRITICAL — 唯一需求来源原则）**：
     * **[核心禁令]** 编写新页面或改造已有页面时，**绝对禁止读取、参考、模仿或复制项目中任何已有 Vue 页面**（包括但不限于：工作门户、列表页模板、仪表板、表单页等任何 `.vue` 文件）的 DOM 结构、布局方案、组件排列方式或 CSS 样式。
@@ -988,7 +1100,9 @@ curl -sS -o /dev/null -w "%{http_code}" -H "X-App-Id: <app_key>" \
 - [ ] 若某字段在 `sys_lc_model_column` 中不存在，是否已暂停该字段编写并向用户发出提示？
 - [ ] **[禁止参考已有页面 — 唯一需求来源]** 编写页面代码时，是否**未**读取、参考、模仿或复制任何已有 Vue 页面结构？所有 UI 布局是否严格基于**用户提示词**的功能需求独立设计？
 - [ ] **[待办事项/消息提醒 — 只读已有接口]** 待办是否走 `/flow/execute/toDoPage`、消息是否走 `/system/message/inbox`？是否**未**用数据服务查 `sys_message`？是否**未**调用 markRead / approve / 删除等写接口？
-- [ ] **[页面跳转 — 查库取 route_path]** 涉及跳转时，是否先查 `sys_lc_page_source` 匹配目标页，再查 `sys_lc_page_registry.route_path` 作为真实跳转地址？是否**未**硬编码/自行拼接猜测路径？未发布或找不到时是否已向用户提示？
+- [ ] **[工作流 — 模块已启用]** 若 `is_workflow_enabled='1'` / `module_comment` 为已启用：详情页是否含 `LcAuditRecord` + `LcFlowChart` + 查看 Tabs？列表是否有 `audit_status` 列与提审/审核？是否**未** import `@/components/*`、**未**用假 timeline？未启用时是否**未**强行加入工作流 UI？
+- [ ] **[页面跳转 — 查库取 route_path]** 涉及跳转时，是否先查 `sys_lc_page_source` 匹配目标页，再查 `sys_lc_page_registry.route_path` 作为真实跳转地址？是否**未**硬编码/自行拼接猜测路径？
+- [ ] **[添加/修改/查看 — 进数据详情页]** 添加、修改、查看是否 `router.push` 到 `form_nav.data_detail`（或运行时 customDetailPage）？找不到时是否回落 `/dynamic/${tableName}/form`？是否**未**自写 form dialog / 弹窗表单？
 - [ ] **[按钮权限 — 角色模块权限]** 功能按钮是否按 `modelId` 调用 `/lowCode/modelRole/currentUserInfo/{modelId}`（`getCurrentUserPermission`）取得 `canAdd/canEdit/...`，并用 `v-if` 控制？是否**未**改用 `v-hasPermi` / 查询 `sys_menu`？无 modelId 却需要增删改时是否已向用户提示？
 - [ ] **[提示词切库 — G1 绝对首步]** 是否在任何其他步骤之前已按提示词切换目标库？有无先写代码再切库？有无违反禁令去读 `pageList.md` 或列 `sys_app` 等人选？
 - [ ] **[快速模式 — 禁样式重写]** 是否未对新建页做样式优化重写？

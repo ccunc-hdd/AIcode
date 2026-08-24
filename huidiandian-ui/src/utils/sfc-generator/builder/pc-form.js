@@ -80,8 +80,267 @@ export function buildFormItemsHtml(table, columns, fieldBindings) {
   return ordered.join('\n');
 }
 
-function genTemplate(table, columns) {
+/** 表单页卡片头：查看页编辑按钮已移至底部（对齐 LcForm） */
+function buildCardHeaderHtml(needsViewLayout) {
+  if (needsViewLayout) return '';
+  return `      <template #header v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
+        <div class="card-header">
+          <div class="header-ops">
+            <el-button type="primary" @click="handleEdit">编辑</el-button>
+          </div>
+        </div>
+      </template>`;
+}
+
+/**
+ * 查看页 LcForm 风格 Tabs 壳层（基础信息 / 审核记录 / 流程图）
+ * @param {string} baseInfoItems 基础信息 Tab 内表单项 HTML
+ */
+function buildViewModeShell(baseInfoItems, isFlow) {
+  const workflowTabs = isFlow ? `
+        <el-tab-pane v-if="isWorkflowEnabled" label="审核记录" name="auditRecord" lazy>
+          <div class="lc-form-flow-pane">
+            <LcAuditRecord :instance-id="instanceId" />
+          </div>
+        </el-tab-pane>
+        <el-tab-pane v-if="isWorkflowEnabled" label="流程图" name="flowChart" lazy>
+          <div class="lc-form-flow-pane">
+            <LcFlowChart v-if="viewActiveTab === 'flowChart'" :instance-id="instanceId" :key="instanceId || 'no-flow'" />
+          </div>
+        </el-tab-pane>` : '';
+
+  const auditPanel = isFlow ? `
+      <div v-if="canShowAuditActions" class="audit-panel-area">
+        <el-divider content-position="left">工作流审批处理</el-divider>
+        <el-form :model="auditForm" ref="auditFormRef" label-width="120px" style="margin-top: 15px;">
+          <el-form-item label="审批意见" prop="message" :rules="[{ required: true, message: '请填写审批意见', trigger: 'blur' }]">
+            <el-input type="textarea" :rows="3" v-model="auditForm.message" placeholder="请在此输入审核审批处理意见..." />
+          </el-form-item>
+          <el-form-item>
+            <div class="audit-actions">
+              <el-button type="success" icon="Check" @click="handleAuditApprove">审批通过</el-button>
+              <el-button type="danger" icon="Close" @click="handleAuditReject">审批驳回</el-button>
+            </div>
+          </el-form-item>
+        </el-form>
+      </div>` : '';
+
+  const viewFooter = `
+      <div class="form-footer-actions" v-if="canShowSubmitReview || canShowEditInView">
+        <el-button v-if="canShowSubmitReview" type="success" icon="Promotion" :loading="submitReviewLoading" @click="handleSubmitReview">提交审核</el-button>
+        <el-button v-if="canShowEditInView" type="primary" icon="Edit" @click="handleEdit">修改</el-button>
+      </div>`;
+
+  return `
+    <template v-if="showViewTabs">
+      <el-tabs v-model="viewActiveTab" class="lc-form-view-tabs">
+        <el-tab-pane label="基础信息" name="base">
+          <el-form :model="form" :rules="rules" ref="formRef" label-width="160px" class="lc-table-form" :disabled="isReadOnly">
+            <el-row :gutter="0">
+${baseInfoItems}
+            </el-row>
+          </el-form>
+        </el-tab-pane>${workflowTabs}
+      </el-tabs>${auditPanel}${viewFooter}
+    </template>`;
+}
+
+/** 将编辑态内容与查看页 Tabs 壳层组合为完整页面 */
+function wrapPageTemplate(editModeContent, baseInfoItems, needsViewLayout, isFlow) {
+  const viewShell = needsViewLayout ? buildViewModeShell(baseInfoItems, isFlow) : '';
+  const editWrap = needsViewLayout
+    ? `    <template v-if="!showViewTabs">
+${editModeContent}
+    </template>`
+    : editModeContent;
+  return `<template>
+  <div class="lc-form-wrapper">
+${viewShell}
+${editWrap}
+  </div>
+</template>`;
+}
+
+/** 查看页 / 工作流运行时脚本 */
+function buildViewLayoutScriptBlock(isFlow) {
+  const parts = [];
+  parts.push(`
+const viewActiveTab = ref('base');
+const isViewMode = computed(() => ['view', 'detail', 'audit'].includes(currentMode.value));`);
+
+  if (isFlow) {
+    parts.push(`
+const isWorkflowEnabled = ref(true);
+const instanceId = ref(null);
+const resolvedTaskId = ref(null);
+const submitReviewLoading = ref(false);
+const auditForm = reactive({ message: '' });
+const auditFormRef = ref(null);`);
+  }
+
+  parts.push(`
+const showViewTabs = computed(() => {
+  if (!isViewMode.value || !currentId.value) return false;${isFlow ? `
+  if (isWorkflowEnabled.value || instanceId.value) return true;` : ''}
+  return false;
+});
+
+const canShowEditInView = computed(() => {
+  if (!modelPerm.loaded || modelPerm.canEdit !== 1) return false;
+  const status = form.audit_status;
+  return !['1', '2', 1, 2].includes(status);
+});`);
+
+  if (isFlow) {
+    parts.push(`
+const canShowSubmitReview = computed(() => {
+  if (!isViewMode.value || !isWorkflowEnabled.value) return false;
+  const status = form.audit_status;
+  return status == '0' || status === 0 || status == null || status === '';
+});
+
+const canShowAuditActions = computed(() => {
+  if (!isWorkflowEnabled.value || !resolvedTaskId.value) return false;
+  return isViewMode.value || currentMode.value === 'audit';
+});
+
+const loadInstanceId = async () => {
+  if (!currentId.value || !isWorkflowEnabled.value || currentMode.value === 'add') {
+    instanceId.value = null;
+    return;
+  }
+  if (currentMode.value === 'audit' && route.query?.instanceId) {
+    instanceId.value = route.query.instanceId;
+    return;
+  }
+  try {
+    const res = await request({
+      url: '/api/lc/flow/instanceId',
+      method: 'get',
+      params: { tableName: tableName.value, recordId: currentId.value }
+    });
+    instanceId.value = (res.code === 200 && res.data) ? res.data : null;
+  } catch (e) {
+    console.error('获取工作流实例 ID 失败:', e);
+    instanceId.value = null;
+  }
+};
+
+const loadTodoTask = async () => {
+  resolvedTaskId.value = null;
+  if (!currentId.value || !modelId.value || !isWorkflowEnabled.value) return;
+  if (['add', 'copy'].includes(currentMode.value)) return;
+  try {
+    const todoRes = await request({
+      url: '/flow/execute/toDoPage',
+      method: 'get',
+      params: { pageNum: 1, pageSize: 999 }
+    });
+    const businessId = \`\${modelId.value}:\${currentId.value}\`;
+    const hit = (todoRes.rows || []).find(task => String(task.businessId) === businessId);
+    if (hit) resolvedTaskId.value = hit.id;
+  } catch (e) {
+    console.error('匹配待办任务失败:', e);
+  }
+};
+
+const refreshFlowState = async () => {
+  await loadInstanceId();
+  await loadTodoTask();
+};
+
+const handleSubmitReview = async () => {
+  if (!modelId.value || !currentId.value) {
+    ElMessage.error('无法获取模型或记录信息，无法提审');
+    return;
+  }
+  try {
+    await ElMessageBox.confirm('确认提交审核吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    });
+    submitReviewLoading.value = true;
+    const res = await request({
+      url: '/api/lc/flow/submit',
+      method: 'post',
+      data: { modelId: modelId.value, recordId: currentId.value }
+    });
+    if (res.code === 200) {
+      ElMessage.success('提交审核成功');
+      await loadDetail();
+      await refreshFlowState();
+    } else {
+      ElMessage.error(res.msg || '提交审核失败');
+    }
+  } catch (e) {
+    if (e !== 'cancel') console.error('提交审核失败:', e);
+  } finally {
+    submitReviewLoading.value = false;
+  }
+};
+
+const handleAuditApprove = async () => {
+  if (!auditFormRef.value || !resolvedTaskId.value) return;
+  await auditFormRef.value.validate(async (valid) => {
+    if (!valid) return;
+    try {
+      const res = await request({
+        url: '/api/lc/flow/approve',
+        method: 'post',
+        data: {
+          taskId: resolvedTaskId.value,
+          modelId: modelId.value,
+          recordId: currentId.value,
+          message: auditForm.message,
+          data: {}
+        }
+      });
+      if (res.code === 200) {
+        ElMessage.success('审批通过成功');
+        await loadDetail();
+        await refreshFlowState();
+      }
+    } catch (e) {
+      console.error('审批通过失败:', e);
+    }
+  });
+};
+
+const handleAuditReject = async () => {
+  if (!auditFormRef.value || !resolvedTaskId.value) return;
+  await auditFormRef.value.validate(async (valid) => {
+    if (!valid) return;
+    try {
+      const res = await request({
+        url: '/api/lc/flow/reject',
+        method: 'post',
+        data: {
+          taskId: resolvedTaskId.value,
+          modelId: modelId.value,
+          recordId: currentId.value,
+          message: auditForm.message
+        }
+      });
+      if (res.code === 200) {
+        ElMessage.success('审批驳回成功');
+        await loadDetail();
+        await refreshFlowState();
+      }
+    } catch (e) {
+      console.error('审批驳回失败:', e);
+    }
+  });
+};`);
+  }
+
+  return parts.join('');
+}
+
+function genTemplate(table, columns, isFlow) {
+  const needsViewLayout = isFlow;
   const businessCols = columns.filter(col => col.columnCategory === 'business');
+  const baseInfoItems = businessCols.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
   const tabbedCols = businessCols.filter(col => col.tabDisplay === '1');
   const nonTabbedCols = businessCols.filter(col => col.tabDisplay !== '1');
   const hasTabs = tabbedCols.length > 0;
@@ -96,16 +355,8 @@ function genTemplate(table, columns) {
   if (!hasTabs) {
     // 无选项卡 - 保持原样
     const formItems = businessCols.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
-    return `<template>
-  <div>
-    <el-card shadow="hover">
-      <template #header v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
-        <div class="card-header">
-          <div class="header-ops">
-            <el-button type="primary" @click="handleEdit">编辑</el-button>
-          </div>
-        </div>
-      </template>
+    const editContent = `    <el-card shadow="hover">
+${buildCardHeaderHtml(needsViewLayout)}
       <el-form :model="form" :rules="rules" ref="formRef" label-width="160px" class="lc-table-form" :disabled="isReadOnly">
         <el-row :gutter="0">
 ${formItems}
@@ -115,9 +366,8 @@ ${formItems}
         <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
         <el-button @click="onReset">重置</el-button>
       </div>
-    </el-card>
-  </div>
-</template>`;
+    </el-card>`;
+    return wrapPageTemplate(editContent, baseInfoItems, needsViewLayout, isFlow);
   }
 
   if (hasRemarkTabLayout) {
@@ -265,16 +515,8 @@ ${stepNodes}
     const rightPanelsHtml = rightPanels.join('\n');
     const fieldToSectionMapStr = fieldToSectionList.join(',\n');
 
-    return `<template>
-  <div>
-    <el-card shadow="hover">
-      <template #header v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
-        <div class="card-header">
-          <div class="header-ops">
-            <el-button type="primary" @click="handleEdit">编辑</el-button>
-          </div>
-        </div>
-      </template>
+    const editContent = `    <el-card shadow="hover">
+${buildCardHeaderHtml(needsViewLayout)}
       <div class="lc-form-layout">
         <div class="lc-form-sidebar">
           <div class="left-nav-panel">
@@ -294,9 +536,8 @@ ${rightPanelsHtml}
           </div>
         </div>
       </div>
-    </el-card>
-  </div>
-</template>`;
+    </el-card>`;
+    return wrapPageTemplate(editContent, baseInfoItems, needsViewLayout, isFlow);
   }
 
   // 现有选项卡逻辑（非说明字段的选项卡）
@@ -326,16 +567,8 @@ ${items}
 ${allPanes}
         </el-tabs>`;
 
-  return `<template>
-  <div>
-    <el-card shadow="hover">
-      <template #header v-if="modelPerm.canEdit === 1 && currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
-        <div class="card-header">
-          <div class="header-ops">
-            <el-button type="primary" @click="handleEdit">编辑</el-button>
-          </div>
-        </div>
-      </template>
+  const editContent = `    <el-card shadow="hover">
+${buildCardHeaderHtml(needsViewLayout)}
       <el-form :model="form" :rules="rules" ref="formRef" label-width="160px" class="lc-table-form" :disabled="isReadOnly">
 ${tabSection}
       </el-form>
@@ -343,12 +576,12 @@ ${tabSection}
         <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
         <el-button @click="onReset">重置</el-button>
       </div>
-    </el-card>
-  </div>
-</template>`;
+    </el-card>`;
+  return wrapPageTemplate(editContent, baseInfoItems, needsViewLayout, isFlow);
 }
 
-function genScript(table, columns) {
+function genScript(table, columns, isFlow) {
+  const needsViewLayout = isFlow;
   const businessCols = columns.filter(col => col.columnCategory === "business");
   const formCols = businessCols.filter(col => col.componentType !== 'remark'); // 说明字段不加入表单模型
   const tabbedCols = businessCols.filter(col => col.tabDisplay === '1');
@@ -498,7 +731,7 @@ ${steps}
   return `<script setup>
 import { reactive, ref, onMounted, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage${isFlow ? ', ElMessageBox' : ''} } from 'element-plus';
 import request from '@/utils/request';
 import useMetadataStore from '@/store/modules/metadata';
 
@@ -514,11 +747,24 @@ const router = useRouter();
 const rawRoute = route; // Cache for closure if needed
 const emit = defineEmits(['success', 'cancel', 'switch-mode']);
 
-const currentMode = computed(() => props.mode || (route && route.path && route.path.includes('/dynamic/') ? route.query?.mode : undefined) || 'add');
+const normalizePageMode = (mode) => {
+  const m = (mode ?? '').toString().toLowerCase().trim();
+  if (['edit', 'update', 'modify'].includes(m)) return 'edit';
+  if (['add', 'create', 'new'].includes(m)) return 'add';
+  if (['copy', 'clone'].includes(m)) return 'copy';
+  if (['view', 'detail', 'read'].includes(m)) return 'view';
+  if (m === 'audit') return 'audit';
+  return m || 'add';
+};
 const currentId = computed(() => {
   // 如果通过 Props 传入了模式，说明它是作为子表单操作，ID 必须来自 Props 或后续提交产生，绝不能读取全局路由
   if (props.mode) return props.id;
   return props.id || (route && route.path && route.path.includes('/dynamic/') ? route.query?.id : undefined);
+});
+const currentMode = computed(() => {
+  const raw = props.mode || (route && route.path && route.path.includes('/dynamic/') ? route.query?.mode : undefined);
+  if (raw != null && raw !== '') return normalizePageMode(raw);
+  return currentId.value ? 'view' : 'add';
 });
 
 const formRef = ref();
@@ -589,13 +835,14 @@ const rules = reactive({
 ${rulesFields}
 });
 
-const isReadOnly = computed(() => ['view', 'audit'].includes(currentMode.value));
-const isHideButtons = computed(() => ['view', 'audit'].includes(currentMode.value));
+const isReadOnly = computed(() => ['view', 'detail', 'audit'].includes(currentMode.value));
+const isHideButtons = computed(() => ['view', 'detail', 'audit'].includes(currentMode.value));
 const canSubmit = computed(() => {
   if (!modelPerm.loaded || isHideButtons.value) return false;
   if (currentMode.value === 'edit') return modelPerm.canEdit === 1;
   return modelPerm.canAdd === 1;
 });
+${needsViewLayout ? buildViewLayoutScriptBlock(isFlow) : ''}
 
 const loadOptions = async () => {
 ${loadOptionsLogic}
@@ -621,13 +868,13 @@ onMounted(async () => {
   await loadModelPermission();
   loadOptions();
   if (currentId.value && !['add', 'relate'].includes(currentMode.value)) {
-    loadDetail();
+    await loadDetail();${isFlow ? '\n    await refreshFlowState();' : ''}
   }
 });
 
-watch(() => [currentId.value, currentMode.value], ([newId, newMode]) => {
+watch(() => [currentId.value, currentMode.value], async ([newId, newMode]) => {
   if (newId && !['add', 'relate'].includes(newMode)) {
-    loadDetail();
+    await loadDetail();${isFlow ? '\n    await refreshFlowState();' : ''}
   }
 }, { immediate: false });
 
@@ -744,13 +991,59 @@ const getUploadAction = (tName) => {
 </script>`;
 }
 
-function genStyle() {
+function genStyle(needsViewLayout) {
+  const viewLayoutStyle = needsViewLayout ? `
+.lc-form-wrapper {
+  width: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+}
+.lc-form-view-tabs {
+  width: 100%;
+}
+.lc-form-view-tabs :deep(.el-tabs__content) {
+  overflow: visible;
+}
+.lc-form-view-tabs :deep(.el-tab-pane) {
+  outline: none;
+}
+.lc-form-flow-pane {
+  min-height: 480px;
+  height: calc(100vh - 320px);
+  max-height: 720px;
+}
+.audit-panel-area {
+  margin-top: 30px;
+  background: var(--el-fill-color-light);
+  padding: 20px;
+  border-radius: 8px;
+  border: 1px dashed var(--el-border-color);
+}
+.audit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 15px;
+}
+.lc-form-wrapper .form-footer-actions {
+  margin-top: 30px;
+  gap: 15px;
+  border-top: 1px solid var(--el-border-color-light);
+  padding-top: 20px;
+}
+.text-detail {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+  word-break: break-all;
+}
+` : '';
   return `<style scoped>
 .card-header {
   display: flex;
   justify-content: flex-end;
   align-items: center;
 }
+${viewLayoutStyle}
 
 /* 表格边框表单：灰底标签格 + 白底控件格（对齐 LcForm） */
 .lc-table-form {
@@ -1055,9 +1348,11 @@ function genStyle() {
 }
 
 export function buildSfcTemplate(table, columns) {
+  const isFlow = table.isWorkflowEnabled === '1';
+  const needsViewLayout = isFlow;
   return [
-    genTemplate(table, columns),
-    genScript(table, columns),
-    genStyle()
+    genTemplate(table, columns, isFlow),
+    genScript(table, columns, isFlow),
+    genStyle(needsViewLayout)
   ].join('\n\n');
 }

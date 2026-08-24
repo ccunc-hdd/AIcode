@@ -4,21 +4,21 @@
         <div class="content-search-bar">
             <span class="system-name-label">系统名称：{{ systemName || '智能低代码平台' }}</span>
             <div class="batch-btn-group">
-                <el-button type="primary" size="small" @click="handleBatchDesignPages">
-                    设计模块基础页面
-                </el-button>
-                <el-button type="primary" size="small" @click="handleBatchDetailPages">
-                    设计模块详情页面
-                </el-button>
-                <el-button type="primary" size="small" @click="handleBatchSubsystemPages">
-                    设计子系统页面
-                </el-button>
-                <el-button type="primary" size="small" @click="handleBatchWriteFirstHalf">
-                    批量编写前一半
-                </el-button>
-                <el-button type="primary" size="small" @click="handleBatchWriteSecondHalf">
-                    批量编写后一半
-                </el-button>
+                <el-dropdown trigger="click" @command="handleBatchCommand">
+                    <el-button type="primary" size="small">
+                        批量操作
+                        <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                        <el-dropdown-menu>
+                            <el-dropdown-item command="designPages">设计模块基础页面</el-dropdown-item>
+                            <el-dropdown-item command="detailPages">设计模块详情页面</el-dropdown-item>
+                            <el-dropdown-item command="subsystemPages">设计子系统页面</el-dropdown-item>
+                            <el-dropdown-item divided command="writeFirstHalf">批量编写前一半</el-dropdown-item>
+                            <el-dropdown-item command="writeSecondHalf">批量编写后一半</el-dropdown-item>
+                        </el-dropdown-menu>
+                    </template>
+                </el-dropdown>
             </div>
         </div>
 
@@ -144,7 +144,7 @@
 <script setup>
 import { ref, getCurrentInstance, inject, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { Delete, EditPen, Download } from '@element-plus/icons-vue'
+import { Delete, EditPen, Download, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus';
 import request from '@/utils/request';
 
@@ -467,6 +467,21 @@ async function handleDesignWorkBench() {
         // 确认应用后调用方法和handleAddWorkPortal一致
         await commitPages(pageList, workPortalNodeId.value, 'sys');
     });
+}
+
+/** 顶部批量操作下拉 */
+function handleBatchCommand(command) {
+    const map = {
+        designPages: handleBatchDesignPages,
+        detailPages: handleBatchDetailPages,
+        subsystemPages: handleBatchSubsystemPages,
+        writeFirstHalf: handleBatchWriteFirstHalf,
+        writeSecondHalf: handleBatchWriteSecondHalf
+    };
+    const fn = map[command];
+    if (fn) {
+        fn();
+    }
 }
 
 /** 设计模块基础页面 */
@@ -2075,7 +2090,7 @@ const getCategoryTagType = (cat) => {
     margin-left: auto;
     display: flex;
     align-items: center;
-    gap: 8px;
+    flex-shrink: 0;
 }
 
 .re-recommend-link {

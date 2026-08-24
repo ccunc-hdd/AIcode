@@ -1,13 +1,13 @@
 <template>
   <div class="lc-form-wrapper" :class="[`layout-${layoutMode}`, customClass]" :style="customStyle" v-loading="api.loading">
-    <!-- 查看页 Tabs：基础信息 / 相关信息 / 审核记录 / 流程图 -->
+    <!-- 查看页 Tabs：基础信息 / 审核记录 / 流程图 -->
     <template v-if="api.showViewTabs">
       <el-tabs v-model="api.viewActiveTab" class="lc-form-view-tabs">
         <el-tab-pane label="基础信息" name="base">
           <el-form :ref="(el) => { api.formRef = el }" :model="api.form" :rules="api.rules" label-width="160px" class="lc-table-form">
             <el-row :gutter="0">
               <el-col
-                v-for="col in api.baseInfoColumns"
+                v-for="col in api.activeColumns"
                 :key="col.columnName"
                 :span="api.getColSpan(col)"
               >
@@ -18,6 +18,7 @@
                   <audio-upload v-else-if="col.componentType === 'audio'" v-model="api.form[col.columnName]" :disabled="true" />
                   <video-upload v-else-if="col.componentType === 'video'" v-model="api.form[col.columnName]" :disabled="true" />
                   <file-upload v-else-if="col.componentType === 'upload-file' || col.componentType === 'file' || col.componentType === 'upload'" v-model="api.form[col.columnName]" :disabled="true" />
+                  <RelatedField v-else-if="col.componentType === 'related' || col.relate || col.componentType === 'input-relate' || col.componentType === 'relate-user'" v-model="api.form[col.columnName]" :table-name="api.tableName" :column-name="col.columnName" :dialog-type="col.relateType || 'select'" :show-type="(col.relateType || 'select') === 'select' ? 'title' : 'table'" :disabled="true" />
                   <el-checkbox v-else-if="col.componentType === 'checkbox'" v-model="api.form[col.columnName]" :label="col.columnComment" :disabled="true" />
                   <el-switch v-else-if="col.componentType === 'switch'" v-model="api.form[col.columnName]" :disabled="true" />
                   <el-rate v-else-if="col.componentType === 'rate'" v-model="api.form[col.columnName]" :disabled="true" />
@@ -30,16 +31,6 @@
               </el-col>
             </el-row>
           </el-form>
-        </el-tab-pane>
-        <el-tab-pane v-if="api.hasRelateFormCols" label="相关信息" name="relate" lazy>
-          <div class="lc-form-relate-pane">
-            <lc-relate-form-list
-              :key="`nested-relate-${api.tableName}-${api.effectiveId || 'new'}`"
-              :table-name="api.tableName"
-              :id="api.effectiveId"
-              nav-position="top"
-            />
-          </div>
         </el-tab-pane>
         <el-tab-pane v-if="api.isWorkflowEnabled" label="审核记录" name="auditRecord" lazy>
           <div class="lc-form-flow-pane">
@@ -373,7 +364,7 @@ defineExpose({
   padding-top: 14px;
 }
 
-/* 查看页：基础信息 / 相关信息 Tabs */
+/* 查看页：基础信息 / 审核记录 / 流程图 Tabs */
 .lc-form-view-tabs {
   width: 100%;
 }
@@ -384,26 +375,6 @@ defineExpose({
 
 .lc-form-view-tabs :deep(.el-tab-pane) {
   outline: none;
-}
-
-.lc-form-relate-pane {
-  min-height: 420px;
-  height: calc(100vh - 280px);
-  max-height: 720px;
-  overflow: visible;
-}
-
-.lc-form-relate-pane :deep(.lc-relate-form-list-container) {
-  height: 100%;
-  min-height: 400px;
-}
-
-.lc-form-relate-pane :deep(.lc-relate-form-list-container.is-nav-top) {
-  /* 与 LcRelateFormList 一致：保留高度链，子菜单靠 teleport 不被裁切 */
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
 }
 
 .lc-form-flow-pane {

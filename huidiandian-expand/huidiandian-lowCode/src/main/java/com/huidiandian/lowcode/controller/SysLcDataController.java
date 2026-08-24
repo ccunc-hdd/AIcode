@@ -246,53 +246,38 @@ public class SysLcDataController extends BaseController {
     @GetMapping("/{tableName}/relate-fields")
     public AjaxResult getRelateFields(@PathVariable("tableName") String tableName) {
         checkModel(tableName);
-        
+
         List<SysLcModelColumnSimpleVo> allColumns = sysLcModelService.selectBusinessColumnSimpleList(tableName);
         if (allColumns == null || allColumns.isEmpty()) {
             return AjaxResult.success(new ArrayList<>());
         }
-        
+
         List<SysLcRelateFieldVo> relateFields = new ArrayList<>();
         boolean isAdmin = SecurityUtils.isDataAdmin();
-        
+
         for (SysLcModelColumnSimpleVo col : allColumns) {
-            // 过滤：仅当 componentType 为 input-relate 且 relate 字段不为空，且 isDetail = 1 时处理
-            if ("input-relate".equals(col.getComponentType()) 
-                    && StringUtils.isNotEmpty(col.getRelate()) 
-                    && col.getIsDetail() != null 
-                    && col.getIsDetail() == 1) {
-                
-                String relateTable = col.getRelate();
-                SysLcModelTable subTable = sysLcModelTableMapper.selectByTableName(relateTable);
-                
-                // 子表元数据不存在，则忽略此字段配置
-                if (subTable == null) {
-                    continue;
-                }
-                
-                // 越权防御：非超级管理员需判定当前用户对关联子表是否有 view (查看) 权限
-                if (!isAdmin) {
-                    boolean hasPermission = sysLcModelRoleService.hasModelPermission(subTable.getId(), "view");
-                    if (!hasPermission) {
-                        continue;
-                    }
-                }
-                
-                // 构建返回的 Vo 对象
-                SysLcRelateFieldVo vo = new SysLcRelateFieldVo(col);
-                
-                // 动态获取子表的字段列表定义并挂载
-                List<SysLcModelColumnSimpleVo> subColumns = sysLcModelService.selectBusinessColumnSimpleList(relateTable);
-                vo.setSubColumns(subColumns != null ? subColumns : new ArrayList<>());
-                
-                // 加载该关联列自身的详细配置（包含 dialogType, selectLimit, searchColumns, listColumns 等）
-                SysLcRelatedFieldConfigVo fieldConfig = sysLcModelService.getRelatedFieldConfig(tableName, col.getColumnName());
-                vo.setFieldConfig(fieldConfig);
-                
-                relateFields.add(vo);
+            if (!"input-relate".equals(col.getComponentType()) || StringUtils.isEmpty(col.getRelate())) {
+                continue;
             }
+            String relateTable = col.getRelate().contains(",")
+                    ? col.getRelate().split(",")[0].trim()
+                    : col.getRelate().trim();
+            SysLcModelTable subTable = sysLcModelTableMapper.selectByTableName(relateTable);
+            if (subTable == null) {
+                continue;
+            }
+            if (!isAdmin && !sysLcModelRoleService.hasModelPermission(subTable.getId(), "view")) {
+                continue;
+            }
+            SysLcRelateFieldVo vo = new SysLcRelateFieldVo(col);
+            List<SysLcModelColumnSimpleVo> subColumns = sysLcModelService.selectBusinessColumnSimpleList(relateTable);
+            vo.setSubColumns(subColumns != null ? subColumns : new ArrayList<>());
+            SysLcRelatedFieldConfigVo fieldConfig = sysLcModelService.getRelatedFieldConfig(tableName, col.getColumnName());
+            vo.setFieldConfig(fieldConfig);
+            relateFields.add(vo);
         }
-        
+
+        relateFields.sort(Comparator.comparingInt(v -> v.getSortOrder() != null ? v.getSortOrder() : 0));
         return AjaxResult.success(relateFields);
     }
 

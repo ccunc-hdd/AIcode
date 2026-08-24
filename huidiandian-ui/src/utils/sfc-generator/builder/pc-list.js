@@ -225,7 +225,7 @@ ${flowAuditToolbarHtml}
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
         </div>
 
-        <el-table v-loading="loading" :data="dataList" width="100%" style="width: 100%" @selection-change="handleSelectionChange">
+        <el-table ref="rowSelectionTableRef" v-loading="loading" :data="dataList" width="100%" style="width: 100%" @selection-change="handleSelectionChange" @row-click="handleTableRowClick">
           <el-table-column type="selection" width="55" align="center" />
           <el-table-column type="index" label="序号" width="70" align="center" />
 ${tableColumnsHtml}
@@ -539,6 +539,13 @@ import useMetadataStore from '@/store/modules/metadata';
 const metadataStore = useMetadataStore();
 
 const router = useRouter();
+const rowSelectionTableRef = ref();
+const handleTableRowClick = (row, column, event) => {
+  if (event && event.target && event.target.closest && event.target.closest('button,a,input,textarea,select,.el-checkbox,.el-switch,.el-button,.el-link,.el-dropdown,.el-select,.el-table__expand-icon,.drag-handle')) {
+    return;
+  }
+  if (rowSelectionTableRef.value) rowSelectionTableRef.value.toggleRowSelection(row);
+};
 const loading = ref(true);
 const showSearch = ref(true);
 const showTree = ref(true);
@@ -1110,7 +1117,11 @@ export function buildListSfcTemplate(table, columns) {
   }
   
   console.log('[buildListSfcTemplate] 使用传统表格模式生成');
-  const treeCol = columns.find((c) => c.isTree == 1);
+  // 左树：按列顺序取第一个单选 / 下拉 / 级联 / 树形下拉查询字段
+  const TREE_FIELD_COMPONENT_TYPES = ['radio', 'select', 'cascader', 'tree-select'];
+  const treeCol = columns.find(
+    (c) => c.isQuery == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
+  );
   const queryCols = columns.filter((c) => c.isQuery == 1 && c !== treeCol);
   const listCols = columns.filter((c) => c.isList == 1);
   return buildListSfcFromParts(table, columns, { treeCol, queryCols, listCols });
@@ -1191,7 +1202,7 @@ function genSubTemplate(table, listCols, hasUpload) {
       <right-toolbar @queryTable="getList"></right-toolbar>
     </el-row>
 
-    <el-table v-loading="loading" :data="dataList" @selection-change="handleSelectionChange">
+    <el-table ref="rowSelectionTableRef" v-loading="loading" :data="dataList" @selection-change="handleSelectionChange" @row-click="handleTableRowClick">
       <el-table-column type="selection" width="55" align="center" />
 ${columnsHtml}          <el-table-column label="操作" fixed="right" align="center" class-name="small-padding fixed-width" width="160">
             <template #default="scope">
@@ -1288,7 +1299,14 @@ import { ref, reactive, toRefs, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import request from '@/utils/request';
 ${metadataImport}
-${metadataStoreInit}const loading = ref(true);
+${metadataStoreInit}const rowSelectionTableRef = ref();
+const handleTableRowClick = (row, column, event) => {
+  if (event && event.target && event.target.closest && event.target.closest('button,a,input,textarea,select,.el-checkbox,.el-switch,.el-button,.el-link,.el-dropdown,.el-select,.el-table__expand-icon,.drag-handle')) {
+    return;
+  }
+  if (rowSelectionTableRef.value) rowSelectionTableRef.value.toggleRowSelection(row);
+};
+const loading = ref(true);
 const ids = ref([]);
 const selectedRows = ref([]);
 const single = ref(true);
