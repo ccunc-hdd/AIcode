@@ -30,6 +30,7 @@ import com.huidiandian.lowcode.service.ISysLcSubsystemService;
 import com.huidiandian.common.utils.DictUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
 import org.dromara.warm.flow.core.service.InsService;
@@ -923,11 +924,11 @@ public class PromptVarsUtil {
                 if ("input".equals(componentType) || "textarea".equals(componentType)) {
                     json.put(columnName, value);
                 }
-                // 2. 数据字典字段（选择类）：展示数据字典项方便AI提供对应的ID值
+                // 2. 数据字典字段（选择类）：optionType=text 时字段保存选项文本，optionType=remote 时字段保存 sys_category_tree 节点 id
                 else if ("select".equals(componentType) || "radio".equals(componentType)
                         || "checkbox".equals(componentType) || "tree-select".equals(componentType)
                         || "cascader".equals(componentType) || "transfer".equals(componentType)) {
-                    String extra = getDictOptions(table, column);
+                    String extra = getSelectOptionHint(table, column);
                     json.put(columnName, value + extra);
                 }
                 // 3. 相关字段-用户（input-relate 关联 sys_user）
@@ -1417,6 +1418,87 @@ public class PromptVarsUtil {
             System.err.println("获取数据字典选项失败: " + e.getMessage());
         }
         return "";
+    }
+
+    /**
+     * 获取选择类字段的选项提示：
+     * optionType=text 时字段值保存选项文本；optionType=remote（默认）时字段值保存 sys_category_tree 节点 id。
+     */
+    private String getSelectOptionHint(SysLcModelTable table, SysLcModelColumn column) {
+        if (LowCodeConstants.isRemoteOptionType(column.getOptionType())) {
+            String extra = getDictOptions(table, column);
+            if (StringUtils.isNotEmpty(extra)) {
+                return extra + "（字段值须填写对应 id）";
+            }
+            return "（远程数据源：字段值须填写 sys_category_tree 中该分类下节点的 id）";
+        }
+        return getTextOptionHint(column);
+    }
+
+    /**
+     * 获取文本选项提示（optionType=text）：展示 options 中的文本选项，字段值须填写选项文本
+     */
+    private String getTextOptionHint(SysLcModelColumn column) {
+        if (column == null || StringUtils.isEmpty(column.getOptions())) {
+            return "（文本选项：无，字段值须填写选项文本）";
+        }
+        List<String> names = parseTextOptionNames(column.getOptions());
+        String preview = names.isEmpty() ? column.getOptions() : String.join("、", names);
+        if (preview.length() > 60) {
+            preview = preview.substring(0, 60) + "…";
+        }
+        return "（文本选项：" + preview + "，字段值须填写选项文本）";
+    }
+
+    /**
+     * 解析文本选项名称：支持 JSON 数组（id/value + name/label）与逗号分隔（含 值:标签）
+     */
+    private static List<String> parseTextOptionNames(String rawOptions) {
+        List<String> result = new ArrayList<>();
+        if (StringUtils.isEmpty(rawOptions)) {
+            return result;
+        }
+        String trimmed = rawOptions.trim();
+        if (trimmed.startsWith("[")) {
+            try {
+                JSONArray arr = JSON.parseArray(trimmed);
+                if (arr != null) {
+                    for (Object item : arr) {
+                        if (item instanceof JSONObject obj) {
+                            String id = obj.getString("id");
+                            if (StringUtils.isEmpty(id)) {
+                                id = obj.getString("value");
+                            }
+                            String name = obj.getString("name");
+                            if (StringUtils.isEmpty(name)) {
+                                name = obj.getString("label");
+                            }
+                            if (StringUtils.isNotEmpty(name)) {
+                                result.add(name);
+                            } else if (StringUtils.isNotEmpty(id)) {
+                                result.add(id);
+                            }
+                        } else if (item != null) {
+                            String s = String.valueOf(item).trim();
+                            if (StringUtils.isNotEmpty(s)) {
+                                result.add(s);
+                            }
+                        }
+                    }
+                    return result;
+                }
+            } catch (Exception ignored) {
+                // 非合法 JSON 时回退逗号分隔
+            }
+        }
+        String[] options = trimmed.split(",");
+        for (String option : options) {
+            String opt = option.trim();
+            if (StringUtils.isNotEmpty(opt)) {
+                result.add(opt);
+            }
+        }
+        return result;
     }
 
     /**

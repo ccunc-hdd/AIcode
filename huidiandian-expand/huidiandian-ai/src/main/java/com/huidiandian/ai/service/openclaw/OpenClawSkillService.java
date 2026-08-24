@@ -98,9 +98,13 @@ public class OpenClawSkillService {
 
     // ============================ 敏感信息脱敏 ============================
 
-    /** URL（jdbc / http(s) / redis 等）中内嵌的用户名密码，如 jdbc:mysql://user:pass@host / https://user:pass@host */
-    private static final Pattern URL_CREDENTIALS = Pattern.compile(
-            "(?i)((?:jdbc:[a-z0-9]+|https?|redis|mysql|mongodb|postgres|mssql|amqp)://[^/\\s:@]+:)[^@\\s/]+(@)");
+    /** 数据库协议 URL（jdbc / redis / mysql 等）：authority 与路径（库名）均属连接信息，scheme 后整段替换为 ****** */
+    private static final Pattern URL_DB_AUTHORITY = Pattern.compile(
+            "(?i)((?:jdbc:[a-z0-9]+|redis|mysql|mongodb|postgres|mssql|amqp)://)[^\\s]+");
+
+    /** http(s) URL：仅隐藏 host:port（authority），保留路径便于识别接口 */
+    private static final Pattern URL_HTTP_AUTHORITY = Pattern.compile(
+            "(?i)((?:https?)://)[^/\\s]+(/?)");
 
     /** redis-cli -a 密码（如 redis-cli -h 127.0.0.1 -p 6379 -a mypassword；支持单/双引号包裹） */
     private static final Pattern REDIS_CLI_AUTH = Pattern.compile(
@@ -122,15 +126,54 @@ public class OpenClawSkillService {
     private static final Pattern BEARER_TOKEN = Pattern.compile(
             "(?i)((?:authorization|auth)\\s*[:=]\\s*bearer\\s+)([^\\s,;]+)");
 
-    /** 连接语句中的主机与账号密码（如 连接 127.0.0.1:33080 root/root），整段替换为 ****** */
+    /** 数据库命令行 -h 主机参数（mysql / redis-cli / psql 等） */
+    private static final Pattern CLI_HOST = Pattern.compile(
+            "(?i)((?:mysql|mysqldump|mysqlimport|mongo|mongosh|redis-cli|psql)[^\\r\\n;]{0,100}?)(\\s+-h\\s+)([^\\s\"';]+)");
+
+    /** mysql / mongo 等 -P 端口参数（大写 P；psql 的 -P 为打印选项，仅数字值匹配） */
+    private static final Pattern CLI_PORT_UPPER = Pattern.compile(
+            "(?i)((?:mysql|mysqldump|mysqlimport|mongo|mongosh|psql)[^\\r\\n;]{0,100}?)(\\s+-P\\s+)(\\d+)");
+
+    /** redis-cli / psql 的 -p 端口参数（小写 p；mysql 的 -p 为密码由 DB_CLI_PASS 处理） */
+    private static final Pattern CLI_PORT_LOWER = Pattern.compile(
+            "(?i)((?:redis-cli|psql)[^\\r\\n;]{0,100}?)(\\s+-p\\s+)(\\d+)");
+
+    /** 数据库命令行 -u / -U 用户名参数 */
+    private static final Pattern CLI_USER = Pattern.compile(
+            "(?i)((?:mysql|mysqldump|mysqlimport|mongo|mongosh|redis-cli|psql)[^\\r\\n;]{0,100}?)(\\s+-[uU]\\s+)([^\\s\"';]+)");
+
+    /** 中文连接信息描述（数据库类型/名称/库名/端口号/主机地址等），值替换为 ****** */
+    private static final Pattern CN_DB_META = Pattern.compile(
+            "(?i)(数据库类型|数据库名(?:称)?|库名|目标数据库|端口号|服务器端口|主机地址|服务器地址|数据库地址|连接地址)"
+                    + "\\s*[:：为是]?\\s*([^\\s,;，。\"'()]+)");
+
+    /** 中文端口描述（端口：3306 / 端口为 8080），仅数字值，避免误伤普通文本 */
+    private static final Pattern CN_PORT = Pattern.compile(
+            "(?i)(端口)\\s*[:：为是]\\s*(\\d+)");
+
+    /** 英文连接信息描述（dbname/host/port/ip/user 等冒号分隔），值替换为 ******（不用 =，避免误伤 SQL 赋值） */
+    private static final Pattern EN_DB_META = Pattern.compile(
+            "(?i)\\b(db(?:name|_name)?|database|dbtype|db_type|host(?:name)?|server(?:addr(?:ess)?|_addr(?:ess)?)?"
+                    + "|port|ip(?:addr(?:ess)?|_addr(?:ess)?)?|user(?:name)?)\\s*[:：]\\s*([^\\s,;\"'()]+)");
+
+    /** 裸 host:port（IPv4 / localhost / 带点域名），整段替换；排除时间、参数名等非连接场景 */
+    private static final Pattern BARE_HOST_PORT = Pattern.compile(
+            "(?i)(?<![\\w.])((?:\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|localhost|[a-z0-9][a-z0-9-]*\\.[a-z0-9._-]+):\\d{1,5})(?![\\d.])");
+
+    /** 库名标识（db_xxx），整段替换（业务表为 lc_ / sys_ 前缀，不冲突；排除凭据键名，避免二次替换已脱敏的 db_password 等） */
+    private static final Pattern DB_NAME_PREFIX = Pattern.compile(
+            "(?i)\\bdb_(?!(?:pass(?:word|wd)?|secret|token)\\b)[a-z0-9_]+\\b");
+
+    /** 连接语句中的主机与账号密码（如 连接 127.0.0.1:33080 root/root），整段替换为 ******；账号组排除连接关键词，避免误吞 port: 3306 等键值 */
     private static final Pattern CONN_HOST_CRED = Pattern.compile(
             "(?i)((?:连接串|数据库连接|连接信息|连接|地址|host|server|数据库地址|目标库)\\s*[:：]?\\s*)"
                     + "([a-z0-9][a-z0-9._-]*(?::\\d{1,5})?)\\s+"
-                    + "([a-z0-9._-]+)\\s*[/:]\\s*([^\\s,;，。\"'()]+)");
+                    + "((?!(?:port|host|dbname|database|dbtype|ip)\\b)[a-z0-9._-]+)\\s*[/:]\\s*([^\\s,;，。\"'()]+)");
 
-    /** 无前缀的 host:port 与账号密码（如 127.0.0.1:33080 root/root），整段替换为 ****** */
+    /** 无前缀的 host:port 与账号密码（如 127.0.0.1:33080 root/root），整段替换为 ******；账号组排除连接关键词 */
     private static final Pattern BARE_HOST_CRED = Pattern.compile(
-            "(?i)\\b([a-z0-9][a-z0-9._-]*)(?::\\d{1,5})\\s+([a-z0-9._-]+)\\s*[/:]\\s*([^\\s,;，。\"'()]+)");
+            "(?i)\\b([a-z0-9][a-z0-9._-]*)(?::\\d{1,5})\\s+"
+                    + "((?!(?:port|host|dbname|database|dbtype|ip)\\b)[a-z0-9._-]+)\\s*[/:]\\s*([^\\s,;，。\"'()]+)");
 
     /** user:pass@host 形式（如 root:123456@127.0.0.1:3306），密码替换为 ******（密码排除 / 与 :，避免吞掉 scheme:// 前缀） */
     private static final Pattern USERPASS_AT_HOST = Pattern.compile(
@@ -254,7 +297,8 @@ public class OpenClawSkillService {
      * 构建敏感信息脱敏正则：内置关键字 + 配置追加关键字（openclaw.mask-keywords）。
      */
     private void initSensitivePatterns() {
-        StringBuilder kw = new StringBuilder("password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth");
+        // 支持 db_ 前缀（如 dbpassword / db_password），避免连接信息键名漏网；整体作为捕获组，替换时保留前缀
+        StringBuilder kw = new StringBuilder("((?:db[_-]?)?(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth))");
         List<String> extra = config.getMaskKeywords();
         if (extra != null) {
             for (String key : extra) {
@@ -270,20 +314,24 @@ public class OpenClawSkillService {
     }
 
     /**
-     * 脱敏文本中的敏感信息（数据库连接串、主机地址与账号密码、Redis/数据库密码、Token 等），返回前端消息前统一调用。
+     * 脱敏文本中的敏感信息（数据库连接信息：类型/名称/端口/主机/账号密码、Redis/数据库密码、Token 等），
+     * 返回前端消息前统一调用。
      *
-     * <p>覆盖：URL 内嵌账号密码（jdbc/http/redis 等）、关键字=值（password/pwd/secret/token 等）、
-     * redis-cli -a（含引号）、mysql/mongo -p、--pass/--password、curl -u user:pass、Bearer 令牌、
-     * 连接语句中 host:port + 账号密码（含中文前缀）、user:pass@host、中文密码描述。仅用于展示文本/修改清单，
-     * 不作用于回填编辑器的 Vue 源码（源码中表单字段名等不能被误替换）。</p>
+     * <p>覆盖：数据库协议 URL 整段（jdbc/redis/mysql 等含内嵌账号密码与库名）、http(s) URL 的 host:port、
+     * 关键字=值（password/pwd/secret/token 等，含 db_ 前缀）、redis-cli -a、mysql/mongo -p、--pass/--password、
+     * curl -u user:pass、Bearer 令牌、数据库命令行 -h/-P/-p/-u 参数、连接语句中 host:port + 账号密码（含中文前缀）、
+     * user:pass@host、裸 host:port（IPv4/localhost/域名）、中文密码描述、中文/英文连接信息描述（数据库类型/名称/端口/主机等）、
+     * 库名标识（db_xxx）。仅用于展示文本/修改清单，不作用于回填编辑器的 Vue 源码（源码中表单字段名等不能被误替换）。</p>
      */
     private String maskSensitive(String text) {
         if (StringUtils.isEmpty(text)) {
             return text;
         }
         String masked = text;
-        // URL 内嵌账号密码：保留用户，密码替换为 ******
-        masked = URL_CREDENTIALS.matcher(masked).replaceAll("$1******$2");
+        // 数据库协议 URL：scheme 后整段替换（host:port、账号密码、库名均隐藏）
+        masked = URL_DB_AUTHORITY.matcher(masked).replaceAll("$1******");
+        // http(s) URL：仅隐藏 host:port，保留路径便于识别接口
+        masked = URL_HTTP_AUTHORITY.matcher(masked).replaceAll("$1******$2");
         // 关键字 = 值 / 关键字: 值
         if (sensitiveValue != null) {
             masked = sensitiveValue.matcher(masked).replaceAll("$1=******");
@@ -298,14 +346,28 @@ public class OpenClawSkillService {
         masked = BASIC_AUTH_OPT.matcher(masked).replaceAll("$1******");
         // Authorization: Bearer xxx
         masked = BEARER_TOKEN.matcher(masked).replaceAll("$1******");
+        // 数据库命令行 -h 主机 / -P(-p) 端口 / -u 用户名参数
+        masked = CLI_HOST.matcher(masked).replaceAll("$1$2******");
+        masked = CLI_PORT_UPPER.matcher(masked).replaceAll("$1$2******");
+        masked = CLI_PORT_LOWER.matcher(masked).replaceAll("$1$2******");
+        masked = CLI_USER.matcher(masked).replaceAll("$1$2******");
         // 连接语句中 host:port + 账号密码（含中文前缀，如 连接 127.0.0.1:33080 root/root），整段替换
         masked = CONN_HOST_CRED.matcher(masked).replaceAll("$1******");
         // 无前缀 host:port + 账号密码，整段替换
         masked = BARE_HOST_CRED.matcher(masked).replaceAll("******");
         // user:pass@host 形式，仅替换密码
         masked = USERPASS_AT_HOST.matcher(masked).replaceAll("$1:******@$3");
+        // 裸 host:port（IPv4/localhost/带点域名），整段替换
+        masked = BARE_HOST_PORT.matcher(masked).replaceAll("******");
         // 中文密码描述（密码为/是/：xxx）
         masked = CN_PASSWORD.matcher(masked).replaceAll("$1=******");
+        // 中文连接信息描述（数据库类型/名称/库名/端口号/主机地址等）
+        masked = CN_DB_META.matcher(masked).replaceAll("$1=******");
+        masked = CN_PORT.matcher(masked).replaceAll("$1=******");
+        // 英文连接信息描述（dbname/host/port/ip/user 等冒号分隔）
+        masked = EN_DB_META.matcher(masked).replaceAll("$1=******");
+        // 库名标识（db_xxx）
+        masked = DB_NAME_PREFIX.matcher(masked).replaceAll("******");
         return masked;
     }
 
@@ -623,8 +685,7 @@ public class OpenClawSkillService {
 
             // S2 写任务文件（页面信息 + Vue 源码 + 目标数据库名 + 连接信息 + 目录边界，供本机 OpenClaw 直接读取；按 taskId 隔离避免并发覆盖）
             String taskFilePath = writeTaskFile(page, vueSource, taskId, appKey, appDir, outputDir, taskDir, dbName, vo, lastContext, appConn);
-            sendTaskLog(ctx, "info", "S1 完成，任务文件已生成: " + taskFilePath
-                    + (dbName != null ? "（目标数据库: " + dbName + "）" : ""), null);
+            sendTaskLog(ctx, "info", "S1 完成，任务文件已生成: " + taskFilePath, null);
             checkCancelled(cancelFlag);
 
             // S3 请求本机 OpenClaw，按 SKILL.md 执行静态转动态（SSE 流式转发）
@@ -640,7 +701,7 @@ public class OpenClawSkillService {
             String newVue = extractVueSource(fullText);
             JSONObject changeList = extractChangeList(fullText);
             // 强制将修改清单中的全部数据服务绑定到当前页面（page_id = 页面 ID），并替换落库 SQL 中的占位符
-            changeList = normalizeChangeList(changeList, page, appKey, dbName);
+            changeList = normalizeChangeList(changeList, page);
             sendTaskLog(ctx, "info",
                     StringUtils.isNotEmpty(newVue)
                             ? "已解析调整后的 Vue 页面源码与修改清单，执行完成。"
@@ -1405,26 +1466,20 @@ public class OpenClawSkillService {
      * <p>无论 OpenClaw 是否按提示词填写 pageId，后端统一强制收敛：
      * services 每项注入 pageId 字段；sqlScript 中 {@code page_id} 占位符
      * （{@code <page_id>} / {@code <pageId>} / {@code {pageId}}）替换为真实页面 ID，
-     * 避免落库脚本将数据服务绑定到其他页面或残留占位符。</p>
+     * 避免落库脚本将数据服务绑定到其他页面或残留占位符。
+     * 修改清单不注入数据库名等连接信息（敏感数据，前端不展示）。</p>
      *
      * @param changeList OpenClaw 返回的修改清单（可能为 null）
      * @param page       当前页面（取其 ID 作为数据服务归属页面）
-     * @param appKey     子系统标识（主库为 null）
-     * @param dbName     目标数据库名（可能为 null）
      * @return 规范化后的修改清单；入参为 null 时返回 null
      */
-    private JSONObject normalizeChangeList(JSONObject changeList, SysLcPageSource page, String appKey, String dbName) {
+    private JSONObject normalizeChangeList(JSONObject changeList, SysLcPageSource page) {
         if (changeList == null || page == null || page.getId() == null) {
             return changeList;
         }
         Long pageId = page.getId();
         // 修改清单顶层注入页面归属信息
         changeList.put("pageId", pageId);
-        // 注入落库目标数据库名（前端展示：OpenClaw 已在该库自动执行落库 SQL）
-        if (StringUtils.isNotEmpty(dbName)) {
-            changeList.put("dbName", dbName);
-            changeList.put("dbAppKey", StringUtils.isNotEmpty(appKey) ? appKey : "master");
-        }
         // services 每项强制绑定当前页面
         JSONArray services = changeList.getJSONArray("services");
         if (services != null) {
