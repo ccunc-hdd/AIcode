@@ -628,6 +628,18 @@ class LowcodeSqlHelperTest {
                 "GROUP BY 应改为 node_name: " + fixed);
     }
 
+    @Test
+    void autoFixSql_doesNotSilentlyAppendCategoryType() {
+        // 缺 category_type 应交由 Agent 回灌修复，确定性 autoFix 不得偷偷补上
+        String sql = "SELECT n.id, COALESCE(cate_u.node_name, n.urgency) AS urgencyName "
+                + "FROM lc_tzgg n "
+                + "LEFT JOIN sys_category_tree cate_u ON cate_u.id = n.urgency "
+                + "WHERE n.del_flag = '0'";
+        String fixed = sqlHelper.autoFixSql(sql, new SysLcPageSource());
+        assertTrue(!fixed.toLowerCase().contains("category_type"),
+                "autoFix 不应确定性补 category_type: " + fixed);
+    }
+
     private static final class StubModelService implements ISysLcModelService {
         private final List<SysLcModelTable> extraTables = new ArrayList<>();
         private final Map<Long, List<SysLcModelColumn>> extraColumns = new HashMap<>();

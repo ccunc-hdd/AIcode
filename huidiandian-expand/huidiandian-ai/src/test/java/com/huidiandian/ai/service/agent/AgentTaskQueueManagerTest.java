@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,7 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.script.RedisScript;
 
+import com.huidiandian.ai.service.agent.helper.AgentPromptMetadataHelper;
 import com.huidiandian.ai.service.agent.helper.AgentSqlApplyHelper;
 import com.huidiandian.ai.service.agent.helper.AgentWorkspaceHelper;
 import com.huidiandian.common.exception.ServiceException;
@@ -73,6 +75,7 @@ class AgentTaskQueueManagerTest {
         setField(manager, "maxTurns", 20);
         setField(manager, "pageLockTtlSeconds", 3900);
         setField(manager, "claudeTimeoutSeconds", 3600);
+        setField(manager, "sqlApplyRepairMax", 2);
     }
 
     @AfterEach
@@ -88,6 +91,15 @@ class AgentTaskQueueManagerTest {
         assertTrue(command.contains("--session-id"));
         assertFalse(command.contains("--resume"));
         assertEquals(1, occurrences(command, "--session-id"));
+        assertTrue(command.contains("--allow-dangerously-skip-permissions"));
+        assertTrue(command.contains("--dangerously-skip-permissions"));
+        assertTrue(command.contains("--permission-mode"));
+        assertEquals("bypassPermissions", command.get(command.indexOf("--permission-mode") + 1));
+        // -p 必须在末尾且为短指令，避免 Windows 吞掉后续权限参数
+        int pIndex = command.indexOf("-p");
+        assertEquals(command.size() - 2, pIndex);
+        assertTrue(command.get(pIndex + 1).contains(AgentTaskQueueManager.TASK_PROMPT_FILE));
+        assertTrue(command.indexOf("--dangerously-skip-permissions") < pIndex);
     }
 
     @Test
@@ -100,17 +112,117 @@ class AgentTaskQueueManagerTest {
     }
 
     @Test
-    void longPromptIsPassedViaWorkspaceFileNotArgv() {
-        String longPrompt = "需求".repeat(AgentTaskQueueManager.MAX_CLI_PROMPT_CHARS / 2 + 1);
+    void sqlApplyFailureIsRepairableWhenValidationFailed() {
+        assertTrue(AgentTaskQueueManager.isRepairableApplyFailure(
+                new ServiceException("数据服务 SQL 校验失败（code=api_x）：分类树关联语法错误")));
+        assertTrue(AgentTaskQueueManager.isRepairableApplyFailure(
+                new ServiceException("工作区未生成 Vue 源码: demo.vue")));
+        assertTrue(AgentTaskQueueManager.isRepairableApplyFailure(
+                new ServiceException("执行落库 SQL 失败: Unknown column 'x'")));
+        assertFalse(AgentTaskQueueManager.isRepairableApplyFailure(
+                new ServiceException("任务已被取消")));
+        assertTrue(AgentTaskQueueManager.isRepairableSqlApplyFailure(
+                new ServiceException("数据服务 SQL 校验失败（code=api_x）：分类树关联语法错误")));
+    }
+
+    @Test
+    void claudeExitFailureIsRepairableExceptTimeout() {
+        assertTrue(AgentTaskQueueManager.isRepairableClaudeFailure(
+                new ServiceException("Claude Code 异常退出 (exitCode=1)")));
+        assertFalse(AgentTaskQueueManager.isRepairableClaudeFailure(new TimeoutException("执行超时")));
+        assertFalse(AgentTaskQueueManager.isRepairableClaudeFailure(
+                new ServiceException("Cannot connect to the Docker daemon")));
+    }
+
+    @Test
+    void sqlApplyRepairPromptRequiresCategoryType() {
+        String prompt = AgentTaskQueueManager.buildApplyRepairPrompt(
+                "demo_page",
+                "数据服务 SQL 校验失败（code=api_ptglygzmh_notice）：缺少 category_type",
+                1, 2);
+        assertTrue(prompt.contains("dataServiceSql/demo_page.sql"));
+        assertTrue(prompt.contains("category_type"));
+        assertTrue(prompt.contains("第 1/2 次"));
+        assertTrue(prompt.contains("禁止自行执行落库"));
+        assertEquals(prompt, AgentTaskQueueManager.buildSqlApplyRepairPrompt(
+                "demo_page",
+                "数据服务 SQL 校验失败（code=api_ptglygzmh_notice）：缺少 category_type",
+                1, 2));
+    }
+
+    @Test
+    void applyOnlineSqlWithAiRepairResumesClaudeThenSucceeds() throws Exception {
+        RepairingSqlApplyHelper repairing = new RepairingSqlApplyHelper(1);
+        setField(manager, "sqlApplyHelper", repairing);
+        setField(manager, "sqlApplyRepairMax", 2);
+        RecordingWorkspaceHelper workspace = new RecordingWorkspaceHelper();
+        setField(manager, "workspaceHelper", workspace);
+
+        AgentTaskQueueManager.TaskContext ctx = new AgentTaskQueueManager.TaskContext(
+                TASK_ID, SESSION_ID, "main", 100L, "demo_page", "vue-one-click-write-online",
+                "初始提示", List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
+
+        AgentSqlApplyHelper.SqlApplyResult result = manager.applyOnlineSqlWithAiRepair(ctx);
+
+        assertEquals(1, result.getDataServiceCount());
+        assertEquals(2, repairing.applyCalls);
+        assertEquals(1, manager.claudeExecutions);
+        assertTrue(manager.lastClaudeFollowup);
+        assertEquals(1, workspace.writtenPrompts.size());
+        assertTrue(workspace.writtenPrompts.get(0).contains("平台落库失败"));
+        assertTrue(sseManager.getLogs().stream().anyMatch(l -> l.contains("回灌 AI 修复")));
+    }
+
+    @Test
+    void executeClaudeWithAiRepairResumesAfterExitFailure() throws Exception {
+        manager.failClaudeTimes = 1;
+        setField(manager, "sqlApplyRepairMax", 2);
+        RecordingWorkspaceHelper workspace = new RecordingWorkspaceHelper();
+        setField(manager, "workspaceHelper", workspace);
+
+        AgentTaskQueueManager.TaskContext ctx = new AgentTaskQueueManager.TaskContext(
+                TASK_ID, SESSION_ID, "main", 100L, "demo_page",
+                AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC,
+                "初始提示", List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
+
+        manager.executeClaudeWithAiRepair(ctx);
+
+        assertEquals(2, manager.claudeExecutions);
+        assertTrue(manager.lastClaudeFollowup);
+        assertEquals(1, workspace.writtenPrompts.size());
+        assertTrue(workspace.writtenPrompts.get(0).contains("异常退出"));
+    }
+
+    @Test
+    void applyOnlineSqlWithAiRepairGivesUpAfterMaxRepairs() throws Exception {
+        RepairingSqlApplyHelper repairing = new RepairingSqlApplyHelper(99);
+        setField(manager, "sqlApplyHelper", repairing);
+        setField(manager, "sqlApplyRepairMax", 1);
+        setField(manager, "workspaceHelper", new RecordingWorkspaceHelper());
+
+        AgentTaskQueueManager.TaskContext ctx = new AgentTaskQueueManager.TaskContext(
+                TASK_ID, SESSION_ID, "main", 100L, "demo_page", "lowcode-static-to-dynamic",
+                "初始提示", List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
+
+        ServiceException ex = assertThrows(ServiceException.class,
+                () -> manager.applyOnlineSqlWithAiRepair(ctx));
+        assertTrue(ex.getMessage().contains("数据服务 SQL 校验失败"));
+        assertEquals(2, repairing.applyCalls);
+        assertEquals(1, manager.claudeExecutions);
+    }
+
+    @Test
+    void cliPromptAlwaysUsesWorkspaceFileNotInlineText() {
         AgentTaskQueueManager.TaskContext context = new AgentTaskQueueManager.TaskContext(
                 TASK_ID, SESSION_ID, "main", 100L, "demo_page", "vue-page-optimize-online",
-                longPrompt, List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
+                "短提示词也走文件", List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
         List<String> command = manager.buildClaudeCommand(context);
         int promptIndex = command.indexOf("-p") + 1;
         String cliPrompt = command.get(promptIndex);
         assertTrue(cliPrompt.contains(AgentTaskQueueManager.TASK_PROMPT_FILE));
         assertTrue(cliPrompt.length() < 500);
-        assertFalse(cliPrompt.contains(longPrompt.substring(0, 20)));
+        assertFalse(cliPrompt.contains("短提示词也走文件"));
+        assertEquals(command.size() - 1, promptIndex);
     }
 
     @Test
@@ -378,6 +490,9 @@ class AgentTaskQueueManagerTest {
     private static class TestableQueueManager extends AgentTaskQueueManager {
 
         private final List<String> killedTasks = Collections.synchronizedList(new ArrayList<>());
+        private int claudeExecutions;
+        private boolean lastClaudeFollowup;
+        private int failClaudeTimes;
 
         TestableQueueManager(int maxCliTasks, int maxRunningTasks, int queueCapacity) {
             super(maxCliTasks, maxRunningTasks, queueCapacity);
@@ -386,6 +501,49 @@ class AgentTaskQueueManagerTest {
         @Override
         public void killTaskContainer(String taskId, Process process) {
             killedTasks.add(taskId);
+        }
+
+        @Override
+        void executeClaudeProcess(TaskContext context) {
+            claudeExecutions++;
+            lastClaudeFollowup = context.followup();
+            if (failClaudeTimes > 0) {
+                failClaudeTimes--;
+                throw new ServiceException("Claude Code 异常退出 (exitCode=1)");
+            }
+        }
+    }
+
+    private static class RecordingWorkspaceHelper extends NoopWorkspaceHelper {
+
+        private final List<String> writtenPrompts = new ArrayList<>();
+
+        @Override
+        public void writeTaskPrompt(String taskId, String prompt) {
+            writtenPrompts.add(prompt);
+        }
+    }
+
+    /**
+     * 前 {@code failTimes} 次落库抛校验失败，之后成功。
+     */
+    private static class RepairingSqlApplyHelper extends AgentSqlApplyHelper {
+
+        private final int failTimes;
+        private int applyCalls;
+
+        RepairingSqlApplyHelper(int failTimes) {
+            this.failTimes = failTimes;
+        }
+
+        @Override
+        public AgentSqlApplyHelper.SqlApplyResult applyRequired(String appKey, String pageCode, String taskId,
+                                                                String skillCode, Long pageId) {
+            applyCalls++;
+            if (applyCalls <= failTimes) {
+                throw new ServiceException("数据服务 SQL 校验失败（code=api_x）：分类树关联语法错误：缺少 category_type");
+            }
+            return new AgentSqlApplyHelper.SqlApplyResult(1, 1, 1, true);
         }
     }
 
@@ -411,8 +569,9 @@ class AgentTaskQueueManagerTest {
     private static class NoopSqlApplyHelper extends AgentSqlApplyHelper {
 
         @Override
-        public int applyRequired(String appKey, String pageCode, String taskId, String skillCode, Long pageId) {
-            return 1;
+        public AgentSqlApplyHelper.SqlApplyResult applyRequired(String appKey, String pageCode, String taskId,
+                                                                String skillCode, Long pageId) {
+            return new AgentSqlApplyHelper.SqlApplyResult(1, 1, 1, true);
         }
     }
 
@@ -423,6 +582,10 @@ class AgentTaskQueueManagerTest {
         private final Map<String, String> completedStatus = new ConcurrentHashMap<>();
         private final Map<String, String> questionIds = new ConcurrentHashMap<>();
         private final List<String> discarded = Collections.synchronizedList(new ArrayList<>());
+
+        List<String> getLogs() {
+            return logs;
+        }
 
         @Override
         public void pushLog(String taskId, String logLine) {

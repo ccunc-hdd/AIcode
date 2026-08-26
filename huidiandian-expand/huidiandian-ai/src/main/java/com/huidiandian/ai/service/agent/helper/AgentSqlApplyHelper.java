@@ -21,10 +21,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.helper.SuiteSqlHelper;
+import com.huidiandian.lowcode.mapper.SysLcPageSourceMapper;
 
 /**
  * Claude 任务成功后的 SQL 统一落库。
@@ -52,16 +56,97 @@ public class AgentSqlApplyHelper {
             "^insert\\s+into\\s+`?sys_lc_data_service`?\\s*\\((.*)\\)\\s*values\\s*\\((.*)\\)\\s*$",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
+    /** 在线 Skill 幂等写法：INSERT ... SELECT ... WHERE NOT EXISTS */
+    private static final Pattern DATA_SERVICE_INSERT_SELECT_PATTERN = Pattern.compile(
+            "^insert\\s+into\\s+`?sys_lc_data_service`?\\s*\\((.*)\\)\\s*select\\s+(.+)\\s+where\\s+not\\s+exists\\b.*$",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+    private static final Pattern DATA_SERVICE_UPDATE_PATTERN = Pattern.compile(
+            "^update\\s+`?sys_lc_data_service`?\\s+set\\s+(.+)\\s+where\\s+(.+)$",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    @Autowired
+    private LowcodeSqlHelper sqlHelper;
+
+    @Autowired(required = false)
+    private SysLcPageSourceMapper pageSourceMapper;
+
     @Value("${agent.claude.workspace-root:/data/ai-agent/workspaces}")
     private String workspaceRoot;
 
-    public int applyRequired(String appKey, String pageCode, String taskId) {
+    /**
+     * 落库执行结果：区分「数据服务个数」与「JDBC 语句条数」。
+     * <p>
+     * 工作区 1 条 {@code INSERT ... VALUES} 会幂等改写为 2 条 JDBC（INSERT+UPDATE）；
+     * 在线编写再追加 1 条 {@code vue_source} UPDATE。用户查库应按数据服务 code 数核对，
+     * 不要拿 JDBC 执行条数去对 {@code sys_lc_data_service} 行数。
+     */
+    public static final class SqlApplyResult {
+
+        /** 工作区脚本中拟写入的数据服务条数（按 INSERT 计，约等于落库后的服务个数） */
+        private final int dataServiceCount;
+
+        /** 工作区原始 SQL 语句条数（含可能被跳过的 DELETE 等） */
+        private final int workspaceStatementCount;
+
+        /** 实际提交给 JDBC 的语句条数（含幂等改写与 vue_source） */
+        private final int executedStatementCount;
+
+        private final boolean includesVueSource;
+
+        public SqlApplyResult(int dataServiceCount, int workspaceStatementCount, int executedStatementCount,
+                              boolean includesVueSource) {
+            this.dataServiceCount = dataServiceCount;
+            this.workspaceStatementCount = workspaceStatementCount;
+            this.executedStatementCount = executedStatementCount;
+            this.includesVueSource = includesVueSource;
+        }
+
+        public int getDataServiceCount() {
+            return dataServiceCount;
+        }
+
+        public int getWorkspaceStatementCount() {
+            return workspaceStatementCount;
+        }
+
+        public int getExecutedStatementCount() {
+            return executedStatementCount;
+        }
+
+        public boolean isIncludesVueSource() {
+            return includesVueSource;
+        }
+
+        /**
+         * 面向任务日志的中文摘要。
+         * 仅在识别到数据服务 INSERT 时展示个数；识别不到则不写「0 个」，也不展示 JDBC 条数（易与库行数混淆）。
+         */
+        public String toUserLogMessage() {
+            StringBuilder sb = new StringBuilder("[系统] ");
+            if (dataServiceCount > 0) {
+                sb.append("已落库数据服务 ").append(dataServiceCount).append(" 个");
+                if (includesVueSource) {
+                    sb.append("，并回写 vue_source");
+                }
+            } else if (includesVueSource) {
+                sb.append("已回写 vue_source");
+            } else if (executedStatementCount > 0) {
+                sb.append("已执行落库 SQL");
+            } else {
+                sb.append("落库完成");
+            }
+            return sb.toString();
+        }
+    }
+
+    public SqlApplyResult applyRequired(String appKey, String pageCode, String taskId) {
         return applyRequired(appKey, pageCode, taskId, null, null);
     }
 
@@ -69,14 +154,15 @@ public class AgentSqlApplyHelper {
      * @param skillCode 在线一键编写时从工作区 Vue 生成 vue_source UPDATE，并剔除 Agent SQL 中的同类语句
      * @param pageId    页面主键，供 UPDATE WHERE id
      */
-    public int applyRequired(String appKey, String pageCode, String taskId, String skillCode, Long pageId) {
+    public SqlApplyResult applyRequired(String appKey, String pageCode, String taskId, String skillCode,
+                                        Long pageId) {
         if (AgentPromptMetadataHelper.isOnlinePageSkill(skillCode)) {
             return applyOnlineWrite(appKey, pageCode, taskId, pageId);
         }
         return applySqlFileRequired(appKey, pageCode, taskId);
     }
 
-    int applyOnlineWrite(String appKey, String pageCode, String taskId, Long pageId) {
+    SqlApplyResult applyOnlineWrite(String appKey, String pageCode, String taskId, Long pageId) {
         Path vueFile = resolveVueFile(taskId, pageCode);
         if (!Files.isRegularFile(vueFile)) {
             throw new ServiceException("工作区未生成 Vue 源码: " + vueFile.getFileName());
@@ -102,11 +188,14 @@ public class AgentSqlApplyHelper {
                 statements.addAll(filterAgentStatements(sql));
             }
         }
+        int workspaceStatementCount = statements.size();
+        int dataServiceCount = countDataServiceInserts(statements);
         statements.add(buildVueSourceUpdate(pageId, vueSource));
-        return executeStatements(appKey, pageCode, taskId, "vue_source+" + pageCode, statements);
+        return executeStatements(appKey, pageCode, taskId, "vue_source+" + pageCode, statements,
+                dataServiceCount, workspaceStatementCount, true, pageId);
     }
 
-    private int applySqlFileRequired(String appKey, String pageCode, String taskId) {
+    private SqlApplyResult applySqlFileRequired(String appKey, String pageCode, String taskId) {
         Path sqlFile = resolveSqlFile(taskId, pageCode);
         if (!Files.isRegularFile(sqlFile)) {
             throw new ServiceException("工作区未生成落库 SQL: dataServiceSql/" + pageCode + ".sql");
@@ -115,11 +204,15 @@ public class AgentSqlApplyHelper {
         if (statements.isEmpty()) {
             throw new ServiceException("落库 SQL 无可执行语句: " + sqlFile.getFileName());
         }
-        return executeStatements(appKey, pageCode, taskId, sqlFile.getFileName().toString(), statements);
+        int dataServiceCount = countDataServiceInserts(statements);
+        return executeStatements(appKey, pageCode, taskId, sqlFile.getFileName().toString(), statements,
+                dataServiceCount, statements.size(), false, null);
     }
 
-    private int executeStatements(String appKey, String pageCode, String taskId, String fileName,
-                                  List<String> statements) {
+    private SqlApplyResult executeStatements(String appKey, String pageCode, String taskId, String fileName,
+                                             List<String> statements, int dataServiceCount,
+                                             int workspaceStatementCount, boolean includesVueSource,
+                                             Long pageId) {
         if (statements == null || statements.isEmpty()) {
             throw new ServiceException("落库 SQL 无可执行语句: " + fileName);
         }
@@ -127,18 +220,24 @@ public class AgentSqlApplyHelper {
         String dsKey = AgentSnapshotHelper.resolveDataSourceKey(appKey);
         try {
             DynamicDataSourceContextHolder.push(dsKey);
+            validateDataServiceCustomSql(statements, pageId);
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            int[] executedHolder = {0};
             tx.executeWithoutResult(status -> {
                 for (String statement : normalizedStatements) {
                     if (StringUtils.isEmpty(statement) || StringUtils.isEmpty(statement.trim())) {
                         continue;
                     }
                     jdbcTemplate.execute(statement);
+                    executedHolder[0]++;
                 }
             });
-            log.info("已统一执行落库 SQL: taskId={}, pageCode={}, statements={}, file={}",
-                    taskId, pageCode, normalizedStatements.size(), fileName);
-            return normalizedStatements.size();
+            int executed = executedHolder[0];
+            log.info("已统一执行落库 SQL: taskId={}, pageCode={}, dataServices={}, workspaceStatements={}, "
+                            + "executedStatements={}, includesVueSource={}, file={}",
+                    taskId, pageCode, dataServiceCount, workspaceStatementCount, executed,
+                    includesVueSource, fileName);
+            return new SqlApplyResult(dataServiceCount, workspaceStatementCount, executed, includesVueSource);
         } catch (ServiceException e) {
             throw e;
         } catch (Exception e) {
@@ -146,6 +245,245 @@ public class AgentSqlApplyHelper {
         } finally {
             DynamicDataSourceContextHolder.poll();
         }
+    }
+
+    private static final Pattern DATA_SERVICE_INSERT_ANY_PATTERN = Pattern.compile(
+            "^insert\\s+into\\s+`?sys_lc_data_service`?\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+    /**
+     * 去掉 BOM 与前导 SQL 注释，便于识别以 {@code -- 说明} 开头的幂等脚本。
+     */
+    static String stripLeadingSqlNoise(String statement) {
+        if (statement == null) {
+            return "";
+        }
+        String s = statement.trim();
+        if (!s.isEmpty() && s.charAt(0) == '\uFEFF') {
+            s = s.substring(1).trim();
+        }
+        while (!s.isEmpty()) {
+            if (s.startsWith("--")) {
+                int nl = s.indexOf('\n');
+                if (nl < 0) {
+                    return "";
+                }
+                s = s.substring(nl + 1).trim();
+                continue;
+            }
+            if (s.startsWith("/*")) {
+                int end = s.indexOf("*/");
+                if (end < 0) {
+                    return "";
+                }
+                s = s.substring(end + 2).trim();
+                continue;
+            }
+            break;
+        }
+        return s;
+    }
+
+    /** 统计工作区中写入 sys_lc_data_service 的 INSERT 条数（含 VALUES / SELECT 两种幂等写法）。 */
+    static int countDataServiceInserts(List<String> statements) {
+        if (statements == null || statements.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (String statement : statements) {
+            String body = stripLeadingSqlNoise(statement);
+            if (!body.isEmpty() && DATA_SERVICE_INSERT_ANY_PATTERN.matcher(body).find()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 落库前对 dataService 写入语句中的 custom_sql 做物理列 + EXPLAIN 校验（与 W2 同源）。
+     * 覆盖 {@code INSERT...VALUES}、线上 Skill 的 {@code INSERT...SELECT}、以及 {@code UPDATE ... SET custom_sql}。
+     * 看起来像数据服务写入却解析不出 custom_sql 时拒绝落库（失败封闭，避免 Unknown column 漏到运行时）。
+     * <p>
+     * 校验失败不在此确定性改写 SQL；由 {@code AgentTaskQueueManager} 回灌 Agent 修复后重试落库。
+     */
+    void validateDataServiceCustomSql(List<String> statements, Long pageId) {
+        if (statements == null || statements.isEmpty() || sqlHelper == null) {
+            return;
+        }
+        SysLcPageSource pageSource = loadPageSource(pageId);
+        for (String statement : statements) {
+            String body = stripLeadingSqlNoise(statement);
+            if (body.isEmpty()) {
+                continue;
+            }
+            boolean looksLikeInsert = DATA_SERVICE_INSERT_ANY_PATTERN.matcher(body).find();
+            boolean looksLikeUpdate = body.toLowerCase(Locale.ROOT).startsWith("update")
+                    && body.toLowerCase(Locale.ROOT).contains("sys_lc_data_service");
+            if (!looksLikeInsert && !looksLikeUpdate) {
+                continue;
+            }
+            Map<String, String> valueByColumn = parseDataServiceWriteValues(statement);
+            if (valueByColumn == null) {
+                if (looksLikeInsert || body.toLowerCase(Locale.ROOT).contains("custom_sql")) {
+                    throw new ServiceException("无法解析数据服务落库语句中的 custom_sql，禁止落库"
+                            + "（支持 INSERT VALUES / INSERT SELECT WHERE NOT EXISTS / UPDATE SET）");
+                }
+                continue;
+            }
+            if (!valueByColumn.containsKey("custom_sql")) {
+                if (looksLikeInsert) {
+                    throw new ServiceException("数据服务 INSERT 缺少 custom_sql 列，禁止落库"
+                            + formatCodeSuffix(valueByColumn.get("code")));
+                }
+                continue;
+            }
+            String customSql = unquoteSqlLiteral(valueByColumn.get("custom_sql"));
+            String codeLiteral = valueByColumn.get("code");
+            if (StringUtils.isEmpty(customSql)) {
+                throw new ServiceException("数据服务 custom_sql 为空，禁止落库"
+                        + formatCodeSuffix(codeLiteral));
+            }
+            String check = sqlHelper.validateSql(customSql, pageSource);
+            if (!LowcodeAgentConstants.SQL_VALIDATE_SUCCESS.equals(check)) {
+                String code = unquoteSqlLiteral(codeLiteral);
+                log.warn("落库前 custom_sql 校验失败: code={}, detail={}", code, check);
+                throw new ServiceException("数据服务 SQL 校验失败"
+                        + formatCodeSuffix(codeLiteral) + "：" + check);
+            }
+        }
+    }
+
+    private static String formatCodeSuffix(String codeLiteral) {
+        String code = unquoteSqlLiteral(codeLiteral);
+        return StringUtils.isEmpty(code) ? "" : "（code=" + code + "）";
+    }
+
+    private SysLcPageSource loadPageSource(Long pageId) {
+        if (pageId == null || pageId <= 0L || pageSourceMapper == null) {
+            return null;
+        }
+        try {
+            return pageSourceMapper.selectById(pageId);
+        } catch (Exception e) {
+            log.warn("加载页面源码失败，validateSql 将不带 pageSource: pageId={}", pageId, e);
+            return null;
+        }
+    }
+
+    /**
+     * 解析数据服务写入语句中的列值（VALUES / SELECT / UPDATE SET）。
+     * 解析失败返回 null。
+     */
+    static Map<String, String> parseDataServiceWriteValues(String statement) {
+        Map<String, String> values = parseDataServiceInsertValues(statement);
+        if (values != null) {
+            return values;
+        }
+        values = parseDataServiceInsertSelect(statement);
+        if (values != null) {
+            return values;
+        }
+        return parseDataServiceUpdateSet(statement);
+    }
+
+    /**
+     * 解析 INSERT INTO sys_lc_data_service (...) VALUES (...) 的列值映射；解析失败返回 null。
+     */
+    static Map<String, String> parseDataServiceInsertValues(String statement) {
+        Matcher matcher = DATA_SERVICE_INSERT_PATTERN.matcher(stripLeadingSqlNoise(statement));
+        if (!matcher.matches()) {
+            return null;
+        }
+        return zipColumnsAndValues(matcher.group(1), matcher.group(2));
+    }
+
+    /**
+     * 解析 INSERT INTO sys_lc_data_service (...) SELECT ... WHERE NOT EXISTS 的列值映射。
+     */
+    static Map<String, String> parseDataServiceInsertSelect(String statement) {
+        Matcher matcher = DATA_SERVICE_INSERT_SELECT_PATTERN.matcher(stripLeadingSqlNoise(statement));
+        if (!matcher.matches()) {
+            return null;
+        }
+        return zipColumnsAndValues(matcher.group(1), matcher.group(2));
+    }
+
+    /**
+     * 解析 UPDATE sys_lc_data_service SET ... WHERE ...；至少能取出 custom_sql / code。
+     */
+    static Map<String, String> parseDataServiceUpdateSet(String statement) {
+        Matcher matcher = DATA_SERVICE_UPDATE_PATTERN.matcher(stripLeadingSqlNoise(statement));
+        if (!matcher.matches()) {
+            return null;
+        }
+        Map<String, String> valueByColumn = new LinkedHashMap<>();
+        for (String assignment : splitSqlCsv(matcher.group(1))) {
+            int eq = indexOfAssignmentEquals(assignment);
+            if (eq <= 0) {
+                continue;
+            }
+            String column = normalizeColumnName(assignment.substring(0, eq));
+            String value = assignment.substring(eq + 1).trim();
+            if (!column.isEmpty()) {
+                valueByColumn.put(column, value);
+            }
+        }
+        String whereClause = matcher.group(2);
+        Matcher codeMatcher = Pattern.compile(
+                "(?i)\\bcode\\s*=\\s*('[^']*(?:''[^']*)*'|\"[^\"]*\"|`[^`]*`|[A-Za-z0-9_]+)")
+                .matcher(whereClause);
+        if (codeMatcher.find() && !valueByColumn.containsKey("code")) {
+            valueByColumn.put("code", codeMatcher.group(1).trim());
+        }
+        return valueByColumn.isEmpty() ? null : valueByColumn;
+    }
+
+    private static Map<String, String> zipColumnsAndValues(String columnsCsv, String valuesCsv) {
+        List<String> columns = splitSqlCsv(columnsCsv);
+        List<String> values = splitSqlCsv(valuesCsv);
+        if (columns.isEmpty() || columns.size() != values.size()) {
+            return null;
+        }
+        Map<String, String> valueByColumn = new LinkedHashMap<>();
+        for (int i = 0; i < columns.size(); i++) {
+            valueByColumn.put(normalizeColumnName(columns.get(i)), values.get(i).trim());
+        }
+        return valueByColumn;
+    }
+
+    /** SET 子句中第一个不在引号内的 {@code =}。 */
+    static int indexOfAssignmentEquals(String assignment) {
+        if (assignment == null) {
+            return -1;
+        }
+        boolean inQuote = false;
+        for (int i = 0; i < assignment.length(); i++) {
+            char ch = assignment.charAt(i);
+            if (ch == '\'') {
+                if (i + 1 < assignment.length() && assignment.charAt(i + 1) == '\'') {
+                    i++;
+                    continue;
+                }
+                inQuote = !inQuote;
+                continue;
+            }
+            if (!inQuote && ch == '=') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** 去掉 SQL 字符串字面量外层引号，并将 '' 还原为 '。 */
+    static String unquoteSqlLiteral(String literal) {
+        if (literal == null) {
+            return null;
+        }
+        String trimmed = literal.trim();
+        if (trimmed.length() >= 2 && trimmed.charAt(0) == '\'' && trimmed.charAt(trimmed.length() - 1) == '\'') {
+            return trimmed.substring(1, trimmed.length() - 1).replace("''", "'");
+        }
+        return trimmed;
     }
 
     List<String> normalizeStatements(List<String> statements) {
@@ -182,27 +520,27 @@ public class AgentSqlApplyHelper {
     }
 
     private boolean isDataServiceDelete(String statement) {
-        return statement != null && DATA_SERVICE_DELETE_PATTERN.matcher(statement.trim()).matches();
+        return statement != null
+                && DATA_SERVICE_DELETE_PATTERN.matcher(stripLeadingSqlNoise(statement)).matches();
     }
 
     private boolean isDataServiceInsert(String statement) {
-        return statement != null && DATA_SERVICE_INSERT_PATTERN.matcher(statement.trim()).matches();
+        return statement != null
+                && DATA_SERVICE_INSERT_PATTERN.matcher(stripLeadingSqlNoise(statement)).matches();
     }
 
     List<String> rewriteDataServiceInsert(String statement) {
-        Matcher matcher = DATA_SERVICE_INSERT_PATTERN.matcher(statement == null ? "" : statement.trim());
+        String body = stripLeadingSqlNoise(statement);
+        Matcher matcher = DATA_SERVICE_INSERT_PATTERN.matcher(body);
         if (!matcher.matches()) {
             return List.of(statement);
         }
         List<String> columns = splitSqlCsv(matcher.group(1));
         List<String> values = splitSqlCsv(matcher.group(2));
-        if (columns.isEmpty() || columns.size() != values.size()) {
+        Map<String, String> valueByColumn = parseDataServiceInsertValues(body);
+        if (valueByColumn == null) {
             log.warn("sys_lc_data_service INSERT 解析失败，保留原语句执行");
             return List.of(statement);
-        }
-        Map<String, String> valueByColumn = new LinkedHashMap<>();
-        for (int i = 0; i < columns.size(); i++) {
-            valueByColumn.put(normalizeColumnName(columns.get(i)), values.get(i).trim());
         }
         String codeValue = valueByColumn.get("code");
         if (StringUtils.isEmpty(codeValue)) {

@@ -33,11 +33,13 @@ public class AgentPromptMetadataHelper {
 
     public static final String SKILL_ONLINE_WRITE = "vue-one-click-write-online";
     public static final String SKILL_PAGE_OPTIMIZE = "vue-page-optimize-online";
+    /** CLI 静态转动态：与一键编写同走平台落库 + AI 回灌修复 */
+    public static final String SKILL_STATIC_TO_DYNAMIC = "lowcode-static-to-dynamic";
 
     /** 前端轻量优化提示词标记：只改样式/前端小修，跳过表字段白名单注入 */
     public static final String LIGHT_OPTIMIZE_MARKER = "【轻量优化】";
 
-    static final int MAX_METADATA_CHARS = 8000;
+    static final int MAX_METADATA_CHARS = 20000;
 
     /** 轻量优化把 vue_source 塞进提示词的上限；超长只落工作区文件 */
     static final int MAX_VUE_PROMPT_CHARS = 120000;
@@ -95,7 +97,8 @@ public class AgentPromptMetadataHelper {
             }
             String folder = folderName(page);
             StringBuilder block = new StringBuilder();
-            block.append("【元数据已注入 — 禁止再查库确认字段；仅当需求表不在下列清单时才允许补查一次】\n");
+            block.append("【元数据已注入 — 以本清单为字段白名单；写 custom_sql 前须字段审计；")
+                    .append("表/列不在清单或清单已截断时允许补查一次 sys_lc_model_table/column，禁止臆造】\n");
             block.append("page_id=").append(page.getId()).append('\n');
             block.append("page_code=").append(nvl(page.getPageCode())).append('\n');
             block.append("page_category=").append(folder).append('\n');
@@ -109,7 +112,8 @@ public class AgentPromptMetadataHelper {
             appendCategoryOptions(block, categoryTypes);
             appendFormNav(block, page, tables);
             appendRoutes(block, page, folder);
-            block.append("【G2 已通过】以上白名单由平台注入，编写 Vue 时表名/字段名必须来自此清单。\n");
+            block.append("【G2 已通过】以上白名单由平台注入；编写 Vue/SQL 时表名/字段名必须 ⊆ 本清单，")
+                    .append("缺项或已截断时补查，禁止臆造。\n");
             String text = truncate(block.toString(), MAX_METADATA_CHARS);
             return new Enrichment(prompt + "\n\n" + text, folder, page.getVueSource());
         } finally {
@@ -117,8 +121,14 @@ public class AgentPromptMetadataHelper {
         }
     }
 
+    /**
+     * CLI 页面类 skill：一键编写 / 优化页面 / 静态转动态。
+     * 共用元数据注入、平台落库、校验失败回灌 AI 修复。
+     */
     public static boolean isOnlinePageSkill(String skillCode) {
-        return SKILL_ONLINE_WRITE.equals(skillCode) || SKILL_PAGE_OPTIMIZE.equals(skillCode);
+        return SKILL_ONLINE_WRITE.equals(skillCode)
+                || SKILL_PAGE_OPTIMIZE.equals(skillCode)
+                || SKILL_STATIC_TO_DYNAMIC.equals(skillCode);
     }
 
     public static boolean isLightOptimize(String skillCode, String prompt) {
@@ -241,23 +251,11 @@ public class AgentPromptMetadataHelper {
             if (line.length() > 0) {
                 line.append(", ");
             }
-            // 格式: column_name(注释):component_type:column_type[relate→relate_type]
+            // 白名单行只保留 column_name(注释)，压缩体积避免截断丢列；
+            // component_type 等仍用于收集 category_options，不写入 columns 行。
             line.append(column.getColumnName());
             if (StringUtils.isNotEmpty(column.getColumnComment())) {
                 line.append('(').append(column.getColumnComment()).append(')');
-            }
-            if (StringUtils.isNotEmpty(column.getComponentType())) {
-                line.append(':').append(column.getComponentType());
-            }
-            if (StringUtils.isNotEmpty(column.getColumnType())) {
-                line.append(':').append(column.getColumnType());
-            }
-            if (StringUtils.isNotEmpty(column.getRelate())) {
-                line.append("[→").append(column.getRelate());
-                if (StringUtils.isNotEmpty(column.getRelateType())) {
-                    line.append(':').append(column.getRelateType());
-                }
-                line.append(']');
             }
             // 收集需要预查的分类树 categoryType
             String compType = column.getComponentType();
@@ -304,11 +302,13 @@ public class AgentPromptMetadataHelper {
     }
 
     /**
-     * 添加/修改/查看跳转：优先模块「数据详情」页，找不到则用系统默认 form。
+     * 表单/列表跳转：优先模块自定义页，找不到则用系统生成的 form / list 兜底。
      */
     private void appendFormNav(StringBuilder block, SysLcPageSource page, List<SysLcModelTable> tables) {
         block.append("form_nav:\n");
-        block.append("- 规则: 添加/修改/查看必须 router.push 到 data_detail；无则用 default_form；禁止自写 form dialog\n");
+        block.append("- 规则: 表单路径优先 data_detail，无则 default_form=/dynamic/{表}/form（系统生成）；")
+                .append("列表路径优先 data_list，无则 default_list=/dynamic/{表}/list（系统生成）；")
+                .append("添加/修改/查看须 router.push 表单路径；禁止自写 form dialog；禁止臆造其它路径\n");
         if (tables == null || tables.isEmpty()) {
             return;
         }
@@ -324,20 +324,28 @@ public class AgentPromptMetadataHelper {
             }
             count++;
             String tableName = table.getTableName();
-            String detailRoute = resolveDetailRoute(table.getId(), tableName, terminal);
+            String detailRoute = resolveFuncRoute(
+                    table.getId(), tableName, terminal, LowCodeConstants.PAGE_FUNC_ID_DATA_DETAIL);
+            String listRoute = resolveFuncRoute(
+                    table.getId(), tableName, terminal, LowCodeConstants.PAGE_FUNC_ID_MANAGE);
             block.append("- ").append(tableName)
                     .append(" data_detail=").append(detailRoute == null ? "（无）" : detailRoute)
-                    .append(" default_form=/dynamic/").append(tableName).append("/form\n");
+                    .append(" default_form=/dynamic/").append(tableName).append("/form")
+                    .append(" data_list=").append(listRoute == null ? "（无）" : listRoute)
+                    .append(" default_list=/dynamic/").append(tableName).append("/list\n");
         }
     }
 
-    private String resolveDetailRoute(Long modelId, String tableName, String terminal) {
-        if (modelId == null) {
+    /**
+     * 按页面功能类型解析已发布路由；无自定义页时返回 null（由调用方使用系统 form/list 兜底）。
+     */
+    private String resolveFuncRoute(Long modelId, String tableName, String terminal, Long pageFunctionType) {
+        if (modelId == null || pageFunctionType == null) {
             return null;
         }
         SysLcPageSource query = new SysLcPageSource();
         query.setModelId(modelId);
-        query.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_DATA_DETAIL);
+        query.setPageFunctionType(pageFunctionType);
         query.setTerminalType(terminal);
         query.setPageType("dynamic");
         List<SysLcPageSource> list = pageSourceMapper.selectList(query);
@@ -414,11 +422,12 @@ public class AgentPromptMetadataHelper {
         return value.isEmpty() ? null : value;
     }
 
-    private static String truncate(String text, int max) {
+    static String truncate(String text, int max) {
         if (text == null || text.length() <= max) {
             return text;
         }
-        return text.substring(0, max) + "\n…（元数据过长已截断）\n";
+        return text.substring(0, max)
+                + "\n…（元数据过长已截断；被截断的表必须补查 sys_lc_model_column，禁止臆造列名）\n";
     }
 
     private static String nvl(String value) {

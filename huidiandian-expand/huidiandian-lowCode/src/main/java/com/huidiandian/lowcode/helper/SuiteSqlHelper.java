@@ -52,13 +52,12 @@ public class SuiteSqlHelper {
                 }
                 continue;
             }
-            // 单行注释
+            // 单行注释：跳过，勿写入语句（否则语句会以 -- 开头，后续 INSERT 识别失败）
             if (ch == '-' && i + 1 < len && ddlSql.charAt(i + 1) == '-') {
                 int nl = ddlSql.indexOf('\n', i + 2);
                 if (nl < 0) {
                     i = len;
                 } else {
-                    current.append(ddlSql, i, nl);
                     i = nl;
                 }
                 continue;

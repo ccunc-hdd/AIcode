@@ -23,7 +23,7 @@ import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.mapper.SysCategoryTreeMapper;
 
 /**
- * 预注入元数据：仅在线一键编写追加白名单，其它 skill 原样返回。
+ * 预注入元数据：CLI 页面类 skill（一键编写/优化/静态转动态）追加白名单，其它 skill 原样返回。
  *
  * @author huidiandian
  */
@@ -57,15 +57,20 @@ class AgentPromptMetadataHelperTest {
         AgentPromptMetadataHelper.Enrichment first = helper.enrich(
                 AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, "cfuqr1", 99L, "demo_0", "需求：列表页");
         assertTrue(first.prompt().contains("【元数据已注入"));
+        assertTrue(first.prompt().contains("以本清单为字段白名单"));
         assertTrue(first.prompt().contains("page_id=99"));
         assertTrue(first.prompt().contains("lc_demo"));
-        assertTrue(first.prompt().contains("title(标题):input:VARCHAR(255)"));
-        assertTrue(first.prompt().contains("category_id(分类):select:BIGINT[→sys_category_tree:select]"));
+        assertTrue(first.prompt().contains("title(标题)"));
+        assertTrue(first.prompt().contains("category_id(分类)"));
+        assertTrue(!first.prompt().contains("title(标题):input:VARCHAR(255)"));
+        assertTrue(!first.prompt().contains("[→sys_category_tree:select]"));
         assertTrue(first.prompt().contains("category_options:"));
         assertTrue(first.prompt().contains("lc_demo_category_id: 选项A="));
         assertTrue(first.prompt().contains("form_nav:"));
         assertTrue(first.prompt().contains("data_detail=/dynamic/lc_demo/demo_xqy"));
         assertTrue(first.prompt().contains("default_form=/dynamic/lc_demo/form"));
+        assertTrue(first.prompt().contains("data_list=/dynamic/lc_demo/demo_list"));
+        assertTrue(first.prompt().contains("default_list=/dynamic/lc_demo/list"));
         assertEquals("123", first.pageCategory());
 
         AgentPromptMetadataHelper.Enrichment second = helper.enrich(
@@ -112,13 +117,24 @@ class AgentPromptMetadataHelperTest {
     }
 
     @Test
-    void formNavFallsBackToDefaultFormWhenNoDetailPage() throws Exception {
+    void formNavFallsBackToDefaultFormAndListWhenNoCustomPage() throws Exception {
         setField(helper, "pageSourceMapper", stubPageSourceMapperWithoutDetail());
         AgentPromptMetadataHelper.Enrichment result = helper.enrich(
                 AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, "cfuqr1", 99L, "demo_0", "需求：列表页");
         assertTrue(result.prompt().contains("form_nav:"));
         assertTrue(result.prompt().contains("data_detail=（无）"));
         assertTrue(result.prompt().contains("default_form=/dynamic/lc_demo/form"));
+        assertTrue(result.prompt().contains("data_list=（无）"));
+        assertTrue(result.prompt().contains("default_list=/dynamic/lc_demo/list"));
+    }
+
+    @Test
+    void truncateWarnsMustRequeryColumns() {
+        String truncated = AgentPromptMetadataHelper.truncate("abcdefghij", 5);
+        assertTrue(truncated.startsWith("abcde"));
+        assertTrue(truncated.contains("被截断的表必须补查 sys_lc_model_column"));
+        assertTrue(truncated.contains("禁止臆造列名"));
+        assertEquals("short", AgentPromptMetadataHelper.truncate("short", 100));
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {
@@ -151,6 +167,9 @@ class AgentPromptMetadataHelperTest {
                         SysLcPageSource query = args != null && args.length > 0
                                 ? (SysLcPageSource) args[0] : null;
                         if (query != null && query.getPageFunctionType() != null) {
+                            if (Long.valueOf(2245L).equals(query.getPageFunctionType())) {
+                                return List.of(listPage());
+                            }
                             return List.of(detailPage());
                         }
                         return List.of(page);
@@ -195,6 +214,18 @@ class AgentPromptMetadataHelperTest {
         return page;
     }
 
+    private static SysLcPageSource listPage() {
+        SysLcPageSource page = new SysLcPageSource();
+        page.setId(89L);
+        page.setPageCode("demo_list");
+        page.setPageCategory(123L);
+        page.setModelId(7L);
+        page.setModelTableName("lc_demo");
+        page.setTerminalType("pc");
+        page.setPageFunctionType(2245L);
+        return page;
+    }
+
     private static SysLcPageRegistryMapper stubRegistryMapper() {
         SysLcPageRegistry route = new SysLcPageRegistry();
         route.setPageCode("demo_form");
@@ -202,6 +233,9 @@ class AgentPromptMetadataHelperTest {
         SysLcPageRegistry detailRoute = new SysLcPageRegistry();
         detailRoute.setPageCode("demo_xqy");
         detailRoute.setRoutePath("/dynamic/lc_demo/demo_xqy");
+        SysLcPageRegistry listRoute = new SysLcPageRegistry();
+        listRoute.setPageCode("demo_list");
+        listRoute.setRoutePath("/dynamic/lc_demo/demo_list");
         return (SysLcPageRegistryMapper) Proxy.newProxyInstance(
                 SysLcPageRegistryMapper.class.getClassLoader(),
                 new Class<?>[] {SysLcPageRegistryMapper.class},
@@ -211,7 +245,13 @@ class AgentPromptMetadataHelperTest {
                     }
                     if ("selectByPageCode".equals(method.getName())) {
                         String pageCode = args != null && args.length > 0 ? String.valueOf(args[0]) : "";
-                        return "demo_xqy".equals(pageCode) ? detailRoute : null;
+                        if ("demo_xqy".equals(pageCode)) {
+                            return detailRoute;
+                        }
+                        if ("demo_list".equals(pageCode)) {
+                            return listRoute;
+                        }
+                        return null;
                     }
                     if (method.getReturnType() == int.class) {
                         return 0;

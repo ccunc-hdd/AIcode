@@ -880,7 +880,7 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
 2. 固定已知的表名、字段名（如 `main_table='lc_jcxxtbjd'`）直接在 SQL 中硬编码，避免动态参数传表名/字段名导致 `BadSqlGrammarException`；
 3. 避免在 ORDER BY 中使用可能不存在的物理列（如 `create_time`），优先使用确定存在的字段（如中间表 `sort_order`）排序；
 4. 业务表查询统一加 `del_flag = '0'` 条件；
-5. 字典翻译使用 `LEFT JOIN sys_category_tree cat ON t.xxx_id = cat.id`，并 `AS xxx_idName`；
+5. 字典翻译使用 `LEFT JOIN sys_category_tree cat ON t.xxx_id = cat.id AND cat.category_type='lc_表_字段'`，并 `AS xxx_idName`；
 6. 查询 SQL 不写自带分页语句（引擎自动追加 LIMIT/OFFSET）。
 产出结果：每个接口的完整 SQL 语句（写入 `sys_lc_data_service` 的 `custom_sql` / `sql_text`），并以 SQL 脚本落库（执行后刷新数据服务缓存）。
 

@@ -103,6 +103,24 @@ class AgentWorkspaceHelperTest {
     }
 
     @Test
+    void staticToDynamicCopiesSkillAndUsesSlimWorkspace() throws Exception {
+        writeFile(sourcePath.resolve(".claude/skills/lowcode-static-to-dynamic/SKILL.md"), "# std");
+        writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md"), "# ref");
+        writeFile(sourcePath.resolve("huidiandian-ui/src/api/foo.js"), "export {}");
+        writeFile(sourcePath.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue"), "<template></template>");
+        writeFile(sourcePath.resolve("pom.xml"), "<project/>");
+
+        helper.prepare(TASK_ID, AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC, "123", "demo_0");
+
+        Path target = workspaceRoot.resolve(TASK_ID);
+        assertTrue(Files.exists(target.resolve(".claude/skills/lowcode-static-to-dynamic/SKILL.md")));
+        assertTrue(Files.exists(target.resolve("huidiandian-ui/src/api/foo.js")));
+        assertTrue(Files.exists(target.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue")));
+        assertTrue(Files.isDirectory(target.resolve("dataServiceSql")));
+        assertFalse(Files.exists(target.resolve("pom.xml")));
+    }
+
+    @Test
     void optimizeSeedsVueSourceWhenHostFileMissing() throws Exception {
         writeFile(sourcePath.resolve(".agent/skills/vue-page-optimize-online/SKILL.md"), "# optimize");
         writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md"), "# ref");
@@ -119,10 +137,12 @@ class AgentWorkspaceHelperTest {
     }
 
     @Test
-    void writeTaskPromptSkipsShortPrompt() throws Exception {
+    void writeTaskPromptPersistsShortPrompt() throws Exception {
         helper.prepare(TASK_ID);
         helper.writeTaskPrompt(TASK_ID, "短提示词");
-        assertFalse(Files.exists(workspaceRoot.resolve(TASK_ID).resolve(".agent/task-prompt.md")));
+        Path file = workspaceRoot.resolve(TASK_ID).resolve(".agent/task-prompt.md");
+        assertTrue(Files.exists(file));
+        assertEquals("短提示词", Files.readString(file, StandardCharsets.UTF_8));
     }
 
     @Test

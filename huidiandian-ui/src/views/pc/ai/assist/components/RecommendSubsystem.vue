@@ -9,17 +9,19 @@
         <!-- 推荐结果面板 -->
         <div class="recommend-panel">
             <div class="panel-title">
-                相关子系统名称推荐
+                <div class="panel-title-left">
+                    <span class="panel-title-text">设计子系统</span>
+                    <div class="panel-actions">
+                        <el-button type="primary" size="small" @click="handleAddSubsystem()">添加</el-button>
+                        <el-button type="primary" size="small" @click="handleConfirmSubmit()">确认提交</el-button>
+                    </div>
+                </div>
                 <div class="header-btns">
                     <el-button type="success" size="small" icon="Memo" @click="handleRecommendCategory"
                         class="header-analysis-btn">子系统分类</el-button>
                     <el-button type="primary" size="small" icon="Document" @click="handleGoToRequirementAnalysis"
                         class="header-analysis-btn">需求分析</el-button>
                 </div>
-            </div>
-            <div class="panel-actions">
-                <el-button type="primary" @click="handleAddSubsystem()">添加</el-button>
-                <el-button type="primary" @click="handleConfirmSubmit">确认提交</el-button>
             </div>
 
             <!-- 树形展示列表 -->
@@ -66,10 +68,6 @@
                     </template>
                 </el-table-column>
             </el-table>
-
-            <div class="panel-actions">
-                <el-button type="primary" @click="handleConfirmSubmit">确认提交</el-button>
-            </div>
         </div>
     </div>
 </template>
@@ -345,10 +343,12 @@ async function handleDeleteSubsystem(row) {
 }
 
 /** 确认提交（全量保存） */
-async function handleConfirmSubmit() {
+async function handleConfirmSubmit(successMsg = '保存成功') {
     if (!subsystemList.value || subsystemList.value.length === 0) return;
+    if (loading.value) return;
     loading.value = true;
 
+    const msg = typeof successMsg === 'string' ? successMsg : '保存成功';
     try {
         const flatNodes = [];
         const collectNodesDfs = (list) => {
@@ -376,9 +376,12 @@ async function handleConfirmSubmit() {
             method: 'post',
             data: flatNodes
         });
-        proxy.$modal.msgSuccess('保存成功');
+        proxy.$modal.msgSuccess(msg);
         tableKey.value++;
         emit('re-recommend-page'); // 借用现有事件或通知父组件刷新
+    } catch (error) {
+        console.error('保存失败:', error);
+        proxy.$modal.msgError('保存失败，请重试');
     } finally {
         loading.value = false;
     }
@@ -469,7 +472,7 @@ function rowDrop() {
 
                         subsystemList.value = newTree;
                         tableKey.value++;
-                        proxy.$modal.msgSuccess('排序调整成功');
+                        handleConfirmSubmit('排序已保存');
                     } catch (err) {
                         console.error('拖拽失败', err);
                         getSubsystemTree();
@@ -572,6 +575,23 @@ function rowDrop() {
     justify-content: space-between;
 }
 
+.panel-title-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.panel-title-text {
+    flex-shrink: 0;
+}
+
+.panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 .panel-title::before {
     content: '';
     position: absolute;
@@ -612,15 +632,6 @@ function rowDrop() {
 
 :deep(.el-table__indent) {
     padding-left: 16px !important;
-}
-
-.panel-actions {
-    padding: 14px 20px;
-    border-bottom: 1px solid #f2f5fc;
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-    background: #fafcff;
 }
 
 :deep(.el-button--primary) {

@@ -65,6 +65,11 @@ public class AgentWorkspaceHelper {
             ".agent/skills/vue-page-optimize-online",
             ".agent/skills/vue-one-click-write-online/SKILL-reference.md");
 
+    private static final List<String> SLIM_STATIC_TO_DYNAMIC_EXTRA = List.of(
+            ".claude/skills/lowcode-static-to-dynamic",
+            ".agent/skills/vue-one-click-write-online/SKILL-reference.md",
+            "huidiandian-ui/src/api");
+
     @Value("${agent.claude.host-source-path:/data/projects/base-ry}")
     private String sourcePath;
 
@@ -150,11 +155,10 @@ public class AgentWorkspaceHelper {
     }
 
     /**
-     * 超长 CLI 提示词写入工作区，避免 docker -p 撑爆 Windows/ARG_MAX。
+     * 完整提示词一律写入工作区文件；CLI -p 只传短指令，避免 Windows 命令行把后续参数吞进 -p。
      */
     public void writeTaskPrompt(String taskId, String prompt) {
-        if (StringUtils.isEmpty(prompt)
-                || prompt.length() <= MAX_CLI_PROMPT_CHARS) {
+        if (StringUtils.isEmpty(prompt)) {
             return;
         }
         validateTaskId(taskId);
@@ -173,6 +177,11 @@ public class AgentWorkspaceHelper {
         if (AgentPromptMetadataHelper.SKILL_PAGE_OPTIMIZE.equals(skillCode)) {
             List<String> paths = new ArrayList<>(SLIM_COMMON);
             paths.addAll(SLIM_OPTIMIZE_EXTRA);
+            return paths;
+        }
+        if (AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC.equals(skillCode)) {
+            List<String> paths = new ArrayList<>(SLIM_COMMON);
+            paths.addAll(SLIM_STATIC_TO_DYNAMIC_EXTRA);
             return paths;
         }
         List<String> paths = new ArrayList<>(SLIM_COMMON);

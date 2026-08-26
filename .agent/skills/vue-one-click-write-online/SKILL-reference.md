@@ -10,7 +10,7 @@
 1. **目标库由提示词声明**：用户在触发指令中直接写明要切换到哪个数据库（库名 / `app_key` / 连接标识）。AI **按提示词切换**，**禁止**再检测 `sys_app` 后列库等待用户选择；若提示词未声明目标库，**仅允许询问一次**并等待明确答复，未确认前禁止一切开发动作。
 2. **不读取 `pageList.md`**：**绝对禁止**检索、打开或依赖 `pageList.md`。页面功能需求的**唯一权威来源是用户提示词中的需求说明**（可同时给出 `page_code`、Vue 路径、访问 URL）。
 
-确认目标库与需求后，**优先使用提示词【元数据已注入】**（有则禁止再查库核对字段），按 `pc-element.js` 映射控件，按**约束 2 已有接口清单**直接 `request({ url })` 调用（能覆盖则禁止写数据服务），仅清单与提示词都覆盖不到时才编写 `SysLcDataService` 自定义 SQL，使用 Vue 3 + Element Plus（禁用 `lc-*`）实现页面；落盘 `.vue`，有自定义 SQL 才写 `dataServiceSql/<page_code>.sql`（**不含 vue_source**，由 Java 后处理）。**禁止** `lowCodeComponents/`、新建页样式重写；G5 用 curl。
+确认目标库与需求后，**优先使用提示词【元数据已注入】**（有则可跳过重复查库拉白名单，**写 SQL/Vue 前仍须做字段审计**），按 `pc-element.js` 映射控件，按**约束 2 已有接口清单**直接 `request({ url })` 调用（能覆盖则禁止写数据服务），仅清单与提示词都覆盖不到时才编写 `SysLcDataService` 自定义 SQL，使用 Vue 3 + Element Plus（禁用 `lc-*`）实现页面；落盘 `.vue`，有自定义 SQL 才写 `dataServiceSql/<page_code>.sql`（**不含 vue_source**，由 Java 后处理）。**禁止** `lowCodeComponents/`、新建页样式重写；G5 用 curl（须验响应体）。
 
 **在线版额外约束**：`vue_source` 经 `lowcode-build-service` 远程联邦编译发布，**禁止** `import` 自 `@/api/*`、`@/store/*`，统一使用 `import request from '@/utils/request'` + `request({ url, method })`（详见 SKILL 约束 18 / 3.1.0）。
 
@@ -24,10 +24,10 @@
 |---|---|---|---|
 | **G1** | **流程启动后的绝对第一步（先于一切）** | ① **从用户提示词解析目标数据库**（库名 / `app_key` / 连接标识等）；② 提示词已声明 → **立即切换到该库**并记录 `app_key`/连接信息；③ 提示词未声明 → **仅询问一次**「请在提示词中说明要切换到哪个数据库」并等待明确答复；④ **禁止**检测 `sys_app` 后列库等人选 | **[STOP]** 目标库未从提示词确认前，**禁止**任何元数据查询、写 Vue、写 SQL、落盘、执行脚本 |
 | **G0** | G1 通过后 | ① **禁止读取 `pageList.md`**；② 从**用户提示词**提取功能需求、页面路径/`page_code`/`folder_name`；③ 提示词无需求说明时询问一次并等待 | **[STOP]** 提示词无可用需求且用户未补充时终止，提示："⚠️ 请在提示词中说明页面功能需求（本 Skill 不读取 pageList.md）" |
-| **G2** | 编写 Vue 代码前 | ① **G1 已通过**且已从**用户提示词**提取需求；② 字段白名单来自提示词【元数据已注入】（有则**禁止再查库**；仅缺表/缺字段才补查一次）；③ **约束 18 / 3.1.0 远程 import 自检通过**（无 `@/api/*`、`@/store/*`） | **[STOP]** 禁止在未确认数据库或未取得提示词需求前编写任何代码；**严禁参考、模仿或复制任何已有 Vue 页面结构**；**严禁** `import` 宿主 `@/api/*` |
-| **G3** | 生成 SQL 前 | ① 若本页仅调用约束 2 已有接口、无需数据服务 → **不写 SQL 文件**；② 若需要数据服务：表名/字段名来自白名单；主键为 18-19 位雪花 ID；**`type` 为 `'2'`**；**完整 `custom_sql` 与完整 `req_params_json`** | **[STOP]** 禁止对清单已覆盖的能力再写数据服务；禁止使用未在白名单中确认的表名/字段名；禁止 type 默认 `'1'`；禁止 `req_params_json` 为空数组却存在命名参数 |
-| **G4** | 页面落盘后 | ① 已落盘 `.vue`；② **仅当本页有自定义数据服务时** 写 `dataServiceSql` 并通过 6.2；③ **禁止** SQL 内 `vue_source` UPDATE（Java 后处理）；④ **禁止** `lowCodeComponents/` | **[STOP]** 无 `.vue` 禁止宣告完成；有数据服务时禁止缺 `custom_sql` / `req_params_json` |
-| **G5** | 宣告完成前 | ① 容器内用 `curl` 带 `X-App-Id` 验证列表/数据服务接口 200；② 失败先修再测 | **[STOP]** 禁止在接口验证未通过前宣告"编写完成" |
+| **G2** | 编写 Vue 代码前 | ① **G1 已通过**且已从**用户提示词**提取需求；② 字段白名单来自提示词【元数据已注入】（有则可跳过重复拉白名单；**拟用字段必须 ⊆ 白名单**，缺项才补查一次）；③ 页面涉及的链接/跳转须来自元数据 `routes`/`form_nav`/`route_path` 或补查 `sys_lc_page_source`+`sys_lc_page_registry`，**禁止臆造路径**；④ **约束 18 / 3.1.0 远程 import 自检通过**（无 `@/api/*`、`@/store/*`） | **[STOP]** 禁止在未确认数据库或未取得提示词需求前编写任何代码；**严禁参考、模仿或复制任何已有 Vue 页面结构**；**严禁** `import` 宿主 `@/api/*`；无真实 `route_path` 时**严禁**写臆造链接 |
+| **G3** | 生成 SQL 前 | ① 若本页仅调用约束 2 已有接口、无需数据服务 → **不写 SQL 文件**；② 若需要数据服务：**先做字段审计**——列出 `custom_sql` 拟用的全部表名/物理列名，逐一对照白名单（已注入元数据或 `sys_lc_model_table`/`sys_lc_model_column`），**全部命中才允许落盘**；③ 主键为 18-19 位雪花 ID；**`type` 为 `'2'`**；**完整 `custom_sql` 与完整 `req_params_json`** | **[STOP]** 禁止对清单已覆盖的能力再写数据服务；**禁止使用未在白名单中确认的表名/字段名（含臆造列）**；禁止 type 默认 `'1'`；禁止 `req_params_json` 为空数组却存在命名参数 |
+| **G4** | 页面落盘后 | ① 已落盘 `.vue`；② **仅当本页有自定义数据服务时** 写 `dataServiceSql` 并通过 6.2；③ **每条 `custom_sql` 在目标库 mysql 干跑通过**（`EXPLAIN` 或等价 `LIMIT 0`；`:参数` 先替换占位字面量；不看行数据；**禁止**执行整段 `INSERT INTO sys_lc_data_service`）；④ **禁止** SQL 内 `vue_source` UPDATE（Java 后处理）；⑤ **禁止** `lowCodeComponents/` | **[STOP]** 无 `.vue` 禁止宣告完成；有数据服务时禁止缺 `custom_sql` / `req_params_json`；干跑失败禁止宣告完成（须改 SQL 再测） |
+| **G5** | 宣告完成前 | ① 容器内用 `curl` 带 `X-App-Id` 验证列表/已有接口；② **须检查响应体**：业务成功且无 `Unknown column` /「字段不存在」；禁止只认 HTTP 200；③ **新写数据服务尚未平台落库，不得以 curl 数据服务代替 G4 干跑**；④ 失败先修再测 | **[STOP]** 禁止在接口验证未通过前宣告"编写完成" |
 
 > **[ORDER LOCK — 执行顺序铁律]** 门禁顺序固定为：**G1 → G0 → G2 → G3 → G4 → G5**。  
 > **收到「在线一键编写」指令后的第一个动作必须是 G1：解析提示词中的目标库并切换**；目标库未确认前，禁止进入 G0 及之后任何步骤。**全程禁止读取 `pageList.md`。**
@@ -70,7 +70,7 @@
    | 场景 | Method | url | 入参/说明 |
    |---|---|---|---|
    | **模型 CRUD — 分页列表** | GET | `/lowCode/data/${tableName}/list` | `pageNum`/`pageSize` + 业务字段；多表用逗号拼接 tableName |
-   | **自定义详情页路由** | GET | `/api/lowcode/page/customDetailPage` | `tableName` + `terminalType=pc`；有则返回数据详情 `route_path`，无则 `data` 为空，前端回落 `/dynamic/${tableName}/form` |
+   | **自定义详情页路由** | GET | `/api/lowcode/page/customDetailPage` | `tableName` + `terminalType=pc`；有则返回数据详情 `route_path`，无则 `data` 为空，前端回落 `/dynamic/${tableName}/form`（系统生成 form） |
    | **模型 CRUD — 关联字段弹窗列表** | GET | `/lowCode/data/${tableName}/relateList` | 可带 `relate_search=k=v,k2=v2` |
    | **模型 CRUD — 详情** | GET | `/lowCode/data/${tableName}/{id}` | 路径 id |
    | **模型 CRUD — 按条件取一条** | GET | `/lowCode/data/${tableName}/getInfoByParams` | query 条件 |
@@ -250,20 +250,26 @@ WHERE code = 'api_stats_xxx';
 4. `type='2'` 且 `page_id` 为数字（非占位符 `<page_id>`，执行前必须已替换）；
 5. SQL 字符串内单引号已按 `''` 转义，脚本可直接执行。
 
-7. **数据服务 SQL 由平台落库（Agent 禁止自行连库）**：
-   * 任务提示词含「G4 平台落库」时，只生成并自检幂等 SQL 文件，**禁止自行连接数据库**。平台在 Agent 退出后执行该文件，并从 `.vue` 回写 `vue_source`。
+7. **数据服务 SQL 由平台落库（Agent 禁止自行执行落库脚本）**：
+   * 任务提示词含「G4 平台落库」时，只生成并自检幂等 SQL 文件，**禁止自行执行** `INSERT`/`UPDATE`/`DELETE` **写入** `sys_lc_data_service` / `sys_lc_page_source`。平台在 Agent 退出后执行该文件，并从 `.vue` 回写 `vue_source`。
+   * **[EXCEPTION — G4 custom_sql 干跑强制]**：落盘 `dataServiceSql` 后、宣告完成前，**必须**对每条 `custom_sql` **正文**在目标库做只读干跑（`EXPLAIN` / `LIMIT 0`），用于发现 `Unknown column` 等错误；**这不等于执行落库脚本**。
    * 无数据服务则不写 SQL 文件，G4 以落盘 `.vue` 为准。
-   * 有数据服务时执行前必须通过 **6.2** 自检；`req_params_json` 与 `:参数` 不一致则先修复。
+   * 有数据服务时执行前必须通过 **6.2** 自检与 **G4 干跑**；`req_params_json` 与 `:参数` 不一致则先修复。
 
 8. **支持使用除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**：
    * 页面 UI 控件可使用标准 Element Plus 组件及项目中除 `lc-*` 前缀以外的其他自定义组件。**绝对禁止引入或引用 `lc-*` 自定义低代码组件**。
 
 9. **强制使用数据库实际表名与字段名，禁止臆想（CRITICAL — 最高优先级）**：
-   * **核心原则**：所有表名来源于 `sys_lc_model_table.table_name`，所有字段名来源于 `sys_lc_model_column.column_name`。**提示词含【元数据已注入】时直接使用该白名单，禁止再查库核对**；仅当需求表/字段不在清单中才允许补查一次。不得基于需求描述或常识推测任何表名或字段名。
+   * **核心原则**：所有表名来源于 `sys_lc_model_table.table_name`，所有字段名来源于 `sys_lc_model_column.column_name`（或提示词【元数据已注入】中的同名白名单）。**有已注入白名单时可跳过重复查库**；但**不得**因「已注入」而跳过对照审计，更不得基于需求描述或常识推测任何表名或字段名。
+   * **[MANDATORY — G3 字段审计，写 custom_sql 前不可跳过]**：
+     1. 起草 SQL 时先列出拟用表名集合、拟用物理列名集合（来自 `SELECT`/`WHERE`/`JOIN ON`/`ORDER BY`/`GROUP BY`/`HAVING`；**排除**查询结果别名、`AS` 后名称、`:命名参数`、聚合函数本身）。
+     2. 对每一列确认：存在于**对应表**的白名单 `column_name` 中（多表 JOIN 时按所属表分别核对）。
+     3. 任一项未命中 → **禁止落盘该 SQL**；缺项允许补查一次 `sys_lc_model_column`；仍无则中断并提示用户，**禁止用猜测列名顶替**。
+     4. 常见臆造反例（白名单没有就绝对不能写）：`create_by`/`update_by`/`create_time`/`update_time`/`del_flag`/`status`/`tenant_id` 等「系统字段常识」——**一律以白名单为准**，有则用、无则不用。
    * **表单项（el-form）**：每一个 `el-form-item` 的 `prop`、`v-model` 绑定字段名，必须逐一与 `sys_lc_model_column` 查询结果核对，字段名零容差。
    * **列表列（el-table-column）**：每一个 `prop` 字段名必须出现在 `sys_lc_model_column` 查询结果中，禁止写驼峰映射或别名猜测。**选项类字段（select / radio / checkbox-group / cascader / tree-select）禁止直接展示存库 id，必须通过 `getLabel` 转成 `label` 文本（见 3.1.3）**。
-   * **数据服务 SQL**：SQL 中 `SELECT`、`WHERE`、`ORDER BY` 涉及的所有列名和表名，必须来自已查到的 `sys_lc_model_table` / `sys_lc_model_column` 记录，禁止凭经验拼写列名。
-   * **[EXCEPTION INTERRUPT] 字段无法确认时**：若某需求描述中提到的字段在 `sys_lc_model_column` 中完全查不到对应记录，**必须停止该字段的编写，并在对话中提示用户**："⚠️ 字段 `xxx` 在模型列白名单中不存在，请确认字段名或在模型管理中补充该字段配置"，不得用猜测字段名替代。
+   * **数据服务 SQL**：SQL 中涉及的所有物理列名和表名，必须来自已查到的 / 已注入的白名单记录，禁止凭经验拼写列名。
+   * **[EXCEPTION INTERRUPT] 字段无法确认时**：若某需求描述中提到的字段在 `sys_lc_model_column`（或已注入白名单）中完全查不到对应记录，**必须停止该字段的编写，并在对话中提示用户**："⚠️ 字段 `xxx` 在模型列白名单中不存在，请确认字段名或在模型管理中补充该字段配置"，不得用猜测字段名替代。
 
 10. **目标数据库由提示词直接声明（CRITICAL — G1 关卡，流程绝对首步）**：
     * **[MANDATORY HARD STOP — 收到指令后的第一个动作]**：AI **必须先从用户提示词解析目标数据库并完成切换**，再进行需求提取、元数据查询、写代码等后续步骤。
@@ -279,9 +285,13 @@ WHERE code = 'api_stats_xxx';
     * **[FAST MODE]** **禁止**对新建页做「样式优化重写」。功能写完即止，用 Element Plus 默认观感即可。
     * 已有页面修改时同样禁止大幅改样式，仅对本次新增节点补最小必要 CSS。
 
-12. **页面编写完成判定与接口验证（CRITICAL — 完成标志 G5）**：
-    * 容器内无浏览器时，用 `curl` 带 `X-App-Id` 验证列表/数据服务接口返回 200 即视为通过。
-    * **严禁**在接口验证失败时宣告完成；失败必须先修再测。
+12. **页面编写完成判定与接口验证（CRITICAL — G4 干跑 + G5）**：
+    * **[G4 — custom_sql 干跑，有数据服务时强制]**：落盘后对每条 `custom_sql` 在目标库 `EXPLAIN`（或 `LIMIT 0`），`:参数` 先换占位字面量；能执行且无字段/语法错误即过；失败改 SQL 再测。**不得跳过**。
+    * 容器内无浏览器时，用 `curl` 带 `X-App-Id` 验证列表/已有接口（G5）。
+    * **须同时检查响应体**（禁止 `curl -o /dev/null` 只看 HTTP 码）：业务成功（如 `code == 200` / 约定成功码），且正文**不含** `Unknown column`、`不存在`、`bad SQL grammar` 等字段/SQL 错误。
+    * **新写的数据服务尚未由平台落库**：G5 **不要**指望 curl `/api/lc/data-service/{新code}` 能验到刚写的 SQL；字段正确性以 **G4 干跑**为准。
+    * HTTP 200 但响应体报字段不存在 → **视为 G5 失败**：回到白名单做字段审计，修正后重测。
+    * **严禁**在 G4 干跑或 G5 验证失败时宣告完成；失败必须先修再测。
 
 13. **表单字段控件映射与组件选择规范（CRITICAL — 参考 pc-element.js）**：
     * 编写表单项 (`el-form-item`) 时，AI 必须查阅 `sys_lc_model_column` 表中字段的 `component_type` (控件类型) 或字段物理类型，严格按照 `huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js` 中的策略规则匹配相应的 Element Plus 组件或项目自定义组件（如 `input`, `textarea`, `input-number`, `select`, `cascader`, `tree-select`, `radio`, `checkbox`, `checkbox-group`, `switch`, `date-picker`, `time-picker`, `time-select`, `rate`, `slider`, `color-picker`, `transfer`, `editor`, `code-editor`, `input-relate`, `image-upload`, `audio`, `video`, `upload`, `city-select`, `relate-dept`, `relate-user`, `map`, `remark` 等）。
@@ -297,8 +307,13 @@ WHERE code = 'api_stats_xxx';
       - 任何已读标记、审批、删除、归档、撤回、状态流转
     * 其本质是**只读汇总入口**，具体业务处理在目标页面中完成。
 
-15. **页面间跳转地址必须从数据库获取（CRITICAL）**：
-    * 当页面中需要实现跳转到其他页面时（如点击列表行跳转详情、消息点击跳转业务表单、按钮跳转关联页等），**绝对禁止硬编码猜测路径**，也**禁止自行拼接** `/dynamic/{表名}/{pageCode}` 后直接使用。
+15. **页面涉及的链接必须从数据库获取，禁止臆造（CRITICAL）**：
+    * **适用范围**：编写页面时，凡会出现在 UI 或脚本中的**链接 / 跳转目标**一律适用——含但不限于 `router.push`、`router.replace`、`<router-link>`、`a[href]`、菜单/快捷入口、`window.open`、列表行点击、按钮「去办理/查看详情」、消息·待办点进业务页、面包屑外链、「返回列表」等。
+    * **权威来源（只许这几类）**：① 提示词【元数据已注入】中的 `routes`、`form_nav`（`data_detail` / `data_list` / `default_form` / `default_list`）、`route_path`；② 目标库补查 `sys_lc_page_source` 定位页面后，取 `sys_lc_page_registry.route_path`；③ **本模块表单/列表系统兜底**（平台系统生成页，**不得中断、不得臆造其它路径**）：
+      - 表单：`form_nav.default_form` = `/dynamic/${tableName}/form`
+      - 列表：`form_nav.default_list` = `/dynamic/${tableName}/list`
+      **除此以外不得发明任何路径字符串。**
+    * 当页面中需要实现跳转到其他页面时（如点击列表行跳转详情、消息点击跳转业务表单、按钮跳转关联页等），**绝对禁止硬编码猜测路径**，也**禁止自行拼接** `/dynamic/{表名}/{pageCode}`（或同类猜测路径）后直接使用；**禁止**用「看起来像真实路由」的臆造字符串充当链接。唯一合法的「拼接」仅限上述系统兜底 `.../form` 与 `.../list`。
     * **[REQUIRED — 添加 / 修改 / 查看必须进数据详情页，禁止 form dialog]** 需求涉及「添加页 / 修改页 / 查看页」时，**一律路由跳转**，**禁止**在当前页再写一套 `el-dialog` + `el-form`（或抽屉）充当添加/修改/查看。优先级：
       1. 提示词【元数据已注入】`form_nav` 中该表的 `data_detail`（模块 `page_function_type=数据详情` 的 `route_path`）；
       2. 清单没有时补查：`sys_lc_page_source` 中同 `model_id`、`page_function_type` 为数据详情（字典 id 通常为 `2243` / `data_detail`），再取 `sys_lc_page_registry.route_path`；也可运行时 `GET /api/lowcode/page/customDetailPage?tableName=${tableName}&terminalType=pc`（用 `request`，禁止 `@/api/*`）；
@@ -307,15 +322,19 @@ WHERE code = 'api_stats_xxx';
       - `edit` / `copy` / `view` / `audit`：`?id=${id}&mode=...`
       - 子应用前缀用本地 `getRoutePath`（`sessionStorage App-Id` → `/app/${appId}`），**禁止**把 `/app/{appKey}` 写进源码常量。
       - **当前正在编写的页面本身就是该模块数据详情页**时：表单写在本页（全页 `el-form`），仍**禁止**再用 dialog 包一层。
-    * **[REQUIRED — 其它页面跳转的路由来源]** 跳转到工作台/关联页等非「本模块增改查」目标时，优先用提示词【元数据已注入】中的 `routes`；清单没有的目标页才按下列顺序补查：
+    * **[REQUIRED — 列表页路径同样有系统兜底]** 「返回列表 / 跳转数据管理列表」优先级：
+      1. 提示词【元数据已注入】`form_nav` 中该表的 `data_list`（模块 `page_function_type=数据管理/manage`，字典 id 通常为 `2245` 的 `route_path`）；
+      2. 清单没有时补查：`sys_lc_page_source` 中同 `model_id`、`page_function_type=manage`，再取 `sys_lc_page_registry.route_path`；
+      3. **仍找不到则使用系统默认 list 页**：`/dynamic/${tableName}/list`（`form_nav.default_list`）。**禁止**因此中断，也**禁止**臆造其它列表路径。
+    * **[REQUIRED — 其它页面跳转的路由来源]** 跳转到工作台/关联页等非「本模块表单/列表」目标时，优先用提示词【元数据已注入】中的 `routes`；清单没有的目标页才按下列顺序补查：
       1. **先查 `sys_lc_page_source` 定位目标页**：按 `terminal_type`（与当前页一致，通常 `pc`）匹配真实存在的页面；优先级为：
          - 同 `page_category`（同一目录/folder）下的其他页面；
          - `page_code` / `page_name` 含关联关键词（目标模型表名、业务模块名）的页面；
          - 表单/详情页：带 `_form`、`_detail` 后缀或名称含「表单」「详情」的页面。
       2. **再查 `sys_lc_page_registry.route_path` 取真实路由**：用上一步得到的 `page_code` + `terminal_type` +（`model_id` 或 `page_category`）查询注册表，**`route_path` 才是最终写入 `router.push` / `getRoutePath` / `link` 的地址**。
     * **[REQUIRED — 跳转写法]** 前端统一使用 `router.push(getRoutePath(routePath + '?id=' + id + '&mode=view'))` 等形式；子应用前缀由 `getRoutePath`/`getAppPath` 自动补全，**禁止**把 `/app/{appKey}` 写进注册表路径或硬编码进源码。
-    * **[EXCEPTION]** 添加/修改/查看找不到数据详情页时，**必须**回落到 `/dynamic/${tableName}/form`，不得中断。
-    * **[EXCEPTION INTERRUPT]** 其它类型跳转（非本模块增改查）若 `sys_lc_page_source` 匹配不到目标页，或匹配到了但 `sys_lc_page_registry` 无对应 `route_path`（页面未发布），**必须中断并提示用户**：「⚠️ 未找到合适的目标跳转页面 / 目标页尚未发布注册路由，请确认目标页面是否已创建并发布。」**绝对禁止**退而求其次使用推测路径。
+    * **[EXCEPTION]** 本模块表单找不到 `data_detail` 时**必须**回落 `/dynamic/${tableName}/form`；本模块列表找不到 `data_list` 时**必须**回落 `/dynamic/${tableName}/list`；均不得中断。
+    * **[EXCEPTION INTERRUPT]** 其它类型跳转（非本模块表单/列表）若 `sys_lc_page_source` 匹配不到目标页，或匹配到了但 `sys_lc_page_registry` 无对应 `route_path`（页面未发布），**必须中断并提示用户**：「⚠️ 未找到合适的目标跳转页面 / 目标页尚未发布注册路由，请确认目标页面是否已创建并发布。」**绝对禁止**退而求其次使用推测路径。
 
 ```js
 import { useRouter } from 'vue-router'
@@ -327,9 +346,14 @@ const getRoutePath = (path) => {
 }
 // dataDetailRoute 来自元数据 form_nav.data_detail；为（无）时用 default_form
 const dataDetailRoute = '<form_nav.data_detail 或 default_form>'
+// dataListRoute 来自元数据 form_nav.data_list；为（无）时用 default_list
+const dataListRoute = '<form_nav.data_list 或 default_list>'
 const openRecord = (mode, row) => {
   const q = mode === 'add' ? '?mode=add' : `?id=${row?.id}&mode=${mode}`
   router.push(getRoutePath(dataDetailRoute + q))
+}
+const backToList = () => {
+  router.push(getRoutePath(dataListRoute))
 }
 ```
 
@@ -592,14 +616,15 @@ SELECT ':table2' AS tbl, id, title FROM :table2 WHERE del_flag='0' LIMIT 3;
 * **按 category_id 检索**：若 `<folder_name>` 是节点 ID，SQL-A 第 2 段已覆盖。
 * **全表兜底放行**：SQL-A 第 2 段 `OR table_name IN (...)` 已覆盖。
 * **不存在阻断**：SQL-A 结果中缺失的表，立即中断并弹窗提示"表不存在"。
-* **字段白名单**：SQL-A 第 3 段结果即白名单，无需额外查询。
+* **字段白名单**：SQL-A 第 3 段结果（或提示词【元数据已注入】）即白名单；写 Vue/`custom_sql` 时所有物理列必须 ⊆ 该白名单。
+* **G3 字段审计**：写数据服务前对照白名单做列名审计（见约束 9），**不可因效率规则跳过**；审计对照已有结果即可，无需额外 mysql（除非白名单缺项需补查一次）。
 
 ---
 
 ### 第四步：原生 Vue 代码实现与 API / SQL 数据服务整合（🚨 门禁 G2/G3）
 
-> **[G2 GATE]** 编写 Vue 代码前，必须已通过 G1+G0（需求来自提示词），且元数据白名单已在提示词指定目标库查询完成。
-> **[G3 GATE]** 编写 SQL 前，必须已通过 G3（所有表名/字段名已在白名单中确认）。
+> **[G2 GATE]** 编写 Vue 代码前，必须已通过 G1+G0（需求来自提示词），且元数据白名单已在提示词指定目标库查询完成（或已注入）。
+> **[G3 GATE]** 编写 SQL 前，必须已通过 G3：**字段审计通过**（所有表名/物理列名已在白名单中确认），禁止臆造列。
 
 #### 3.1 异步数据加载规范
 
@@ -885,11 +910,12 @@ const getLabel = (options, value) => {
 - 主表 + 关联子表结构时，确认 `sys_lc_data_relation` 中间表使用方式。
 - **禁止使用未在 `sys_lc_model_table` 中查到的表名**。
 
-**第三步：确认字段**
-- 从 `sys_lc_model_column` 查询相关表字段，**禁止 `SELECT *`**，按需精选字段。
-- 需要显示字典名称的字段，联表查询 `sys_category_tree` 取 `node_name`，别名固定为 `字段名 + Name`（如 `category_idName`）：
+**第三步：确认字段（G3 字段审计）**
+- 从白名单（`sys_lc_model_column` 或已注入元数据）确认相关表字段，**禁止 `SELECT *`**，按需精选字段。
+- **落盘前**：列出拟用物理列清单并逐一勾选「在白名单中」，未勾选的列禁止写入 `custom_sql`。
+- 需要显示字典名称的字段，联表查询 `sys_category_tree` 取 `node_name`，别名固定为 `字段名 + Name`（如 `category_idName`）；**ON 必须同时约束 `category_type=表名_字段名`**：
   ```sql
-  LEFT JOIN sys_category_tree cat ON t.status_id = cat.id
+  LEFT JOIN sys_category_tree cat ON cat.id = t.status_id AND cat.category_type = 'lc_表名_status_id'
   SELECT cat.node_name AS status_idName
   ```
 
@@ -912,8 +938,8 @@ const getLabel = (options, value) => {
 - **[CRITICAL — 表/子查询别名命名避坑规则]**：**绝对禁止使用以字母 `t` 结尾的单词作为表别名或子查询别名**（如严禁使用 `latest`、`result`、`list` 等）。因为低代码引擎 `normalizeDataServiceSql` 的正则在匹配 `t.列名 ... :参数` 时，会将以 `t` 结尾的别名（如 `latest.max_id` 中的 `lates` + `t.`）误判定为 `t.` 匹配，从而导致前端传递的入参名（如 `:nickName`）被引擎误改写为 `:max_id` 致使筛选参数失效！**推荐使用 `agg_row`、`sub_q`、`tbl` 等绝不以 `t` 结尾的别名**。
 - 入参使用 **`:参数名`** 命名参数写法（禁止 `#{param}`、禁止 `${}` 拼接），并同步写入 `req_params_json`。
 - 固定已知的表名、字段名**直接在 SQL 中硬编码**，禁止动态参数传表名/字段名（防 BadSqlGrammarException）。
-- `ORDER BY` 只使用确认存在的字段，避免用 `create_time` 等不确定列。
-- 业务表查询统一加 `del_flag = '0'` 条件。
+- `ORDER BY` / `WHERE` / `SELECT` 只使用白名单已确认存在的字段；**禁止**默认加 `create_time`、`del_flag` 等「常见列」——白名单没有就不要写。
+- 业务表查询加 `del_flag = '0'` 条件——**仅当该表白名单含 `del_flag` 时**；白名单无此列则禁止写该条件。
 - 查询 SQL **不写分页语句**（引擎自动追加 `LIMIT / OFFSET`）。
 - 示例结构：
   ```sql
@@ -924,7 +950,7 @@ const getLabel = (options, value) => {
     t.field_b,
     cat.node_name AS status_idName
   FROM lc_xxx t
-  LEFT JOIN sys_category_tree cat ON t.status_id = cat.id
+  LEFT JOIN sys_category_tree cat ON cat.id = t.status_id AND cat.category_type = 'lc_xxx_status_id'
   WHERE t.del_flag = '0'
     AND (:deptId IS NULL OR t.dept_id = :deptId)
   ORDER BY t.sort_order ASC
@@ -1037,25 +1063,42 @@ const getUploadAction = (tName) => `/lowCode/file/upload/${tName}`
 ---
 
 
-### 第五步：文件落盘（🚨 门禁 G4）
+### 第五步：文件落盘与 custom_sql 干跑（🚨 门禁 G4）
 
-> **[G4 GATE]** 必须落盘 `.vue`。有自定义数据服务才写 SQL（不含 `vue_source`）。**禁止**样式优化重写，**禁止** `lowCodeComponents/`。不要自行连库。
+> **[G4 GATE]** 必须落盘 `.vue`。有自定义数据服务才写 SQL（不含 `vue_source`）。**禁止**样式优化重写，**禁止** `lowCodeComponents/`。**禁止**执行整段落库 `INSERT INTO sys_lc_data_service`（平台落库）。
+>
+> **有 `custom_sql` 时强制干跑**：对每条正文在目标库执行 `EXPLAIN`（推荐）或等价只读探测；**不看返回行，只要能执行且无 `Unknown column`/语法错**。失败 → 改 SQL → 重跑，禁止宣告完成。
 
 1. 将 Vue 写到 `huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue`。
 2. 仅当需要数据服务时写 `dataServiceSql/<page_code>.sql`（`INSERT ... WHERE NOT EXISTS(code)` + `UPDATE ... WHERE code`），按 **6.2** 自检。
-3. `vue_source` 由平台从 `.vue` 后处理回写。
+3. **`custom_sql` 干跑（每条必做）**：
+
+```bash
+# 从落盘文件取出 custom_sql 正文后：
+# 1) 将每个 :paramName 换成占位字面量（时间/日期相关 → '2000-01-01 00:00:00'；其它 → 0 或 ''）
+# 2) 在目标库执行（推荐 EXPLAIN；也可用 SELECT * FROM ( <sql> ) _dry LIMIT 0）
+mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$TARGET_DB" \
+  -e "EXPLAIN SELECT t.id FROM lc_demo t WHERE t.id = 0 AND t.del_flag = '0'"
+# 失败含 Unknown column / 语法错误 → 改 custom_sql 与 dataServiceSql 后重测
+```
+
+4. `vue_source` 由平台从 `.vue` 后处理回写。
 
 ---
 
 ### 第六步：接口验证（🚨 门禁 G5）
 
-> **[G5 GATE]** 容器内无浏览器时，用 `curl` 带 `X-App-Id` 验证列表 / `/api/lc/data-service/{code}` 返回 200。失败先修再测。  
+> **[G5 GATE]** 容器内无浏览器时，用 `curl` 带 `X-App-Id` 验证列表 / **已有**接口。须检查 **HTTP + 响应体**（业务成功、无 Unknown column）。失败先修再测。  
+> **新写数据服务以 G4 干跑为准**；平台尚未落库前，curl `/api/lc/data-service/{新code}` **不能**代替 G4。  
 > **⚡ 效率要求**：后端地址直接取 `$JAVA_BACKEND_URL` 环境变量（已注入，如 `http://host.docker.internal:8080`），禁止探测端口、扫描配置文件、curl 试多端口。
 
 ```bash
-# 直接用环境变量，不探测端口
-curl -sS -o /dev/null -w "%{http_code}" -H "X-App-Id: <app_key>" \
-  "${JAVA_BACKEND_URL}/lowCode/data/<tableName>/list?pageNum=1&pageSize=10"
+# 保存响应体，禁止只看 http_code（适用于列表/已有接口；非新写未落库的数据服务）
+RESP=$(curl -sS -H "X-App-Id: <app_key>" -H "Content-Type: application/json" \
+  -X POST -d '{}' \
+  "${JAVA_BACKEND_URL}/api/lc/data-service/<code>")
+echo "$RESP"
+# 失败判定：含 Unknown column / 字段不存在 / bad SQL → 回到 G3/G4 改 SQL 后重测
 ```
 
 ---
@@ -1065,10 +1108,11 @@ curl -sS -o /dev/null -w "%{http_code}" -H "X-App-Id: <app_key>" \
 ### 门禁检查（Mandatory Gates）
 - [ ] **[G1 — 绝对首步]** 是否已从**用户提示词**解析目标库并完成切换？未声明时是否仅问一次并等待？是否**未**走 sys_app 列库人选？
 - [ ] **[G0]** G1 通过后，是否已从**提示词**提取功能需求？是否**未**读取 `pageList.md`？
-- [ ] **[G2]** 编写 Vue 前是否使用了提示词【元数据已注入】（有则未再查库）？**是否未读取或参考任何已有 Vue 页面文件？**
-- [ ] **[G3]** 若写 SQL，所有表名和字段名是否均已在白名单中确认？无需数据服务时是否未凑数写 SQL？
+- [ ] **[G2]** 编写 Vue 前是否取得白名单（已注入或查库）？拟用字段是否 ⊆ 白名单？**是否未读取或参考任何已有 Vue 页面文件？**
+- [ ] **[G3 — 字段审计]** 若写 SQL：是否已列出拟用表/物理列并全部对照白名单命中？是否**未**臆造任何列名？无需数据服务时是否未凑数写 SQL？
 - [ ] **[G4]** 是否已落盘 `.vue`？SQL 是否仅含数据服务（无 vue_source）？是否**未**生成 `lowCodeComponents/`？
-- [ ] **[G5]** 是否已用 curl 验证接口 200？
+- [ ] **[G4 — custom_sql 干跑]** 若有数据服务：每条 `custom_sql` 是否已在目标库 `EXPLAIN`/`LIMIT 0` 通过（`:参数` 已换占位）？失败是否已改后重测？是否**未**执行整段落库 INSERT？
+- [ ] **[G5]** 是否已用 curl 验证列表/已有接口，且**响应体**业务成功、无 Unknown column？是否**未**用未落库的新数据服务 curl 冒充 G4 干跑？
 
 ### 功能检查
 - [ ] **[快速模式]** 是否**未**生成 `lowCodeComponents/` 思路文档？是否**未**做新建页样式优化重写？
@@ -1082,7 +1126,7 @@ curl -sS -o /dev/null -w "%{http_code}" -H "X-App-Id: <app_key>" \
 - [ ] 所有 Vue 文件路径是否均符合 `huidiandian-ui/src/views/pc/dynamic/` 前缀？
 - [ ] 是否确认**全程未读取** `pageList.md`？需求是否仅来自提示词？
 - [ ] 数据服务 SQL 是否固定保存写入至 **`dataServiceSql/<page_code>.sql`**？
-- [ ] **[平台落库]** 是否未自行连库执行 SQL？是否把 `.vue` 落盘交给平台回写 vue_source？
+- [ ] **[平台落库]** 是否**未**自行执行落库 `INSERT`/`UPDATE` 写入 `sys_lc_data_service`？是否已对 `custom_sql` 做 G4 干跑？是否把 `.vue` 落盘交给平台回写 vue_source？
 - [ ] **[数据服务主键 ID]** 新增 `sys_lc_data_service` 记录的 `id` 是否使用 18-19 位雪花 ID（如 `317975196424343552`）？
 - [ ] **[数据服务 type 字段 — 严禁默认 '1']** 所有自定义 SQL 数据服务记录的 `type` 是否已设置为 `'2'`（自定义 SQL 查询）？严禁使用默认值 `'1'`（基于模型配置）。
 - [ ] **[数据服务绑定 page_id — 必填]** 新增的每条 `sys_lc_data_service` 记录，`page_id` 是否已设置为当前页面在 `sys_lc_page_source` 表中的 `id` 值？是否确认为非 NULL 且非错误页面 ID？
@@ -1095,15 +1139,17 @@ curl -sS -o /dev/null -w "%{http_code}" -H "X-App-Id: <app_key>" \
 - [ ] **[分类树取值格式]** 调用 `/system/categoryTree/tree` 后，选项是否按 `res.data?.[0]?.children || res.data || []` 取值？展示字段是否为 `item.label`、绑定值是否为 `item.id`（未误用 `name`/`node_name`/`value`）？
 - [ ] **[列表选项列 id→文本]** 列表中 select / radio / checkbox-group / cascader / tree-select 列是否均通过 `getLabel(options, row.field)`（或 SQL `字段名Name`）展示文本，**未直接显示原始 id**？
 - [ ] **[表单组件精准映射]** 编写表单项时，是否已严格根据 `sys_lc_model_column.component_type` 参照 `pc-element.js` 策略映射表选取对应的 Element Plus 或自定义组件？
-- [ ] **[禁止臆想 — 最高优先]** 代码中所有 `el-form-item prop`、`el-table-column prop`、SQL 列名是否**全部来自 `sys_lc_model_column` 查询结果**？有无任何凭猜测拼写的字段名？
+- [ ] **[禁止臆想 — 最高优先]** 代码中所有 `el-form-item prop`、`el-table-column prop`、SQL 物理列名是否**全部来自白名单**（`sys_lc_model_column` / 已注入元数据）？有无任何凭猜测拼写的字段名？写 SQL 前是否完成 G3 字段审计清单？
 - [ ] **[禁止臆想 — 最高优先]** SQL 中的表名是否**全部来自 `sys_lc_model_table.table_name`**？有无自行推测的表名？
-- [ ] 若某字段在 `sys_lc_model_column` 中不存在，是否已暂停该字段编写并向用户发出提示？
+- [ ] 若某字段在白名单中不存在，是否已暂停该字段编写并向用户发出提示（而非臆造）？
 - [ ] **[禁止参考已有页面 — 唯一需求来源]** 编写页面代码时，是否**未**读取、参考、模仿或复制任何已有 Vue 页面结构？所有 UI 布局是否严格基于**用户提示词**的功能需求独立设计？
 - [ ] **[待办事项/消息提醒 — 只读已有接口]** 待办是否走 `/flow/execute/toDoPage`、消息是否走 `/system/message/inbox`？是否**未**用数据服务查 `sys_message`？是否**未**调用 markRead / approve / 删除等写接口？
 - [ ] **[工作流 — 模块已启用]** 若 `is_workflow_enabled='1'` / `module_comment` 为已启用：详情页是否含 `LcAuditRecord` + `LcFlowChart` + 查看 Tabs？列表是否有 `audit_status` 列与提审/审核？是否**未** import `@/components/*`、**未**用假 timeline？未启用时是否**未**强行加入工作流 UI？
-- [ ] **[页面跳转 — 查库取 route_path]** 涉及跳转时，是否先查 `sys_lc_page_source` 匹配目标页，再查 `sys_lc_page_registry.route_path` 作为真实跳转地址？是否**未**硬编码/自行拼接猜测路径？
+- [ ] **[链接/跳转 — 禁止臆造，须查库]** 页面上所有链接与跳转目标是否均来自【元数据已注入】`routes`/`form_nav`/`route_path`，或补查 `sys_lc_page_source` + `sys_lc_page_registry.route_path`？是否**未**臆造猜测路径？本模块表单/列表无自定义页时是否已回落 `default_form`/`default_list`？其它跳转查不到时是否已中断提示？
 - [ ] **[添加/修改/查看 — 进数据详情页]** 添加、修改、查看是否 `router.push` 到 `form_nav.data_detail`（或运行时 customDetailPage）？找不到时是否回落 `/dynamic/${tableName}/form`？是否**未**自写 form dialog / 弹窗表单？
+- [ ] **[列表路径 — 系统 list 兜底]** 返回列表/跳转数据管理列表是否优先 `form_nav.data_list`？找不到时是否回落 `/dynamic/${tableName}/list`？
 - [ ] **[按钮权限 — 角色模块权限]** 功能按钮是否按 `modelId` 调用 `/lowCode/modelRole/currentUserInfo/{modelId}`（`getCurrentUserPermission`）取得 `canAdd/canEdit/...`，并用 `v-if` 控制？是否**未**改用 `v-hasPermi` / 查询 `sys_menu`？无 modelId 却需要增删改时是否已向用户提示？
 - [ ] **[提示词切库 — G1 绝对首步]** 是否在任何其他步骤之前已按提示词切换目标库？有无先写代码再切库？有无违反禁令去读 `pageList.md` 或列 `sys_app` 等人选？
 - [ ] **[快速模式 — 禁样式重写]** 是否未对新建页做样式优化重写？
-- [ ] **[curl G5]** 是否已用 curl 带 `X-App-Id` 验证接口 200？失败项是否已修复并重测？
+- [ ] **[curl G5]** 是否已用 curl 带 `X-App-Id` 验证列表/已有接口，并检查**响应体**业务成功、无 Unknown column？失败项是否已修复并重测？是否**未**用未落库新数据服务 curl 代替 G4 干跑？
+- [ ] **[G4 干跑]** 每条 `custom_sql` 是否已 `EXPLAIN`/`LIMIT 0` 通过（含 `:参数` 占位替换）？

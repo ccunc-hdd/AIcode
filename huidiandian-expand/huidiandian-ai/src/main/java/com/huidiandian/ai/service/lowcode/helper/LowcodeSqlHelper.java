@@ -576,10 +576,26 @@ public class LowcodeSqlHelper {
     }
 
     private String validateCategoryTreeJoinUsage(String sql) {
-        if (StringUtils.isEmpty(sql)) {
+        if (StringUtils.isEmpty(sql) || !sql.toLowerCase().contains("sys_category_tree")) {
             return null;
         }
-        if (sql.toLowerCase().contains("sys_category_tree") && !sql.toLowerCase().contains("category_type")) {
+        Pattern joinPattern = Pattern.compile(
+                "(?is)(?:LEFT|RIGHT|INNER|CROSS)?\\s*JOIN\\s+sys_category_tree(?:\\s+([a-zA-Z_][a-zA-Z0-9_]*))?\\s+ON\\s+"
+                        + "(.+?)(?=\\s*(?:(?:LEFT|RIGHT|INNER|CROSS)?\\s+JOIN|WHERE|GROUP\\s+BY|ORDER\\s+BY|LIMIT|UNION)|$)");
+        Matcher matcher = joinPattern.matcher(sql);
+        boolean found = false;
+        while (matcher.find()) {
+            found = true;
+            String onBody = matcher.group(2);
+            if (onBody == null || !onBody.toLowerCase().contains("category_type")) {
+                return "分类树关联语法错误：LEFT JOIN sys_category_tree 时 ON 条件缺少 category_type 约束。"
+                        + "\n正确格式：LEFT JOIN sys_category_tree cat ON cat.node_value = t.column AND cat.category_type = 'lc_xxx_column'。"
+                        + "\n必须同时匹配 node_value 与 category_type，否则会跨分类串数据！"
+                        + "\nDry-run SQL: " + prepareExplainSql(sql);
+            }
+        }
+        // 无标准 JOIN…ON 形态但仍引用分类树（如子查询）时，整段须出现 category_type
+        if (!found && !sql.toLowerCase().contains("category_type")) {
             return "分类树关联语法错误：LEFT JOIN sys_category_tree 时 ON 条件缺少 category_type 约束。"
                     + "\n正确格式：LEFT JOIN sys_category_tree cat ON cat.node_value = t.column AND cat.category_type = 'lc_xxx_column'。"
                     + "\n必须同时匹配 node_value 与 category_type，否则会跨分类串数据！"
@@ -1076,6 +1092,8 @@ public class LowcodeSqlHelper {
      * 正确约定：联接键用 {@code id}，展示名用 {@code node_name}。
      * 典型失败：{@code LEFT JOIN sys_category_tree sct ON sct.node_code = t.xczt}
      * → EXPLAIN {@code Unknown column 'sct.node_code' in 'on clause'}。
+     * <p>
+     * 缺 {@code category_type} 不在此确定性修补：由平台落库校验失败后回灌 Agent 修复。
      */
     String fixCategoryTreePhantomNodeCode(String sql) {
         if (StringUtils.isEmpty(sql) || !sql.toLowerCase().contains("sys_category_tree")) {

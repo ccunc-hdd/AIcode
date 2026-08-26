@@ -148,6 +148,13 @@ public class AgentTaskQueueManager {
     @Value("${agent.claude.max-turns:200}")
     private int maxTurns;
 
+    /**
+     * 在线一键编写：落库 SQL 校验失败后，回灌同一 session 让 Agent 修工作区 SQL 的最大次数。
+     * 总落库尝试次数 = 1 + 本值。
+     */
+    @Value("${agent.claude.sql-apply-repair-max:2}")
+    private int sqlApplyRepairMax;
+
     @Value("${agent.concurrency.waiting-alert-minutes:10}")
     private int waitingAlertMinutes;
 
@@ -439,15 +446,17 @@ public class AgentTaskQueueManager {
                     context.componentCodes(), taskId);
             snapshotTaken = true;
 
-            executeClaudeProcess(context);
+            sseManager.pushProgress(taskId, 2, 6, "CLI 执行中", 20,
+                    "正在启动 Claude Code 编写页面...");
+            sseManager.pushLog(taskId, "[系统] 快照完成，开始执行 Claude Code");
             if (AgentPromptMetadataHelper.isOnlinePageSkill(context.skillCode())) {
+                executeClaudeWithAiRepair(context);
                 sseManager.pushProgress(taskId, 5, 6, "落库与验证", 88,
                         "正在统一执行工作区 dataServiceSql 落库脚本...");
-                int appliedStatements = sqlApplyHelper.applyRequired(
-                        context.appKey(), context.pageCode(), taskId,
-                        context.skillCode(), context.pageId());
-                sseManager.pushLog(taskId,
-                        "[系统] 已统一执行落库 SQL（" + appliedStatements + " 条语句）");
+                AgentSqlApplyHelper.SqlApplyResult applyResult = applyOnlineSqlWithAiRepair(context);
+                sseManager.pushLog(taskId, applyResult.toUserLogMessage());
+            } else {
+                executeClaudeProcess(context);
             }
             sseManager.pushProgress(taskId, 6, 6, "缓存清理与收尾", 95,
                     "正在清理数据服务缓存...");
@@ -510,7 +519,199 @@ public class AgentTaskQueueManager {
         return "FAILED";
     }
 
-    private void executeClaudeProcess(TaskContext context) throws Exception {
+    /**
+     * 在线页面 skill：Claude 异常退出时回灌同一 session 让 AI 继续修，再往下走落库。
+     * 取消/超时不重试。
+     */
+    void executeClaudeWithAiRepair(TaskContext context) throws Exception {
+        int maxRepair = Math.max(0, sqlApplyRepairMax);
+        Exception lastFailure = null;
+        for (int attempt = 0; attempt <= maxRepair; attempt++) {
+            try {
+                TaskContext runCtx = attempt == 0 ? context
+                        : new TaskContext(
+                        context.taskId(), context.sessionId(), context.appKey(), context.pageId(),
+                        context.pageCode(), context.skillCode(),
+                        buildClaudeExitRepairPrompt(context.pageCode(),
+                                lastFailure == null ? null : lastFailure.getMessage(),
+                                attempt, maxRepair),
+                        context.componentCodes(), context.lockKey(), true,
+                        context.submittedNanos(), context.pageCategory(), context.vueSource());
+                if (attempt > 0) {
+                    workspaceHelper.writeTaskPrompt(context.taskId(), runCtx.prompt());
+                    sseManager.pushLog(context.taskId(),
+                            "[系统] Claude 异常退出，正在回灌 AI 继续修复（第 " + attempt
+                                    + "/" + maxRepair + " 次）…");
+                    sseManager.pushProgress(context.taskId(), 2, 6, "AI 继续修复", 40,
+                            "上一轮异常退出，正在让 AI 继续完成任务…");
+                }
+                executeClaudeProcess(runCtx);
+                return;
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (TimeoutException e) {
+                throw e;
+            } catch (Exception e) {
+                lastFailure = e;
+                if (isTaskFlagSet(context.taskId(), "cancelRequested")
+                        || isTaskFlagSet(context.taskId(), "timeoutRequested")
+                        || attempt >= maxRepair
+                        || !isRepairableClaudeFailure(e)) {
+                    throw e;
+                }
+            }
+        }
+        throw lastFailure != null ? lastFailure
+                : new ServiceException("Claude 执行失败且无法重试");
+    }
+
+    /**
+     * 在线 skill：落库/校验失败时，把错误写回工作区提示词并以 --resume 让 Agent 改 SQL/Vue，再重试落库。
+     * 不重拷工作区、不重做快照，避免冲掉 Agent 已生成的文件。
+     */
+    AgentSqlApplyHelper.SqlApplyResult applyOnlineSqlWithAiRepair(TaskContext context) throws Exception {
+        int maxRepair = Math.max(0, sqlApplyRepairMax);
+        ServiceException lastFailure = null;
+        for (int attempt = 0; attempt <= maxRepair; attempt++) {
+            try {
+                return sqlApplyHelper.applyRequired(
+                        context.appKey(), context.pageCode(), context.taskId(),
+                        context.skillCode(), context.pageId());
+            } catch (ServiceException e) {
+                lastFailure = e;
+                if (!isRepairableApplyFailure(e) || attempt >= maxRepair) {
+                    throw e;
+                }
+                String repairPrompt = buildApplyRepairPrompt(
+                        context.pageCode(), e.getMessage(), attempt + 1, maxRepair);
+                sseManager.pushLog(context.taskId(),
+                        "[系统] 落库校验失败，正在回灌 AI 修复（第 " + (attempt + 1)
+                                + "/" + maxRepair + " 次）…");
+                sseManager.pushLog(context.taskId(), "[系统] " + truncateForLog(e.getMessage(), 800));
+                sseManager.pushProgress(context.taskId(), 5, 6, "AI 修复产物", 90,
+                        "校验失败，正在让 AI 修改 Vue/dataServiceSql 后重试落库…");
+                workspaceHelper.writeTaskPrompt(context.taskId(), repairPrompt);
+                TaskContext repairContext = new TaskContext(
+                        context.taskId(), context.sessionId(), context.appKey(), context.pageId(),
+                        context.pageCode(), context.skillCode(), repairPrompt, context.componentCodes(),
+                        context.lockKey(), true, context.submittedNanos(), context.pageCategory(),
+                        context.vueSource());
+                executeClaudeProcess(repairContext);
+            }
+        }
+        throw lastFailure != null ? lastFailure
+                : new ServiceException("数据服务 SQL 落库失败且无法重试");
+    }
+
+    static boolean isRepairableClaudeFailure(Exception e) {
+        if (e == null) {
+            return false;
+        }
+        if (e instanceof InterruptedException || e instanceof TimeoutException) {
+            return false;
+        }
+        String msg = e.getMessage();
+        if (StringUtils.isEmpty(msg)) {
+            return true;
+        }
+        // 取消不回灌；docker 拉不起等环境问题回灌也修不好
+        String lower = msg.toLowerCase();
+        return !msg.contains("任务已被取消")
+                && !lower.contains("cannot connect to the docker")
+                && !lower.contains("docker daemon")
+                && !lower.contains("permission denied");
+    }
+
+    /** @deprecated 兼容旧测试名，等同 {@link #isRepairableApplyFailure} */
+    static boolean isRepairableSqlApplyFailure(ServiceException e) {
+        return isRepairableApplyFailure(e);
+    }
+
+    static boolean isRepairableApplyFailure(ServiceException e) {
+        if (e == null || StringUtils.isEmpty(e.getMessage())) {
+            return false;
+        }
+        String msg = e.getMessage();
+        // 取消/超时类不回灌
+        if (msg.contains("任务已被取消") || msg.contains("执行超时")) {
+            return false;
+        }
+        // 平台能定位到工作区产物或 SQL 的问题，一律交 AI 修
+        return msg.contains("数据服务 SQL 校验失败")
+                || msg.contains("无法解析数据服务落库语句中的 custom_sql")
+                || msg.contains("custom_sql 为空")
+                || msg.contains("缺少 custom_sql")
+                || msg.contains("工作区未生成")
+                || msg.contains("Vue 源码不完整")
+                || msg.contains("读取 Vue 源码失败")
+                || msg.contains("落库 SQL 无可执行语句")
+                || msg.contains("执行落库 SQL 失败")
+                || msg.contains("分类树关联语法错误")
+                || msg.contains("物理列校验失败")
+                || msg.contains("物理表校验失败")
+                || msg.contains("Unknown column")
+                || msg.contains("SQL 语法错误")
+                || msg.contains("安全拦截");
+    }
+
+    static String buildClaudeExitRepairPrompt(String pageCode, String errorMessage,
+                                              int repairRound, int maxRepair) {
+        String code = StringUtils.isEmpty(pageCode) ? "<page_code>" : pageCode;
+        String err = StringUtils.isEmpty(errorMessage) ? "(无详细错误)" : errorMessage;
+        return ""
+                + "【上一轮 Claude 异常退出 — 请继续完成任务（第 " + repairRound + "/" + maxRepair + " 次）】\n"
+                + "\n"
+                + "上一轮 CLI 未正常结束，错误摘要：\n"
+                + "```\n"
+                + err + "\n"
+                + "```\n"
+                + "\n"
+                + "【必须遵守】\n"
+                + "1. 先检查工作区已有产物（`huidiandian-ui/.../" + code + ".vue`、`dataServiceSql/" + code + ".sql`），从断点继续，禁止整页推倒重来。\n"
+                + "2. 补齐未完成的 Vue / dataServiceSql；有 custom_sql 须做 G4 干跑（EXPLAIN / LIMIT 0）。\n"
+                + "3. JOIN sys_category_tree 时 ON 必须带 `category_type = '表名_字段名'`。\n"
+                + "4. 禁止自行执行落库 INSERT/UPDATE；平台会在本轮结束后统一落库。\n"
+                + "5. 修完即可结束本轮。\n";
+    }
+
+    static String buildApplyRepairPrompt(String pageCode, String errorMessage,
+                                         int repairRound, int maxRepair) {
+        String code = StringUtils.isEmpty(pageCode) ? "<page_code>" : pageCode;
+        String err = StringUtils.isEmpty(errorMessage) ? "(无详细错误)" : errorMessage;
+        return ""
+                + "【平台落库失败 — 请修复后继续（第 " + repairRound + "/" + maxRepair + " 次）】\n"
+                + "\n"
+                + "平台在校验/落库工作区产物时失败，错误如下：\n"
+                + "```\n"
+                + err + "\n"
+                + "```\n"
+                + "\n"
+                + "【必须遵守】\n"
+                + "1. 根据错误修改工作区 `dataServiceSql/" + code + ".sql` 和/或对应 `.vue`；只做最小必要改动。\n"
+                + "2. 若涉及 `sys_category_tree`：每个 JOIN 的 ON 必须同时约束联接键与 `category_type`。\n"
+                + "   正确示例：`LEFT JOIN sys_category_tree cat ON cat.id = t.urgency AND cat.category_type = 'lc_表名_字段名'`\n"
+                + "3. 若报缺 Vue / SQL 文件：补齐落盘后再结束本轮。\n"
+                + "4. 修好后对每条 custom_sql 再做 G4 干跑（EXPLAIN / LIMIT 0）；禁止自行执行落库 INSERT/UPDATE。\n"
+                + "5. 修完即可结束本轮，平台会再次校验并落库。\n";
+    }
+
+    /** @deprecated 兼容旧测试，等同 {@link #buildApplyRepairPrompt} */
+    static String buildSqlApplyRepairPrompt(String pageCode, String errorMessage,
+                                            int repairRound, int maxRepair) {
+        return buildApplyRepairPrompt(pageCode, errorMessage, repairRound, maxRepair);
+    }
+
+    static String truncateForLog(String text, int maxLen) {
+        if (text == null) {
+            return "";
+        }
+        if (maxLen <= 0 || text.length() <= maxLen) {
+            return text;
+        }
+        return text.substring(0, maxLen) + "…(截断)";
+    }
+
+    void executeClaudeProcess(TaskContext context) throws Exception {
         List<String> command = buildClaudeCommand(context);
         log.info("执行 Claude CLI [followup={}]: taskId={}, sessionId={}",
                 context.followup(), context.taskId(), context.sessionId());
@@ -538,6 +739,9 @@ public class AgentTaskQueueManager {
 
     List<String> buildClaudeCommand(TaskContext context) {
         Path taskWorkspace = Path.of(workspaceRoot, context.taskId());
+        // 注意：-p 必须放在最后且内容为短指令。Windows 下若 -p 后跟超长中文提示词，
+        // docker.exe 解析命令行时会把后续 --session-id / --dangerously-skip-permissions
+        // 吞进 -p 字符串，导致权限旁路标志根本未生效。
         List<String> command = new ArrayList<>(List.of(
                 "docker", "run", "--rm",
                 "--name", taskContainerName(context.taskId()),
@@ -549,7 +753,7 @@ public class AgentTaskQueueManager {
                 "-v", taskWorkspace + ":" + workDir,
                 "-v", sessionVolume + ":/home/node/.claude",
                 claudeImage,
-                "claude", "-p", toCliPrompt(context.prompt())));
+                "claude"));
         if (context.followup()) {
             command.addAll(List.of("--resume", context.sessionId()));
         } else {
@@ -559,16 +763,20 @@ public class AgentTaskQueueManager {
                 "--output-format", "stream-json",
                 "--verbose",
                 "--max-turns", String.valueOf(maxTurns),
-                "--dangerously-skip-permissions"));
+                // Claude Code ≥2.1.x：须先 allow，再 skip；并显式 bypass
+                "--allow-dangerously-skip-permissions",
+                "--dangerously-skip-permissions",
+                "--permission-mode", "bypassPermissions",
+                "-p", toCliPrompt(context.prompt())));
         return command;
     }
 
+    /**
+     * 一律返回短 -p：完整提示词已由 {@link AgentWorkspaceHelper#writeTaskPrompt} 写入工作区。
+     */
     static String toCliPrompt(String prompt) {
-        if (prompt != null && prompt.length() > MAX_CLI_PROMPT_CHARS) {
-            return "请读取并严格执行工作区文件 `" + TASK_PROMPT_FILE
-                    + "`（平台已写入完整提示词，含页面源码与修改需求）。禁止 find/grep 全仓。";
-        }
-        return prompt;
+        return "请读取并严格执行工作区文件 `" + TASK_PROMPT_FILE
+                + "`（平台已写入完整提示词，含页面源码与修改需求）。禁止 find/grep 全仓。";
     }
 
     private void readProcessOutput(String taskId, Process process) {

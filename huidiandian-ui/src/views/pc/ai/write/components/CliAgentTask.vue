@@ -188,7 +188,7 @@
 
 <script setup>
 import { ref, computed, nextTick, onBeforeUnmount, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, QuestionFilled, View } from '@element-plus/icons-vue'
 import { savePageSource, publishPageVersion } from '@/api/lowCode/dynamicPage'
 import {
@@ -330,6 +330,51 @@ function resolveAppKey() {
   return appId
 }
 
+/** 页面是否已有可用 Vue 源码（有 template 即视为已存在，不区分第几轮） */
+function hasPageVueCode(page) {
+  const src = String(page?.vueSource || '').trim()
+  return src.length > 0 && src.includes('<template')
+}
+
+/**
+ * 已有源码时弹出确认；空白页直接放行。
+ * @returns {Promise<boolean>} 是否继续执行
+ */
+async function confirmIfPageHasCode() {
+  if (!hasPageVueCode(props.page)) {
+    return true
+  }
+  try {
+    await ElMessageBox.confirm(
+      '当前页面已有源码，继续执行将由 AI 在现有代码基础上修改并落库。是否继续？',
+      '提示',
+      {
+        type: 'warning',
+        confirmButtonText: '继续执行',
+        cancelButtonText: '取消',
+        distinguishCancelAndClose: true
+      }
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 按是否已有源码注入提示（不区分第几轮） */
+function buildExistingCodeHint(skillCode, page) {
+  if (hasPageVueCode(page)) {
+    let tip = '【已有源码】当前页面已有 vue_source，请基于现有实现做最小必要修改，禁止整页推倒重写。'
+    if (skillCode === 'lowcode-static-to-dynamic') {
+      tip += '保留 template 骨架，将硬编码/Mock 改为数据服务动态获取；平台落库，禁止自行执行 INSERT/UPDATE sys_lc_data_service。'
+    } else if (skillCode === 'vue-page-optimize-online') {
+      tip += '按【本次优化需求】增量修改，保持已有数据服务与页面结构稳定。'
+    }
+    return tip
+  }
+  return '【空白页面】当前页面源码为空，可按需求直接生成并落盘。'
+}
+
 /** 恢复记录按页面隔离，只存 id 类信息，不缓存日志 */
 function recoverKey() {
   return `lc-agent-task:${props.page?.pageCode || ''}`
@@ -403,7 +448,9 @@ function buildPrompt(skillCode, componentCodes) {
   const skill = SKILLS[skillCode] || {}
   const requirement = requirementText.value
   const truncated = requirement.length > MAX_REQUIREMENT_LENGTH
-  const platformPersist = skillCode === 'vue-one-click-write-online' || skillCode === 'vue-page-optimize-online'
+  const platformPersist = skillCode === 'vue-one-click-write-online'
+    || skillCode === 'vue-page-optimize-online'
+    || skillCode === 'lowcode-static-to-dynamic'
   const lines = [
     `请对项目执行【${skill.task || skillCode}】任务。`,
     `目标页面编码：${page.pageCode || ''}`,
@@ -437,8 +484,12 @@ function buildPrompt(skillCode, componentCodes) {
       + '禁止 import { getInfo } from "@/api/login"；模型权限用 request({ url: "/lowCode/modelRole/currentUserInfo/" + modelId, method: "get" })。'
       + '落盘前自检：vue_source 中不得出现 from \'@/api/ 或 from \'@/store/。',
     skillCode === 'vue-page-optimize-online'
-      ? '【优化模式】本次不是首轮整页生成，而是基于当前数据库中的最新页面源码、已存在数据服务与当前页面现状做增量优化；禁止抛弃现有实现后整页重写。'
-      : '【首轮模式】若当前页面尚未完成编写，可按需求进行首次生成并落盘。',
+      ? '【优化任务】基于当前页面现状做增量优化；禁止抛弃现有实现后整页重写。'
+      : skillCode === 'lowcode-static-to-dynamic'
+        ? '【静态转动态任务】将硬编码/Mock 改为数据服务动态获取；平台落库，禁止自行执行 INSERT/UPDATE sys_lc_data_service。'
+        : '【编写任务】按需求完成页面 Vue 与必要的数据服务。',
+    buildExistingCodeHint(skillCode, page),
+    '【失败自愈】若平台回灌校验/落库错误，按错误最小修改 Vue 与 dataServiceSql 后结束本轮；JOIN sys_category_tree 必须带 category_type。',
     '【进度协议】开始扫描、构建数据服务、编写视图、落库验证时，分别单独输出',
     '[[STAGE:2/6]]',
     '[[STAGE:3/6]]',
@@ -572,7 +623,17 @@ function handleCommand(command) {
     ElMessage.warning('CLI Agent 任务进行中，请先等待或断开日志')
     return
   }
+  void beginSkill(command)
+}
+
+/**
+ * 有源码时先只弹确认框；确认后再打开 CLI 面板。空白页直接打开并执行。
+ */
+async function beginSkill(command) {
   if (command === 'vue-page-optimize-online') {
+    if (!(await confirmIfPageHasCode())) {
+      return
+    }
     pendingSkill.value = command
     componentCodesInput.value = ''
     started.value = false
@@ -605,6 +666,11 @@ function handleCommand(command) {
     return
   }
 
+  // 有源码：只先提示；确认后再显示 CLI 面板并执行
+  if (!(await confirmIfPageHasCode())) {
+    return
+  }
+
   started.value = false
   currentTaskId.value = ''
   currentSessionId.value = ''
@@ -612,7 +678,7 @@ function handleCommand(command) {
   followupInput.value = ''
   resetRunState('')
   dialogOpen.value = true
-  handleStartExecute()
+  await handleStartExecute()
 }
 
 async function handleStartExecute() {
@@ -632,10 +698,13 @@ async function handleStartExecute() {
     return
   }
 
+  // 确认之后再打开/展示面板（避免与确认框叠在一起）
+  dialogOpen.value = true
   started.value = true
   running.value = true
   logs.value = []
   resetRunState('正在保存页面并提交 CLI Agent 任务...')
+  addLog(hasPageVueCode(props.page) ? '检测到页面已有源码，将按增量修改执行' : '页面源码为空，将直接生成', 'info')
 
   try {
     await savePageSource(props.page)
