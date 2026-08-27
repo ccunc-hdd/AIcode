@@ -107,6 +107,23 @@
           <CliAgentTask v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
           <!-- AI 静态转动态（本机 OpenClaw） -->
           <OpenClawSkillStaticToDynamic v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
+          <!-- 自动演示 -->
+          <el-button v-if="currentStep === 5" type="warning" :plain="demoMode !== 'requirement'"
+            icon="MagicStick" @click="handleDemoExpandRequirement">
+            需求扩展
+          </el-button>
+          <el-button v-if="currentStep === 5" type="primary" :plain="demoMode !== 'code'"
+            icon="EditPen" @click="handleDemoWriteCode">
+            代码开发
+          </el-button>
+          <el-button v-if="currentStep === 5 && demoMode === 'code'" type="success" plain icon="MagicStick"
+            @click="handleDemoPublishTest">
+            编译测试版
+          </el-button>
+          <el-button v-if="currentStep === 5 && demoMode === 'code'" type="primary" plain icon="View"
+            @click="handleDemoPreview">
+            预览
+          </el-button>
         </div>
 
         <div class="main-editor">
@@ -232,6 +249,22 @@
               </div>
             </div>
           </div>
+
+          <!-- 步骤 5: 自动演示 -->
+          <div v-if="currentStep === 5" class="step-content" :class="{ 'code-editor-step': demoMode === 'code' }">
+            <el-input v-if="demoMode === 'requirement'" v-model="demoRequirementText" type="textarea" :rows="18"
+              placeholder="请输入自动演示需求扩展内容（为空时默认展示需求分析内容）..." class="content-textarea" />
+            <div v-else id="demo-editor-wrapper" class="editor-wrapper">
+              <div class="monaco-editor-wrap">
+                <MonacoEditor
+                  v-model="editorDemoVueSource"
+                  language="html"
+                  theme="vs"
+                  height="100%"
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -342,6 +375,7 @@ import {
   getNextVersion, getPageRegistry
 } from "@/api/lowCode/dynamicPage";
 import { listDataService, getDataService, updateDataService, delDataService } from "@/api/lowCode/dataService";
+import { listPrompt } from "@/api/ai/prompt";
 import { parseTime, getAppPath, copyText } from '@/utils/huidiandian';
 import request from '@/utils/request';
 
@@ -358,8 +392,14 @@ const router = useRouter();
 
 const loading = ref(false);
 const currentStep = ref(0);
-const steps = ['需求概要', '需求分析', '代码编写', '组件开发', '前后端开发'];
+const steps = ['需求概要', '需求分析', '代码编写', '组件开发', '前后端开发', '自动演示'];
 const currentVersion = ref('');
+/** 自动演示子面板：requirement | code */
+const demoMode = ref('requirement');
+/** 是否已拉取自动演示 Vue 源码 */
+const autoDemoVueSourceLoaded = ref(false);
+/** @type {Promise<void>|null} */
+let autoDemoVueSourceLoadPromise = null;
 
 // 关联数据服务
 const associatedServices = ref([]);
@@ -407,6 +447,15 @@ watch(currentStep, (val) => {
   if (val === 3 && form.value.id) {
     handleServiceQuery();
   }
+  if (val === 5 && demoMode.value === 'code') {
+    ensureAutoDemoVueSourceLoaded();
+  }
+});
+
+watch(demoMode, (val) => {
+  if (currentStep.value === 5 && val === 'code') {
+    ensureAutoDemoVueSourceLoaded();
+  }
 });
 
 const form = ref({
@@ -418,6 +467,8 @@ const form = ref({
   terminalType: 'pc',
   modelId: undefined,
   pageDescription: '',
+  autoDemoRequirement: '',
+  autoDemoVueSource: '',
   requirementAnalysis: '',
   vueSource: '',
   testVersion: ''
@@ -435,6 +486,30 @@ const editorVueSource = computed({
   },
   set(val) {
     form.value.vueSource = val && val.trim() ? val : '';
+  }
+});
+
+/** 自动演示需求扩展：字段为空时回显需求分析内容 */
+const demoRequirementText = computed({
+  get() {
+    return form.value.autoDemoRequirement || form.value.pageDescription || '';
+  },
+  set(val) {
+    form.value.autoDemoRequirement = val;
+  }
+});
+
+/** 自动演示代码编辑器 */
+const editorDemoVueSource = computed({
+  get() {
+    const src = form.value.autoDemoVueSource || '';
+    if (src.trim()) {
+      return src;
+    }
+    return '\n'.repeat(MIN_VUE_SOURCE_LINES - 1);
+  },
+  set(val) {
+    form.value.autoDemoVueSource = val && val.trim() ? val : '';
   }
 });
 
@@ -525,19 +600,27 @@ async function loadData(id) {
   loading.value = true;
   vueSourceLoaded.value = false;
   vueSourceLoadPromise = null;
+  autoDemoVueSourceLoaded.value = false;
+  autoDemoVueSourceLoadPromise = null;
   try {
     const res = await getPageSource(id, true);
     if (res.data) {
       form.value = { ...res.data };
       form.value.remark = res.data.remark || res.data.pageDescription;
+      form.value.autoDemoRequirement = res.data.autoDemoRequirement || '';
       if (res.data.vueSource) {
         vueSourceLoaded.value = true;
       } else {
         delete form.value.vueSource;
       }
+      // lite 不返回自动演示源码
+      delete form.value.autoDemoVueSource;
       loadCurrentVersion(res.data.pageCode, res.data.terminalType, res.data.modelId, res.data.pageCategory, res.data.modelTableName);
       if (currentStep.value === 2) {
         ensureVueSourceLoaded();
+      }
+      if (currentStep.value === 5 && demoMode.value === 'code') {
+        ensureAutoDemoVueSourceLoaded();
       }
     }
   } finally {
@@ -574,6 +657,13 @@ async function ensureVueSourceLoaded() {
       if (res.data.bindingJson !== undefined) {
         form.value.bindingJson = res.data.bindingJson;
       }
+      if (res.data.autoDemoVueSource !== undefined && !autoDemoVueSourceLoaded.value) {
+        form.value.autoDemoVueSource = res.data.autoDemoVueSource || '';
+        autoDemoVueSourceLoaded.value = true;
+      }
+      if (res.data.autoDemoRequirement !== undefined && form.value.autoDemoRequirement === undefined) {
+        form.value.autoDemoRequirement = res.data.autoDemoRequirement || '';
+      }
     }
     vueSourceLoaded.value = true;
   }).catch((e) => {
@@ -583,6 +673,47 @@ async function ensureVueSourceLoaded() {
     vueSourceLoadPromise = null;
   });
   return vueSourceLoadPromise;
+}
+
+/** 自动演示代码步再拉 autoDemoVueSource */
+async function ensureAutoDemoVueSourceLoaded() {
+  if (autoDemoVueSourceLoaded.value || !form.value.id) {
+    return;
+  }
+  if (form.value.autoDemoVueSource) {
+    autoDemoVueSourceLoaded.value = true;
+    return;
+  }
+  if (autoDemoVueSourceLoadPromise) {
+    return autoDemoVueSourceLoadPromise;
+  }
+  const fetchId = form.value.id;
+  autoDemoVueSourceLoadPromise = getPageSource(fetchId).then((res) => {
+    if (autoDemoVueSourceLoaded.value || form.value.id !== fetchId) {
+      return;
+    }
+    if (form.value.autoDemoVueSource) {
+      autoDemoVueSourceLoaded.value = true;
+      return;
+    }
+    if (res.data) {
+      form.value.autoDemoVueSource = res.data.autoDemoVueSource || '';
+      if (!vueSourceLoaded.value && res.data.vueSource !== undefined) {
+        form.value.vueSource = res.data.vueSource || '';
+        vueSourceLoaded.value = true;
+      }
+      if (res.data.version != null) {
+        form.value.version = res.data.version;
+      }
+    }
+    autoDemoVueSourceLoaded.value = true;
+  }).catch((e) => {
+    console.error('加载自动演示源码失败:', e);
+    autoDemoVueSourceLoaded.value = true;
+  }).finally(() => {
+    autoDemoVueSourceLoadPromise = null;
+  });
+  return autoDemoVueSourceLoadPromise;
 }
 
 /** 加载当前页面版本 */
@@ -633,9 +764,15 @@ async function handleSave() {
     if (currentStep.value >= 2) {
       await ensureVueSourceLoaded();
     }
+    if (currentStep.value === 5 && demoMode.value === 'code') {
+      await ensureAutoDemoVueSourceLoaded();
+    }
     const payload = { ...form.value };
     if (!vueSourceLoaded.value) {
       payload.vueSource = null;
+    }
+    if (!autoDemoVueSourceLoaded.value) {
+      payload.autoDemoVueSource = null;
     }
     const res = await savePageSource(payload);
     if (res.code === 200) {
@@ -853,6 +990,159 @@ function handleWriteCode() {
       }
     });
   }
+}
+
+/** 按标题精确解析提示词 ID */
+const demoPromptIdCache = Object.create(null);
+async function resolvePromptIdByTitle(title) {
+  if (demoPromptIdCache[title]) {
+    return demoPromptIdCache[title];
+  }
+  const res = await listPrompt({ title, pageNum: 1, pageSize: 50 });
+  const rows = res.rows || res.data || [];
+  const exact = rows.find(item => item.title === title);
+  if (!exact) {
+    throw new Error(`未找到提示词「${title}」，请先在提示词管理中配置`);
+  }
+  demoPromptIdCache[title] = String(exact.id);
+  return demoPromptIdCache[title];
+}
+
+/** 自动演示 - 需求扩展 */
+async function handleDemoExpandRequirement() {
+  demoMode.value = 'requirement';
+  try {
+    const promptId = await resolvePromptIdByTitle('自动演示需求扩展');
+    openAiDialog('自动演示需求扩展', {
+      id: promptId,
+      nodeId: form.value.pageCategory,
+      moduleId: form.value.modelId,
+      templateId: form.value.id,
+      columnId: '',
+      dataId: '',
+    }, (resultText) => {
+      if (resultText) {
+        form.value.autoDemoRequirement = resultText;
+        proxy.$modal.msgSuccess("需求扩展已更新");
+      }
+    });
+  } catch (e) {
+    console.error(e);
+    proxy.$modal.msgError(e.message || '获取提示词失败');
+  }
+}
+
+/** 自动演示 - 代码开发 */
+async function handleDemoWriteCode() {
+  demoMode.value = 'code';
+  await ensureAutoDemoVueSourceLoaded();
+  try {
+    const promptId = await resolvePromptIdByTitle('自动演示前端代码开发');
+    openAiDialog('自动演示前端代码开发', {
+      id: promptId,
+      nodeId: form.value.pageCategory,
+      moduleId: form.value.modelId,
+      templateId: form.value.id,
+      columnId: '',
+      dataId: '',
+    }, (resultText) => {
+      if (resultText) {
+        const cleanedCode = resultText.replace(/```vue\n?|```\n?/g, '').trim();
+        form.value.autoDemoVueSource = cleanedCode;
+        autoDemoVueSourceLoaded.value = true;
+        proxy.$modal.msgSuccess("自动演示代码已编写");
+      }
+    });
+  } catch (e) {
+    console.error(e);
+    proxy.$modal.msgError(e.message || '获取提示词失败');
+  }
+}
+
+/**
+ * 自动演示编译测试版：临时用演示代码发布测试版（不生成菜单），再还原正式 vueSource
+ */
+async function handleDemoPublishTest() {
+  await ensureAutoDemoVueSourceLoaded();
+  await ensureVueSourceLoaded();
+  const demoCode = (form.value.autoDemoVueSource || '').trim();
+  if (!demoCode) {
+    proxy.$modal.msgWarning("自动演示代码为空，请先执行代码开发");
+    return;
+  }
+
+  const backupVueSource = form.value.vueSource || '';
+
+  // 先落库演示代码字段
+  await savePageSource({
+    ...form.value,
+    vueSource: null,
+    autoDemoVueSource: demoCode
+  });
+
+  proxy.$modal.loading("正在编译自动演示测试版（不生成菜单），请耐心等待...");
+  try {
+    // 临时把演示代码写入 vue_source 供编译服务读取
+    await savePageSource({
+      ...form.value,
+      vueSource: demoCode,
+      autoDemoVueSource: demoCode
+    });
+    const moduleName = form.value.modelTableName || form.value.pageCategory;
+    let routePath = `/dynamic/${moduleName}/${form.value.pageCode}`;
+    if (form.value.terminalType === 'mobile') {
+      routePath = `/mobile${routePath}`;
+    }
+    const res = await publishPageVersion({
+      pageCode: form.value.pageCode,
+      terminalType: form.value.terminalType,
+      modelId: form.value.modelId,
+      pageCategory: form.value.pageCategory,
+      routePath: routePath,
+      isTest: true
+    });
+    if (res.code === 200) {
+      form.value.testVersion = res.data;
+      currentVersion.value = res.data;
+      proxy.$modal.msgSuccess("编译测试版成功！");
+    }
+  } catch (e) {
+    console.error(e);
+  } finally {
+    // 还原正式源码，避免覆盖「代码编写」页签内容
+    form.value.vueSource = backupVueSource;
+    vueSourceLoaded.value = true;
+    try {
+      await savePageSource({
+        ...form.value,
+        vueSource: backupVueSource,
+        autoDemoVueSource: demoCode
+      });
+    } catch (restoreErr) {
+      console.error('还原正式源码失败:', restoreErr);
+    }
+    proxy.$modal.closeLoading();
+  }
+}
+
+/** 自动演示预览：优先打开测试版（编译测试版不写菜单） */
+async function handleDemoPreview() {
+  const row = form.value;
+  if (!row.testVersion) {
+    proxy.$modal.msgWarning("请先执行「编译测试版」后再预览");
+    return;
+  }
+  const moduleName = row.modelTableName || row.pageCategory || 'common';
+  let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+  if (row.terminalType === 'mobile') {
+    routePath = `/mobile${routePath}`;
+  }
+  const appId = sessionStorage.getItem('App-Id');
+  if (appId) {
+    routePath = `/app/${appId}${routePath}`;
+  }
+  routePath += `?_version=${row.testVersion}`;
+  window.open(window.location.origin + routePath, "_blank");
 }
 
 /** 提交发布 */

@@ -564,6 +564,7 @@ function distributeFields(targetMod, columns, options = {}) {
                 relateType: normalizeRelateType(relateType),
                 options: Array.isArray(f.options) ? f.options.join(',') : (f.options || ''),
                 optionType: f.optionType || (isSelectField(fieldType) ? 'text' : undefined),
+                isList: String(f.list || '').trim() === '显示' ? 1 : 0,
                 added: false,
                 isNew: true
             });
@@ -674,15 +675,8 @@ async function handleConfirmSubmit() {
                 // 新增字段的特殊处理逻辑
                 if (isNewField) {
                     if (isTargetType) {
-                        isQueryVal = 1; // 所有满足类别的字段设置为 isQuery=1
-                        if (targetNewFieldCount < 5) {
-                            isListVal = 1; // 前五个满足类别的字段设置为 isList=1
-                            targetNewFieldCount++;
-                        } else {
-                            isListVal = 0;
-                        }
-                    } else {
-                        isListVal = 0;
+                        isQueryVal = 1; 
+                    } else { 
                         isQueryVal = 0;
                     }
                 }

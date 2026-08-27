@@ -26,6 +26,32 @@ public interface ISysAppService {
     public List<SysApp> selectSysAppList(SysApp sysApp);
 
     /**
+     * 查询全部应用列表（不做所有者过滤，供全部应用管理页使用）
+     *
+     * @param sysApp 应用查询条件
+     * @return 应用信息集合
+     */
+    public List<SysApp> selectSysAppListAll(SysApp sysApp);
+
+    /**
+     * 修改应用所有者（归属人）
+     *
+     * @param appId   应用ID
+     * @param ownerId 新所有者用户ID
+     * @return 结果
+     */
+    public int changeAppOwner(Long appId, Long ownerId);
+
+    /**
+     * 修改应用负责人（支持多人）
+     *
+     * @param appId      应用ID
+     * @param managerIds 负责人用户ID，逗号分隔
+     * @return 结果
+     */
+    public int changeAppManager(Long appId, String managerIds);
+
+    /**
      * 新增应用
      * 
      * @param sysApp 应用信息

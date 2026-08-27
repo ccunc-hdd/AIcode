@@ -9,6 +9,15 @@ export function listApp(query) {
   })
 }
 
+// 查询全部微应用列表
+export function listAllApp(query) {
+  return request({
+    url: '/system/app/list/all',
+    method: 'get',
+    params: query
+  })
+}
+
 // 查询处于正常状态的应用列表 (用于登录页)
 export function listActiveApp() {
   return request({
@@ -47,6 +56,24 @@ export function copyApp(appId, data) {
 export function updateApp(data) {
   return request({
     url: '/system/app',
+    method: 'put',
+    data: data
+  })
+}
+
+// 修改应用所有者
+export function changeAppOwner(data) {
+  return request({
+    url: '/system/app/owner',
+    method: 'put',
+    data: data
+  })
+}
+
+// 修改应用负责人
+export function changeAppManager(data) {
+  return request({
+    url: '/system/app/manager',
     method: 'put',
     data: data
   })

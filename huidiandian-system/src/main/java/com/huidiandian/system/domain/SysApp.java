@@ -62,6 +62,15 @@ public class SysApp extends BaseEntity {
     /** 归属人名称 (非数据库字段，关联查询) */
     private String ownerName;
 
+    /** 负责人用户ID，逗号分隔 */
+    private String managerIds;
+
+    /** 负责人姓名（非数据库字段，列表展示用） */
+    private String managerNames;
+
+    /** 查询条件：所有者所属部门ID，逗号分隔 */
+    private String ownerDeptIds;
+
     /** 删除标志（0代表存在 2代表删除） */
     private String delFlag;
 
@@ -97,6 +106,12 @@ public class SysApp extends BaseEntity {
     public void setOwnerId(Long ownerId) { this.ownerId = ownerId; }
     public String getOwnerName() { return ownerName; }
     public void setOwnerName(String ownerName) { this.ownerName = ownerName; }
+    public String getManagerIds() { return managerIds; }
+    public void setManagerIds(String managerIds) { this.managerIds = managerIds; }
+    public String getManagerNames() { return managerNames; }
+    public void setManagerNames(String managerNames) { this.managerNames = managerNames; }
+    public String getOwnerDeptIds() { return ownerDeptIds; }
+    public void setOwnerDeptIds(String ownerDeptIds) { this.ownerDeptIds = ownerDeptIds; }
     public String getDelFlag() { return delFlag; }
     public void setDelFlag(String delFlag) { this.delFlag = delFlag; }
 }

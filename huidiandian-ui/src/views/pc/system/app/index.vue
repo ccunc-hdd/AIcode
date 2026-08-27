@@ -40,10 +40,10 @@
             @click="handleEnter(selectedRows[0])" v-hasPermi="['system:app:enter']">进入应用</el-button>
           <el-button type="primary" plain icon="CopyDocument" :disabled="single || selectedRows[0]?.status !== '1'"
             @click="handleCopy(selectedRows[0])" v-hasPermi="['system:app:add']">复制应用</el-button>
-          <el-button type="primary" plain icon="Setting" :disabled="single" @click="handleQuota(selectedRows[0])"
+          <!-- <el-button type="primary" plain icon="Setting" :disabled="single" @click="handleQuota(selectedRows[0])"
             v-hasPermi="['system:app:edit']">配额</el-button>
           <el-button type="primary" plain icon="Connection" :disabled="single || selectedRows[0]?.status !== '1'"
-            @click="handleSlave(selectedRows[0])" v-hasPermi="['system:app:edit']">从库配置</el-button>
+            @click="handleSlave(selectedRows[0])" v-hasPermi="['system:app:edit']">从库配置</el-button> -->
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
         </div>
 
@@ -186,10 +186,12 @@ import { listApp, getApp, delApp, addApp, copyApp, updateApp } from "@/api/syste
 import { getQuota, updateQuota } from "@/api/system/quota";
 import request from "@/utils/request";
 import { useTableRowSelection } from "@/utils/tableRowSelection";
+import useUserStore from "@/store/modules/user";
 
 const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection();
 const { proxy } = getCurrentInstance();
 const { sys_app_industry } = proxy.useDict("sys_app_industry");
+const userStore = useUserStore();
 
 const appList = ref([]);
 const open = ref(false);
@@ -241,7 +243,8 @@ let intervalId = null;
 
 function getList() {
   loading.value = true;
-  listApp(queryParams.value).then(response => {
+  const params = { ...queryParams.value, ownerId: userStore.id };
+  listApp(params).then(response => {
     appList.value = response.rows;
     total.value = response.total;
     loading.value = false;
@@ -260,7 +263,8 @@ function checkPolling() {
   const hasCreating = appList.value.some(app => app.status === '0');
   if (hasCreating && !intervalId) {
     intervalId = setInterval(() => {
-      listApp(queryParams.value).then(response => {
+      const params = { ...queryParams.value, ownerId: userStore.id };
+      listApp(params).then(response => {
         appList.value = response.rows;
         if (!appList.value.some(app => app.status === '0')) {
           clearInterval(intervalId);

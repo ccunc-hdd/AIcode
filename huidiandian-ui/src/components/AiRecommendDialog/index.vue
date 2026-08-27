@@ -1,6 +1,6 @@
 <template>
   <el-dialog :title="title" :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)"
-    width="600px" append-to-body @open="handleOpen">
+    width="600px" :fullscreen="isFullscreen" append-to-body @open="handleOpen" @closed="isFullscreen = false">
     <el-alert v-if="alertConfig" :title="alertConfig.title" :type="alertConfig.type || 'info'"
       :description="alertConfig.description" :closable="false" show-icon style="margin-bottom: 15px" />
     <el-form label-position="top">
@@ -8,14 +8,18 @@
         <template #label>
           <div style="display:flex;align-items:center;justify-content:space-between;width:100%">
             <span>提问内容</span>
-            <el-button link type="primary" :icon="CopyDocument"
-              @click="copyToClipboard(dialogState.question)">复制</el-button>
+            <div style="display:flex;align-items:center;gap:4px">
+              <el-button link type="primary" :icon="CopyDocument"
+                @click="copyToClipboard(dialogState.question)">复制</el-button>
+              <el-button link type="primary" :icon="isFullscreen ? Close : FullScreen"
+                @click="isFullscreen = !isFullscreen">{{ isFullscreen ? '退出全屏' : '全屏' }}</el-button>
+            </div>
           </div>
         </template>
-        <el-input v-model="dialogState.question" type="textarea" :rows="8" placeholder="正在加载提问内容..." readonly />
+        <el-input v-model="dialogState.question" type="textarea" :rows="isFullscreen ? 16 : 8" placeholder="正在加载提问内容..."   />
       </el-form-item>
       <el-form-item v-if="showResult" label="返回结果">
-        <el-input ref="resultInputRef" v-model="dialogState.result" type="textarea" :rows="8" placeholder="等待推荐结果..." />
+        <el-input ref="resultInputRef" v-model="dialogState.result" type="textarea" :rows="isFullscreen ? 16 : 8" placeholder="等待推荐结果..." />
       </el-form-item>
     </el-form>
     <template #footer>
@@ -33,12 +37,14 @@
 
 <script setup>
 import { reactive, getCurrentInstance, ref, watch, nextTick } from 'vue';
-import { CopyDocument } from '@element-plus/icons-vue';
+import { CopyDocument, FullScreen, Close } from '@element-plus/icons-vue';
 import { getToken } from "@/utils/auth";
 import request from '@/utils/request';
 import { copyText } from '@/utils/huidiandian';
 
 const { proxy } = getCurrentInstance();
+
+const isFullscreen = ref(false);
 
 const props = defineProps({
   modelValue: Boolean,
@@ -96,6 +102,7 @@ let abortController = null;
 
 /** 弹窗打开时初始化 */
 function handleOpen() {
+  isFullscreen.value = false;
   dialogState.question = '';
   dialogState.result = '';
   dialogState.loading = false;

@@ -18,6 +18,8 @@
         <result property="terminalType" column="terminal_type"/>
         <result property="pageCategory" column="page_category"/>
         <result property="pageDescription" column="page_description"/>
+        <result property="autoDemoRequirement" column="auto_demo_requirement"/>
+        <result property="autoDemoVueSource" column="auto_demo_vue_source"/>
         <result property="pageFunctionType" column="page_function_type"/>
         <result property="pageFunctionTypeName" column="page_function_type_name"/>
         <result property="categoryName" column="category_name"/>
@@ -30,13 +32,13 @@
     </resultMap>
 
     <sql id="selectSysLcPageSourceVo">
-        select id, page_code, page_name, page_description, vue_source, status, create_by, create_time, update_by, update_time, remark, model_id, terminal_type, page_category, page_function_type, page_type, version, binding_json
+        select id, page_code, page_name, page_description, auto_demo_requirement, auto_demo_vue_source, vue_source, status, create_by, create_time, update_by, update_time, remark, model_id, terminal_type, page_category, page_function_type, page_type, version, binding_json
         from sys_lc_page_source
     </sql>
 
 
     <select id="selectList" parameterType="SysLcPageSource" resultMap="SysLcPageSourceResult">
-        select t.id, t.page_code, t.page_name, t.page_description, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
+        select t.id, t.page_code, t.page_name, t.page_description, t.auto_demo_requirement, t.auto_demo_vue_source, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
 
                c.node_name as category_name,
                c2.node_name as page_function_type_name,
@@ -60,7 +62,7 @@
     </select>
 
     <select id="selectById" parameterType="Long" resultMap="SysLcPageSourceResult">
-        select t.id, t.page_code, t.page_name, t.page_description, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
+        select t.id, t.page_code, t.page_name, t.page_description, t.auto_demo_requirement, t.auto_demo_vue_source, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
                c.node_name as category_name,
                c2.node_name as page_function_type_name,
                m.table_name as model_table_name
@@ -72,7 +74,7 @@
     </select>
 
     <select id="selectByIdLite" parameterType="Long" resultMap="SysLcPageSourceResult">
-        select t.id, t.page_code, t.page_name, t.page_description, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
+        select t.id, t.page_code, t.page_name, t.page_description, t.auto_demo_requirement, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
                c.node_name as category_name,
                c2.node_name as page_function_type_name,
                m.table_name as model_table_name
@@ -84,7 +86,7 @@
     </select>
 
     <select id="selectByPageCode" parameterType="String" resultMap="SysLcPageSourceResult">
-        select t.id, t.page_code, t.page_name, t.page_description, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
+        select t.id, t.page_code, t.page_name, t.page_description, t.auto_demo_requirement, t.auto_demo_vue_source, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
                c.node_name as category_name,
                c2.node_name as page_function_type_name,
                m.table_name as model_table_name
@@ -96,7 +98,7 @@
     </select>
 
     <select id="selectByPageCodeAndTerminal" resultMap="SysLcPageSourceResult">
-        select t.id, t.page_code, t.page_name, t.page_description, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
+        select t.id, t.page_code, t.page_name, t.page_description, t.auto_demo_requirement, t.auto_demo_vue_source, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
                c.node_name as category_name,
                c2.node_name as page_function_type_name,
                m.table_name as model_table_name
@@ -128,6 +130,8 @@
             <if test="terminalType != null and terminalType != ''">terminal_type,</if>
             <if test="pageCategory != null">page_category,</if>
             <if test="pageDescription != null and pageDescription != ''">page_description,</if>
+            <if test="autoDemoRequirement != null">auto_demo_requirement,</if>
+            <if test="autoDemoVueSource != null">auto_demo_vue_source,</if>
             <if test="pageFunctionType != null">page_function_type,</if>
             <if test="pageType != null and pageType != ''">page_type,</if>
             <if test="version != null">version,</if>
@@ -149,6 +153,8 @@
             <if test="terminalType != null and terminalType != ''">#{terminalType},</if>
             <if test="pageCategory != null">#{pageCategory},</if>
             <if test="pageDescription != null and pageDescription != ''">#{pageDescription},</if>
+            <if test="autoDemoRequirement != null">#{autoDemoRequirement},</if>
+            <if test="autoDemoVueSource != null">#{autoDemoVueSource},</if>
             <if test="pageFunctionType != null">#{pageFunctionType},</if>
             <if test="pageType != null and pageType != ''">#{pageType},</if>
             <if test="version != null">#{version},</if>
@@ -171,6 +177,8 @@
             <if test="terminalType != null and terminalType != ''">terminal_type = #{terminalType},</if>
             <if test="pageCategory != null">page_category = #{pageCategory},</if>
             <if test="pageDescription != null and pageDescription != ''">page_description = #{pageDescription},</if>
+            <if test="autoDemoRequirement != null">auto_demo_requirement = #{autoDemoRequirement},</if>
+            <if test="autoDemoVueSource != null">auto_demo_vue_source = #{autoDemoVueSource},</if>
             <if test="pageFunctionType != null">page_function_type = #{pageFunctionType},</if>
             <if test="pageType != null and pageType != ''">page_type = #{pageType},</if>
             <if test="version != null">version = #{version},</if>

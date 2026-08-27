@@ -140,7 +140,11 @@ public class SysAppServiceImpl implements ISysAppService {
         if (!sysAppTableExists) {
             return null;
         }
-        return sysAppMapper.selectSysAppByAppId(appId);
+        SysApp app = sysAppMapper.selectSysAppByAppId(appId);
+        if (app != null) {
+            app.setManagerNames(resolveManagerNames(app.getManagerIds()));
+        }
+        return app;
     }
 
     @Override
@@ -152,7 +156,97 @@ public class SysAppServiceImpl implements ISysAppService {
         if (!SecurityUtils.isAdmin() && SecurityUtils.hasRole("implementer")) {
             sysApp.setOwnerId(SecurityUtils.getUserId());
         }
-        return sysAppMapper.selectSysAppList(sysApp);
+        List<SysApp> list = sysAppMapper.selectSysAppList(sysApp);
+        fillManagerNames(list);
+        return list;
+    }
+
+    @Override
+    public List<SysApp> selectSysAppListAll(SysApp sysApp) {
+        if (!sysAppTableExists) {
+            return new ArrayList<>();
+        }
+        List<SysApp> list = sysAppMapper.selectSysAppList(sysApp);
+        fillManagerNames(list);
+        return list;
+    }
+
+    /** 按 managerIds 回填负责人姓名（仅展示，不落库） */
+    private void fillManagerNames(List<SysApp> list) {
+        if (list == null || list.isEmpty()) {
+            return;
+        }
+        for (SysApp app : list) {
+            app.setManagerNames(resolveManagerNames(app.getManagerIds()));
+        }
+    }
+
+    private String resolveManagerNames(String managerIds) {
+        if (StringUtils.isEmpty(managerIds)) {
+            return "";
+        }
+        String[] idArr = managerIds.split(",");
+        List<String> names = new ArrayList<>();
+        for (String idStr : idArr) {
+            if (StringUtils.isEmpty(idStr)) {
+                continue;
+            }
+            try {
+                SysUser user = sysUserMapper.selectUserById(Long.valueOf(idStr.trim()));
+                if (user != null) {
+                    names.add(StringUtils.isNotEmpty(user.getNickName()) ? user.getNickName() : user.getUserName());
+                }
+            } catch (NumberFormatException ignored) {
+                // ignore invalid id
+            }
+        }
+        return String.join(",", names);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int changeAppOwner(Long appId, Long ownerId) {
+        if (appId == null || ownerId == null) {
+            throw new ServiceException("应用或所有者不能为空");
+        }
+        SysApp exist = sysAppMapper.selectSysAppByAppId(appId);
+        if (exist == null) {
+            throw new ServiceException("应用不存在");
+        }
+        SysUser owner = sysUserMapper.selectUserById(ownerId);
+        if (owner == null) {
+            throw new ServiceException("目标用户不存在");
+        }
+        SysApp update = new SysApp();
+        update.setAppId(appId);
+        update.setOwnerId(ownerId);
+        update.setUpdateTime(DateUtils.getNowDate());
+        int rows = sysAppMapper.updateSysApp(update);
+        if (rows > 0) {
+            resetAppCache();
+        }
+        return rows;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int changeAppManager(Long appId, String managerIds) {
+        if (appId == null) {
+            throw new ServiceException("应用不能为空");
+        }
+        SysApp exist = sysAppMapper.selectSysAppByAppId(appId);
+        if (exist == null) {
+            throw new ServiceException("应用不存在");
+        }
+        SysApp update = new SysApp();
+        update.setAppId(appId);
+        update.setManagerIds(managerIds == null ? "" : managerIds);
+        update.setUpdateTime(DateUtils.getNowDate());
+        int rows = sysAppMapper.updateSysApp(update);
+        if (rows > 0) {
+            resetAppCache();
+        }
+        return rows;
     }
 
     @Override
@@ -164,7 +258,6 @@ public class SysAppServiceImpl implements ISysAppService {
         }
         sysApp.setAppId(Snowflake.getInstance().nextId());
         sysApp.setOwnerId(SecurityUtils.getUserId());
-        sysApp.setCreateBy(SecurityUtils.getUsername());
         sysApp.setCreateTime(DateUtils.getNowDate());
         sysApp.setStatus("0"); // 0=创建中
         
@@ -253,7 +346,6 @@ public class SysAppServiceImpl implements ISysAppService {
         targetApp.setIsIndependentPrompt(sourceApp.getIsIndependentPrompt());
         targetApp.setIndustryField(sourceApp.getIndustryField());
         targetApp.setOwnerId(currentUserId);
-        targetApp.setCreateBy(username);
         targetApp.setCreateTime(DateUtils.getNowDate());
         targetApp.setRemark(sourceApp.getRemark());
         targetApp.setStatus("0");
@@ -512,7 +604,6 @@ public class SysAppServiceImpl implements ISysAppService {
     @Transactional(rollbackFor = Exception.class)
     public int updateSysApp(SysApp sysApp) {
         sysApp.setUpdateTime(DateUtils.getNowDate());
-        sysApp.setUpdateBy(SecurityUtils.getUsername());
         int rows = sysAppMapper.updateSysApp(sysApp);
         if (rows > 0) {
             resetAppCache();

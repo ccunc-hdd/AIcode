@@ -1,6 +1,7 @@
 package com.huidiandian.web.controller.system;
 
 import java.util.List;
+import java.util.Map;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,6 +39,17 @@ public class SysAppController extends BaseController {
             sysApp.setOwnerId(SecurityUtils.getUserId());
         }
         List<SysApp> list = sysAppService.selectSysAppList(sysApp);
+        return getDataTable(list);
+    }
+
+    /**
+     * 查询全部应用列表（不做当前用户所有者过滤）
+     */
+    @PreAuthorize("@ss.hasPermi('system:app:all')")
+    @GetMapping("/list/all")
+    public TableDataInfo listAll(SysApp sysApp) {
+        startPage();
+        List<SysApp> list = sysAppService.selectSysAppListAll(sysApp);
         return getDataTable(list);
     }
 
@@ -85,6 +97,30 @@ public class SysAppController extends BaseController {
     @PutMapping
     public AjaxResult edit(@RequestBody SysApp sysApp) {
         return toAjax(sysAppService.updateSysApp(sysApp));
+    }
+
+    /**
+     * 修改应用所有者
+     */
+    @PreAuthorize("@ss.hasPermi('system:app:changeOwner')")
+    @Log(title = "微应用管理", businessType = BusinessType.UPDATE)
+    @PutMapping("/owner")
+    public AjaxResult changeOwner(@RequestBody Map<String, Object> body) {
+        Long appId = body.get("appId") == null ? null : Long.valueOf(body.get("appId").toString());
+        Long ownerId = body.get("ownerId") == null ? null : Long.valueOf(body.get("ownerId").toString());
+        return toAjax(sysAppService.changeAppOwner(appId, ownerId));
+    }
+
+    /**
+     * 修改应用负责人（支持多人）
+     */
+    @PreAuthorize("@ss.hasPermi('system:app:changeManager')")
+    @Log(title = "微应用管理", businessType = BusinessType.UPDATE)
+    @PutMapping("/manager")
+    public AjaxResult changeManager(@RequestBody Map<String, Object> body) {
+        Long appId = body.get("appId") == null ? null : Long.valueOf(body.get("appId").toString());
+        String managerIds = body.get("managerIds") == null ? "" : body.get("managerIds").toString();
+        return toAjax(sysAppService.changeAppManager(appId, managerIds));
     }
 
     @PreAuthorize("@ss.hasPermi('system:app:remove')")

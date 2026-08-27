@@ -14,6 +14,10 @@ public class SysLcPageSource extends BaseEntity {
     private String terminalType;
     private Long pageCategory;
     private String pageDescription;
+    /** 自动演示需求扩展 */
+    private String autoDemoRequirement;
+    /** 自动演示代码开发（Vue 源码） */
+    private String autoDemoVueSource;
     private Long pageFunctionType;
     private String pageType;
 
@@ -62,6 +66,22 @@ public class SysLcPageSource extends BaseEntity {
 
     public void setPageDescription(String pageDescription) {
         this.pageDescription = pageDescription;
+    }
+
+    public String getAutoDemoRequirement() {
+        return autoDemoRequirement;
+    }
+
+    public void setAutoDemoRequirement(String autoDemoRequirement) {
+        this.autoDemoRequirement = autoDemoRequirement;
+    }
+
+    public String getAutoDemoVueSource() {
+        return autoDemoVueSource;
+    }
+
+    public void setAutoDemoVueSource(String autoDemoVueSource) {
+        this.autoDemoVueSource = autoDemoVueSource;
     }
 
     /** 分类名称 */
