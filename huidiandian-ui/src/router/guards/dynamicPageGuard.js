@@ -17,6 +17,12 @@ const localPages = { ...localPcPages, ...localMobilePages }
 
 export async function runDynamicPageGuard(to, from) {
   console.log('[DynamicPageGuard] ENTER runDynamicPageGuard with to.path:', to.path, 'isRouteNotFound:', isRouteNotFound(to))
+  // /redirect/xxx 是刷新/重载的中间路由（页签刷新、token 刷新重载、关闭页签跳转），
+  // 由 redirect/index.vue 组件负责跳回真实路径；此处直接放行，避免被误注册为动态页面路由，
+  // 否则会劫持 redirect 组件导致 URL 卡死在 /redirect/ 前缀（与其他守卫的早退逻辑保持一致）
+  if (to.path.startsWith('/redirect/') || to.path === '/redirect') {
+    return true
+  }
   // 移动端设备访问电脑端动态页面，自动跳转到移动端页面
   if (isMobile()) {
     if (to.path.includes('/dynamic/') && !to.path.includes('/mobile/dynamic/')) {
