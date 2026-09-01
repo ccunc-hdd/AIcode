@@ -186,4 +186,13 @@
         </foreach>
     </update>
 
+    <!-- 查询表全部物理列名 -->
+    <select id="selectColumnNames" resultType="java.lang.String">
+        SELECT `COLUMN_NAME`
+        FROM `information_schema`.`COLUMNS`
+        WHERE `TABLE_SCHEMA` = DATABASE()
+          AND `TABLE_NAME` = #{tableName}
+        ORDER BY `ORDINAL_POSITION`
+    </select>
+
 </mapper>

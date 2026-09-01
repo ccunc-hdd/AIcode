@@ -286,6 +286,8 @@ function getSystemName() {
   getConfigKey("sys.index.title").then(res => {
     if (res.msg) {
       title.value = res.msg
+      // 同步修改浏览器页面标题
+      document.title = res.msg
     }
   })
 }

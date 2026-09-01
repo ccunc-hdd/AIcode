@@ -25,6 +25,7 @@
         <module>huidiandian-business</module>
         <module>huidiandian-thirdparty</module>
         <module>huidiandian-sysIntro</module>
+        <module>huidiandian-bxjg-report</module>
     </modules>
 
 </project>

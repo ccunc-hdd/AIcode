@@ -233,6 +233,13 @@
                 <version>${huidiandian.version}</version>
             </dependency>
 
+            <!-- 保险机构报送报表模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-bxjg-report</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
             <!--积木报表-->
             <dependency>
                 <groupId>org.jeecgframework.jimureport</groupId>

@@ -1,5 +1,6 @@
 package com.huidiandian.lowcode.mapper;
 
+import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.util.List;
 import java.util.Map;
@@ -8,6 +9,7 @@ import java.util.Map;
  * 低代码动态数据表通用 Mapper 接口
  * 用于执行完全动态的 CRUD
  */
+@Mapper
 public interface SysLcDataMapper {
 
         List<Map<String, Object>> selectList(@Param("tableName") String tableName,
@@ -77,4 +79,12 @@ public interface SysLcDataMapper {
          */
         int logicalDeleteDataByIds(@Param("tableName") String tableName, @Param("ids") List<Long> ids,
                         @Param("updateBy") String updateBy);
+
+        /**
+         * 查询表全部物理列名
+         *
+         * @param tableName 表名
+         * @return 列名列表
+         */
+        List<String> selectColumnNames(@Param("tableName") String tableName);
 }

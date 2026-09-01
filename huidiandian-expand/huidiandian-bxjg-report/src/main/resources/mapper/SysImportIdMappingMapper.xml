@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.report.mapper.SysImportIdMappingMapper">
+
+    <resultMap type="com.huidiandian.report.importengine.SysImportIdMapping" id="SysImportIdMappingResult">
+        <result property="id"               column="id" />
+        <result property="sourceSystemCode" column="source_system_code" />
+        <result property="sourceTable"      column="source_table" />
+        <result property="sourceOldId"      column="source_old_id" />
+        <result property="targetNewId"      column="target_new_id" />
+        <result property="importBatchNo"    column="import_batch_no" />
+    </resultMap>
+
+    <!-- 按唯一键查询映射 -->
+    <select id="selectByUk" resultMap="SysImportIdMappingResult">
+        SELECT `id`, `source_system_code`, `source_table`, `source_old_id`, `target_new_id`, `import_batch_no`
+        FROM `sys_import_id_mapping`
+        WHERE `source_system_code` = #{sourceSystemCode}
+          AND `source_table` = #{sourceTable}
+          AND `source_old_id` = #{sourceOldId}
+    </select>
+
+    <!-- 按来源系统编码 + 表名 + 源 ID 列表批量查询映射（减少单条查询次数） -->
+    <select id="selectByTableAndIds" resultMap="SysImportIdMappingResult">
+        SELECT `id`, `source_system_code`, `source_table`, `source_old_id`, `target_new_id`, `import_batch_no`
+        FROM `sys_import_id_mapping`
+        WHERE `source_system_code` = #{sourceSystemCode}
+          AND `source_table` = #{sourceTable}
+          AND `source_old_id` IN
+          <foreach collection="sourceOldIds" item="oldId" open="(" separator="," close=")">
+              #{oldId}
+          </foreach>
+    </select>
+
+    <!-- 忽略来源系统编码，按 表 + 源记录 ID 查询最新映射 -->
+    <select id="selectLatestByTableAndOldId" resultMap="SysImportIdMappingResult">
+        SELECT `id`, `source_system_code`, `source_table`, `source_old_id`, `target_new_id`, `import_batch_no`
+        FROM `sys_import_id_mapping`
+        WHERE `source_table` = #{sourceTable}
+          AND `source_old_id` = #{sourceOldId}
+        ORDER BY `id` DESC
+        LIMIT 1
+    </select>
+
+    <!-- 新增映射记录 -->
+    <insert id="insertMapping">
+        INSERT INTO `sys_import_id_mapping` (
+            `source_system_code`, `source_table`, `source_old_id`, `target_new_id`, `import_batch_no`
+        ) VALUES (
+            #{sourceSystemCode}, #{sourceTable}, #{sourceOldId}, #{targetNewId}, #{importBatchNo}
+        )
+    </insert>
+
+    <!-- 按唯一键删除映射记录 -->
+    <delete id="deleteByUk">
+        DELETE FROM `sys_import_id_mapping`
+        WHERE `source_system_code` = #{sourceSystemCode}
+          AND `source_table` = #{sourceTable}
+          AND `source_old_id` = #{sourceOldId}
+    </delete>
+
+    <!-- 按目标记录 ID 批量删除映射 -->
+    <delete id="deleteByTargetIds">
+        DELETE FROM `sys_import_id_mapping`
+        WHERE `target_new_id` IN
+        <foreach collection="targetIds" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <!-- 校验子表 xxbsbh 外键完整性：xxbsbh 指向的主表 lc_jcxxtbjd 记录不存在即为脏数据（xxbsbh 为空不算脏数据） -->
+    <select id="selectInvalidXxbsbh" resultType="java.util.LinkedHashMap">
+        SELECT `id` AS `record_id`, `xxbsbh`
+        FROM `${tableName}`
+        WHERE `xxbsbh` IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM `lc_jcxxtbjd` m WHERE m.`id` = `xxbsbh`)
+    </select>
+
+    <!-- 校验 sys_lc_data_relation 的 main_id 引用完整性：main_id 在 main_table 指向的物理表中不存在即为脏数据 -->
+    <select id="selectInvalidRelationMain" resultType="java.util.LinkedHashMap">
+        SELECT r.`id`, r.`main_table`, r.`main_id`, r.`field_name`, r.`relate_table`, r.`relate_id`
+        FROM `sys_lc_data_relation` r
+        WHERE r.`main_table` = #{mainTable}
+          AND NOT EXISTS (SELECT 1 FROM `${mainTable}` m WHERE m.`id` = r.`main_id`)
+    </select>
+
+    <!-- 校验 sys_lc_data_relation 的 relate_id 引用完整性：relate_id 在 relate_table 指向的物理表中不存在即为脏数据 -->
+    <select id="selectInvalidRelationRelate" resultType="java.util.LinkedHashMap">
+        SELECT r.`id`, r.`main_table`, r.`main_id`, r.`field_name`, r.`relate_table`, r.`relate_id`
+        FROM `sys_lc_data_relation` r
+        WHERE r.`relate_table` = #{relateTable}
+          AND NOT EXISTS (SELECT 1 FROM `${relateTable}` t WHERE t.`id` = r.`relate_id`)
+    </select>
+
+</mapper>
