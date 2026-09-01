@@ -27,6 +27,7 @@ import com.huidiandian.lowcode.dto.MenuSyncDTO;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.PageRollbackDTO;
 import com.huidiandian.lowcode.gate.LowcodeBuildGate;
+import com.huidiandian.lowcode.helper.RequirementWhitelistSnapshotHelper;
 import com.huidiandian.lowcode.helper.SuiteNameHelper;
 import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.common.core.domain.model.LoginUser;
@@ -106,6 +107,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     @Autowired
     private LowcodeBuildGate buildGate;
 
+    @Autowired
+    private RequirementWhitelistSnapshotHelper whitelistSnapshotHelper;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int saveSource(SysLcPageSource source) {
@@ -114,6 +118,10 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             String terminalLabel = LowCodeConstants.TERMINAL_MOBILE.equals(source.getTerminalType()) ? "移动端" : "电脑端";
             throw new ServiceException(
                     "保存页面'" + source.getPageName() + "'失败，" + terminalLabel + "编码'" + source.getPageCode() + "'已存在");
+        }
+
+        if (source.getRequirementUnderstanding() != null) {
+            whitelistSnapshotHelper.refreshSnapshotOnSave(source);
         }
 
         if (source.getId() == null) {

@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
@@ -175,6 +176,11 @@ public class AgentSqlApplyHelper {
         }
         if (StringUtils.isEmpty(vueSource) || !vueSource.contains("<template")) {
             throw new ServiceException("Vue 源码不完整，缺少 template");
+        }
+        String scriptBlock = LowcodeVueTextUtil.extractVueBlock(vueSource, "script");
+        String stringLiteralError = LowcodeVueTextUtil.detectUnterminatedStringLiterals(scriptBlock);
+        if (StringUtils.isNotEmpty(stringLiteralError)) {
+            throw new ServiceException("Vue 源码语法校验失败: " + stringLiteralError);
         }
         if (pageId == null || pageId <= 0L) {
             throw new ServiceException("pageId 不能为空，无法回写 vue_source");

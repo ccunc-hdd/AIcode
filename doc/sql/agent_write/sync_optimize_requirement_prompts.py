@@ -8,8 +8,8 @@ WRITE_DIR = ROOT / "doc" / "agent" / "write"
 OUT = ROOT / "sql" / "update_optimize_requirement_prompt.sql"
 
 PROMPTS = {
-    # PC：与 doc/form.vue 保持同文，form.vue 便于人工编辑
-    "148": ("优化需求方案_PC", ROOT / "doc" / "form.vue"),
+    # PC / 移动端均以 doc/agent/write 下可追溯文稿为准（doc/form.vue 已改为「需求理解拆分」源）
+    "148": ("优化需求方案_PC", WRITE_DIR / "prompt_optimize_requirement_pc.text"),
     "125": ("优化需求方案_移动端", WRITE_DIR / "prompt_optimize_requirement_mobile.text"),
 }
 
@@ -21,15 +21,13 @@ def escape_sql(s: str) -> str:
 def main() -> None:
     lines = [
         "-- 优化需求方案提示词同步（对接一键编写 W1 分区/slot/label）",
-        "-- 源：doc/form.vue（PC=148）、doc/agent/write/prompt_optimize_requirement_mobile.text（移动=125）",
+        "-- 源：doc/agent/write/prompt_optimize_requirement_pc.text（PC=148）、"
+        "prompt_optimize_requirement_mobile.text（移动=125）",
         "-- 生成：python doc/sql/agent_write/sync_optimize_requirement_prompts.py",
         "",
     ]
     for pid, (title, path) in PROMPTS.items():
         content = Path(path).read_text(encoding="utf-8")
-        # 同步一份可追溯的 PC 副本
-        if pid == "148":
-            (WRITE_DIR / "prompt_optimize_requirement_pc.text").write_text(content, encoding="utf-8")
         lines.append(f"-- ID: {pid} | {title}")
         lines.append("UPDATE `ai_prompt` SET")
         lines.append(f"  `content` = '{escape_sql(content)}',")

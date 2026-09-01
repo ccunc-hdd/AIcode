@@ -13,6 +13,7 @@ import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.HashOperations;
+import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.ScanOptions;
@@ -160,7 +162,7 @@ class AgentTaskQueueManagerTest {
 
         AgentTaskQueueManager.TaskContext ctx = new AgentTaskQueueManager.TaskContext(
                 TASK_ID, SESSION_ID, "main", 100L, "demo_page", "vue-one-click-write-online",
-                "初始提示", List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
+                "初始提示", null, List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
 
         AgentSqlApplyHelper.SqlApplyResult result = manager.applyOnlineSqlWithAiRepair(ctx);
 
@@ -183,7 +185,7 @@ class AgentTaskQueueManagerTest {
         AgentTaskQueueManager.TaskContext ctx = new AgentTaskQueueManager.TaskContext(
                 TASK_ID, SESSION_ID, "main", 100L, "demo_page",
                 AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC,
-                "初始提示", List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
+                "初始提示", null, List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
 
         manager.executeClaudeWithAiRepair(ctx);
 
@@ -202,7 +204,7 @@ class AgentTaskQueueManagerTest {
 
         AgentTaskQueueManager.TaskContext ctx = new AgentTaskQueueManager.TaskContext(
                 TASK_ID, SESSION_ID, "main", 100L, "demo_page", "lowcode-static-to-dynamic",
-                "初始提示", List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
+                "初始提示", null, List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
 
         ServiceException ex = assertThrows(ServiceException.class,
                 () -> manager.applyOnlineSqlWithAiRepair(ctx));
@@ -212,10 +214,21 @@ class AgentTaskQueueManagerTest {
     }
 
     @Test
+    void cliPromptReferencesMetadataFileWhenPresent() {
+        AgentTaskQueueManager.TaskContext context = new AgentTaskQueueManager.TaskContext(
+                TASK_ID, SESSION_ID, "main", 100L, "demo_page", "vue-one-click-write-online",
+                "门禁", "【元数据已注入】tables:", List.of(), LOCK_KEY, false,
+                System.nanoTime(), "lc_tzgg", null);
+        List<String> command = manager.buildClaudeCommand(context);
+        String cliPrompt = command.get(command.indexOf("-p") + 1);
+        assertTrue(cliPrompt.contains(AgentTaskQueueManager.METADATA_INJECTED_FILE));
+    }
+
+    @Test
     void cliPromptAlwaysUsesWorkspaceFileNotInlineText() {
         AgentTaskQueueManager.TaskContext context = new AgentTaskQueueManager.TaskContext(
                 TASK_ID, SESSION_ID, "main", 100L, "demo_page", "vue-page-optimize-online",
-                "短提示词也走文件", List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
+                "短提示词也走文件", null, List.of(), LOCK_KEY, false, System.nanoTime(), "lc_tzgg", "<template/>");
         List<String> command = manager.buildClaudeCommand(context);
         int promptIndex = command.indexOf("-p") + 1;
         String cliPrompt = command.get(promptIndex);
@@ -254,7 +267,89 @@ class AgentTaskQueueManagerTest {
                 """.trim());
 
         assertEquals(1, sseManager.logs.size());
-        assertEquals("[工具] 调用 Bash: 列出工作区文件 → ls -la /workspace", sseManager.logs.get(0));
+        assertEquals("[工具] 调用 Bash: 列出工作区文件", sseManager.logs.get(0));
+    }
+
+    @Test
+    void toolUseLogOmitsMysqlCommandAndShowsDescriptionOnly() {
+        manager.processStreamLine(TASK_ID, """
+                {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_db","name":"Bash","input":{"command":"mysql -h\\"$DB_HOST\\" -P\\"$DB_PORT\\" -u\\"$DB_USER\\" -p\\"$DB_PASSWORD\\" -e \\"SHOW DATABASES\\"","description":"列出所有数据库"}}]}}
+                """.trim());
+
+        assertEquals("[工具] 调用 Bash: 列出所有数据库", sseManager.logs.get(0));
+    }
+
+    @Test
+    void toolUseLogShowsReadDescriptionInsteadOfPath() {
+        manager.processStreamLine(TASK_ID, """
+                {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_read","name":"Read","input":{"file_path":"/workspace/base-ry/.agent/task-prompt.md","description":"读取任务提示词"}}]}}
+                """.trim());
+
+        assertEquals("[工具] 调用 Read: 读取任务提示词", sseManager.logs.get(0));
+    }
+
+    @Test
+    void isTerminalTaskStatusRecognizesFinishedStates() {
+        assertTrue(AgentTaskQueueManager.isTerminalTaskStatus("SUCCESS"));
+        assertTrue(AgentTaskQueueManager.isTerminalTaskStatus("failed"));
+        assertTrue(AgentTaskQueueManager.isTerminalTaskStatus("CANCELLED"));
+        assertTrue(AgentTaskQueueManager.isTerminalTaskStatus("TIMEOUT"));
+        assertFalse(AgentTaskQueueManager.isTerminalTaskStatus("RUNNING"));
+        assertFalse(AgentTaskQueueManager.isTerminalTaskStatus("PENDING"));
+        assertFalse(AgentTaskQueueManager.isTerminalTaskStatus(""));
+    }
+
+    @Test
+    void releaseStalePageLockIfTerminalClearsHolderLock() throws Exception {
+        String holderTaskId = "11111111-1111-4111-8111-111111111111";
+        redisTemplate.opsForHash().putAll(
+                AgentTaskQueueManager.KEY_TASK_STATUS_PREFIX + holderTaskId,
+                Map.of("status", "SUCCESS"));
+        stringRedisTemplate.opsForValue().set(LOCK_KEY, holderTaskId);
+
+        assertTrue(manager.releaseStalePageLockIfTerminal(LOCK_KEY, holderTaskId));
+        assertNull(stringRedisTemplate.opsForValue().get(LOCK_KEY));
+    }
+
+    @Test
+    void releaseStalePageLockIfTerminalKeepsRunningTask() throws Exception {
+        String holderTaskId = "22222222-2222-4222-8222-222222222222";
+        redisTemplate.opsForHash().putAll(
+                AgentTaskQueueManager.KEY_TASK_STATUS_PREFIX + holderTaskId,
+                Map.of("status", "RUNNING"));
+        stringRedisTemplate.opsForValue().set(LOCK_KEY, holderTaskId);
+
+        assertFalse(manager.releaseStalePageLockIfTerminal(LOCK_KEY, holderTaskId));
+        assertEquals(holderTaskId, stringRedisTemplate.opsForValue().get(LOCK_KEY));
+    }
+
+    @Test
+    void reconcileOrphanTaskFinalizesWhenCancelRequested() {
+        String orphanId = "33333333-3333-4333-8333-333333333333";
+        redisTemplate.opsForHash().putAll(
+                AgentTaskQueueManager.KEY_TASK_STATUS_PREFIX + orphanId,
+                Map.of(
+                        "taskId", orphanId,
+                        "status", "RUNNING",
+                        "cancelRequested", "true",
+                        "updatedAt", Instant.now().toString()));
+
+        manager.reconcileOrphanTaskIfNeeded(orphanId);
+
+        Object status = redisTemplate.opsForHash().get(
+                AgentTaskQueueManager.KEY_TASK_STATUS_PREFIX + orphanId, "status");
+        assertEquals("CANCELLED", String.valueOf(status));
+    }
+
+    @Test
+    void maskSensitiveRedactsDatabaseAndPaths() {
+        String raw = "mysql -h host.docker.internal -P 3306 -u root -psecret DB_HOST=host DB_NAME=db_nlqp2t "
+                + "Read /workspace/base-ry/huidiandian-ui/src/views/pc/dynamic/demo/demo.vue";
+        String masked = manager.maskSensitive(raw);
+        assertFalse(masked.contains("host.docker.internal"));
+        assertFalse(masked.contains("/workspace/base-ry"));
+        assertFalse(masked.contains("db_nlqp2t"));
+        assertTrue(masked.contains("mysql <已省略>"));
     }
 
     @Test
@@ -459,7 +554,7 @@ class AgentTaskQueueManagerTest {
     private AgentTaskQueueManager.TaskContext context(boolean followup) {
         return new AgentTaskQueueManager.TaskContext(
                 TASK_ID, SESSION_ID, "main", 100L, "demo_page", "suite-development",
-                "请执行任务", List.of("LcDemo"), LOCK_KEY, followup, System.nanoTime(), null, null);
+                "请执行任务", null, List.of("LcDemo"), LOCK_KEY, followup, System.nanoTime(), null, null);
     }
 
     private static long occurrences(List<String> values, String expected) {
@@ -519,6 +614,15 @@ class AgentTaskQueueManagerTest {
         private final List<String> writtenPrompts = new ArrayList<>();
 
         @Override
+        public void writeTaskPromptFiles(String taskId, String basePrompt, String metadataBlock) {
+            if (metadataBlock != null) {
+                writtenPrompts.add(basePrompt + "\n---\n" + metadataBlock);
+            } else {
+                writtenPrompts.add(basePrompt);
+            }
+        }
+
+        @Override
         public void writeTaskPrompt(String taskId, String prompt) {
             writtenPrompts.add(prompt);
         }
@@ -552,6 +656,11 @@ class AgentTaskQueueManagerTest {
         @Override
         public void prepare(String taskId, String skillCode, String pageCategory, String pageCode,
                             String vueSource) {
+            // 单测不落盘
+        }
+
+        @Override
+        public void writeTaskPromptFiles(String taskId, String basePrompt, String metadataBlock) {
             // 单测不落盘
         }
 
@@ -698,15 +807,165 @@ class AgentTaskQueueManagerTest {
      */
     private static class FakeStringRedisTemplate extends RedisTemplate<String, String> {
 
+        private final Map<String, String> values = new ConcurrentHashMap<>();
         private final List<String> calls = Collections.synchronizedList(new ArrayList<>());
+
+        FakeStringRedisTemplate() {
+        }
+
+        @Override
+        public ValueOperations<String, String> opsForValue() {
+            return new ValueOperations<String, String>() {
+                @Override
+                public void set(String key, String value) {
+                    values.put(key, value);
+                }
+
+                @Override
+                public String get(Object key) {
+                    return values.get(String.valueOf(key));
+                }
+
+                @Override
+                public Boolean setIfAbsent(String key, String value) {
+                    return values.putIfAbsent(key, value) == null;
+                }
+
+                @Override
+                public void set(String key, String value, long timeout, TimeUnit unit) {
+                    set(key, value);
+                }
+
+                @Override
+                public Boolean setIfAbsent(String key, String value, long timeout, TimeUnit unit) {
+                    return setIfAbsent(key, value);
+                }
+
+                @Override
+                public Boolean setIfPresent(String key, String value) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Boolean setIfPresent(String key, String value, long timeout, TimeUnit unit) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public void multiSet(Map<? extends String, ? extends String> map) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Boolean multiSetIfAbsent(Map<? extends String, ? extends String> map) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public String getAndDelete(String key) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public String getAndSet(String key, String value) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public List<String> multiGet(Collection<String> keys) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Long increment(String key) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Long increment(String key, long delta) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Double increment(String key, double delta) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Long decrement(String key) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Long decrement(String key, long delta) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Integer append(String key, String value) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public String get(String key, long start, long end) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public void set(String key, String value, long offset) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Long size(String key) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Boolean setBit(String key, long offset, boolean value) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Boolean getBit(String key, long offset) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public List<Long> bitField(String key, org.springframework.data.redis.connection.BitFieldSubCommands subCommands) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public RedisOperations<String, String> getOperations() {
+                    return FakeStringRedisTemplate.this;
+                }
+            };
+        }
 
         @Override
         @SuppressWarnings("unchecked")
         public <T> T execute(RedisScript<T> script, List<String> keys, Object... args) {
             String body = script.getScriptAsString();
-            String operation = body.contains("'NX'") ? "acquire"
-                    : body.contains("DEL") ? "release" : "renew";
-            calls.add(operation + ":" + keys.get(0));
+            String key = keys.get(0);
+            if (body.contains("'NX'")) {
+                calls.add("acquire:" + key);
+                if (values.containsKey(key)) {
+                    return (T) Long.valueOf(0L);
+                }
+                values.put(key, String.valueOf(args[0]));
+                return (T) Long.valueOf(1L);
+            }
+            if (body.contains("DEL")) {
+                calls.add("release:" + key);
+                String holder = values.get(key);
+                if (holder != null && holder.equals(String.valueOf(args[0]))) {
+                    values.remove(key);
+                    return (T) Long.valueOf(1L);
+                }
+                return (T) Long.valueOf(0L);
+            }
+            calls.add("renew:" + key);
             return (T) Long.valueOf(1L);
         }
 

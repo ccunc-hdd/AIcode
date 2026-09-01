@@ -1,21 +1,27 @@
 package com.huidiandian.ai.service.agent.helper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.lowcode.helper.RequirementWhitelistSnapshotHelper;
+import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageRegistry;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.mapper.SysLcDataServiceMapper;
 import com.huidiandian.lowcode.mapper.SysLcPageRegistryMapper;
 import com.huidiandian.lowcode.mapper.SysLcPageSourceMapper;
 import com.huidiandian.lowcode.service.ISysLcModelService;
@@ -38,6 +44,11 @@ class AgentPromptMetadataHelperTest {
         setField(helper, "pageRegistryMapper", stubRegistryMapper());
         setField(helper, "modelService", stubModelService());
         setField(helper, "categoryTreeMapper", stubCategoryTreeMapper());
+        setField(helper, "dataServiceMapper", stubDataServiceMapper());
+        RequirementWhitelistSnapshotHelper snapshotHelper = new RequirementWhitelistSnapshotHelper();
+        setField(snapshotHelper, "modelService", stubModelService());
+        setField(snapshotHelper, "categoryTreeMapper", stubCategoryTreeMapper());
+        setField(helper, "whitelistSnapshotHelper", snapshotHelper);
     }
 
     @AfterEach
@@ -53,11 +64,30 @@ class AgentPromptMetadataHelperTest {
     }
 
     @Test
+    void onlineWriteSplitsMetadataBlock() {
+        AgentPromptMetadataHelper.Enrichment result = helper.enrich(
+                AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, "cfuqr1", 99L, "demo_0", "需求：列表页");
+        assertTrue(result.prompt().contains("【元数据已注入"));
+        assertTrue(result.basePrompt().contains("需求：列表页"));
+        assertFalse(result.basePrompt().contains("【元数据已注入"));
+        assertNotNull(result.metadataBlock());
+        assertTrue(result.metadataBlock().contains("tables:"));
+    }
+
+    @Test
     void onlineWriteInjectsWhitelistAndSkipsRepeat() {
         AgentPromptMetadataHelper.Enrichment first = helper.enrich(
                 AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, "cfuqr1", 99L, "demo_0", "需求：列表页");
         assertTrue(first.prompt().contains("【元数据已注入"));
         assertTrue(first.prompt().contains("以本清单为字段白名单"));
+        assertTrue(first.prompt().contains("【环境已就绪"));
+        assertTrue(first.prompt().contains("target_db=db_cfuqr1"));
+        assertTrue(first.prompt().contains("X-App-Id: cfuqr1"));
+        assertTrue(first.prompt().contains("【全量重写】"));
+        assertTrue(first.prompt().contains("【G2 零查库】"));
+        assertTrue(first.prompt().contains("编写阶段禁止一切 mysql"));
+        assertTrue(first.prompt().contains("data_services:"));
+        assertTrue(first.prompt().contains("api_stats_demo_0"));
         assertTrue(first.prompt().contains("page_id=99"));
         assertTrue(first.prompt().contains("lc_demo"));
         assertTrue(first.prompt().contains("title(标题)"));
@@ -72,6 +102,7 @@ class AgentPromptMetadataHelperTest {
         assertTrue(first.prompt().contains("data_list=/dynamic/lc_demo/demo_list"));
         assertTrue(first.prompt().contains("default_list=/dynamic/lc_demo/list"));
         assertEquals("123", first.pageCategory());
+        assertEquals(null, first.vueSource());
 
         AgentPromptMetadataHelper.Enrichment second = helper.enrich(
                 AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, "cfuqr1", 99L, "demo_0", first.prompt());
@@ -129,12 +160,79 @@ class AgentPromptMetadataHelperTest {
     }
 
     @Test
+    void resolveTargetDbUsesMainOrTenantPattern() {
+        assertEquals("base-ry", AgentPromptMetadataHelper.resolveTargetDb(null));
+        assertEquals("base-ry", AgentPromptMetadataHelper.resolveTargetDb("main"));
+        assertEquals("db_nlqp2t", AgentPromptMetadataHelper.resolveTargetDb("nlqp2t"));
+    }
+
+    @Test
+    void incidentalMetadataMarkerDoesNotSkipEnrich() {
+        String cliPrompt = "【零查库】直接按 `.agent/metadata-injected.md` 白名单写 Vue 与 dataServiceSql。\n需求：门户";
+        AgentPromptMetadataHelper.Enrichment result = helper.enrich(
+                AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC, "cfuqr1", 99L, "demo_0", cliPrompt);
+        assertFalse(AgentPromptMetadataHelper.hasPlatformInjectedMetadata(cliPrompt));
+        assertNotNull(result.metadataBlock());
+        assertTrue(result.metadataBlock().contains("【元数据已注入 —"));
+        assertTrue(result.metadataBlock().contains("tables:"));
+        assertTrue(result.metadataBlock().contains("【G2 零查库】"));
+        assertTrue(result.metadataBlock().contains("【增量改造】"));
+        assertNotNull(result.vueSource());
+        assertTrue(result.vueSource().contains("<template"));
+    }
+
+    @Test
+    void staticToDynamicRejectsMissingVueSource() throws Exception {
+        SysLcPageSource page = litePage();
+        page.setVueSource("");
+        setField(helper, "pageSourceMapper", stubPageSourceMapper(page));
+        com.huidiandian.common.exception.ServiceException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                com.huidiandian.common.exception.ServiceException.class,
+                () -> helper.enrich(AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC,
+                        "cfuqr1", 99L, "demo_0", "需求：门户"));
+        assertTrue(ex.getMessage().contains("vue_source"));
+        assertTrue(ex.getMessage().contains("一键编写"));
+    }
+
+    @Test
+    void repeatEnrichReloadsVueSourceForStaticToDynamic() {
+        AgentPromptMetadataHelper.Enrichment first = helper.enrich(
+                AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC, "cfuqr1", 99L, "demo_0", "需求：门户");
+        AgentPromptMetadataHelper.Enrichment second = helper.enrich(
+                AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC, "cfuqr1", 99L, "demo_0", first.prompt());
+        assertNotNull(second.vueSource());
+        assertTrue(second.vueSource().contains("<template"));
+    }
+
+    @Test
     void truncateWarnsMustRequeryColumns() {
         String truncated = AgentPromptMetadataHelper.truncate("abcdefghij", 5);
         assertTrue(truncated.startsWith("abcde"));
-        assertTrue(truncated.contains("被截断的表必须补查 sys_lc_model_column"));
+        assertTrue(truncated.contains("G4 干跑失败后再针对失败项补查"));
         assertTrue(truncated.contains("禁止臆造列名"));
         assertEquals("short", AgentPromptMetadataHelper.truncate("short", 100));
+    }
+
+    @Test
+    void parseTablesFromPromptExtractsDataTablesAndRoutes() {
+        String prompt = """
+                相关数据表：lc_kc、lc_pxb
+                页面链接说明：课程管理按钮→/dynamic/lc_kc/list；消息表 sys_message、sys_message_recipient
+                相关数据表：sys_message、sys_message_recipient
+                """;
+        Set<String> tables = AgentPromptMetadataHelper.parseTablesFromPrompt(prompt);
+        assertTrue(tables.contains("lc_kc"));
+        assertTrue(tables.contains("lc_pxb"));
+        assertTrue(tables.contains("sys_message"));
+        assertTrue(tables.contains("sys_message_recipient"));
+    }
+
+    @Test
+    void parseTablesFromPromptIgnoresFormAndListSegments() {
+        Set<String> tables = AgentPromptMetadataHelper.parseTablesFromPrompt(
+                "→/dynamic/lc_kc/form；→/dynamic/lc_kc/list");
+        assertTrue(tables.contains("lc_kc"));
+        assertEquals(1, tables.size());
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {
@@ -181,6 +279,26 @@ class AgentPromptMetadataHelperTest {
                         return page;
                     }
                     return 0;
+                });
+    }
+
+    private static SysLcDataServiceMapper stubDataServiceMapper() {
+        SysLcDataService service = new SysLcDataService();
+        service.setCode("api_stats_demo_0");
+        service.setName("演示统计");
+        service.setType("2");
+        service.setCustomSql("SELECT 1");
+        return (SysLcDataServiceMapper) Proxy.newProxyInstance(
+                SysLcDataServiceMapper.class.getClassLoader(),
+                new Class<?>[] {SysLcDataServiceMapper.class},
+                (proxy, method, args) -> {
+                    if ("selectSysLcDataServiceList".equals(method.getName())) {
+                        return List.of(service);
+                    }
+                    if (method.getReturnType() == int.class) {
+                        return 0;
+                    }
+                    return null;
                 });
     }
 

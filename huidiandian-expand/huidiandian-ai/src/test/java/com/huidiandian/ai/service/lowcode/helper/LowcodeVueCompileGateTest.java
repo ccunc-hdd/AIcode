@@ -29,6 +29,35 @@ class LowcodeVueCompileGateTest {
       """;
 
   @Test
+  void detectUnterminatedStringLiterals_flagsMultilineSingleQuote() {
+    String script = """
+        function finishDemo() {
+          ElMessageBox.alert(
+            '本次 AI 托管操作已完成：
+        · 快捷入口 6 项
+        · AI 按钮 7 个',
+            '提示'
+          )
+        }
+        """;
+    String error = LowcodeVueTextUtil.detectUnterminatedStringLiterals(script);
+    assertNotNull(error);
+    assertTrue(error.contains("未闭合"));
+  }
+
+  @Test
+  void detectUnterminatedStringLiterals_allowsTemplateLiteralMultiline() {
+    String script = """
+        ElMessageBox.alert(
+          `本次 AI 托管操作已完成：
+        · 快捷入口 6 项`,
+          '提示'
+        )
+        """;
+    assertNull(LowcodeVueTextUtil.detectUnterminatedStringLiterals(script));
+  }
+
+  @Test
   void mergeImportLines_mergesDuplicateModules() {
     List<String> merged = LowcodeVueTextUtil.mergeImportLines(Arrays.asList(DUPLICATE_IMPORTS.split("\n")));
     String joined = String.join("\n", merged);

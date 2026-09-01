@@ -223,6 +223,10 @@ public class LowcodeVueCodeValidator {
         }
 
         if (StringUtils.isNotEmpty(scriptBlock)) {
+            String unterminatedStringError = LowcodeVueTextUtil.detectUnterminatedStringLiterals(scriptBlock);
+            if (StringUtils.isNotEmpty(unterminatedStringError)) {
+                return unterminatedStringError;
+            }
             String duplicateImportError = LowcodeVueTextUtil.detectDuplicateModuleImports(scriptBlock);
             if (StringUtils.isNotEmpty(duplicateImportError)) {
                 return duplicateImportError;

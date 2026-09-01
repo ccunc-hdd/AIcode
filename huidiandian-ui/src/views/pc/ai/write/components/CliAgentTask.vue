@@ -16,6 +16,9 @@
     <el-button v-if="!running && recoverable" type="warning" plain icon="Refresh" @click="handleRecover">
       恢复上次任务
     </el-button>
+    <el-button v-if="!running && recoverable" type="danger" plain icon="Delete" @click="handleAbandonStaleTask">
+      放弃卡住任务
+    </el-button>
     <el-button v-if="running" type="danger" plain icon="CircleCloseFilled" @click="handleStopSubscribe">
       断开日志
     </el-button>
@@ -39,6 +42,22 @@
             <span class="cli-meta-label">需求来源</span>
             <span class="cli-meta-value">{{ requirementSourceText }}</span>
           </div>
+        </div>
+
+        <div
+          v-if="showUsageHelp"
+          class="cli-usage-help-banner"
+          role="button"
+          tabindex="0"
+          @click="openUsageHelp"
+          @keyup.enter="openUsageHelp"
+        >
+          <el-icon class="cli-usage-help-banner__icon"><QuestionFilled /></el-icon>
+          <div class="cli-usage-help-banner__text">
+            <strong>使用帮助：AI页面功能开发</strong>
+            <span>任务失败处理、页面链接、业务规则、条件判断、工作流与消息发送等说明</span>
+          </div>
+          <el-button type="warning" round @click.stop="openUsageHelp">查看帮助</el-button>
         </div>
 
         <div v-if="requiresOptimizeInput" class="cli-optimize-box">
@@ -168,11 +187,43 @@
               <el-button :disabled="!followupEnabled" type="primary" @click="sendFollowup">继续修改</el-button>
             </template>
           </el-input>
+          <el-button
+            v-if="showUsageHelp"
+            class="cli-usage-help-btn"
+            type="warning"
+            :icon="QuestionFilled"
+            @click="openUsageHelp"
+          >
+            使用帮助
+          </el-button>
         </div>
       </div>
 
+      <el-dialog
+        v-model="helpDialogOpen"
+        title="使用帮助：AI页面功能开发"
+        width="720px"
+        append-to-body
+        @open="loadUsageHelp"
+      >
+        <div v-loading="helpLoading" class="cli-help-body markdown-body" v-html="usageHelpHtml" />
+        <template #footer>
+          <el-button type="primary" @click="helpDialogOpen = false">知道了</el-button>
+        </template>
+      </el-dialog>
+
       <template #footer>
         <div class="dialog-footer">
+          <el-button
+            v-if="showUsageHelp && !started"
+            class="cli-usage-help-btn cli-usage-help-btn--footer"
+            type="warning"
+            plain
+            :icon="QuestionFilled"
+            @click="openUsageHelp"
+          >
+            使用帮助
+          </el-button>
           <el-button v-if="!started" type="primary" icon="VideoPlay" @click="handleStartExecute">
             {{ requiresOptimizeInput ? '开始优化' : '开始执行' }}
           </el-button>
@@ -190,7 +241,9 @@
 import { ref, computed, nextTick, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, QuestionFilled, View } from '@element-plus/icons-vue'
+import { marked } from 'marked'
 import { savePageSource, publishPageVersion } from '@/api/lowCode/dynamicPage'
+import { getPrompt } from '@/api/ai/prompt'
 import {
   submitAgentTask,
   followupAgentTask,
@@ -207,15 +260,20 @@ import {
  * 组件边界、STAGE 协议、续轮先读库），后端只做校验、留痕与调度。
  *
  * 流程：选择技能后直接执行 → 保存页面 → submit → SSE(log/progress/question/heartbeat/done)
- *      → question 交互答复 → done 终态 → 复用 sessionId 追问微调。
+ *      → question 交互答复 → done 终态 → 复用 sessionId 追问微调（一键编写除外，每次均新任务）。
  *
- * @props page 父级页面表单（须含 id/pageCode/terminalType/pageDescription）
+ * @props page 父级页面表单（须含 id/pageCode/terminalType/pageDescription/requirementUnderstanding）
  * @emits success 任务 SUCCESS 后触发，父级可刷新源码/数据服务
  */
 const props = defineProps({
   page: {
     type: Object,
     required: true
+  },
+  /** 静态转动态前拉取库中 vue_source（父级 ensureVueSourceLoaded） */
+  ensureVueSource: {
+    type: Function,
+    default: null
   }
 })
 const emit = defineEmits(['success'])
@@ -224,7 +282,7 @@ const SKILLS = {
   'lowcode-static-to-dynamic': {
     label: 'CLI 静态转动态',
     task: '静态转动态',
-    skillPath: '.claude/skills/lowcode-static-to-dynamic/SKILL.md',
+    skillPath: '.agent/skills/lowcode-static-to-dynamic/SKILL.md',
     supportsComponentCodes: true
   },
   'vue-one-click-write-online': {
@@ -245,13 +303,21 @@ const SKILLS = {
 
 /** 需求说明进入提示词的长度上限，避免整体超出后端 20000 字符限制 */
 const MAX_REQUIREMENT_LENGTH = 8000
+const SNAPSHOT_BEGIN = '===字段白名单快照开始==='
+const SNAPSHOT_END = '===字段白名单快照结束==='
 const MAX_PROMPT_LENGTH = 20000
 const MAX_LOG_LINES = 3000
 const COMPONENT_CODE_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,127}$/
 const ACTIVE_STATUS = ['PENDING', 'RUNNING', 'WAITING_USER_INPUT']
+/** 使用帮助正文见 doc/agent_write_usage_help.md，库表 ai_prompt.id */
+const USAGE_HELP_PROMPT_ID = '351886214099505153'
 
 const running = ref(false)
 const dialogOpen = ref(false)
+const helpDialogOpen = ref(false)
+const helpLoading = ref(false)
+const usageHelpHtml = ref('')
+const usageHelpLoaded = ref(false)
 const started = ref(false)
 const pendingSkill = ref('lowcode-static-to-dynamic')
 const componentCodesInput = ref('')
@@ -285,19 +351,44 @@ const supportsComponentCodes = computed(
 const requiresOptimizeInput = computed(
   () => SKILLS[pendingSkill.value]?.requiresOptimizeInput === true
 )
+const showUsageHelp = computed(() => (
+  pendingSkill.value === 'lowcode-static-to-dynamic'
+  || pendingSkill.value === 'vue-page-optimize-online'
+))
 
 const dialogTitle = computed(() => {
   const label = SKILLS[pendingSkill.value]?.label || 'CLI Agent'
   return started.value ? `${label}` : label
 })
 
-const requirementText = computed(() => String(props.page?.pageDescription || '').trim())
+/** 优先「需求理解拆分」，为空则回退「需求分析」 */
+const requirementText = computed(() => {
+  const understanding = String(props.page?.requirementUnderstanding || '').trim()
+  if (understanding) {
+    return understanding
+  }
+  return String(props.page?.pageDescription || '').trim()
+})
 
-const requirementSourceText = computed(() =>
-  requirementText.value
-    ? `页面需求说明（${requirementText.value.length} 字）`
-    : '未填写需求说明，将以数据库中当前页面源码为准'
-)
+const requirementSourceKind = computed(() => {
+  if (String(props.page?.requirementUnderstanding || '').trim()) {
+    return 'understanding'
+  }
+  if (String(props.page?.pageDescription || '').trim()) {
+    return 'analysis'
+  }
+  return 'none'
+})
+
+const requirementSourceText = computed(() => {
+  if (requirementSourceKind.value === 'understanding') {
+    return `需求理解拆分（${requirementText.value.length} 字）`
+  }
+  if (requirementSourceKind.value === 'analysis') {
+    return `需求分析（${requirementText.value.length} 字，需求理解拆分为空已回退）`
+  }
+  return '未填写需求说明，将以数据库中当前页面源码为准'
+})
 
 const questionOptions = computed(() => {
   const options = currentQuestion.value?.options
@@ -336,17 +427,33 @@ function hasPageVueCode(page) {
   return src.length > 0 && src.includes('<template')
 }
 
+/** 静态转动态：须先加载并确认库中已有 vue_source */
+async function ensureStaticToDynamicReady() {
+  if (props.ensureVueSource) {
+    await props.ensureVueSource()
+  }
+  if (!hasPageVueCode(props.page)) {
+    ElMessage.warning('静态转动态需要库中已有静态页面源码，请先在代码编辑器编写并保存（勿与「CLI 一键编写」混淆）')
+    return false
+  }
+  return true
+}
+
 /**
  * 已有源码时弹出确认；空白页直接放行。
  * @returns {Promise<boolean>} 是否继续执行
  */
-async function confirmIfPageHasCode() {
+async function confirmIfPageHasCode(skillCode) {
   if (!hasPageVueCode(props.page)) {
     return true
   }
+  const isFullRewrite = skillCode === 'vue-one-click-write-online'
+  const message = isFullRewrite
+    ? '当前页面已有源码，继续执行将按需求全量重写并覆盖落库。是否继续？'
+    : '当前页面已有源码，继续执行将由 AI 在现有代码基础上修改并落库。是否继续？'
   try {
     await ElMessageBox.confirm(
-      '当前页面已有源码，继续执行将由 AI 在现有代码基础上修改并落库。是否继续？',
+      message,
       '提示',
       {
         type: 'warning',
@@ -363,6 +470,9 @@ async function confirmIfPageHasCode() {
 
 /** 按是否已有源码注入提示（不区分第几轮） */
 function buildExistingCodeHint(skillCode, page) {
+  if (skillCode === 'vue-one-click-write-online') {
+    return '【全量重写】每次一键编写均按需求从零编写 Vue 并覆盖 vue_path；禁止读取或参考库中/工作区旧 vue_source。'
+  }
   if (hasPageVueCode(page)) {
     let tip = '【已有源码】当前页面已有 vue_source，请基于现有实现做最小必要修改，禁止整页推倒重写。'
     if (skillCode === 'lowcode-static-to-dynamic') {
@@ -371,6 +481,10 @@ function buildExistingCodeHint(skillCode, page) {
       tip += '按【本次优化需求】增量修改，保持已有数据服务与页面结构稳定。'
     }
     return tip
+  }
+  if (skillCode === 'lowcode-static-to-dynamic') {
+    return '【前置缺失】静态转动态须库中已有静态页 vue_source（含 Mock/硬编码）；请先在代码编辑器保存静态页后再执行。'
+      + '与「CLI 一键编写」无关：一键编写为全量重写，不能替代本任务。'
   }
   return '【空白页面】当前页面源码为空，可按需求直接生成并落盘。'
 }
@@ -395,6 +509,128 @@ function clearRecoverRecord() {
     sessionStorage.removeItem(recoverKey())
   }
   recoverable.value = null
+}
+
+function parseBlockingTaskId(message) {
+  const matched = String(message || '').match(/blockingTaskId=([0-9a-f-]{36})/i)
+  return matched ? matched[1] : ''
+}
+
+function loadRecoverRecord() {
+  const raw = sessionStorage.getItem(recoverKey())
+  if (!raw) {
+    return null
+  }
+  try {
+    return JSON.parse(raw)
+  } catch (e) {
+    return null
+  }
+}
+
+/** SSE 断线或页面锁冲突时，若后台任务仍活跃则引导「恢复上次任务」而非误报失败 */
+async function activateRecoverIfTaskStillRunning(taskId, reason) {
+  let record = loadRecoverRecord()
+  const resolvedTaskId = taskId || record?.taskId || ''
+  if (!resolvedTaskId) {
+    return false
+  }
+  const { status } = await pollFinalStatus(resolvedTaskId)
+  const normalized = String(status || 'UNKNOWN').toUpperCase()
+  if (!isUnresolved(normalized)) {
+    if (normalized === 'SUCCESS' || normalized === 'FAILED'
+      || normalized === 'CANCELLED' || normalized === 'TIMEOUT') {
+      clearRecoverRecord()
+    }
+    return false
+  }
+  record = {
+    ...(record || {}),
+    taskId: resolvedTaskId,
+    sessionId: record?.sessionId || currentSessionId.value || '',
+    skillCode: record?.skillCode || pendingSkill.value,
+    optimizeMode: record?.optimizeMode || optimizeMode.value
+  }
+  recoverable.value = record
+  currentTaskId.value = resolvedTaskId
+  currentSessionId.value = record.sessionId || currentSessionId.value
+  pendingSkill.value = record.skillCode || pendingSkill.value
+  if (record.optimizeMode === 'full' || record.optimizeMode === 'light') {
+    optimizeMode.value = record.optimizeMode
+  }
+  started.value = true
+  progressStatus.value = 'warning'
+  statusText.value = reason || '任务仍在后台执行，请点击「恢复上次任务」'
+  addLog(statusText.value, 'warning')
+  ElMessage.warning(statusText.value)
+  return true
+}
+
+async function ensureNoActiveTaskBeforeSubmit() {
+  const record = loadRecoverRecord()
+  if (!record?.taskId) {
+    return true
+  }
+  let statusRes = await getAgentTaskStatus(record.taskId)
+  let normalized = String(statusRes?.data?.status || 'UNKNOWN').toUpperCase()
+  if (!isUnresolved(normalized)) {
+    if (normalized !== 'SUCCESS' || record.skillCode === 'vue-one-click-write-online') {
+      clearRecoverRecord()
+    }
+    return true
+  }
+  if (isTruthyFlag(statusRes?.data?.cancelRequested)) {
+    await tryAbandonStaleTask(record.taskId, false)
+    statusRes = await getAgentTaskStatus(record.taskId)
+    normalized = String(statusRes?.data?.status || 'UNKNOWN').toUpperCase()
+    if (!isUnresolved(normalized)) {
+      clearRecoverRecord()
+      return true
+    }
+  }
+  await activateRecoverIfTaskStillRunning(
+    record.taskId,
+    '检测到未完成的 CLI 任务，请先点击「恢复上次任务」重连日志，或点「放弃卡住任务」后再提交'
+  )
+  running.value = false
+  return false
+}
+
+function isTruthyFlag(value) {
+  return value === true || value === 'true' || value === '1'
+}
+
+/** 取消并收口 Redis 中无执行实例的孤儿任务（如后端重启后） */
+async function tryAbandonStaleTask(taskId, showToast = true) {
+  const resolvedTaskId = taskId || loadRecoverRecord()?.taskId || recoverable.value?.taskId
+  if (!resolvedTaskId) {
+    return false
+  }
+  try {
+    await cancelAgentTask(resolvedTaskId)
+  } catch (e) {
+    // 任务可能已被服务端收口
+  }
+  const { status } = await pollFinalStatus(resolvedTaskId)
+  const normalized = String(status || 'UNKNOWN').toUpperCase()
+  if (!isUnresolved(normalized)) {
+    clearRecoverRecord()
+    recoverable.value = null
+    currentTaskId.value = ''
+    running.value = false
+    if (showToast) {
+      ElMessage.success('已放弃卡住的任务，可以重新提交')
+    }
+    return true
+  }
+  if (showToast) {
+    ElMessage.warning('任务仍无法释放，请稍候再试')
+  }
+  return false
+}
+
+async function handleAbandonStaleTask() {
+  await tryAbandonStaleTask(null, true)
 }
 
 function addLog(text, type = 'info') {
@@ -436,6 +672,17 @@ function parseComponentCodes() {
   return { codes, invalid }
 }
 
+function stripSnapshot(text) {
+  if (!text) {
+    return ''
+  }
+  const begin = text.indexOf(SNAPSHOT_BEGIN)
+  if (begin < 0) {
+    return text
+  }
+  return text.slice(0, begin).trimEnd()
+}
+
 /**
  * 按方案第六章模板组装提示词：门禁声明缺一项，Agent 就会卡在 skill 的 [STOP] 上空转。
  * 数据库名、需求说明等业务值只使用平台真实提供的数据，缺失时如实声明，不构造占位值。
@@ -447,7 +694,8 @@ function buildPrompt(skillCode, componentCodes) {
   const page = props.page || {}
   const skill = SKILLS[skillCode] || {}
   const requirement = requirementText.value
-  const truncated = requirement.length > MAX_REQUIREMENT_LENGTH
+  const humanRequirement = stripSnapshot(requirement)
+  const truncated = humanRequirement.length > MAX_REQUIREMENT_LENGTH
   const platformPersist = skillCode === 'vue-one-click-write-online'
     || skillCode === 'vue-page-optimize-online'
     || skillCode === 'lowcode-static-to-dynamic'
@@ -460,16 +708,25 @@ function buildPrompt(skillCode, componentCodes) {
     `【G1 已通过】按提示词切换到目标子系统 app_key=${appKey.value}，其数据库由平台按子系统路由并已确认；`
       + '禁止再检测/列出 sys_app 后等待用户文字确认。',
     requirement
-      ? '【G0 需求来源】页面需求说明见下方「需求分析」段落，以此为准；禁止读取 pageList.md。'
+      ? (requirementSourceKind.value === 'understanding'
+        ? '【G0 需求来源】页面需求说明见下方「需求理解拆分」段落，以此为准；禁止读取 pageList.md。'
+        : '【G0 需求来源】页面需求说明见下方「需求分析」段落（需求理解拆分为空已回退），以此为准；禁止读取 pageList.md。')
       : '【G0 需求来源】平台未提供页面需求说明，以数据库中该页面当前 sys_lc_page_source.vue_source '
         + '的静态结构为需求来源；禁止读取 pageList.md。',
     '【G5 降级】容器内无浏览器，改用 curl 带 X-App-Id 验证数据服务接口返回正确即视为通过。',
     '【快速模式】禁止生成 lowCodeComponents 思路文档；禁止新建页样式优化重写；禁止在 SQL 中写 vue_source UPDATE（只落盘 .vue，由平台后处理）。',
-    '【元数据】提示词末尾若有【元数据已注入】，表/字段/路由以该块为准，禁止再查库核对；仅缺表或缺字段时才允许补查一次。细则按需 Read SKILL-reference.md，不要通读。',
+    '【零查库】编写阶段（G2/G3/落盘 .vue）禁止一切 mysql 探查（含 SHOW DATABASES、枚举表、核对白名单、读取 custom_sql）；'
+      + '直接按 `.agent/metadata-injected.md` 白名单写 Vue 与 dataServiceSql。'
+      + '仅当 ① G4 custom_sql 干跑报 Unknown column/语法错，或 ② 平台回灌校验失败时，才允许针对失败项补查字段，禁止探路查库。',
+    '【元数据】`.agent/metadata-injected.md` 为字段/路由/环境/数据服务权威来源（与 task-prompt 一并 Read）；细则按需 Read SKILL-reference.md，不要通读。',
     platformPersist
-      ? '【G4 平台落库】有自定义数据服务时生成幂等的 dataServiceSql/' + (page.pageCode || '') + '.sql（仅 INSERT/DELETE 数据服务，禁止 vue_source UPDATE）；'
-        + '必须落盘 Vue 到 huidiandian-ui/src/views/pc/dynamic/；无需自行连库，平台收尾时从 .vue 回写 vue_source 并执行 SQL。'
-        + '禁止只改提示词不落盘 Vue。'
+      ? (skillCode === 'lowcode-static-to-dynamic'
+        ? '【G4 平台落库】有自定义数据服务时生成幂等的 dataServiceSql/' + (page.pageCode || '') + '.sql（仅 INSERT/DELETE 数据服务，禁止 vue_source UPDATE）；'
+          + '必须覆盖写回 metadata vue_path（由 vue_source 种子生成，非仓库既有文件）；平台收尾从 vue_path 回写 vue_source 并执行 SQL。'
+          + '禁止只改提示词不落盘 vue_path。'
+        : '【G4 平台落库】有自定义数据服务时生成幂等的 dataServiceSql/' + (page.pageCode || '') + '.sql（仅 INSERT/DELETE 数据服务，禁止 vue_source UPDATE）；'
+          + '必须落盘 Vue 到 huidiandian-ui/src/views/pc/dynamic/；无需自行连库，平台收尾时从 .vue 回写 vue_source 并执行 SQL。'
+          + '禁止只改提示词不落盘 Vue。')
       : '【G4 Agent 落库】按 skill 要求自行完成 SQL 落库；平台仅负责收尾清理缓存。',
     '【缓存清理】容器内无 redis-cli，落库后无需自行清缓存，由平台在任务收尾时统一清理。',
     `【数据服务归属】所有 sys_lc_data_service 记录的 page_id 必须为 ${page.id || ''}，禁止占位符。`,
@@ -477,17 +734,22 @@ function buildPrompt(skillCode, componentCodes) {
     componentCodes.length
       ? `【组件边界】只允许新增或修改平台预声明的组件编码：${componentCodes.join(', ')}；不得临时生成范围外编码。`
       : '【组件边界】本轮未预声明任何组件编码，禁止新增自定义组件；确有必要时先用 ask_user.py 征求确认。',
-    '【续轮一致性】任务工作区每轮重建；每轮开始先从 sys_lc_page_source.vue_source 和关联数据服务重读当前状态，'
-      + '数据库内容优先于会话中记忆的旧代码。',
+    skillCode === 'vue-one-click-write-online'
+      ? '【续轮一致性】任务工作区每轮重建；一键编写为全量重写，禁止读取 sys_lc_page_source.vue_source；数据服务以提示词 data_services 为准。'
+      : '【续轮一致性】任务工作区每轮重建；每轮开始平台从库 vue_source 重新种子 vue_path，'
+        + '并据关联数据服务重读当前状态，数据库内容优先于会话中记忆的旧代码。',
     '【远程编译 import 约束】vue_source 发布经 lowcode-build-service 联邦编译；只允许 import vue/vue-router/echarts/element-plus/@element-plus/icons-vue 与 @/utils/request；'
       + '禁止 @/api/*、@/store/*（会被注释导致 xxx is not defined）；获取当前用户用 request({ url: "/getInfo", method: "get" })，'
       + '禁止 import { getInfo } from "@/api/login"；模型权限用 request({ url: "/lowCode/modelRole/currentUserInfo/" + modelId, method: "get" })。'
+      + 'Script 禁止用单/双引号跨行写多行文案（会触发 Unterminated string constant）；ElMessageBox.alert 等多行提示须用反引号 ` 模板字符串或 \\n。'
       + '落盘前自检：vue_source 中不得出现 from \'@/api/ 或 from \'@/store/。',
     skillCode === 'vue-page-optimize-online'
       ? '【优化任务】基于当前页面现状做增量优化；禁止抛弃现有实现后整页重写。'
       : skillCode === 'lowcode-static-to-dynamic'
-        ? '【静态转动态任务】将硬编码/Mock 改为数据服务动态获取；平台落库，禁止自行执行 INSERT/UPDATE sys_lc_data_service。'
-        : '【编写任务】按需求完成页面 Vue 与必要的数据服务。',
+        ? '【静态转动态任务】输入仅为库 vue_source（仓库无本页 .vue）；平台已种子写入 metadata vue_path，须 Read vue_path 后增量改 Mock→动态；禁止整页重写、禁止 find 仓库找页；平台落库，禁止自行执行 INSERT/UPDATE sys_lc_data_service。'
+        : skillCode === 'vue-one-click-write-online'
+          ? '【编写任务】全量重写：按需求从零完成 Vue 与必要的数据服务，直接落盘 vue_path。'
+          : '【编写任务】按需求完成页面 Vue 与必要的数据服务。',
     buildExistingCodeHint(skillCode, page),
     '【失败自愈】若平台回灌校验/落库错误，按错误最小修改 Vue 与 dataServiceSql 后结束本轮；JOIN sys_category_tree 必须带 category_type。',
     '【进度协议】开始扫描、构建数据服务、编写视图、落库验证时，分别单独输出',
@@ -500,9 +762,10 @@ function buildPrompt(skillCode, componentCodes) {
       + '--type select --options \'["选项A","选项B"]\'；type 可选 select / multi_select / confirm / text。'
   ]
   if (requirement) {
-    lines.push('', '【需求分析】', truncated ? requirement.slice(0, MAX_REQUIREMENT_LENGTH) : requirement)
+    const reqTitle = requirementSourceKind.value === 'understanding' ? '【需求理解拆分】' : '【需求分析】'
+    lines.push('', reqTitle, truncated ? humanRequirement.slice(0, MAX_REQUIREMENT_LENGTH) : humanRequirement)
     if (truncated) {
-      lines.push('（需求说明过长已截断，完整内容以平台页面需求分析为准）')
+      lines.push('（需求正文过长已截断；字段白名单见 .agent/metadata-injected.md）')
     }
   }
   if (skillCode === 'vue-page-optimize-online') {
@@ -551,20 +814,30 @@ function buildFollowupMessage(message) {
   }
   return [
     message,
-    '【续轮工作区说明】本轮工作区已重置，若需修改现有代码，请先查询 sys_lc_page_source 获取当前最新 '
-      + 'vue_source 并落盘到对应目录后，再进行微调修改与落库。',
+    pendingSkill.value === 'vue-one-click-write-online'
+      ? '【续轮工作区说明】工作区已重置；全量重写，禁止查询 sys_lc_page_source.vue_source，按本条追问从零编写并落盘。'
+      : '【续轮工作区说明】本轮工作区已重置，若需修改现有代码，请先查询 sys_lc_page_source 获取当前最新 '
+        + 'vue_source 并落盘到对应目录后，再进行微调修改与落库。',
     `【单页边界】本轮只能处理页面 ${props.page?.pageCode || ''}，禁止批量修改其他页面。`,
     '【进度协议】仅输出 [[STAGE:2/6]] 至 [[STAGE:5/6]]，禁止跳步或回退。'
   ].join('\n')
 }
 
 function buildPreviewFixMessage(errorMessage) {
-  return [
+  const err = String(errorMessage || '未获取到具体错误信息')
+  const lines = [
     '预览测试版编译失败，请直接修复这个 bug。',
     '【修复目标】先读取当前最新页面源码与相关数据服务，再修复导致测试版编译失败的问题，完成后重新落盘。',
     '【编译报错】',
-    String(errorMessage || '未获取到具体错误信息')
-  ].join('\n')
+    err
+  ]
+  if (/Unterminated string constant/i.test(err)) {
+    lines.push(
+      '【修复提示】禁止用单引号/双引号跨行写 ElMessageBox.alert 等多行文案；'
+        + '请改为反引号模板字符串（`行1\\n行2`）或在同一行内使用 \\n。'
+    )
+  }
+  return lines.join('\n')
 }
 
 function clearQuestionTimer() {
@@ -630,8 +903,13 @@ function handleCommand(command) {
  * 有源码时先只弹确认框；确认后再打开 CLI 面板。空白页直接打开并执行。
  */
 async function beginSkill(command) {
+  if (command === 'lowcode-static-to-dynamic') {
+    if (!(await ensureStaticToDynamicReady())) {
+      return
+    }
+  }
   if (command === 'vue-page-optimize-online') {
-    if (!(await confirmIfPageHasCode())) {
+    if (!(await confirmIfPageHasCode(command))) {
       return
     }
     pendingSkill.value = command
@@ -648,9 +926,10 @@ async function beginSkill(command) {
     return
   }
   const prevSkillCode = pendingSkill.value
-  // 已成功建立会话后，重复打开面板/再次选择同一技能时应复用 sessionId，
-  // 否则会再次触发一键编写（重复提交任务）
-  const shouldReuseSuccessSession = command === prevSkillCode
+  // 已成功建立会话后，重复打开面板/再次选择同一技能时可复用 sessionId 追问微调。
+  // 一键编写每次均为全量重写的新任务，不复用成功会话。
+  const shouldReuseSuccessSession = command !== 'vue-one-click-write-online'
+    && command === prevSkillCode
     && !!currentSessionId.value
     && progressStatus.value === 'success'
 
@@ -667,7 +946,7 @@ async function beginSkill(command) {
   }
 
   // 有源码：只先提示；确认后再显示 CLI 面板并执行
-  if (!(await confirmIfPageHasCode())) {
+  if (!(await confirmIfPageHasCode(command))) {
     return
   }
 
@@ -692,10 +971,14 @@ async function handleStartExecute() {
     ElMessage.warning(`组件编码格式非法：${invalid.join(', ')}（须字母开头，仅含字母数字下划线中划线）`)
     return
   }
-  const prompt = buildPrompt(pendingSkill.value, codes)
-  if (prompt.length > MAX_PROMPT_LENGTH) {
-    ElMessage.error(`提示词长度 ${prompt.length} 超过后端 ${MAX_PROMPT_LENGTH} 字符限制，请精简需求说明`)
-    return
+
+  if (pendingSkill.value === 'lowcode-static-to-dynamic') {
+    if (!(await ensureStaticToDynamicReady())) {
+      running.value = false
+      progressStatus.value = 'exception'
+      statusText.value = '缺少页面源码，无法执行静态转动态'
+      return
+    }
   }
 
   // 确认之后再打开/展示面板（避免与确认框叠在一起）
@@ -704,10 +987,20 @@ async function handleStartExecute() {
   running.value = true
   logs.value = []
   resetRunState('正在保存页面并提交 CLI Agent 任务...')
-  addLog(hasPageVueCode(props.page) ? '检测到页面已有源码，将按增量修改执行' : '页面源码为空，将直接生成', 'info')
+  addLog(
+    pendingSkill.value === 'vue-one-click-write-online'
+      ? (hasPageVueCode(props.page) ? '检测到页面已有源码，将按需求全量重写' : '页面源码为空，将直接生成')
+      : pendingSkill.value === 'lowcode-static-to-dynamic'
+        ? '检测到页面已有源码，将按增量改造（Mock→动态）执行'
+        : (hasPageVueCode(props.page) ? '检测到页面已有源码，将按增量修改执行' : '页面源码为空，将直接生成'),
+    'info'
+  )
 
   try {
-    await savePageSource(props.page)
+    const saveRes = await savePageSource(props.page)
+    if (saveRes?.data?.requirementUnderstanding) {
+      props.page.requirementUnderstanding = saveRes.data.requirementUnderstanding
+    }
   } catch (e) {
     running.value = false
     progressStatus.value = 'exception'
@@ -716,12 +1009,25 @@ async function handleStartExecute() {
     ElMessage.error('保存页面失败，无法启动 CLI Agent')
     return
   }
+
+  const prompt = buildPrompt(pendingSkill.value, codes)
+  if (prompt.length > MAX_PROMPT_LENGTH) {
+    running.value = false
+    progressStatus.value = 'exception'
+    statusText.value = '提示词过长'
+    ElMessage.error(`提示词长度 ${prompt.length} 超过后端 ${MAX_PROMPT_LENGTH} 字符限制，请精简需求说明`)
+    return
+  }
   addLog(`skill: ${pendingSkill.value}`, 'info')
   addLog(`页面编码: ${props.page.pageCode}｜子系统: ${appKey.value}`, 'info')
   if (supportsComponentCodes.value) {
     addLog(codes.length ? `预声明组件编码: ${codes.join(', ')}` : '未预声明组件编码（禁止新增组件）', 'info')
   }
   advancePercent(5)
+
+  if (!(await ensureNoActiveTaskBeforeSubmit())) {
+    return
+  }
 
   let taskId = ''
   try {
@@ -743,9 +1049,20 @@ async function handleStartExecute() {
     addLog(`任务已提交: ${taskId}`, 'user')
   } catch (err) {
     running.value = false
+    const errMsg = err.message || String(err)
+    if (errMsg.includes('当前页面正在执行')) {
+      const blockingTaskId = parseBlockingTaskId(errMsg)
+      const recovered = await activateRecoverIfTaskStillRunning(
+        blockingTaskId,
+        '该页面已有 CLI 任务在执行，请点击「恢复上次任务」重连日志'
+      )
+      if (recovered) {
+        return
+      }
+    }
     progressStatus.value = 'exception'
     statusText.value = '任务提交失败'
-    addLog(`任务提交失败: ${err.message || err}`, 'error')
+    addLog(`任务提交失败: ${errMsg}`, 'error')
     return
   }
   await subscribe(taskId)
@@ -806,10 +1123,17 @@ async function subscribe(taskId) {
         refreshRecoverable()
       }
     } else {
-      progressStatus.value = 'exception'
-      statusText.value = '事件流中断'
-      addLog(`事件流中断: ${err.message || err}`, 'error')
-      ElMessage.error(err.message || 'CLI Agent 事件流中断')
+      const errMsg = err.message || String(err)
+      const recovered = await activateRecoverIfTaskStillRunning(
+        taskId,
+        '事件流中断，后台任务可能仍在执行，请点击「恢复上次任务」'
+      )
+      if (!recovered) {
+        progressStatus.value = 'exception'
+        statusText.value = '事件流中断'
+        addLog(`事件流中断: ${errMsg}`, 'error')
+        ElMessage.error(errMsg || 'CLI Agent 事件流中断')
+      }
     }
   } finally {
     running.value = false
@@ -844,11 +1168,16 @@ function applyFinalStatus(status, errorMessage) {
   if (normalized === 'SUCCESS') {
     percentage.value = 100
     progressStatus.value = 'success'
-    statusText.value = '任务完成，可继续追问微调'
+    const isOneClickWrite = pendingSkill.value === 'vue-one-click-write-online'
+    statusText.value = isOneClickWrite ? '一键编写完成' : '任务完成，可继续追问微调'
     addLog('CLI Agent 任务成功（页面源码与数据服务已落库）', 'user')
-    ElMessage.success('CLI Agent 任务完成，可继续追问微调')
-    // 保留恢复记录（taskId/sessionId），以便你关闭面板后可直接继续追问微调
-    recoverable.value = null
+    ElMessage.success(isOneClickWrite ? '一键编写完成' : 'CLI Agent 任务完成，可继续追问微调')
+    // 一键编写每次为新任务，不保留恢复记录；其它技能保留以便关闭面板后继续追问
+    if (isOneClickWrite) {
+      clearRecoverRecord()
+    } else {
+      recoverable.value = null
+    }
     emit('success')
     return
   }
@@ -1005,6 +1334,7 @@ async function handleCancelTask() {
     await cancelAgentTask(currentTaskId.value)
     addLog('[系统] 已请求取消任务，等待后端终止容器并补偿回写', 'warning')
     statusText.value = '已请求取消任务...'
+    await tryAbandonStaleTask(currentTaskId.value, false)
   } catch (err) {
     addLog(`取消任务失败: ${err.message || err}`, 'error')
   } finally {
@@ -1078,8 +1408,12 @@ async function refreshRecoverable() {
     return
   }
 
-  // SUCCESS 时不要清空恢复记录：允许你重新打开面板后复用 sessionId 继续追问微调
+  // SUCCESS 时：一键编写不恢复（每次为新任务）；其它技能保留 session 以便继续追问微调
   if (normalized === 'SUCCESS') {
+    if (record.skillCode === 'vue-one-click-write-online') {
+      clearRecoverRecord()
+      return
+    }
     pendingSkill.value = record.skillCode || pendingSkill.value
     currentTaskId.value = record.taskId
     currentSessionId.value = record.sessionId || ''
@@ -1094,6 +1428,32 @@ async function refreshRecoverable() {
   }
 
   clearRecoverRecord()
+}
+
+function openUsageHelp() {
+  helpDialogOpen.value = true
+}
+
+async function loadUsageHelp() {
+  if (usageHelpLoaded.value || helpLoading.value) {
+    return
+  }
+  helpLoading.value = true
+  try {
+    const response = await getPrompt(USAGE_HELP_PROMPT_ID)
+    const content = response?.data?.content
+    if (!content) {
+      usageHelpHtml.value = '<p>使用帮助内容暂未配置，请联系管理员。</p>'
+      return
+    }
+    usageHelpHtml.value = marked.parse(content)
+    usageHelpLoaded.value = true
+  } catch (error) {
+    usageHelpHtml.value = '<p>使用帮助加载失败，请稍后重试。</p>'
+    console.error('loadUsageHelp failed', error)
+  } finally {
+    helpLoading.value = false
+  }
 }
 
 onMounted(refreshRecoverable)
@@ -1113,6 +1473,67 @@ onBeforeUnmount(() => {
 
 .cli-start-box {
   padding: 2px 0 4px;
+}
+
+.cli-usage-help-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid #f5dab1;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #fdf6ec 0%, #fff9f0 100%);
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.cli-usage-help-banner:hover,
+.cli-usage-help-banner:focus-visible {
+  border-color: #e6a23c;
+  box-shadow: 0 2px 10px rgba(230, 162, 60, 0.22);
+  outline: none;
+}
+
+.cli-usage-help-banner__icon {
+  flex: none;
+  font-size: 22px;
+  color: #e6a23c;
+}
+
+.cli-usage-help-banner__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cli-usage-help-banner__text strong {
+  font-size: 14px;
+  color: #303133;
+}
+
+.cli-usage-help-banner__text span {
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.5;
+}
+
+.cli-usage-help-btn {
+  flex: none;
+  font-weight: 600;
+}
+
+.cli-usage-help-btn--footer {
+  margin-right: auto;
+}
+
+.dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 .cli-meta {
@@ -1337,8 +1758,64 @@ onBeforeUnmount(() => {
 .cli-followup-box {
   margin-top: 12px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
   gap: 8px;
+}
+
+.cli-followup-box .el-input {
+  flex: 1;
+}
+
+.cli-help-body {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #303133;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.cli-help-body :deep(h1),
+.cli-help-body :deep(h2),
+.cli-help-body :deep(h3) {
+  margin: 16px 0 8px;
+  line-height: 1.4;
+}
+
+.cli-help-body :deep(h1) {
+  margin-top: 0;
+  font-size: 18px;
+}
+
+.cli-help-body :deep(h2) {
+  font-size: 16px;
+}
+
+.cli-help-body :deep(h3) {
+  font-size: 15px;
+}
+
+.cli-help-body :deep(p),
+.cli-help-body :deep(ul),
+.cli-help-body :deep(ol) {
+  margin: 0 0 10px;
+}
+
+.cli-help-body :deep(ul),
+.cli-help-body :deep(ol) {
+  padding-left: 20px;
+}
+
+.cli-help-body :deep(li) {
+  margin-bottom: 6px;
+}
+
+.cli-help-body :deep(blockquote) {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-left: 3px solid #dcdfe6;
+  background: #f5f7fa;
+  color: #606266;
 }
 
 .cli-quick-tags {

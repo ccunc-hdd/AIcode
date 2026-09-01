@@ -14,6 +14,8 @@ public class SysLcPageSource extends BaseEntity {
     private String terminalType;
     private Long pageCategory;
     private String pageDescription;
+    /** 需求理解拆分（按区块整理后的结构化理解，供一键编写/静态转动态优先使用） */
+    private String requirementUnderstanding;
     /** 自动演示需求扩展 */
     private String autoDemoRequirement;
     /** 自动演示代码开发（Vue 源码） */
@@ -66,6 +68,14 @@ public class SysLcPageSource extends BaseEntity {
 
     public void setPageDescription(String pageDescription) {
         this.pageDescription = pageDescription;
+    }
+
+    public String getRequirementUnderstanding() {
+        return requirementUnderstanding;
+    }
+
+    public void setRequirementUnderstanding(String requirementUnderstanding) {
+        this.requirementUnderstanding = requirementUnderstanding;
     }
 
     public String getAutoDemoRequirement() {
@@ -203,6 +213,7 @@ public class SysLcPageSource extends BaseEntity {
                 ", terminalType='" + terminalType + '\'' +
                 ", pageCategory='" + pageCategory + '\'' +
                 ", pageDescription='" + pageDescription + '\'' +
+                ", requirementUnderstanding='" + requirementUnderstanding + '\'' +
                 ", pageFunctionType=" + pageFunctionType +
                 ", pageType='" + pageType + '\'' +
                 '}';
