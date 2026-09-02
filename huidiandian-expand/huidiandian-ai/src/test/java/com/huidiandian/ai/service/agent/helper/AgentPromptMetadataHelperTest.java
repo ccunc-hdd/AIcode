@@ -444,4 +444,21 @@ class AgentPromptMetadataHelperTest {
                     }
                 });
     }
+
+    @Test
+    void parseSelectedModelIds_readsMarkerLine() {
+        List<Long> ids = AgentPromptMetadataHelper.parseSelectedModelIds(
+                "需求说明\nselected_model_ids: 100, 200\n");
+        assertEquals(List.of(100L, 200L), ids);
+    }
+
+    @Test
+    void dataServiceSqlWriteInjectsMetadataFromModelIds() {
+        AgentPromptMetadataHelper.Enrichment result = helper.enrich(
+                AgentPromptMetadataHelper.SKILL_DATA_SERVICE_SQL_WRITE,
+                "cfuqr1", null, "api_demo_stats", "selected_model_ids: 301\n需求：统计");
+        assertNotNull(result.metadataBlock());
+        assertTrue(result.metadataBlock().contains("service_code=api_demo_stats"));
+        assertTrue(result.metadataBlock().contains("tables:"));
+    }
 }

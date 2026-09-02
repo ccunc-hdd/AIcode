@@ -364,7 +364,7 @@
 
     <!-- 数据服务编辑/详情对话框（v-if 推迟异步组件加载） -->
     <DataServiceDialog v-if="dataServiceOpen" v-model="dataServiceOpen" :title="dataServiceTitle" :data="serviceData" :readonly="isView"
-      :nodeId="form.pageCategory" :moduleId="form.modelId" :templateId="form.id" @success="getAssociatedServices" />
+      :nodeId="form.pageCategory" :moduleId="form.modelId" :templateId="form.id" :pageId="form.id" @success="getAssociatedServices" />
 
     <SmartWriteDataServiceDialog v-if="smartWriteOpen" v-model="smartWriteOpen" :nodeId="form.pageCategory" :moduleId="form.modelId"
       :templateId="form.id" :pageId="form.id" @progress="handleSmartWriteProgress" @success="handleSmartWriteSuccess" />

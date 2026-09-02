@@ -195,10 +195,16 @@
                     <div class="ai-sql-toolbar-left">
                         <el-button class="btn-gen-prompt" @click="handleGeneratePrompt">生成提示词</el-button>
                         <el-button class="btn-ai-rewrite" :loading="aiSqlDialog.rewriting"
-                            @click="handleAiRewriteSql">AI重新编写</el-button>
+                            @click="handleAiRewriteSql">CLI Agent 编写</el-button>
+                        <el-button v-if="agentRecoverTaskId" type="warning" plain
+                            @click="openRecoverAgentTask">恢复 Agent 任务</el-button>
                     </div>
                     <div class="ai-sql-toolbar-right" style="display: flex; align-items: center; gap: 12px;">
-                        <span style="font-size: 13px; color: #f56c6c; margin-right: 8px;">{{ aiSqlDialogStatusText }}</span>
+                        <span style="font-size: 13px; color: #f56c6c; margin-right: 8px;">
+                            {{ aiSqlDialog.rewriting && aiSqlDialog.agentStatusText
+                                ? aiSqlDialog.agentStatusText
+                                : aiSqlDialogStatusText }}
+                        </span>
                         <el-button @click="aiSqlDialog.open = false">取消</el-button>
                         <el-button type="danger" @click="applyAiSql">确认应用</el-button>
                     </div>
@@ -286,7 +292,7 @@
 
                 <div class="ai-sql-content-box">
                     <el-input ref="aiSqlInputRef" v-model="aiSqlDialog.aiSql" type="textarea" :rows="6"
-                        placeholder="AI生成的SQL将显示在这里..." />
+                        placeholder="CLI Agent 生成的 SQL 将显示在这里..." />
                 </div>
                 <div>
                     <el-button type="primary" plain @click="openSqlTestPage">测试</el-button>
@@ -295,6 +301,59 @@
             </div>
 
 
+        </el-dialog>
+
+        <!-- CLI Agent 执行日志弹窗 -->
+        <el-dialog v-model="agentRunDialog.open" title="CLI Agent 编写 SQL" width="820px" append-to-body
+            :close-on-click-modal="false" class="agent-run-dialog" @close="onAgentRunDialogClose">
+            <div class="agent-run-panel">
+                <el-alert v-if="agentRunDialog.phase === 'blocked'" type="warning" show-icon :closable="false"
+                    style="margin-bottom: 10px;"
+                    :title="'任务占用中：' + (agentRunDialog.blockedTaskId || agentRunDialog.taskId)"
+                    description="同一服务编码已有 Agent 任务在执行。可恢复监控查看进度，或取消阻塞任务后重新提交。" />
+                <el-alert v-else-if="agentRunDialog.phase === 'paused'" type="info" show-icon :closable="false"
+                    style="margin-bottom: 10px;"
+                    title="已暂停日志订阅"
+                    description="后台任务可能仍在执行，点击「恢复监控」可重新连接日志。" />
+                <div class="agent-run-meta">
+                    <span>服务编码：<strong>{{ form.code || '-' }}</strong></span>
+                    <span v-if="agentRunDialog.elapsedText" class="agent-run-elapsed">已用时 {{ agentRunDialog.elapsedText }}</span>
+                </div>
+                <el-progress :percentage="agentRunDialog.percentage" :status="agentRunDialog.progressStatus || undefined"
+                    :stroke-width="10" style="margin-bottom: 12px;" />
+                <div class="agent-run-status">{{ agentRunDialog.statusText || '准备中...' }}</div>
+                <div class="agent-run-log-title">执行日志</div>
+                <div ref="agentLogBoxRef" class="agent-run-log-content">
+                    <div v-for="(line, idx) in agentRunDialog.logs" :key="idx" class="agent-log-line">{{ line }}</div>
+                    <div v-if="!agentRunDialog.logs.length" class="agent-log-placeholder">等待日志输出...</div>
+                </div>
+                <div v-if="agentRunDialog.phase === 'success' && agentRunDialog.resultSql" class="agent-run-result">
+                    <div class="agent-run-result-title">生成的 SQL（已同步至编辑区）</div>
+                    <el-input v-model="agentRunDialog.resultSql" type="textarea" :rows="8" readonly />
+                </div>
+            </div>
+            <template #footer>
+                <div class="dialog-footer agent-run-footer">
+                    <template v-if="agentRunDialog.phase === 'blocked' || agentRunDialog.phase === 'paused'">
+                        <el-button type="warning" @click="handleResumeAgentTask">恢复监控</el-button>
+                        <el-button type="danger" plain :loading="agentRunDialog.cancelling"
+                            @click="handleAbandonBlockingTask">
+                            {{ agentRunDialog.phase === 'blocked' ? '取消阻塞任务' : '取消任务' }}
+                        </el-button>
+                        <el-button @click="agentRunDialog.open = false">关闭</el-button>
+                    </template>
+                    <template v-else-if="agentRunDialog.running">
+                        <el-button @click="handleDisconnectAgentLogs">暂停（断开日志）</el-button>
+                        <el-button type="danger" plain :loading="agentRunDialog.cancelling"
+                            @click="handleCancelAgentRun">取消任务</el-button>
+                    </template>
+                    <template v-else>
+                        <el-button type="primary" @click="agentRunDialog.open = false">
+                            {{ agentRunDialog.phase === 'success' ? '完成' : '关闭' }}
+                        </el-button>
+                    </template>
+                </div>
+            </template>
         </el-dialog>
 
         <el-dialog v-model="modulePicker.open" title="选择模块（可多选）" width="820px" append-to-body
@@ -372,13 +431,21 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch, computed, getCurrentInstance, nextTick, onMounted } from 'vue';
+import { ref, reactive, watch, computed, getCurrentInstance, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import request from '@/utils/request';
-import { getToken } from "@/utils/auth";
 import { getDataService, addDataService, updateDataService } from "@/api/lowCode/dataService";
 import { listModelTable, listModelColumnWithParam } from "@/api/lowCode/model";
 import { copyText } from '@/utils/huidiandian';
 import { normalizeAiDataServiceSql } from '@/utils/dataServiceSqlNormalizer';
+import {
+    submitDataServiceSqlAgent,
+    subscribeDataServiceSqlAgentEvents,
+    getDataServiceSqlAgentResult,
+    getDataServiceSqlAgentStatus,
+    cancelDataServiceSqlAgent
+} from '@/api/lowCode/dataServiceAgent';
+
+const TERMINAL_AGENT_STATUS = ['SUCCESS', 'FAILED', 'CANCELLED', 'TIMEOUT'];
 
 const props = defineProps({
     modelValue: Boolean,
@@ -404,6 +471,10 @@ const props = defineProps({
     },
     templateId: {
         type: String,
+        default: ''
+    },
+    pageId: {
+        type: [String, Number],
         default: ''
     }
 });
@@ -471,7 +542,23 @@ const aiSqlDialog = reactive({
     functionType: 'auto',
     queryOutput: 'list',
     listSize: 10,
-    pageSize: 10
+    pageSize: 10,
+    agentStatusText: ''
+});
+
+const agentRunDialog = reactive({
+    open: false,
+    running: false,
+    cancelling: false,
+    logs: [],
+    statusText: '',
+    percentage: 0,
+    progressStatus: '',
+    phase: 'running',
+    resultSql: '',
+    taskId: '',
+    blockedTaskId: '',
+    elapsedText: ''
 });
 
 const allModuleOptions = ref([]);
@@ -483,6 +570,65 @@ function loadAllModules() {
 
 const aiSqlDialogOpened = ref(false);
 const aiSqlInputRef = ref(null);
+const agentLogBoxRef = ref(null);
+
+let aiAgentAbortController = null;
+let agentElapsedTimer = null;
+let agentStatusPollTimer = null;
+let agentRunStartedAt = 0;
+let agentUserStopped = false;
+
+const agentRecoverTaskId = ref('');
+
+function parseBlockingTaskId(message) {
+    const matched = String(message || '').match(/blockingTaskId=([0-9a-f-]{36})/i);
+    return matched ? matched[1] : '';
+}
+
+function agentRecoverKey() {
+    return `ds-sql-agent:${form.value.code || 'unknown'}`;
+}
+
+function saveAgentRecoverRecord() {
+    if (!agentRunDialog.taskId) return;
+    sessionStorage.setItem(agentRecoverKey(), JSON.stringify({ taskId: agentRunDialog.taskId }));
+    agentRecoverTaskId.value = agentRunDialog.taskId;
+}
+
+function openRecoverAgentTask() {
+    agentRunDialog.open = true;
+    if (!agentRunDialog.taskId && agentRecoverTaskId.value) {
+        agentRunDialog.taskId = agentRecoverTaskId.value;
+    }
+    handleResumeAgentTask();
+}
+
+function loadAgentRecoverRecord() {
+    const raw = sessionStorage.getItem(agentRecoverKey());
+    if (!raw) return null;
+    try {
+        return JSON.parse(raw);
+    } catch (e) {
+        return null;
+    }
+}
+
+function clearAgentRecoverRecord() {
+    sessionStorage.removeItem(agentRecoverKey());
+    agentRecoverTaskId.value = '';
+}
+
+function showBlockedAgentState(blockingTaskId, reason) {
+    agentRunDialog.blockedTaskId = blockingTaskId;
+    agentRunDialog.taskId = blockingTaskId;
+    agentRunDialog.phase = 'blocked';
+    agentRunDialog.running = false;
+    agentRunDialog.progressStatus = 'warning';
+    agentRunDialog.statusText = reason || '当前服务编码已有 Agent 任务在执行';
+    aiSqlDialog.rewriting = false;
+    appendAgentLog(`[系统] 页面锁冲突 blockingTaskId=${blockingTaskId}`);
+    appendAgentLog('[系统] 可点击「恢复监控」查看进度，或「取消阻塞任务」后重新提交');
+}
 
 /** 自动滚动到底部 */
 function scrollToBottom() {
@@ -562,7 +708,333 @@ function restoreAiConfig() {
     }
 }
 
-let aiAbortController = null;
+function appendAgentLog(text) {
+    if (!text) return;
+    agentRunDialog.logs.push(text);
+    if (agentRunDialog.logs.length > 500) {
+        agentRunDialog.logs.shift();
+    }
+    nextTick(() => {
+        const box = agentLogBoxRef.value;
+        if (box) {
+            box.scrollTop = box.scrollHeight;
+        }
+    });
+}
+
+function formatElapsed(seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return m > 0 ? `${m}分${String(s).padStart(2, '0')}秒` : `${s}秒`;
+}
+
+function startAgentTimers(taskId) {
+    stopAgentTimers();
+    agentRunStartedAt = Date.now();
+    agentElapsedTimer = setInterval(() => {
+        const sec = Math.floor((Date.now() - agentRunStartedAt) / 1000);
+        agentRunDialog.elapsedText = formatElapsed(sec);
+    }, 1000);
+    agentStatusPollTimer = setInterval(async () => {
+        if (!taskId || !agentRunDialog.running) return;
+        try {
+            const res = await getDataServiceSqlAgentStatus(taskId);
+            const data = res?.data || {};
+            const status = String(data.status || '').toUpperCase();
+            if (status === 'PENDING' && data.queuePosition) {
+                agentRunDialog.statusText = `排队中，约第 ${data.queuePosition} 位...`;
+            } else if (status === 'RUNNING' && !agentRunDialog.statusText) {
+                agentRunDialog.statusText = 'CLI 执行中...';
+            }
+        } catch (e) {
+            // 轮询失败忽略
+        }
+    }, 3000);
+}
+
+function stopAgentTimers() {
+    if (agentElapsedTimer) {
+        clearInterval(agentElapsedTimer);
+        agentElapsedTimer = null;
+    }
+    if (agentStatusPollTimer) {
+        clearInterval(agentStatusPollTimer);
+        agentStatusPollTimer = null;
+    }
+}
+
+function resetAgentRunDialog() {
+    agentRunDialog.running = true;
+    agentRunDialog.cancelling = false;
+    agentRunDialog.logs = [];
+    agentRunDialog.statusText = '正在提交任务...';
+    agentRunDialog.percentage = 5;
+    agentRunDialog.progressStatus = '';
+    agentRunDialog.phase = 'running';
+    agentRunDialog.resultSql = '';
+    agentRunDialog.taskId = '';
+    agentRunDialog.blockedTaskId = '';
+    agentRunDialog.elapsedText = '0秒';
+    agentUserStopped = false;
+}
+
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function pollAgentFinalStatus(taskId, maxAttempts = 90) {
+    for (let i = 0; i < maxAttempts; i++) {
+        try {
+            const res = await getDataServiceSqlAgentStatus(taskId);
+            const data = res?.data || {};
+            const status = String(data.status || '').toUpperCase();
+            if (TERMINAL_AGENT_STATUS.includes(status)) {
+                return { status, errorMessage: data.errorMessage };
+            }
+            if (status === 'PENDING' && data.queuePosition) {
+                agentRunDialog.statusText = `排队中，约第 ${data.queuePosition} 位...`;
+            } else if (status === 'RUNNING') {
+                agentRunDialog.statusText = 'CLI 执行中，等待 Agent 完成...';
+            }
+        } catch (e) {
+            appendAgentLog(`[警告] 状态查询失败: ${e.message || e}`);
+        }
+        await sleep(2000);
+    }
+    return { status: 'UNKNOWN', errorMessage: '等待超时，请到 Agent 监控查看任务状态' };
+}
+
+function scrollSqlIntoView() {
+    nextTick(() => {
+        if (aiSqlInputRef.value) {
+            const textarea = aiSqlInputRef.value.ref || aiSqlInputRef.value.$el?.querySelector('textarea');
+            if (textarea) {
+                textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                textarea.focus();
+            }
+        }
+    });
+}
+
+async function handleAbandonBlockingTask() {
+    const taskId = agentRunDialog.blockedTaskId || agentRunDialog.taskId;
+    if (!taskId) {
+        proxy.$modal.msgWarning('没有可取消的阻塞任务');
+        return;
+    }
+    agentRunDialog.cancelling = true;
+    appendAgentLog('[系统] 正在取消阻塞任务...');
+    try {
+        await cancelDataServiceSqlAgent(taskId);
+        const polled = await pollAgentFinalStatus(taskId, 30);
+        if (TERMINAL_AGENT_STATUS.includes(polled.status)) {
+            agentRunDialog.blockedTaskId = '';
+            agentRunDialog.taskId = '';
+            agentRunDialog.phase = 'idle';
+            agentRunDialog.progressStatus = 'success';
+            agentRunDialog.statusText = '阻塞任务已取消，可重新点击「CLI Agent 编写」';
+            appendAgentLog('[系统] 阻塞任务已取消');
+            clearAgentRecoverRecord();
+            proxy.$modal.msgSuccess('阻塞任务已取消，可重新提交');
+        } else {
+            appendAgentLog('[警告] 任务仍无法释放，请稍后再试');
+            proxy.$modal.msgWarning('任务仍无法释放，请稍后再试');
+        }
+    } catch (e) {
+        appendAgentLog(`[错误] 取消失败: ${e.message || e}`);
+        proxy.$modal.msgError(e.message || '取消阻塞任务失败');
+    } finally {
+        agentRunDialog.cancelling = false;
+        aiSqlDialog.rewriting = false;
+        stopAgentTimers();
+    }
+}
+
+function handleDisconnectAgentLogs() {
+    if (!agentRunDialog.running) return;
+    agentUserStopped = true;
+    if (aiAgentAbortController) {
+        aiAgentAbortController.abort();
+        aiAgentAbortController = null;
+    }
+    agentRunDialog.running = false;
+    agentRunDialog.phase = 'paused';
+    agentRunDialog.progressStatus = 'warning';
+    agentRunDialog.statusText = '已暂停日志订阅（后台任务仍在执行）';
+    aiSqlDialog.rewriting = false;
+    stopAgentTimers();
+    saveAgentRecoverRecord();
+    appendAgentLog('[系统] 已暂停日志订阅，可稍后恢复监控');
+}
+
+async function monitorAgentTask(taskId) {
+    let finalStatus = '';
+    let finalError = '';
+
+    agentRunDialog.taskId = taskId;
+    agentRunDialog.running = true;
+    agentRunDialog.phase = 'running';
+    agentUserStopped = false;
+    aiSqlDialog.rewriting = true;
+    saveAgentRecoverRecord();
+    startAgentTimers(taskId);
+
+    if (aiAgentAbortController) {
+        aiAgentAbortController.abort();
+    }
+    aiAgentAbortController = new AbortController();
+
+    try {
+        await subscribeDataServiceSqlAgentEvents(taskId, {
+            onLog: (line) => appendAgentLog(line),
+            onProgress: (payload) => {
+                if (payload?.progressPercent != null) {
+                    agentRunDialog.percentage = Math.max(agentRunDialog.percentage, Number(payload.progressPercent) || 0);
+                }
+                const detail = payload?.detail || payload?.stageName;
+                if (detail) {
+                    agentRunDialog.statusText = detail;
+                    aiSqlDialog.agentStatusText = detail;
+                }
+            },
+            onDone: (payload) => {
+                if (payload?.status) {
+                    finalStatus = String(payload.status).toUpperCase();
+                    finalError = payload.errorMessage || '';
+                }
+            },
+            onError: (err) => {
+                appendAgentLog(`[警告] 事件流异常: ${err.message || err}`);
+            }
+        }, aiAgentAbortController.signal);
+    } catch (err) {
+        if (err.name === 'AbortError' && agentUserStopped) {
+            agentRunDialog.phase = 'paused';
+            agentRunDialog.running = false;
+            agentRunDialog.progressStatus = 'warning';
+            agentRunDialog.statusText = '已暂停日志订阅（后台任务仍在执行）';
+            aiSqlDialog.rewriting = false;
+            stopAgentTimers();
+            return { finalStatus: '', finalError: '', paused: true };
+        }
+        throw err;
+    }
+
+    if (!finalStatus) {
+        appendAgentLog('[系统] 未收到终态事件，正在轮询任务状态...');
+        const polled = await pollAgentFinalStatus(taskId);
+        finalStatus = polled.status;
+        finalError = polled.errorMessage || '';
+    }
+
+    return { finalStatus, finalError, paused: false };
+}
+
+async function finalizeAgentSuccess(taskId) {
+    agentRunDialog.statusText = '任务成功，正在读取 SQL 产物...';
+    agentRunDialog.percentage = 95;
+    const resultRes = await getDataServiceSqlAgentResult(taskId);
+    const customSql = resultRes.data?.customSql || resultRes.customSql || '';
+    if (!customSql) {
+        throw new Error('任务完成但未返回 SQL');
+    }
+    const normalizedSql = applyAiPropertiesFromSql(customSql);
+    aiSqlDialog.aiSql = normalizedSql;
+    agentRunDialog.resultSql = normalizedSql;
+    agentRunDialog.phase = 'success';
+    agentRunDialog.progressStatus = 'success';
+    agentRunDialog.percentage = 100;
+    agentRunDialog.statusText = '编写完成，SQL 已回显至编辑区';
+    agentRunDialog.blockedTaskId = '';
+    aiSqlDialog.agentStatusText = '编写完成';
+    appendAgentLog('[系统] SQL 已写入编辑器');
+    clearAgentRecoverRecord();
+    scrollSqlIntoView();
+    proxy.$modal.msgSuccess('CLI Agent SQL 编写完成');
+}
+
+async function handleResumeAgentTask() {
+    const taskId = agentRunDialog.blockedTaskId || agentRunDialog.taskId || loadAgentRecoverRecord()?.taskId;
+    if (!taskId) {
+        proxy.$modal.msgWarning('没有可恢复的任务');
+        return;
+    }
+    agentRunDialog.open = true;
+    agentRunDialog.blockedTaskId = '';
+    appendAgentLog(`[系统] 正在恢复监控任务 ${taskId}...`);
+
+    try {
+        const { finalStatus, finalError, paused } = await monitorAgentTask(taskId);
+        if (paused) {
+            return;
+        }
+        if (finalStatus !== 'SUCCESS') {
+            throw new Error(finalError || `CLI Agent 任务失败（${finalStatus || 'UNKNOWN'}）`);
+        }
+        await finalizeAgentSuccess(taskId);
+    } catch (err) {
+        if (err.name === 'AbortError') {
+            return;
+        }
+        console.error('恢复监控失败', err);
+        agentRunDialog.phase = 'failed';
+        agentRunDialog.progressStatus = 'exception';
+        agentRunDialog.statusText = err.message || '恢复监控失败';
+        appendAgentLog('[错误] ' + (err.message || String(err)));
+        proxy.$modal.msgError(err.message || '恢复监控失败');
+    } finally {
+        if (agentRunDialog.phase !== 'paused' && agentRunDialog.phase !== 'blocked') {
+            agentRunDialog.running = false;
+            aiSqlDialog.rewriting = false;
+            stopAgentTimers();
+        }
+        aiAgentAbortController = null;
+    }
+}
+
+async function handleCancelAgentRun() {
+    if (!agentRunDialog.taskId) {
+        agentRunDialog.open = false;
+        return;
+    }
+    agentRunDialog.cancelling = true;
+    appendAgentLog('[系统] 正在取消任务...');
+    agentUserStopped = true;
+    if (aiAgentAbortController) {
+        aiAgentAbortController.abort();
+    }
+    try {
+        await cancelDataServiceSqlAgent(agentRunDialog.taskId);
+    } catch (e) {
+        appendAgentLog(`[警告] 取消请求失败: ${e.message || e}`);
+    }
+    agentRunDialog.cancelling = false;
+    agentRunDialog.running = false;
+    agentRunDialog.progressStatus = 'warning';
+    agentRunDialog.statusText = '已请求取消';
+    agentRunDialog.phase = 'idle';
+    agentRunDialog.blockedTaskId = '';
+    aiSqlDialog.rewriting = false;
+    clearAgentRecoverRecord();
+    stopAgentTimers();
+}
+
+function onAgentRunDialogClose() {
+    if (agentRunDialog.running) {
+        handleCancelAgentRun();
+    }
+}
+
+onBeforeUnmount(() => {
+    stopAgentTimers();
+    if (aiAgentAbortController) {
+        aiAgentAbortController.abort();
+    }
+});
+
+function resolveAgentAppKey() {
+    return sessionStorage.getItem('App-Id') || sessionStorage.getItem('appKey') || '_MAIN_';
+}
 
 const aiSqlDialogStatusText = computed(() => {
     if (!aiSqlDialog.selectedModuleIds.length) return "未选择任何模块"
@@ -626,14 +1098,28 @@ function onAiSqlDialogOpen() {
         loadAiModuleOptions();
     }
     loadAllModules();
+    const recover = loadAgentRecoverRecord();
+    if (recover?.taskId) {
+        agentRecoverTaskId.value = recover.taskId;
+        if (!agentRunDialog.running) {
+            agentRunDialog.taskId = recover.taskId;
+            agentRunDialog.phase = 'paused';
+            agentRunDialog.statusText = '检测到未完成的任务，可恢复监控';
+            agentRunDialog.progressStatus = 'warning';
+        }
+    } else {
+        agentRecoverTaskId.value = '';
+    }
 }
 
 function onAiSqlDialogClose() {
-    if (aiAbortController) {
-        aiAbortController.abort();
-        aiAbortController = null;
+    if (agentRunDialog.running && agentRunDialog.taskId) {
+        handleCancelAgentRun();
     }
+    agentRunDialog.open = false;
     aiSqlDialog.rewriting = false;
+    aiSqlDialog.agentStatusText = '';
+    stopAgentTimers();
 }
 
 function loadAiModuleOptions() {
@@ -854,163 +1340,143 @@ function handleCopyPrompt() {
     });
 }
 
+function buildDataServiceAgentPrompt() {
+    const lines = [
+        '请对项目执行【数据服务 SQL 编写】任务。',
+        `service_code: ${form.value.code || ''}`,
+        `service_name: ${form.value.name || ''}`,
+        '参考 skill：.agent/skills/data-service-sql-write/SKILL.md',
+        '',
+        '【执行模式】无人值守一次性执行；只编写 custom_sql，禁止落库、禁止写 Vue。',
+        '【G1 已通过】目标库由平台 metadata 注入，禁止再列库等待确认。',
+        '【零查库】编写阶段禁止 mysql 探路；仅 G4 干跑失败时可针对失败项补查。',
+        '【产出】将完整 SQL（含 ai_properties 注释块）写入 dataServiceSql/' + (form.value.code || '') + '.sql',
+        '',
+        '【提示词正文】',
+        aiSqlDialog.promptText
+    ];
+    if (aiSqlDialog.selectedModuleIds.length) {
+        lines.push('', 'selected_model_ids: ' + aiSqlDialog.selectedModuleIds.join(','));
+    }
+    return lines.join('\n');
+}
+
+function applyAiPropertiesFromSql(sqlText) {
+    const propRegex = /<ai_properties>([\s\S]*?)<\/ai_properties>/i;
+    const match = sqlText.match(propRegex);
+    if (!match || !match[1]) {
+        return normalizeAiDataServiceSql(sqlText);
+    }
+    try {
+        const jsonStr = match[1].replace(/^\s*--\s*/gm, '').trim();
+        const parsedProps = JSON.parse(jsonStr);
+        if (parsedProps) {
+            if (parsedProps.functionType) {
+                const validTypes = ['insert', 'delete', 'update', 'select', 'other'];
+                if (validTypes.includes(parsedProps.functionType)) {
+                    aiSqlDialog.functionType = parsedProps.functionType;
+                }
+            }
+            if (parsedProps.queryOutput) {
+                aiSqlDialog.queryOutput = parsedProps.queryOutput;
+            }
+            if (parsedProps.pageSize !== undefined) {
+                aiSqlDialog.pageSize = Number(parsedProps.pageSize) || 10;
+            }
+            if (parsedProps.listSize !== undefined) {
+                aiSqlDialog.listSize = Number(parsedProps.listSize) || 0;
+            }
+            if (Array.isArray(parsedProps.associatedTables)) {
+                const newIds = [...aiSqlDialog.selectedModuleIds];
+                parsedProps.associatedTables.forEach(tName => {
+                    const matched = allModuleOptions.value.find(m => m.tableName === tName || m.moduleName === tName);
+                    if (matched && !newIds.includes(matched.id)) {
+                        newIds.push(matched.id);
+                        selectedModuleCache[matched.id] = matched;
+                    }
+                });
+                if (newIds.length > 0) {
+                    aiSqlDialog.selectedModuleIds = newIds;
+                }
+            }
+        }
+    } catch (e) {
+        console.error('自动解析 AI 属性失败:', e);
+    }
+    return normalizeAiDataServiceSql(
+        sqlText
+            .replace(/--\s*<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
+            .replace(/<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
+            .replace(/```sql\n?/gi, '')
+            .replace(/```/g, '')
+            .trim()
+    );
+}
+
 async function handleAiRewriteSql() {
     if (!aiSqlDialog.promptText) {
-        proxy.$modal.msgWarning("请先生成提示词");
+        proxy.$modal.msgWarning('请先生成提示词');
+        return;
+    }
+    if (!form.value.code || !/^[A-Za-z0-9_-]+$/.test(form.value.code)) {
+        proxy.$modal.msgWarning('请先填写合法的服务编码（全英文）');
         return;
     }
 
-    aiSqlDialog.rewriting = true;
-    aiSqlDialog.aiSql = '';
+    resetAgentRunDialog();
+    agentRunDialog.open = true;
+    aiSqlDialog.agentStatusText = 'CLI Agent 执行中...';
+    appendAgentLog('[系统] 正在提交数据服务 SQL 编写任务...');
 
-    // 中断之前的请求
-    if (aiAbortController) {
-        aiAbortController.abort();
-    }
-    aiAbortController = new AbortController();
-
-    const taskId = 'sql_gen_' + Date.now();
+    const agentPrompt = buildDataServiceAgentPrompt();
+    const pageIdNum = Number(props.pageId || form.value.pageId || props.templateId || form.value.id || 1);
 
     try {
-        const response = await fetch(`${import.meta.env.VITE_APP_BASE_API}/ai/chat/stream`, {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Bearer ' + getToken(),
-                'Content-Type': 'application/json',
-                'Accept': 'text/event-stream'
-            },
-            signal: aiAbortController.signal,
-            body: JSON.stringify({
-                content: aiSqlDialog.promptText,
-                taskId: taskId
-            })
+        const submitRes = await submitDataServiceSqlAgent({
+            appKey: resolveAgentAppKey(),
+            serviceCode: form.value.code,
+            serviceId: form.value.id ? Number(form.value.id) : undefined,
+            pageId: pageIdNum > 0 ? pageIdNum : undefined,
+            prompt: agentPrompt,
+            selectedModelIds: [...aiSqlDialog.selectedModuleIds]
         });
-
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+        const taskId = submitRes.data?.taskId || submitRes.taskId;
+        if (!taskId) {
+            throw new Error('未获取到任务 ID');
         }
+        appendAgentLog(`[系统] 任务已提交 taskId=${taskId}`);
 
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-
-        try {
-            while (true) {
-                const { value, done } = await reader.read();
-                if (value) {
-                    const chunk = decoder.decode(value, { stream: true });
-                    buffer += chunk;
-                }
-
-                let lineBreakIdx;
-                while ((lineBreakIdx = buffer.indexOf('\n')) >= 0) {
-                    const line = buffer.slice(0, lineBreakIdx).replace(/\r$/, '');
-                    buffer = buffer.slice(lineBreakIdx + 1);
-
-                    if (line.startsWith('data:')) {
-                        const content = line.slice(5);
-                        if (content === '[DONE]') {
-                            proxy.$modal.msgSuccess("AI 编写完成");
-                            aiSqlDialog.aiSql = aiSqlDialog.aiSql.trim();
-                            
-                            // 解析 <ai_properties> 中的属性并自动填入
-                            const propRegex = /<ai_properties>([\s\S]*?)<\/ai_properties>/i;
-                            const match = aiSqlDialog.aiSql.match(propRegex);
-                            if (match && match[1]) {
-                                try {
-                                    // 过滤掉每一行开头的 SQL 注释 "--" 或 "-- "
-                                    const jsonStr = match[1].replace(/^\s*--\s*/gm, '').trim();
-                                    const parsedProps = JSON.parse(jsonStr);
-                                    if (parsedProps) {
-                                        if (parsedProps.functionType) {
-                                            const validTypes = ['insert', 'delete', 'update', 'select', 'other'];
-                                            if (validTypes.includes(parsedProps.functionType)) {
-                                                aiSqlDialog.functionType = parsedProps.functionType;
-                                            }
-                                        }
-                                        if (parsedProps.queryOutput) {
-                                            aiSqlDialog.queryOutput = parsedProps.queryOutput;
-                                        }
-                                        if (parsedProps.pageSize !== undefined) {
-                                            aiSqlDialog.pageSize = Number(parsedProps.pageSize) || 10;
-                                        }
-                                        if (parsedProps.listSize !== undefined) {
-                                            aiSqlDialog.listSize = Number(parsedProps.listSize) || 0;
-                                        }
-                                        if (Array.isArray(parsedProps.associatedTables)) {
-                                            const newIds = [...aiSqlDialog.selectedModuleIds];
-                                            parsedProps.associatedTables.forEach(tName => {
-                                                const matched = allModuleOptions.value.find(m => m.tableName === tName || m.moduleName === tName);
-                                                if (matched && !newIds.includes(matched.id)) {
-                                                    newIds.push(matched.id);
-                                                    selectedModuleCache[matched.id] = matched;
-                                                }
-                                            });
-                                            if (newIds.length > 0) {
-                                                aiSqlDialog.selectedModuleIds = newIds;
-                                            }
-                                        }
-                                    }
-                                } catch (e) {
-                                    console.error("自动解析 AI 属性失败:", e);
-                                }
-                            }
-                            
-                            // 移除 <ai_properties> 标签块和 Markdown 包裹标记，保留纯 SQL
-                            aiSqlDialog.aiSql = normalizeAiDataServiceSql(
-                                aiSqlDialog.aiSql
-                                    .replace(/--\s*<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
-                                    .replace(/<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
-                                    .replace(/```sql\n?/gi, '')
-                                    .replace(/```/g, '')
-                                    .trim()
-                            );
-                            
-                            aiSqlDialog.rewriting = false;
-                            return;
-                        }
-                        if (content !== '') {
-                            let chunkText = '';
-                            try {
-                                const jsonObj = JSON.parse(content);
-                                chunkText = jsonObj.content;
-                            } catch (e) {
-                                chunkText = content;
-                            }
-
-                            // 追加内容
-                            aiSqlDialog.aiSql += chunkText;
-
-                            // 实时过滤包裹的 ```sql 和 ```
-                            // 特别是针对大模型常见的输出模式进行清理
-                            aiSqlDialog.aiSql = aiSqlDialog.aiSql
-                                .replace(/```sql\n?/gi, '')
-                                .replace(/```/g, '');
-
-                            // 额外处理：如果开头残留了独立且大小写不敏感的 "sql" 单词（通常是 Markdown 标签残留）
-                            // 匹配开头是 sql 后面跟着换行或空格的情况
-                            if (/^sql\s+/i.test(aiSqlDialog.aiSql)) {
-                                aiSqlDialog.aiSql = aiSqlDialog.aiSql.replace(/^sql\s+/i, '');
-                            }
-                        }
-                    }
-                }
-
-                if (done) break;
-            }
-        } finally {
-            reader.releaseLock();
+        const { finalStatus, finalError, paused } = await monitorAgentTask(taskId);
+        if (paused) {
+            return;
         }
+        if (finalStatus !== 'SUCCESS') {
+            throw new Error(finalError || `CLI Agent 任务失败（${finalStatus || 'UNKNOWN'}）`);
+        }
+        await finalizeAgentSuccess(taskId);
     } catch (err) {
-        if (err.name === 'AbortError') {
-            console.log('用户中止了 AI 请求');
-        } else {
-            console.error('AI 编写失败', err);
-            proxy.$modal.msgError("AI 编写请求失败，请稍后重试");
+        const blockingTaskId = parseBlockingTaskId(err.message || String(err));
+        if (blockingTaskId) {
+            showBlockedAgentState(blockingTaskId, err.message);
+            return;
         }
+        if (err.name === 'AbortError' && agentUserStopped) {
+            return;
+        }
+        console.error('CLI Agent SQL 编写失败', err);
+        agentRunDialog.phase = 'failed';
+        agentRunDialog.progressStatus = 'exception';
+        agentRunDialog.statusText = err.message || 'CLI Agent SQL 编写失败';
+        aiSqlDialog.agentStatusText = agentRunDialog.statusText;
+        appendAgentLog('[错误] ' + (err.message || String(err)));
+        proxy.$modal.msgError(err.message || 'CLI Agent SQL 编写失败，请稍后重试');
     } finally {
-        aiSqlDialog.rewriting = false;
-        aiAbortController = null;
+        if (agentRunDialog.phase !== 'paused' && agentRunDialog.phase !== 'blocked') {
+            agentRunDialog.running = false;
+            aiSqlDialog.rewriting = false;
+            stopAgentTimers();
+        }
+        aiAgentAbortController = null;
     }
 }
 
@@ -1321,6 +1787,71 @@ function submitForm() {
     border: 1px solid #ebeef5;
     border-radius: 6px;
     padding: 10px;
+}
+
+.agent-run-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.agent-run-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    color: #606266;
+}
+
+.agent-run-elapsed {
+    color: #909399;
+}
+
+.agent-run-status {
+    font-size: 13px;
+    color: #e6a23c;
+    min-height: 20px;
+}
+
+.agent-run-log-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #303133;
+    margin-top: 4px;
+}
+
+.agent-run-log-content {
+    height: 320px;
+    overflow-y: auto;
+    padding: 10px 12px;
+    border: 1px solid #e4e7ed;
+    border-radius: 6px;
+    background: #1e1e1e;
+    font-family: Consolas, Monaco, monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    color: #d4d4d4;
+}
+
+.agent-log-placeholder {
+    color: #888;
+}
+
+.agent-log-line {
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin-bottom: 2px;
+}
+
+.agent-run-result {
+    margin-top: 8px;
+}
+
+.agent-run-result-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #67c23a;
+    margin-bottom: 6px;
 }
 
 .prompt-title {

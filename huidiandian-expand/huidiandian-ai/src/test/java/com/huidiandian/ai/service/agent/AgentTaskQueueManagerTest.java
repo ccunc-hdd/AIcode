@@ -38,6 +38,9 @@ import org.springframework.data.redis.core.script.RedisScript;
 import com.huidiandian.ai.service.agent.helper.AgentPromptMetadataHelper;
 import com.huidiandian.ai.service.agent.helper.AgentSqlApplyHelper;
 import com.huidiandian.ai.service.agent.helper.AgentWorkspaceHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 
 /**
@@ -137,6 +140,15 @@ class AgentTaskQueueManagerTest {
     }
 
     @Test
+    void claudeExitFailureIsNotRepairableWhenApiBalanceInsufficient() {
+        String apiErr = "API Error: 402 {\"error\":{\"message\":\"Insufficient Balance\"}}";
+        assertFalse(AgentTaskQueueManager.isRepairableClaudeFailure(
+                new ServiceException(AgentTaskQueueManager.buildClaudeExitFailureMessage(1, apiErr))));
+        assertTrue(AgentTaskQueueManager.buildClaudeExitFailureMessage(1, apiErr).contains("余额不足"));
+        assertTrue(AgentTaskQueueManager.isNonRepairableInfraFailure(apiErr));
+    }
+
+    @Test
     void sqlApplyRepairPromptRequiresCategoryType() {
         String prompt = AgentTaskQueueManager.buildApplyRepairPrompt(
                 "demo_page",
@@ -150,6 +162,29 @@ class AgentTaskQueueManagerTest {
                 "demo_page",
                 "数据服务 SQL 校验失败（code=api_ptglygzmh_notice）：缺少 category_type",
                 1, 2));
+    }
+
+    @Test
+    void dataServiceSqlApplyRepairPromptHintsWrongRegistryLookup() {
+        String prompt = AgentTaskQueueManager.buildDataServiceSqlApplyRepairPrompt(
+                "stats_overview",
+                "SQL 校验失败: 物理表校验失败：以下表名不在低代码模型注册表中：lc_kc",
+                1, 2);
+        assertTrue(prompt.contains("metadata-injected.md"));
+        assertTrue(prompt.contains("禁止查询 base-ry 主库"));
+    }
+
+    @Test
+    void validateDataServiceSqlInAppContext_switchesToAppDataSource() throws Exception {
+        TrackingSqlHelper sqlHelper = new TrackingSqlHelper();
+        setField(manager, "lowcodeSqlHelper", sqlHelper);
+        DynamicDataSourceContextHolder.clearDataSourceType();
+
+        String result = manager.validateDataServiceSqlInAppContext("nlqp2t", "SELECT 1");
+
+        assertEquals(LowcodeAgentConstants.SQL_VALIDATE_SUCCESS, result);
+        assertEquals("nlqp2t", sqlHelper.dataSourceDuringValidate);
+        assertNull(DynamicDataSourceContextHolder.getDataSourceType());
     }
 
     @Test
@@ -973,6 +1008,16 @@ class AgentTaskQueueManagerTest {
             synchronized (calls) {
                 return calls.stream().filter(call::equals).count();
             }
+        }
+    }
+
+    private static final class TrackingSqlHelper extends LowcodeSqlHelper {
+        private String dataSourceDuringValidate;
+
+        @Override
+        public String validateSql(String sql) {
+            dataSourceDuringValidate = DynamicDataSourceContextHolder.getDataSourceType();
+            return LowcodeAgentConstants.SQL_VALIDATE_SUCCESS;
         }
     }
 }

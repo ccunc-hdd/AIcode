@@ -44,10 +44,14 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.ai.domain.dto.AgentTaskSubmitRequest;
+import com.huidiandian.ai.service.agent.helper.AgentDataServiceSqlResultHelper;
 import com.huidiandian.ai.service.agent.helper.AgentPromptMetadataHelper;
 import com.huidiandian.ai.service.agent.helper.AgentSnapshotHelper;
 import com.huidiandian.ai.service.agent.helper.AgentSqlApplyHelper;
 import com.huidiandian.ai.service.agent.helper.AgentWorkspaceHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
@@ -123,6 +127,12 @@ public class AgentTaskQueueManager {
     @Autowired
     private AgentPromptMetadataHelper promptMetadataHelper;
 
+    @Autowired
+    private AgentDataServiceSqlResultHelper dataServiceSqlResultHelper;
+
+    @Autowired
+    private LowcodeSqlHelper lowcodeSqlHelper;
+
     @Value("${agent.claude.image:claude-code-worker:latest}")
     private String claudeImage;
 
@@ -172,6 +182,8 @@ public class AgentTaskQueueManager {
     private final ConcurrentHashMap<String, String> stageTextTails = new ConcurrentHashMap<>();
     /** taskId → (toolUseId → 工具名)，用于 tool_result 日志回显工具类型 */
     private final ConcurrentHashMap<String, Map<String, String>> taskToolNames = new ConcurrentHashMap<>();
+    /** taskId → Claude/API 基础设施错误摘要（余额不足、鉴权失败等，不可回灌修复） */
+    private final ConcurrentHashMap<String, String> taskClaudeInfraErrors = new ConcurrentHashMap<>();
     private static final int MAX_TOOL_LOG_LENGTH = 500;
     private final AtomicLong rejectedTasks = new AtomicLong();
     private final AtomicLong completedTasks = new AtomicLong();
@@ -450,16 +462,31 @@ public class AgentTaskQueueManager {
             workspaceHelper.prepare(taskId, context.skillCode(), context.pageCategory(), context.pageCode(),
                     context.vueSource());
             workspaceHelper.writeTaskPromptFiles(taskId, context.prompt(), context.metadataBlock());
-            sseManager.pushProgress(taskId, 1, 6, "变更前快照", 10,
-                    "正在快照页面源码与关联数据服务...");
-            snapshotHelper.capture(context.appKey(), context.pageId(), context.pageCode(),
-                    context.componentCodes(), taskId);
-            snapshotTaken = true;
+            boolean dataServiceSqlSkill = AgentPromptMetadataHelper.isDataServiceSqlWriteSkill(context.skillCode());
+            if (!dataServiceSqlSkill) {
+                sseManager.pushProgress(taskId, 1, 6, "变更前快照", 10,
+                        "正在快照页面源码与关联数据服务...");
+                snapshotHelper.capture(context.appKey(), context.pageId(), context.pageCode(),
+                        context.componentCodes(), taskId);
+                snapshotTaken = true;
+            } else {
+                sseManager.pushProgress(taskId, 1, 4, "准备任务", 10,
+                        "正在准备数据服务 SQL 编写工作区...");
+            }
 
-            sseManager.pushProgress(taskId, 2, 6, "CLI 执行中", 20,
-                    "正在启动 Claude Code 编写页面...");
-            sseManager.pushLog(taskId, "[系统] 快照完成，开始执行 Claude Code");
-            if (AgentPromptMetadataHelper.isOnlinePageSkill(context.skillCode())) {
+            sseManager.pushProgress(taskId, dataServiceSqlSkill ? 2 : 2, dataServiceSqlSkill ? 4 : 6,
+                    "CLI 执行中", 20,
+                    dataServiceSqlSkill ? "正在启动 Claude Code 编写 SQL..." : "正在启动 Claude Code 编写页面...");
+            sseManager.pushLog(taskId, dataServiceSqlSkill
+                    ? "[系统] 工作区就绪，开始执行 Claude Code（数据服务 SQL）"
+                    : "[系统] 快照完成，开始执行 Claude Code");
+            if (dataServiceSqlSkill) {
+                executeDataServiceSqlWithRepair(context);
+                sseManager.pushProgress(taskId, 4, 4, "提取 SQL 产物", 90,
+                        "正在读取并校验 Agent 生成的 SQL...");
+                String customSql = extractAndStoreDataServiceSqlResult(context);
+                sseManager.pushLog(taskId, "[系统] SQL 编写完成，长度 " + customSql.length() + " 字符");
+            } else if (AgentPromptMetadataHelper.isOnlinePageSkill(context.skillCode())) {
                 executeClaudeWithAiRepair(context);
                 sseManager.pushProgress(taskId, 5, 6, "落库与验证", 88,
                         "正在统一执行工作区 dataServiceSql 落库脚本...");
@@ -470,11 +497,16 @@ public class AgentTaskQueueManager {
             }
             sseManager.pushProgress(taskId, 6, 6, "缓存清理与收尾", 95,
                     "正在清理数据服务缓存...");
-            snapshotHelper.evictPageDataServiceCache(context.appKey(), context.pageId());
+            if (!dataServiceSqlSkill) {
+                snapshotHelper.evictPageDataServiceCache(context.appKey(), context.pageId());
+            }
             recordTaskStatus(taskId, context.sessionId(), context.appKey(), context.pageCode(),
                     context.skillCode(), "SUCCESS", null, 0);
-            sseManager.pushProgress(taskId, 6, 6, "任务已完成", 100,
-                    context.followup() ? "微调修改已生效！" : "页面生成与落库完成！");
+            sseManager.pushProgress(taskId, dataServiceSqlSkill ? 4 : 6, dataServiceSqlSkill ? 4 : 6,
+                    "任务已完成", 100,
+                    dataServiceSqlSkill
+                            ? "SQL 编写完成，请在对话框中确认应用"
+                            : (context.followup() ? "微调修改已生效！" : "页面生成与落库完成！"));
             finalStatus = "SUCCESS";
         } catch (InterruptedException e) {
             // 中断只来自取消：先完成补偿与释放，最后再恢复中断标志
@@ -509,6 +541,7 @@ public class AgentTaskQueueManager {
             taskStages.remove(taskId);
             stageTextTails.remove(taskId);
             taskToolNames.remove(taskId);
+            taskClaudeInfraErrors.remove(taskId);
             releaseExecutionSlot(taskId);
             cleanupWorkspace(taskId);
             releasePageLock(context.lockKey(), taskId);
@@ -614,6 +647,164 @@ public class AgentTaskQueueManager {
                 : new ServiceException("数据服务 SQL 落库失败且无法重试");
     }
 
+    /**
+     * 数据服务 SQL 编写：Claude 异常时回灌修复。
+     */
+    void executeDataServiceSqlWithRepair(TaskContext context) throws Exception {
+        int maxRepair = Math.max(0, sqlApplyRepairMax);
+        Exception lastFailure = null;
+        for (int attempt = 0; attempt <= maxRepair; attempt++) {
+            try {
+                TaskContext runCtx = attempt == 0 ? context
+                        : new TaskContext(
+                        context.taskId(), context.sessionId(), context.appKey(), context.pageId(),
+                        context.pageCode(), context.skillCode(),
+                        buildDataServiceSqlClaudeRepairPrompt(context.pageCode(),
+                                lastFailure == null ? null : lastFailure.getMessage(),
+                                attempt, maxRepair),
+                        null,
+                        context.componentCodes(), context.lockKey(), true,
+                        context.submittedNanos(), context.pageCategory(), context.vueSource());
+                if (attempt > 0) {
+                    workspaceHelper.writeTaskPrompt(context.taskId(), runCtx.prompt());
+                    sseManager.pushLog(context.taskId(),
+                            "[系统] Claude 异常退出，正在回灌 AI 继续修复 SQL（第 " + attempt
+                                    + "/" + maxRepair + " 次）…");
+                }
+                executeClaudeProcess(runCtx);
+                return;
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (TimeoutException e) {
+                throw e;
+            } catch (Exception e) {
+                lastFailure = e;
+                if (isTaskFlagSet(context.taskId(), "cancelRequested")
+                        || isTaskFlagSet(context.taskId(), "timeoutRequested")
+                        || attempt >= maxRepair
+                        || !isRepairableClaudeFailure(e)) {
+                    throw e;
+                }
+            }
+        }
+        throw lastFailure != null ? lastFailure
+                : new ServiceException("Claude 执行失败且无法重试");
+    }
+
+    /**
+     * 读取工作区 SQL 产物、校验并写入任务状态，供前端拉取。
+     */
+    String extractAndStoreDataServiceSqlResult(TaskContext context) {
+        int maxRepair = Math.max(0, sqlApplyRepairMax);
+        ServiceException lastFailure = null;
+        for (int attempt = 0; attempt <= maxRepair; attempt++) {
+            try {
+                String customSql = dataServiceSqlResultHelper.readCustomSql(
+                        workspaceHelper.resolveTaskWorkspace(context.taskId()), context.pageCode());
+                String check = validateDataServiceSqlInAppContext(context.appKey(), customSql);
+                if (!LowcodeAgentConstants.SQL_VALIDATE_SUCCESS.equals(check)) {
+                    throw new ServiceException("SQL 校验失败: " + check);
+                }
+                updateTaskFields(context.taskId(), Map.of(
+                        "resultSql", customSql,
+                        "resultSqlLength", String.valueOf(customSql.length())));
+                return customSql;
+            } catch (ServiceException e) {
+                lastFailure = e;
+                if (attempt >= maxRepair || !isRepairableApplyFailure(e)) {
+                    throw e;
+                }
+                String repairPrompt = buildDataServiceSqlApplyRepairPrompt(
+                        context.pageCode(), e.getMessage(), attempt + 1, maxRepair);
+                sseManager.pushLog(context.taskId(),
+                        "[系统] SQL 校验失败，正在回灌 AI 修复（第 " + (attempt + 1)
+                                + "/" + maxRepair + " 次）…");
+                workspaceHelper.writeTaskPrompt(context.taskId(), repairPrompt);
+                try {
+                    executeClaudeProcess(new TaskContext(
+                            context.taskId(), context.sessionId(), context.appKey(), context.pageId(),
+                            context.pageCode(), context.skillCode(), repairPrompt, null,
+                            context.componentCodes(), context.lockKey(), true,
+                            context.submittedNanos(), context.pageCategory(), context.vueSource()));
+                } catch (Exception ex) {
+                    throw new ServiceException("SQL 修复执行失败: " + ex.getMessage());
+                }
+            }
+        }
+        throw lastFailure != null ? lastFailure
+                : new ServiceException("未能读取有效的 SQL 产物");
+    }
+
+    /**
+     * 数据服务 SQL 校验须在子应用库执行（sys_lc_model_table / EXPLAIN 与 Agent 工作区同库）。
+     * 未切换数据源时会误查主库 base-ry，导致合法表名被判定为「未注册」并触发无效回灌。
+     */
+    String validateDataServiceSqlInAppContext(String appKey, String customSql) {
+        if (StringUtils.isEmpty(appKey)) {
+            return lowcodeSqlHelper.validateSql(customSql);
+        }
+        String dsKey = AgentSnapshotHelper.resolveDataSourceKey(appKey);
+        DynamicDataSourceContextHolder.push(dsKey);
+        try {
+            return lowcodeSqlHelper.validateSql(customSql);
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
+    }
+
+    /**
+     * 供前端在任务成功后拉取 custom_sql 结果。
+     */
+    public Map<String, Object> getDataServiceSqlResult(String taskId) {
+        validateUuid(taskId, "taskId");
+        Map<Object, Object> status = getTaskStatus(taskId);
+        if (status == null || status.isEmpty()) {
+            throw new ServiceException("任务不存在或已过期");
+        }
+        String taskStatus = String.valueOf(status.get("status"));
+        if (!"SUCCESS".equals(taskStatus)) {
+            throw new ServiceException("任务未成功完成，当前状态: " + taskStatus);
+        }
+        Object sql = status.get("resultSql");
+        if (sql == null || StringUtils.isEmpty(String.valueOf(sql))) {
+            throw new ServiceException("任务成功但未找到 SQL 结果，请查看日志");
+        }
+        Map<String, Object> result = new HashMap<>();
+        result.put("customSql", String.valueOf(sql));
+        result.put("serviceCode", status.get("pageCode"));
+        return result;
+    }
+
+    static String buildDataServiceSqlClaudeRepairPrompt(String serviceCode, String errorMessage,
+                                                        int attempt, int maxRepair) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【Claude 异常退出 — 继续完成数据服务 SQL 编写】\n");
+        sb.append("service_code=").append(serviceCode).append('\n');
+        sb.append("第 ").append(attempt).append('/').append(maxRepair).append(" 次修复。\n");
+        if (StringUtils.isNotEmpty(errorMessage)) {
+            sb.append("错误：").append(errorMessage).append('\n');
+        }
+        sb.append("请 Read `.agent/skills/data-service-sql-write/SKILL.md` 与 task-prompt，")
+                .append("将 custom_sql 写入 dataServiceSql/").append(serviceCode).append(".sql 后结束。\n");
+        return sb.toString();
+    }
+
+    static String buildDataServiceSqlApplyRepairPrompt(String serviceCode, String errorMessage,
+                                                       int attempt, int maxRepair) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【SQL 校验/干跑失败 — 请最小修改 custom_sql】\n");
+        sb.append("service_code=").append(serviceCode).append('\n');
+        sb.append("第 ").append(attempt).append('/').append(maxRepair).append(" 次修复。\n");
+        sb.append("错误：").append(errorMessage).append('\n');
+        if (errorMessage != null && errorMessage.contains("物理表校验失败")) {
+            sb.append("【提示】物理表名须与 metadata-injected.md 白名单一致；")
+                    .append("禁止查询 base-ry 主库 sys_lc_model_table，目标库见 metadata 中 target_db。\n");
+        }
+        sb.append("只修改 dataServiceSql/").append(serviceCode)
+                .append(".sql；禁止写 Vue、禁止落库 sys_lc_data_service。\n");
+        return sb.toString();
+    }
+
     static boolean isRepairableClaudeFailure(Exception e) {
         if (e == null) {
             return false;
@@ -625,12 +816,73 @@ public class AgentTaskQueueManager {
         if (StringUtils.isEmpty(msg)) {
             return true;
         }
-        // 取消不回灌；docker 拉不起等环境问题回灌也修不好
+        return !isNonRepairableInfraFailure(msg);
+    }
+
+    /**
+     * Claude / 模型 API 基础设施类错误：回灌无法修复，应立即失败并提示用户处理配置或余额。
+     */
+    static boolean isNonRepairableInfraFailure(String msg) {
+        if (StringUtils.isEmpty(msg)) {
+            return false;
+        }
         String lower = msg.toLowerCase();
-        return !msg.contains("任务已被取消")
-                && !lower.contains("cannot connect to the docker")
-                && !lower.contains("docker daemon")
-                && !lower.contains("permission denied");
+        if (msg.contains("任务已被取消")) {
+            return true;
+        }
+        if (lower.contains("insufficient balance")
+                || msg.contains("402")
+                || lower.contains("余额不足")
+                || lower.contains("out of credits")
+                || lower.contains("payment required")) {
+            return true;
+        }
+        if (lower.contains("invalid api key")
+                || lower.contains("incorrect api key")
+                || lower.contains("authentication")
+                || msg.contains("401")
+                || msg.contains("403")) {
+            return true;
+        }
+        if (lower.contains("cannot connect to the docker")
+                || lower.contains("docker daemon")
+                || lower.contains("permission denied")) {
+            return true;
+        }
+        return lower.contains("api error")
+                && (msg.contains("402") || msg.contains("401") || msg.contains("403") || msg.contains("429"));
+    }
+
+    static String buildClaudeExitFailureMessage(int exitCode, String infraDetail) {
+        if (StringUtils.isNotEmpty(infraDetail)) {
+            String lower = infraDetail.toLowerCase();
+            if (lower.contains("insufficient balance") || infraDetail.contains("402")
+                    || lower.contains("余额不足")) {
+                return "模型 API 余额不足（请充值 DeepSeek 账户或联系管理员更换 API Key）";
+            }
+            if (lower.contains("invalid api key") || lower.contains("incorrect api key")
+                    || infraDetail.contains("401")) {
+                return "模型 API 认证失败，请检查 ai.deepseek.apiKey 配置";
+            }
+            if (infraDetail.contains("429") || lower.contains("rate limit")) {
+                return "模型 API 请求频率超限，请稍后重试";
+            }
+        }
+        String msg = "Claude Code 异常退出 (exitCode=" + exitCode + ")";
+        if (StringUtils.isNotEmpty(infraDetail)) {
+            msg += ": " + truncateForLog(infraDetail, 300);
+        }
+        return msg;
+    }
+
+    private void recordClaudeInfraError(String taskId, String detail) {
+        if (StringUtils.isEmpty(taskId) || StringUtils.isEmpty(detail)) {
+            return;
+        }
+        if (!detail.contains("API Error") && !isNonRepairableInfraFailure(detail)) {
+            return;
+        }
+        taskClaudeInfraErrors.put(taskId, truncateForLog(detail, 500));
     }
 
     /** @deprecated 兼容旧测试名，等同 {@link #isRepairableApplyFailure} */
@@ -649,6 +901,7 @@ public class AgentTaskQueueManager {
         }
         // 平台能定位到工作区产物或 SQL 的问题，一律交 AI 修
         return msg.contains("数据服务 SQL 校验失败")
+                || msg.contains("Vue 引用了未落库的数据服务编码")
                 || msg.contains("无法解析数据服务落库语句中的 custom_sql")
                 || msg.contains("custom_sql 为空")
                 || msg.contains("缺少 custom_sql")
@@ -746,7 +999,8 @@ public class AgentTaskQueueManager {
         logThread.join(5000);
         int exitCode = process.exitValue();
         if (exitCode != 0) {
-            throw new ServiceException("Claude Code 异常退出 (exitCode=" + exitCode + ")");
+            String infra = taskClaudeInfraErrors.get(context.taskId());
+            throw new ServiceException(buildClaudeExitFailureMessage(exitCode, infra));
         }
     }
 
@@ -821,10 +1075,14 @@ public class AgentTaskQueueManager {
             } else if ("result".equals(type)) {
                 markFirstTurnDone(object.getString("session_id"));
                 if (object.getBooleanValue("is_error")) {
-                    sseManager.pushLog(taskId, "[错误] " + maskSensitive(object.getString("result")));
+                    String result = object.getString("result");
+                    recordClaudeInfraError(taskId, result);
+                    sseManager.pushLog(taskId, "[错误] " + maskSensitive(result));
                 }
             } else if ("error".equals(type)) {
-                sseManager.pushLog(taskId, "[错误] " + maskSensitive(object.getString("error")));
+                String err = object.getString("error");
+                recordClaudeInfraError(taskId, err);
+                sseManager.pushLog(taskId, "[错误] " + maskSensitive(err));
             }
         } catch (Exception e) {
             log.debug("忽略无法解析的 stream-json 行: taskId={}", taskId);
@@ -846,6 +1104,7 @@ public class AgentTaskQueueManager {
             if ("text".equals(blockType)) {
                 String text = block.getString("text");
                 if (StringUtils.isNotEmpty(text)) {
+                    recordClaudeInfraError(taskId, text);
                     String visible = parseStage ? parseStageProgress(taskId, text) : text;
                     if (StringUtils.isNotEmpty(visible)) {
                         sseManager.pushLog(taskId,
@@ -1346,7 +1605,9 @@ public class AgentTaskQueueManager {
             throw new ServiceException("请求体不能为空");
         }
         if (request.getPageId() == null || request.getPageId() <= 0L) {
-            throw new ServiceException("pageId 不能为空");
+            if (!AgentPromptMetadataHelper.isDataServiceSqlWriteSkill(request.getSkillCode())) {
+                throw new ServiceException("pageId 不能为空");
+            }
         }
         if (StringUtils.isEmpty(request.getPageCode())
                 || !request.getPageCode().matches("[A-Za-z0-9_-]+")) {

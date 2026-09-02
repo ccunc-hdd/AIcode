@@ -1,9 +1,13 @@
 package com.huidiandian.ai.service.agent.helper;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +43,12 @@ public class AgentPromptMetadataHelper {
     public static final String SKILL_PAGE_OPTIMIZE = "vue-page-optimize-online";
     /** CLI 静态转动态：共用平台落库与回灌机制；任务语义为增量改 Mock，与一键编写全量重写无关 */
     public static final String SKILL_STATIC_TO_DYNAMIC = "lowcode-static-to-dynamic";
+
+    /** 数据服务配置对话框：仅编写单条 custom_sql，不落库 */
+    public static final String SKILL_DATA_SERVICE_SQL_WRITE = "data-service-sql-write";
+
+    private static final Pattern SELECTED_MODEL_IDS_PATTERN = Pattern.compile(
+            "(?m)^\\s*selected_model_ids\\s*[:=]\\s*([0-9,\\s]+)\\s*$");
 
     /** 前端轻量优化提示词标记：只改样式/前端小修，跳过表字段白名单注入 */
     public static final String LIGHT_OPTIMIZE_MARKER = "【轻量优化】";
@@ -80,6 +90,9 @@ public class AgentPromptMetadataHelper {
      * @return prompt 可能已追加元数据；pageCategory / vueSource 供工作区落盘
      */
     public Enrichment enrich(String skillCode, String appKey, Long pageId, String pageCode, String prompt) {
+        if (SKILL_DATA_SERVICE_SQL_WRITE.equals(skillCode)) {
+            return enrichDataServiceSqlWrite(appKey, pageCode, prompt);
+        }
         if (!isOnlinePageSkill(skillCode) || StringUtils.isEmpty(prompt)) {
             return new Enrichment(prompt, null, null, null);
         }
@@ -326,6 +339,74 @@ public class AgentPromptMetadataHelper {
         return SKILL_ONLINE_WRITE.equals(skillCode)
                 || SKILL_PAGE_OPTIMIZE.equals(skillCode)
                 || SKILL_STATIC_TO_DYNAMIC.equals(skillCode);
+    }
+
+    public static boolean isDataServiceSqlWriteSkill(String skillCode) {
+        return SKILL_DATA_SERVICE_SQL_WRITE.equals(skillCode);
+    }
+
+    /**
+     * 数据服务 SQL 编写：按提示词中的 selected_model_ids 注入字段白名单，不依赖页面记录。
+     */
+    Enrichment enrichDataServiceSqlWrite(String appKey, String serviceCode, String prompt) {
+        String dsKey = AgentSnapshotHelper.resolveDataSourceKey(appKey);
+        try {
+            DynamicDataSourceContextHolder.push(dsKey);
+            StringBuilder block = new StringBuilder();
+            block.append("【元数据已注入 — 数据服务 SQL 编写；表名/字段名必须 ⊆ 本清单】\n");
+            appendEnvironment(block, appKey);
+            block.append("service_code=").append(nvl(serviceCode)).append('\n');
+            block.append("output_path=dataServiceSql/").append(nvl(serviceCode)).append(".sql\n");
+            List<SysLcModelTable> tables = collectTablesByModelIds(parseSelectedModelIds(prompt));
+            mergeRequirementTables(tables, prompt);
+            Set<String> categoryTypes = new LinkedHashSet<>();
+            appendTables(block, tables, categoryTypes);
+            appendPhysicalSystemTables(block, tables, prompt, categoryTypes);
+            appendCategoryOptions(block, categoryTypes);
+            block.append("【G2 已通过】编写 custom_sql 前须字段审计；编写阶段禁止 mysql 探路查库。\n");
+            block.append("【G4】干跑通过后再写 output_path；禁止 INSERT sys_lc_data_service。\n");
+            return new Enrichment(prompt, block.toString(), null, null);
+        } catch (Exception e) {
+            log.warn("数据服务 SQL 元数据注入失败: serviceCode={}", serviceCode, e);
+            return new Enrichment(prompt + "\n\n【元数据已注入失败】请仅使用 task-prompt 中已列出的表/字段。\n",
+                    null, null, null);
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
+    }
+
+    static List<Long> parseSelectedModelIds(String prompt) {
+        if (StringUtils.isEmpty(prompt)) {
+            return List.of();
+        }
+        Matcher matcher = SELECTED_MODEL_IDS_PATTERN.matcher(prompt);
+        if (!matcher.find()) {
+            return List.of();
+        }
+        String raw = matcher.group(1);
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(Long::valueOf)
+                .collect(Collectors.toList());
+    }
+
+    private List<SysLcModelTable> collectTablesByModelIds(List<Long> modelIds) {
+        List<SysLcModelTable> tables = new ArrayList<>();
+        if (modelIds == null || modelIds.isEmpty()) {
+            return tables;
+        }
+        Set<Long> seen = new LinkedHashSet<>();
+        for (Long modelId : modelIds) {
+            if (modelId == null || !seen.add(modelId)) {
+                continue;
+            }
+            SysLcModelTable table = modelService.getModelTableById(modelId);
+            if (table != null) {
+                tables.add(table);
+            }
+        }
+        return tables;
     }
 
     public static boolean isLightOptimize(String skillCode, String prompt) {

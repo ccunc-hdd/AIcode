@@ -74,6 +74,9 @@ public class AgentWorkspaceHelper {
             ".agent/skills/vue-one-click-write-online/SKILL-reference.md",
             "huidiandian-ui/src/api");
 
+    private static final List<String> SLIM_DATA_SERVICE_SQL_EXTRA = List.of(
+            ".agent/skills/data-service-sql-write");
+
     @Value("${agent.claude.host-source-path:/data/projects/base-ry}")
     private String sourcePath;
 
@@ -119,6 +122,8 @@ public class AgentWorkspaceHelper {
                 if (AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC.equals(skillCode)) {
                     assertSeededVueExists(target, pageCategory, pageCode);
                 }
+            } else if (AgentPromptMetadataHelper.isDataServiceSqlWriteSkill(skillCode)) {
+                copyDataServiceSqlSlim(source, root, target, pageCode);
             } else {
                 copyFull(source, root, target);
             }
@@ -130,6 +135,18 @@ public class AgentWorkspaceHelper {
             }
             throw new ServiceException("创建任务独立工作区失败: " + e.getMessage());
         }
+    }
+
+    private void copyDataServiceSqlSlim(Path source, Path workspaceRootDir, Path target, String serviceCode)
+            throws IOException {
+        List<String> paths = new ArrayList<>(SLIM_COMMON);
+        paths.addAll(SLIM_DATA_SERVICE_SQL_EXTRA);
+        for (String relative : paths) {
+            copyRelative(source, workspaceRootDir, target, Path.of(relative));
+        }
+        Path dataSql = target.resolve("dataServiceSql");
+        Files.createDirectories(dataSql);
+        grantContainerWrite(dataSql);
     }
 
     private void copySlim(Path source, Path workspaceRootDir, Path target, String skillCode,
@@ -233,6 +250,11 @@ public class AgentWorkspaceHelper {
             paths.addAll(SLIM_STATIC_TO_DYNAMIC_EXTRA);
             return paths;
         }
+        if (AgentPromptMetadataHelper.SKILL_DATA_SERVICE_SQL_WRITE.equals(skillCode)) {
+            List<String> paths = new ArrayList<>(SLIM_COMMON);
+            paths.addAll(SLIM_DATA_SERVICE_SQL_EXTRA);
+            return paths;
+        }
         List<String> paths = new ArrayList<>(SLIM_COMMON);
         paths.addAll(SLIM_WRITE_EXTRA);
         return paths;
@@ -289,6 +311,14 @@ public class AgentWorkspaceHelper {
         } catch (IOException e) {
             throw new ServiceException("清理任务工作区失败: " + e.getMessage());
         }
+    }
+
+    /**
+     * 解析任务工作区绝对路径（供落库/读产物使用）。
+     */
+    public Path resolveTaskWorkspace(String taskId) {
+        validateTaskId(taskId);
+        return taskPath(taskId);
     }
 
     /**
