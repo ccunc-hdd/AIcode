@@ -1,6 +1,5 @@
 package com.huidiandian.lowcode.service;
 
-import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcWorkPortalConfig;
@@ -37,7 +36,4 @@ public interface ISysLcWorkPortalConfigService {
 
     /** 查询页面列表（支持按 categoryId 或从主模块反查） */
     List<SysLcPageSource> listPages(Long categoryId, Long mainModelId, String type);
-
-    /** 查询模块的选择类字段 */
-    List<SysLcModelColumn> listSelectFields(Long modelId);
 }

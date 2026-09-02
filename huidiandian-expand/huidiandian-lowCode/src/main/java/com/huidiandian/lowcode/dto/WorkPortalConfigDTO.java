@@ -2,7 +2,6 @@ package com.huidiandian.lowcode.dto;
 
 import com.huidiandian.lowcode.domain.SysLcWorkPortalBizStage;
 import com.huidiandian.lowcode.domain.SysLcWorkPortalConfig;
-import com.huidiandian.lowcode.domain.SysLcWorkPortalStatStage;
 
 import java.util.List;
 
@@ -13,7 +12,6 @@ public class WorkPortalConfigDTO extends SysLcWorkPortalConfig {
     private static final long serialVersionUID = 1L;
 
     private List<SysLcWorkPortalBizStage> bizStages;
-    private List<SysLcWorkPortalStatStage> statStages;
 
     public List<SysLcWorkPortalBizStage> getBizStages() {
         return bizStages;
@@ -21,13 +19,5 @@ public class WorkPortalConfigDTO extends SysLcWorkPortalConfig {
 
     public void setBizStages(List<SysLcWorkPortalBizStage> bizStages) {
         this.bizStages = bizStages;
-    }
-
-    public List<SysLcWorkPortalStatStage> getStatStages() {
-        return statStages;
-    }
-
-    public void setStatStages(List<SysLcWorkPortalStatStage> statStages) {
-        this.statStages = statStages;
     }
 }

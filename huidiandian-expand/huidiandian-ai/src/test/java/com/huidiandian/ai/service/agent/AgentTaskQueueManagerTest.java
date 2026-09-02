@@ -849,133 +849,22 @@ class AgentTaskQueueManagerTest {
         }
 
         @Override
+        @SuppressWarnings("unchecked")
         public ValueOperations<String, String> opsForValue() {
-            return new ValueOperations<String, String>() {
-                @Override
-                public void set(String key, String value) {
-                    values.put(key, value);
+            InvocationHandler handler = (proxy, method, args) -> switch (method.getName()) {
+                case "set" -> {
+                    values.put((String) args[0], (String) args[1]);
+                    yield null;
                 }
-
-                @Override
-                public String get(Object key) {
-                    return values.get(String.valueOf(key));
-                }
-
-                @Override
-                public Boolean setIfAbsent(String key, String value) {
-                    return values.putIfAbsent(key, value) == null;
-                }
-
-                @Override
-                public void set(String key, String value, long timeout, TimeUnit unit) {
-                    set(key, value);
-                }
-
-                @Override
-                public Boolean setIfAbsent(String key, String value, long timeout, TimeUnit unit) {
-                    return setIfAbsent(key, value);
-                }
-
-                @Override
-                public Boolean setIfPresent(String key, String value) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Boolean setIfPresent(String key, String value, long timeout, TimeUnit unit) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public void multiSet(Map<? extends String, ? extends String> map) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Boolean multiSetIfAbsent(Map<? extends String, ? extends String> map) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public String getAndDelete(String key) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public String getAndSet(String key, String value) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public List<String> multiGet(Collection<String> keys) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Long increment(String key) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Long increment(String key, long delta) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Double increment(String key, double delta) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Long decrement(String key) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Long decrement(String key, long delta) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Integer append(String key, String value) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public String get(String key, long start, long end) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public void set(String key, String value, long offset) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Long size(String key) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Boolean setBit(String key, long offset, boolean value) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public Boolean getBit(String key, long offset) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public List<Long> bitField(String key, org.springframework.data.redis.connection.BitFieldSubCommands subCommands) {
-                    throw new UnsupportedOperationException();
-                }
-
-                @Override
-                public RedisOperations<String, String> getOperations() {
-                    return FakeStringRedisTemplate.this;
-                }
+                case "get" -> values.get(String.valueOf(args[0]));
+                case "setIfAbsent" -> values.putIfAbsent((String) args[0], (String) args[1]) == null;
+                case "getAndPersist", "getAndExpire" -> values.get((String) args[0]);
+                case "getAndDelete" -> values.remove(args[0]);
+                case "getOperations" -> FakeStringRedisTemplate.this;
+                default -> null;
             };
+            return (ValueOperations<String, String>) Proxy.newProxyInstance(
+                    getClass().getClassLoader(), new Class<?>[] {ValueOperations.class}, handler);
         }
 
         @Override

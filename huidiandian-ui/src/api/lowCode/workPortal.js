@@ -78,11 +78,3 @@ export function listPortalPages(mainModelId, type) {
         params
     })
 }
-
-export function listPortalSelectFields(modelId) {
-    return request({
-        url: '/lowcode/workPortal/selectFields',
-        method: 'get',
-        params: { modelId }
-    })
-}

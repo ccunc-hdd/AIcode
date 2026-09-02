@@ -35,11 +35,6 @@
                 </template>
             </el-table-column>
             <el-table-column label="主模块" align="center" prop="mainModelName" min-width="120" />
-            <el-table-column label="待办消息" align="center" prop="showTodoMsg" width="90">
-                <template #default="scope">
-                    {{ scope.row.showTodoMsg === '1' ? '显示' : '不显示' }}
-                </template>
-            </el-table-column>
             <el-table-column label="发布状态" align="center" prop="publishStatus" width="90">
                 <template #default="scope">
                     <el-tag :type="scope.row.publishStatus === '1' ? 'success' : 'info'">
@@ -69,7 +64,6 @@
             <el-steps :active="activeStep" finish-status="success" align-center class="wp-config-steps">
                 <el-step title="基础配置" />
                 <el-step title="业务阶段配置" />
-                <el-step title="统计分析阶段配置" />
             </el-steps>
 
             <div class="wp-step-content">
@@ -90,14 +84,6 @@
                                     </el-input>
                                 </el-form-item>
                             </el-col>
-                            <el-col :span="12">
-                                <el-form-item label="待办消息" prop="showTodoMsg">
-                                    <el-radio-group v-model="form.showTodoMsg">
-                                        <el-radio label="1">显示</el-radio>
-                                        <el-radio label="0">不显示</el-radio>
-                                    </el-radio-group>
-                                </el-form-item>
-                            </el-col>
                             <el-col :span="24">
                                 <el-form-item label="备注说明" prop="remark">
                                     <el-input v-model="form.remark" type="textarea" placeholder="请输入备注" />
@@ -107,153 +93,121 @@
                     </el-form>
                 </div>
 
-                <div v-show="activeStep === 1">
-                    <el-button type="primary" plain icon="Plus" size="small" @click="addBizStage" class="mb8">新增阶段</el-button>
-                    <el-empty v-if="!form.bizStages || !form.bizStages.length" description="暂未添加业务阶段" />
-                    <div v-for="(stage, idx) in form.bizStages" :key="idx" class="wp-biz-card">
-                        <div class="wp-biz-card-header">
-                            <span class="wp-biz-card-title">阶段 {{ idx + 1 }}</span>
-                            <el-button link type="danger" icon="Delete" @click="removeBizStage(idx)">删除</el-button>
-                        </div>
-                        <el-form label-width="100px">
-                            <el-row :gutter="20">
-                                <el-col :span="12">
-                                    <el-form-item label="阶段名称">
-                                        <el-input v-model="stage.stageName" placeholder="请输入阶段名称" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="12">
-                                    <el-form-item label="序号">
-                                        <el-input-number v-model="stage.orderNum" :min="0" controls-position="right" style="width: 100%" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="12">
-                                    <el-form-item label="主模块分页">
-                                        <el-switch v-model="stage.showMainPagination" active-value="1" inactive-value="0" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="12">
-                                    <el-form-item label="主模块查询">
-                                        <el-switch v-model="stage.showMainQuery" active-value="1" inactive-value="0" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="12">
-                                    <el-form-item label="子模块">
-                                        <el-select v-model="stage.subModelIdList" multiple filterable placeholder="选择子模块（可搜索表名）" style="width: 100%">
-                                            <el-option v-for="m in filteredSubModelOptions" :key="m.id" :label="m.moduleName + ' (' + m.tableName + ')'" :value="m.id" />
-                                        </el-select>
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="12">
-                                    <el-form-item label="子模块链接">
-                                        <el-select v-model="stage.subLinkType" style="width: 100%">
-                                            <el-option label="主模块数据" value="0" />
-                                            <el-option label="子模块数据" value="1" />
-                                        </el-select>
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="12">
-                                    <el-form-item label="角标">
-                                        <el-switch v-model="stage.showSubBadge" active-value="1" inactive-value="0" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="12">
-                                    <el-form-item label="进度条">
-                                        <el-switch v-model="stage.showProgressBar" active-value="1" inactive-value="0" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="12">
-                                    <el-form-item label="其他模块">
-                                        <el-select v-model="stage.otherModelIdList" multiple filterable placeholder="关联模块（可搜索表名）" style="width: 100%">
-                                            <el-option v-for="m in filteredSubModelOptions" :key="m.id" :label="m.moduleName + ' (' + m.tableName + ')'" :value="m.id" />
-                                        </el-select>
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="12">
-                                    <el-form-item label="工作台">
-                                        <el-select v-model="stage.workbenchPageId" placeholder="选择工作台" clearable style="width: 100%">
-                                            <el-option v-for="p in pageOptions" :key="p.id" :label="p.pageName" :value="p.id" />
-                                        </el-select>
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="12">
-                                    <el-form-item label="备注">
-                                        <el-input v-model="stage.remark" placeholder="备注" />
-                                    </el-form-item>
-                                </el-col>
-                            </el-row>
-                        </el-form>
+                <div v-show="activeStep === 1" class="wp-biz-stages">
+                    <div class="wp-biz-tabs-bar">
+                        <el-button type="primary" icon="Plus" class="wp-biz-add-btn" @click="addBizStage">新增阶段</el-button>
+                        <el-tabs v-model="activeBizStageTab" type="card" closable class="wp-biz-tabs"
+                            @tab-remove="handleBizStageTabRemove">
+                            <el-tab-pane v-for="(stage, idx) in form.bizStages" :key="stage._tabKey"
+                                :label="getBizStageTabLabel(stage, idx)" :name="String(stage._tabKey)">
+                            <el-form label-width="130px">
+                                <el-row :gutter="20">
+                                    <el-col :span="12">
+                                        <el-form-item label="名称">
+                                            <el-input v-model="stage.stageName" placeholder="请输入名称" />
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="12">
+                                        <el-form-item label="序号">
+                                            <el-input-number v-model="stage.orderNum" :min="0" controls-position="right" style="width: 100%" />
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="24">
+                                        <el-form-item label="数据查询条件">
+                                            <div class="wp-query-condition-box">
+                                                <div v-if="mainModelColumns.length" class="wp-field-tags">
+                                                    <span class="wp-field-tags-label">主模块字段：</span>
+                                                    <el-tag v-for="col in mainModelColumns" :key="col.id" type="info"
+                                                        class="wp-field-tag" :title="col.columnComment || col.columnName"
+                                                        @click="insertMainQueryField(stage, col.columnName)">
+                                                        {{ col.columnComment }}
+                                                    </el-tag>
+                                                </div>
+                                                <div v-else-if="!form.mainModelId" class="wp-field-tags-empty">请先在基础配置中选择主模块</div>
+                                                <el-input v-model="stage.mainQueryCondition" type="textarea" :rows="3"
+                                                    placeholder="手写 SQL 查询条件片段，如：t.status = '1' 或 t.create_time >= '2024-01-01'" />
+                                            </div>
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="12">
+                                        <el-form-item label="主模块分页">
+                                            <el-radio-group v-model="stage.showMainPagination">
+                                                <el-radio label="1">显示</el-radio>
+                                                <el-radio label="0">不显示</el-radio>
+                                            </el-radio-group>
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="12">
+                                        <el-form-item label="主模块查询区域">
+                                            <el-radio-group v-model="stage.showMainQuery">
+                                                <el-radio label="1">显示</el-radio>
+                                                <el-radio label="0">不显示</el-radio>
+                                            </el-radio-group>
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="12">
+                                        <el-form-item label="子模块">
+                                            <div class="wp-model-select-row">
+                                                <div class="wp-selected-model-tags">
+                                                    <el-tag v-for="m in resolveStageModels(stage.subModelIdList, 'sub')"
+                                                        :key="modelIdKey(m.id)" size="small">
+                                                        {{ m.moduleName }} ({{ m.tableName }})
+                                                    </el-tag>
+                                                    <span v-if="!stage.subModelIdList?.length" class="wp-model-placeholder">请选择主模块关联的子模块</span>
+                                                </div>
+                                                <el-button icon="Search" @click="openStageModelDialog('sub', idx)" />
+                                            </div>
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="12">
+                                        <el-form-item label="子模块链接">
+                                            <el-select v-model="stage.subLinkType" style="width: 100%">
+                                                <el-option label="主模块数据（激活子模块页签）" value="0" />
+                                                <el-option label="子模块数据" value="1" />
+                                            </el-select>
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="12">
+                                        <el-form-item label="其他模块">
+                                            <div class="wp-model-select-row">
+                                                <div class="wp-selected-model-tags">
+                                                    <el-tag v-for="m in resolveStageModels(stage.otherModelIdList, 'other')"
+                                                        :key="modelIdKey(m.id)" size="small">
+                                                        {{ m.moduleName }} ({{ m.tableName }})
+                                                    </el-tag>
+                                                    <span v-if="!stage.otherModelIdList?.length" class="wp-model-placeholder">请选择其他模块</span>
+                                                </div>
+                                                <el-button icon="Search" @click="openStageModelDialog('other', idx)" />
+                                            </div>
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="12">
+                                        <el-form-item label="工作台">
+                                            <el-select v-model="stage.workbenchPageId" placeholder="选择工作台页面" clearable filterable style="width: 100%">
+                                                <el-option v-for="p in pageOptions" :key="p.id" :label="p.pageName" :value="p.id" />
+                                            </el-select>
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="24">
+                                        <el-form-item label="备注说明">
+                                            <el-input v-model="stage.remark" type="textarea" placeholder="请输入备注说明" />
+                                        </el-form-item>
+                                    </el-col>
+                                </el-row>
+                            </el-form>
+                        </el-tab-pane>
+                        </el-tabs>
                     </div>
-                </div>
-
-                <div v-show="activeStep === 2">
-                    <el-button type="primary" plain icon="Plus" size="small" @click="addStatStage" class="mb8">新增统计项</el-button>
-                    <el-table :data="form.statStages" border>
-                        <el-table-column label="名称" min-width="120">
-                            <template #default="scope">
-                                <el-input v-model="scope.row.stageName" placeholder="名称" />
-                            </template>
-                        </el-table-column>
-                        <el-table-column label="序号" width="90">
-                            <template #default="scope">
-                                <el-input-number v-model="scope.row.orderNum" :min="1" controls-position="right" style="width: 100%" />
-                            </template>
-                        </el-table-column>
-                        <el-table-column label="类型" width="110">
-                            <template #default="scope">
-                                <el-select v-model="scope.row.stageType" style="width: 100%">
-                                    <el-option label="页面" value="0" />
-                                    <el-option label="图表" value="1" />
-                                </el-select>
-                            </template>
-                        </el-table-column>
-                        <el-table-column label="选择页面" min-width="140">
-                            <template #default="scope">
-                                <el-select v-if="scope.row.stageType === '0'" v-model="scope.row.pageId" placeholder="选择页面"
-                                    clearable filterable style="width: 100%">
-                                    <el-option v-for="p in allPageOptions" :key="p.id" :label="p.pageName" :value="p.id" />
-                                </el-select>
-                                <span v-else class="text-muted">—</span>
-                            </template>
-                        </el-table-column>
-                        <el-table-column label="选择模块" min-width="130">
-                            <template #default="scope">
-                                <el-select v-if="scope.row.stageType === '1'" v-model="scope.row.modelId" placeholder="选择模块"
-                                    style="width: 100%" @change="(v) => onStatModelChange(scope.row, v)">
-                                    <el-option v-for="m in modelOptions" :key="m.id" :label="m.moduleName" :value="m.id" />
-                                </el-select>
-                                <span v-else class="text-muted">—</span>
-                            </template>
-                        </el-table-column>
-                        <el-table-column label="选择字段" min-width="130">
-                            <template #default="scope">
-                                <el-select v-if="scope.row.stageType === '1'" v-model="scope.row.fieldId" placeholder="选择字段"
-                                    style="width: 100%">
-                                    <el-option v-for="f in (scope.row.fieldOptions || [])" :key="f.id"
-                                        :label="f.columnComment" :value="f.id" />
-                                </el-select>
-                                <span v-else class="text-muted">—</span>
-                            </template>
-                        </el-table-column>
-                        <el-table-column label="备注" min-width="120">
-                            <template #default="scope">
-                                <el-input v-model="scope.row.remark" placeholder="备注" />
-                            </template>
-                        </el-table-column>
-                        <el-table-column label="操作" width="70" align="center">
-                            <template #default="scope">
-                                <el-button link type="danger" icon="Delete" @click="removeStatStage(scope.$index)" />
-                            </template>
-                        </el-table-column>
-                    </el-table>
+                    <el-empty v-if="!form.bizStages || !form.bizStages.length"
+                        description="暂未添加业务阶段，请点击左侧「新增阶段」" />
                 </div>
             </div>
 
             <template #footer>
                 <el-button @click="open = false">取 消</el-button>
                 <el-button v-if="activeStep > 0" @click="prevStep">上一步</el-button>
-                <el-button v-if="activeStep < 2" type="primary" @click="nextStep">下一步</el-button>
-                <el-button v-if="activeStep === 2" type="primary" @click="submitForm">保 存</el-button>
+                <el-button v-if="activeStep < 1" type="primary" @click="nextStep">下一步</el-button>
+                <el-button v-if="activeStep === 1" type="primary" @click="submitForm">保 存</el-button>
             </template>
         </el-dialog>
 
@@ -291,6 +245,38 @@
                 <el-button @click="modelDialogOpen = false">取 消</el-button>
             </template>
         </el-dialog>
+
+        <!-- 选择子模块 / 其他模块（多选） -->
+        <el-dialog :title="stageModelDialogTitle" v-model="stageModelDialogOpen" width="800px" append-to-body destroy-on-close>
+            <el-form :model="stageModelQueryParams" inline @submit.prevent>
+                <el-form-item label="模块名称">
+                    <el-input v-model="stageModelQueryParams.moduleName" placeholder="请输入模块名称" clearable
+                        @keyup.enter="filterStageModelList" />
+                </el-form-item>
+                <el-form-item label="表名称">
+                    <el-input v-model="stageModelQueryParams.tableName" placeholder="请输入表名称" clearable
+                        @keyup.enter="filterStageModelList" />
+                </el-form-item>
+                <el-form-item>
+                    <el-button type="primary" icon="Search" @click="filterStageModelList">搜索</el-button>
+                    <el-button icon="Refresh" @click="resetStageModelQuery">重置</el-button>
+                </el-form-item>
+            </el-form>
+            <el-table ref="stageModelTableRef" v-loading="stageModelDialogLoading" :data="stageModelPagedList"
+                :row-key="stageModelRowKey" @selection-change="handleStageModelSelectionChange">
+                <el-table-column type="selection" width="55" align="center" reserve-selection />
+                <el-table-column label="模块名称" prop="moduleName" min-width="160" :show-overflow-tooltip="true" />
+                <el-table-column label="表名称" prop="tableName" min-width="160" :show-overflow-tooltip="true" />
+                <el-table-column label="描述" prop="tableComment" min-width="160" :show-overflow-tooltip="true" />
+            </el-table>
+            <pagination v-show="stageModelDialogTotal > 0" :total="stageModelDialogTotal"
+                v-model:page="stageModelDialogPage" v-model:limit="stageModelDialogPageSize"
+                @pagination="onStageModelPageChange" />
+            <template #footer>
+                <el-button type="primary" @click="confirmStageModelSelect">确 定</el-button>
+                <el-button @click="stageModelDialogOpen = false">取 消</el-button>
+            </template>
+        </el-dialog>
     </div>
 </template>
 
@@ -298,10 +284,52 @@
 import {
     listWorkPortal, getWorkPortal, addWorkPortal, updateWorkPortal,
     delWorkPortal, generateWorkPortalPage, getPortalConfigJson, listPortalModels, listPortalSubModels,
-    listPortalPages, listPortalSelectFields
+    listPortalPages
 } from '@/api/lowCode/workPortal'
+import { listModelColumnWithParam } from '@/api/lowCode/model'
 import { buildWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
-import { computed, getCurrentInstance, reactive, ref, toRefs } from 'vue'
+import { getCurrentInstance, reactive, ref, toRefs, computed, nextTick } from 'vue'
+
+const modelMetaCache = reactive({})
+
+function modelIdKey(id) {
+    return id === null || id === undefined || id === '' ? '' : String(id)
+}
+
+function isSameModelId(a, b) {
+    return modelIdKey(a) === modelIdKey(b)
+}
+
+function stageModelRowKey(row) {
+    return modelIdKey(row.id)
+}
+
+function cacheModelList(models) {
+    (models || []).forEach(m => {
+        if (m?.id != null) {
+            modelMetaCache[modelIdKey(m.id)] = m
+        }
+    })
+}
+
+function resolveStageModels(idList, type) {
+    if (!idList?.length) {
+        return []
+    }
+    const source = type === 'sub' ? subModelOptions.value : modelOptions.value
+    return idList.map(id => {
+        const cached = modelMetaCache[modelIdKey(id)]
+        if (cached) {
+            return cached
+        }
+        const model = source.find(item => isSameModelId(item.id, id))
+        if (model) {
+            modelMetaCache[modelIdKey(id)] = model
+            return model
+        }
+        return { id, moduleName: '未知模块', tableName: modelIdKey(id) }
+    })
+}
 
 const { proxy } = getCurrentInstance()
 
@@ -315,15 +343,12 @@ const multiple = ref(true)
 const total = ref(0)
 const title = ref('')
 const activeStep = ref(0)
+const activeBizStageTab = ref('')
+let bizStageTabKeySeed = 0
 const modelOptions = ref([])
 const subModelOptions = ref([])
-const filteredSubModelOptions = computed(() => {
-    const mainId = form.value.mainModelId
-    if (!mainId) return subModelOptions.value
-    return subModelOptions.value.filter(m => m.id !== mainId)
-})
 const pageOptions = ref([])
-const allPageOptions = ref([])
+const mainModelColumns = ref([])
 const modelDialogOpen = ref(false)
 const modelDialogLoading = ref(false)
 const modelListAll = ref([])
@@ -338,6 +363,27 @@ const modelQueryParams = reactive({
     moduleName: undefined,
     tableName: undefined
 })
+
+const stageModelDialogOpen = ref(false)
+const stageModelDialogLoading = ref(false)
+const stageModelDialogType = ref('sub')
+const stageModelDialogStageIdx = ref(-1)
+const stageModelListAll = ref([])
+const stageModelFilteredList = ref([])
+const stageModelPagedList = ref([])
+const stageModelDialogTotal = ref(0)
+const stageModelDialogPage = ref(1)
+const stageModelDialogPageSize = ref(10)
+const selectedStageModelIds = ref([])
+const restoringStageModelSelection = ref(false)
+const stageModelQueryParams = reactive({
+    moduleName: undefined,
+    tableName: undefined
+})
+
+const stageModelDialogTitle = computed(() =>
+    stageModelDialogType.value === 'sub' ? '选择子模块' : '选择其他模块'
+)
 
 const data = reactive({
     form: {},
@@ -424,48 +470,161 @@ function confirmModelSelect() {
     onMainModelChange(form.value.mainModelId)
 }
 
+function openStageModelDialog(type, stageIdx) {
+    if (!form.value.mainModelId) {
+        proxy.$modal.msgWarning('请先在基础配置中选择主模块')
+        return
+    }
+    const sourceList = type === 'sub' ? subModelOptions.value : modelOptions.value
+    if (!sourceList.length) {
+        proxy.$modal.msgWarning(type === 'sub' ? '当前主模块暂无关联子模块' : '暂无可用模块')
+        return
+    }
+    const stage = form.value.bizStages[stageIdx]
+    stageModelDialogType.value = type
+    stageModelDialogStageIdx.value = stageIdx
+    selectedStageModelIds.value = [...(type === 'sub' ? stage.subModelIdList : stage.otherModelIdList) || []]
+    stageModelListAll.value = sourceList
+    stageModelQueryParams.moduleName = undefined
+    stageModelQueryParams.tableName = undefined
+    restoringStageModelSelection.value = true
+    stageModelDialogOpen.value = true
+    filterStageModelList()
+}
+
+function filterStageModelList() {
+    const nameKw = (stageModelQueryParams.moduleName || '').trim().toLowerCase()
+    const tableKw = (stageModelQueryParams.tableName || '').trim().toLowerCase()
+    stageModelFilteredList.value = stageModelListAll.value.filter(m => {
+        const matchName = !nameKw || (m.moduleName || '').toLowerCase().includes(nameKw)
+        const matchTable = !tableKw || (m.tableName || '').toLowerCase().includes(tableKw)
+        return matchName && matchTable
+    })
+    stageModelDialogPage.value = 1
+    updateStageModelPagedList()
+}
+
+function updateStageModelPagedList() {
+    stageModelDialogTotal.value = stageModelFilteredList.value.length
+    const start = (stageModelDialogPage.value - 1) * stageModelDialogPageSize.value
+    stageModelPagedList.value = stageModelFilteredList.value.slice(start, start + stageModelDialogPageSize.value)
+    restoreStageModelTableSelection()
+}
+
+function onStageModelPageChange() {
+    updateStageModelPagedList()
+}
+
+function resetStageModelQuery() {
+    stageModelQueryParams.moduleName = undefined
+    stageModelQueryParams.tableName = undefined
+    stageModelDialogPage.value = 1
+    filterStageModelList()
+}
+
+function handleStageModelSelectionChange(selection) {
+    if (restoringStageModelSelection.value) {
+        return
+    }
+    const pageIdKeys = new Set(stageModelPagedList.value.map(row => modelIdKey(row.id)))
+    const merged = new Map()
+    selectedStageModelIds.value.forEach(id => {
+        if (!pageIdKeys.has(modelIdKey(id))) {
+            merged.set(modelIdKey(id), id)
+        }
+    })
+    selection.forEach(row => merged.set(modelIdKey(row.id), row.id))
+    selectedStageModelIds.value = Array.from(merged.values())
+}
+
+function restoreStageModelTableSelection(retry = 0) {
+    restoringStageModelSelection.value = true
+    nextTick(() => {
+        const table = proxy.$refs.stageModelTableRef
+        if (!table) {
+            if (retry < 5) {
+                restoreStageModelTableSelection(retry + 1)
+                return
+            }
+            restoringStageModelSelection.value = false
+            return
+        }
+        table.clearSelection()
+        stageModelPagedList.value.forEach(row => {
+            if (selectedStageModelIds.value.some(id => isSameModelId(id, row.id))) {
+                table.toggleRowSelection(row, true)
+            }
+        })
+        nextTick(() => {
+            restoringStageModelSelection.value = false
+        })
+    })
+}
+
+function confirmStageModelSelect() {
+    const stage = form.value.bizStages[stageModelDialogStageIdx.value]
+    if (!stage) {
+        stageModelDialogOpen.value = false
+        return
+    }
+    const ids = [...selectedStageModelIds.value]
+    const selectedModels = stageModelListAll.value.filter(m => ids.some(id => isSameModelId(id, m.id)))
+    cacheModelList(selectedModels)
+    if (stageModelDialogType.value === 'sub') {
+        stage.subModelIdList = ids
+    } else {
+        stage.otherModelIdList = ids
+    }
+    stageModelDialogOpen.value = false
+}
+
 function onMainModelChange(mainModelId) {
     if (!mainModelId) {
         subModelOptions.value = []
         modelOptions.value = []
         pageOptions.value = []
-        allPageOptions.value = []
+        mainModelColumns.value = []
         return
     }
     listPortalSubModels(mainModelId).then(res => {
         subModelOptions.value = res.data || []
+        cacheModelList(subModelOptions.value)
     })
     listPortalModels().then(res => {
         modelOptions.value = res.data || []
+        cacheModelList(modelOptions.value)
     })
     listPortalPages(mainModelId, 'workbench').then(res => {
         pageOptions.value = res.data || []
     })
-    listPortalPages(mainModelId).then(res => {
-        allPageOptions.value = res.data || []
+    loadMainModelColumns(mainModelId)
+}
+
+function loadMainModelColumns(mainModelId) {
+    mainModelColumns.value = []
+    listModelColumnWithParam({ tableId: mainModelId }).then(res => {
+        mainModelColumns.value = res.data?.records || res.rows || res.data || []
     })
 }
 
-function onStatModelChange(row, modelId) {
-    row.fieldId = undefined
-    row.fieldOptions = []
-    if (modelId) {
-        listPortalSelectFields(modelId).then(res => {
-            row.fieldOptions = res.data || []
-        })
+function insertMainQueryField(stage, columnName) {
+    if (!stage.mainQueryCondition) {
+        stage.mainQueryCondition = columnName
+        return
     }
+    const trimmed = stage.mainQueryCondition.trimEnd()
+    stage.mainQueryCondition = trimmed ? `${trimmed} ${columnName}` : columnName
 }
 
 function resetFormData() {
+    activeBizStageTab.value = ''
     form.value = {
         id: undefined,
         portalName: undefined,
         mainModelId: undefined,
         mainModelName: undefined,
-        showTodoMsg: '1',
         remark: undefined,
-        bizStages: [],
-        statStages: []
+        bizStages: []
     }
 }
 
@@ -498,7 +657,7 @@ async function nextStep() {
             return
         }
     }
-    if (activeStep.value < 2) {
+    if (activeStep.value < 1) {
         activeStep.value++
     }
 }
@@ -519,68 +678,74 @@ function handleUpdate(row) {
             ...data,
             bizStages: (data.bizStages || []).map(s => ({
                 ...s,
+                _tabKey: ++bizStageTabKeySeed,
                 subModelIdList: parseStageIds(s.subModelIds),
                 otherModelIdList: parseStageIds(s.otherModelIds)
-            })),
-            statStages: (data.statStages || []).map(s => ({ ...s, fieldOptions: [] }))
+            }))
         }
+        activeBizStageTab.value = form.value.bizStages[0] ? String(form.value.bizStages[0]._tabKey) : ''
         onMainModelChange(form.value.mainModelId)
-        form.value.statStages.forEach(s => {
-            if (s.modelId) onStatModelChange(s, s.modelId)
-        })
         activeStep.value = 0
         open.value = true
         title.value = '修改通用工作门户配置'
     })
 }
 
-function addBizStage() {
-    form.value.bizStages.push({
+function createBizStage() {
+    return {
+        _tabKey: ++bizStageTabKeySeed,
         stageName: '',
+        mainQueryCondition: '',
         showMainPagination: '1',
         showMainQuery: '1',
         subModelIdList: [],
         subLinkType: '0',
         otherModelIdList: [],
-        showSubBadge: '0',
-        showProgressBar: '0',
         workbenchPageId: undefined,
-        orderNum: form.value.bizStages.length + 1,
+        orderNum: (form.value.bizStages?.length || 0) + 1,
         remark: undefined
-    })
+    }
+}
+
+function getBizStageTabLabel(stage, idx) {
+    return stage.stageName?.trim() || `阶段 ${idx + 1}`
+}
+
+function addBizStage() {
+    const stage = createBizStage()
+    if (!form.value.bizStages) {
+        form.value.bizStages = []
+    }
+    form.value.bizStages.push(stage)
+    activeBizStageTab.value = String(stage._tabKey)
+}
+
+function handleBizStageTabRemove(targetName) {
+    const idx = form.value.bizStages.findIndex(s => String(s._tabKey) === targetName)
+    if (idx >= 0) {
+        removeBizStage(idx)
+    }
 }
 
 function removeBizStage(index) {
     form.value.bizStages.splice(index, 1)
-}
-
-function addStatStage() {
-    form.value.statStages.push({
-        stageName: '',
-        orderNum: form.value.statStages.length + 1,
-        stageType: '1',
-        pageId: undefined,
-        modelId: undefined,
-        fieldId: undefined,
-        fieldOptions: [],
-        remark: undefined
-    })
-}
-
-function removeStatStage(index) {
-    form.value.statStages.splice(index, 1)
+    if (form.value.bizStages.length) {
+        const nextIdx = Math.min(index, form.value.bizStages.length - 1)
+        activeBizStageTab.value = String(form.value.bizStages[nextIdx]._tabKey)
+    } else {
+        activeBizStageTab.value = ''
+    }
 }
 
 function buildSubmitData() {
     const payload = { ...form.value }
-    payload.bizStages = (payload.bizStages || []).map(s => ({
-        ...s,
-        subModelIds: JSON.stringify(s.subModelIdList || []),
-        otherModelIds: JSON.stringify(s.otherModelIdList || [])
-    }))
-    payload.statStages = (payload.statStages || []).map(s => {
-        const { fieldOptions, subModelIdList, otherModelIdList, ...rest } = s
-        return rest
+    payload.bizStages = (payload.bizStages || []).map(s => {
+        const { subModelIdList, otherModelIdList, _tabKey, ...rest } = s
+        return {
+            ...rest,
+            subModelIds: JSON.stringify(subModelIdList || []),
+            otherModelIds: JSON.stringify(otherModelIdList || [])
+        }
     })
     return payload
 }
@@ -657,28 +822,78 @@ getList()
 .wp-step-content {
     min-height: 360px;
 }
-.wp-biz-card {
-    border: 1px solid #e4e7ed;
-    border-radius: 8px;
-    padding: 18px 20px 4px;
-    margin-bottom: 16px;
-    background: #fafbfc;
-    transition: box-shadow 0.2s;
+.wp-biz-stages {
+    min-height: 320px;
 }
-.wp-biz-card:hover {
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
-}
-.wp-biz-card-header {
+.wp-biz-tabs-bar {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 16px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid #f0f2f5;
+    align-items: flex-start;
+    gap: 12px;
 }
-.wp-biz-card-title {
+.wp-biz-add-btn {
+    flex-shrink: 0;
+    margin-top: 2px;
     font-weight: 600;
-    font-size: 14px;
-    color: #303133;
+    box-shadow: 0 2px 8px rgba(64, 158, 255, 0.35);
+}
+.wp-biz-tabs {
+    flex: 1;
+    min-width: 0;
+}
+.wp-biz-tabs :deep(.el-tabs__header) {
+    margin-bottom: 0;
+}
+.wp-biz-tabs :deep(.el-tabs__content) {
+    padding-top: 16px;
+}
+.wp-query-condition-box {
+    width: 100%;
+}
+.wp-field-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    background: #f5f7fa;
+    border-radius: 6px;
+    border: 1px solid #ebeef5;
+}
+.wp-field-tags-label {
+    font-size: 12px;
+    color: #909399;
+    flex-shrink: 0;
+}
+.wp-field-tag {
+    cursor: pointer;
+}
+.wp-field-tags-empty {
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: #909399;
+}
+.wp-model-select-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+}
+.wp-selected-model-tags {
+    flex: 1;
+    min-height: 32px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    background: #fff;
+}
+.wp-model-placeholder {
+    font-size: 13px;
+    color: #a8abb2;
+    line-height: 24px;
 }
 </style>

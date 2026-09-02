@@ -7,7 +7,6 @@
         <result property="portalName" column="portal_name"/>
         <result property="categoryId" column="category_id"/>
         <result property="mainModelId" column="main_model_id"/>
-        <result property="showTodoMsg" column="show_todo_msg"/>
         <result property="pageId" column="page_id"/>
         <result property="publishStatus" column="publish_status"/>
         <result property="status" column="status"/>
@@ -22,7 +21,7 @@
     </resultMap>
 
     <sql id="selectVo">
-        select c.id, c.portal_name, c.category_id, c.main_model_id, c.show_todo_msg,
+        select c.id, c.portal_name, c.category_id, c.main_model_id,
                c.page_id, c.publish_status, c.status, c.create_by, c.create_time,
                c.update_by, c.update_time, c.remark,
                cat.node_name as category_name,
@@ -56,7 +55,6 @@
             <if test="portalName != null">portal_name,</if>
             <if test="categoryId != null">category_id,</if>
             <if test="mainModelId != null">main_model_id,</if>
-            <if test="showTodoMsg != null">show_todo_msg,</if>
             <if test="pageId != null">page_id,</if>
             <if test="publishStatus != null">publish_status,</if>
             <if test="status != null">status,</if>
@@ -71,7 +69,6 @@
             <if test="portalName != null">#{portalName},</if>
             <if test="categoryId != null">#{categoryId},</if>
             <if test="mainModelId != null">#{mainModelId},</if>
-            <if test="showTodoMsg != null">#{showTodoMsg},</if>
             <if test="pageId != null">#{pageId},</if>
             <if test="publishStatus != null">#{publishStatus},</if>
             <if test="status != null">#{status},</if>
@@ -89,7 +86,6 @@
             <if test="portalName != null">portal_name = #{portalName},</if>
             <if test="categoryId != null">category_id = #{categoryId},</if>
             <if test="mainModelId != null">main_model_id = #{mainModelId},</if>
-            <if test="showTodoMsg != null">show_todo_msg = #{showTodoMsg},</if>
             <if test="pageId != null">page_id = #{pageId},</if>
             <if test="publishStatus != null">publish_status = #{publishStatus},</if>
             <if test="status != null">status = #{status},</if>
