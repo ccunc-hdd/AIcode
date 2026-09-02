@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { repairVueSourceMultilineStringLiterals } = require('./vue-script-sanitize');
 const { build } = require('vite');
 const { execSync } = require('child_process');
 const {
@@ -167,7 +168,7 @@ function mapElUploadOpenTags(source, mapper) {
  * Transform vue source code to replace host-app imports with global variable references.
  */
 function transformVueSource(vueSource, installedPkgs = []) {
-  let transformed = vueSource;
+  let transformed = repairVueSourceMultilineStringLiterals(vueSource);
 
   // LcTodoList 等解包后会留下 import.meta.glob('../../../**/*.vue')。
   // 在 workspace/<app>/<page>/ 下 ../../../ 指向整个 lowcode-build-service，
@@ -1676,13 +1677,14 @@ function validateVueSource(vueSource) {
   if (!vueSource || typeof vueSource !== 'string') {
     throw new Error('vueSource 为空');
   }
+  const sanitized = repairVueSourceMultilineStringLiterals(vueSource);
   const { parse: parseSfc, compileScript } = require('@vue/compiler-sfc');
-  if (!/<script\b/i.test(vueSource)) {
+  if (!/<script\b/i.test(sanitized)) {
     throw new Error('缺少 <script> 或 <script setup> 区块');
   }
-  const { descriptor, errors } = parseSfc(vueSource, { filename: 'Page.vue' });
+  const { descriptor, errors } = parseSfc(sanitized, { filename: 'Page.vue' });
   if (errors && errors.length > 0) {
-    throw new Error(errors.map((e) => formatSfcError(e, vueSource)).join('\n\n'));
+    throw new Error(errors.map((e) => formatSfcError(e, sanitized)).join('\n\n'));
   }
   if (descriptor.scriptSetup || descriptor.script) {
     const compiled = compileScript(descriptor, {
@@ -1690,7 +1692,7 @@ function validateVueSource(vueSource) {
       inlineTemplate: false,
     });
     if (compiled.errors && compiled.errors.length > 0) {
-      throw new Error(compiled.errors.map((e) => formatSfcError(e, vueSource)).join('\n\n'));
+      throw new Error(compiled.errors.map((e) => formatSfcError(e, sanitized)).join('\n\n'));
     }
   }
   return { success: true };

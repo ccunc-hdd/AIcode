@@ -58,6 +58,49 @@ class LowcodeVueCompileGateTest {
   }
 
   @Test
+  void repairMultilineStringLiterals_fixesCrossLineSingleQuote() {
+    String script = """
+        setTimeout(() => {
+          const replies = {
+            workbench: '推理过程：分析当前用户
+        返回内容：课程审核提醒5条',
+          };
+        }, 1000);
+        """;
+    String repaired = LowcodeVueTextUtil.repairMultilineStringLiterals(script);
+    assertNull(LowcodeVueTextUtil.detectUnterminatedStringLiterals(repaired));
+    assertTrue(repaired.contains("\\n"), () -> "repaired=" + repaired);
+  }
+
+  @Test
+  void repairMultilineStringLiterals_preservesTemplateLiteralMultiline() {
+    String script = """
+        const msg = `第一行
+        第二行`;
+        const ok = '单行';
+        """;
+    String repaired = LowcodeVueTextUtil.repairMultilineStringLiterals(script);
+    assertEquals(script, repaired);
+    assertNull(LowcodeVueTextUtil.detectUnterminatedStringLiterals(repaired));
+  }
+
+  @Test
+  void repairVueSourceMultilineStringLiterals_rewritesScriptBlockOnly() {
+    String vue = """
+        <template><div/></template>
+        <script setup>
+        const text = '第一行
+        第二行';
+        </script>
+        """;
+    String repaired = LowcodeVueTextUtil.repairVueSourceMultilineStringLiterals(vue);
+    assertTrue(repaired.contains("<template>"));
+    assertNull(LowcodeVueTextUtil.detectUnterminatedStringLiterals(
+        LowcodeVueTextUtil.extractVueBlock(repaired, "script")));
+    assertTrue(repaired.contains("\\n"), () -> "repaired=" + repaired);
+  }
+
+  @Test
   void mergeImportLines_mergesDuplicateModules() {
     List<String> merged = LowcodeVueTextUtil.mergeImportLines(Arrays.asList(DUPLICATE_IMPORTS.split("\n")));
     String joined = String.join("\n", merged);

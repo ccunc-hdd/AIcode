@@ -177,6 +177,16 @@ public class AgentSqlApplyHelper {
         if (StringUtils.isEmpty(vueSource) || !vueSource.contains("<template")) {
             throw new ServiceException("Vue 源码不完整，缺少 template");
         }
+        String repairedVueSource = LowcodeVueTextUtil.repairVueSourceMultilineStringLiterals(vueSource);
+        if (!repairedVueSource.equals(vueSource)) {
+            try {
+                Files.writeString(vueFile, repairedVueSource, StandardCharsets.UTF_8);
+                log.info("已自动修复 Vue script 跨行字符串字面量: {}", vueFile.getFileName());
+            } catch (Exception e) {
+                throw new ServiceException("回写修复后的 Vue 源码失败: " + e.getMessage());
+            }
+            vueSource = repairedVueSource;
+        }
         String scriptBlock = LowcodeVueTextUtil.extractVueBlock(vueSource, "script");
         String stringLiteralError = LowcodeVueTextUtil.detectUnterminatedStringLiterals(scriptBlock);
         if (StringUtils.isNotEmpty(stringLiteralError)) {
