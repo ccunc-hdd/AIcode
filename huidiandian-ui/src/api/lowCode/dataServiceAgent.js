@@ -16,6 +16,19 @@ export function submitDataServiceSqlAgent(data) {
   })
 }
 
+/**
+ * 会话续轮：按 sessionId 继续修改 SQL
+ *
+ * @param {Object} data { sessionId, message }
+ */
+export function followupDataServiceSqlAgent(data) {
+  return request({
+    url: `${BASE_URL}/followup`,
+    method: 'post',
+    data
+  })
+}
+
 export function getDataServiceSqlAgentStatus(taskId) {
   return request({
     url: `${BASE_URL}/${encodeURIComponent(taskId)}/status`,

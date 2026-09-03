@@ -328,8 +328,25 @@
                     <div v-if="!agentRunDialog.logs.length" class="agent-log-placeholder">等待日志输出...</div>
                 </div>
                 <div v-if="agentRunDialog.phase === 'success' && agentRunDialog.resultSql" class="agent-run-result">
-                    <div class="agent-run-result-title">生成的 SQL（已同步至编辑区）</div>
-                    <el-input v-model="agentRunDialog.resultSql" type="textarea" :rows="8" readonly />
+                    <div class="agent-run-result-title">生成的 SQL（已同步至编辑区，可继续修改）</div>
+                    <el-input v-model="agentRunDialog.resultSql" type="textarea" :rows="8"
+                        @change="syncAgentResultSqlToEditor" />
+                </div>
+                <div v-if="agentFollowupEnabled" class="agent-followup-box">
+                    <el-input
+                        v-model="agentRunDialog.followupInput"
+                        size="small"
+                        :disabled="agentRunDialog.running"
+                        placeholder="说明还要改什么，例如：补充分页参数、修正关联条件、去掉多余 JOIN"
+                        @keyup.enter="sendAgentFollowup"
+                    >
+                        <template #append>
+                            <el-button :disabled="!agentFollowupEnabled || agentRunDialog.running" type="primary"
+                                @click="sendAgentFollowup">继续修改</el-button>
+                        </template>
+                    </el-input>
+                    <el-button type="success" plain :disabled="!agentRunDialog.resultSql && !aiSqlDialog.aiSql"
+                        @click="openAgentSqlTest">测试 SQL</el-button>
                 </div>
             </div>
             <template #footer>
@@ -439,6 +456,7 @@ import { copyText } from '@/utils/huidiandian';
 import { normalizeAiDataServiceSql } from '@/utils/dataServiceSqlNormalizer';
 import {
     submitDataServiceSqlAgent,
+    followupDataServiceSqlAgent,
     subscribeDataServiceSqlAgentEvents,
     getDataServiceSqlAgentResult,
     getDataServiceSqlAgentStatus,
@@ -557,9 +575,17 @@ const agentRunDialog = reactive({
     phase: 'running',
     resultSql: '',
     taskId: '',
+    sessionId: '',
     blockedTaskId: '',
-    elapsedText: ''
+    elapsedText: '',
+    followupInput: ''
 });
+
+const agentFollowupEnabled = computed(() => (
+    !agentRunDialog.running
+    && !!agentRunDialog.sessionId
+    && (agentRunDialog.phase === 'success' || agentRunDialog.phase === 'failed')
+));
 
 const allModuleOptions = ref([]);
 function loadAllModules() {
@@ -590,17 +616,33 @@ function agentRecoverKey() {
 }
 
 function saveAgentRecoverRecord() {
-    if (!agentRunDialog.taskId) return;
-    sessionStorage.setItem(agentRecoverKey(), JSON.stringify({ taskId: agentRunDialog.taskId }));
-    agentRecoverTaskId.value = agentRunDialog.taskId;
+    if (!agentRunDialog.taskId && !agentRunDialog.sessionId) return;
+    sessionStorage.setItem(agentRecoverKey(), JSON.stringify({
+        taskId: agentRunDialog.taskId,
+        sessionId: agentRunDialog.sessionId
+    }));
+    agentRecoverTaskId.value = agentRunDialog.taskId || agentRecoverTaskId.value;
 }
 
 function openRecoverAgentTask() {
     agentRunDialog.open = true;
-    if (!agentRunDialog.taskId && agentRecoverTaskId.value) {
-        agentRunDialog.taskId = agentRecoverTaskId.value;
+    const record = loadAgentRecoverRecord();
+    if (record?.sessionId) {
+        agentRunDialog.sessionId = record.sessionId;
     }
-    handleResumeAgentTask();
+    if (!agentRunDialog.taskId && (agentRecoverTaskId.value || record?.taskId)) {
+        agentRunDialog.taskId = agentRecoverTaskId.value || record.taskId;
+    }
+    if (agentRunDialog.taskId) {
+        handleResumeAgentTask();
+        return;
+    }
+    if (agentRunDialog.sessionId) {
+        agentRunDialog.phase = 'success';
+        agentRunDialog.progressStatus = 'success';
+        agentRunDialog.statusText = '可继续修改或测试 SQL';
+        agentRunDialog.resultSql = agentRunDialog.resultSql || aiSqlDialog.aiSql || '';
+    }
 }
 
 function loadAgentRecoverRecord() {
@@ -773,8 +815,10 @@ function resetAgentRunDialog() {
     agentRunDialog.phase = 'running';
     agentRunDialog.resultSql = '';
     agentRunDialog.taskId = '';
+    agentRunDialog.sessionId = '';
     agentRunDialog.blockedTaskId = '';
     agentRunDialog.elapsedText = '0秒';
+    agentRunDialog.followupInput = '';
     agentUserStopped = false;
 }
 
@@ -944,13 +988,123 @@ async function finalizeAgentSuccess(taskId) {
     agentRunDialog.phase = 'success';
     agentRunDialog.progressStatus = 'success';
     agentRunDialog.percentage = 100;
-    agentRunDialog.statusText = '编写完成，SQL 已回显至编辑区';
+    agentRunDialog.statusText = agentRunDialog.sessionId
+        ? '编写完成，可继续修改或测试 SQL'
+        : '编写完成，SQL 已回显至编辑区';
     agentRunDialog.blockedTaskId = '';
     aiSqlDialog.agentStatusText = '编写完成';
     appendAgentLog('[系统] SQL 已写入编辑器');
-    clearAgentRecoverRecord();
+    // 保留 sessionId，供继续修改；仅清理运行中 task 恢复标记
+    if (agentRunDialog.sessionId) {
+        sessionStorage.setItem(agentRecoverKey(), JSON.stringify({
+            taskId: '',
+            sessionId: agentRunDialog.sessionId
+        }));
+        agentRecoverTaskId.value = '';
+    } else {
+        clearAgentRecoverRecord();
+    }
     scrollSqlIntoView();
     proxy.$modal.msgSuccess('CLI Agent SQL 编写完成');
+}
+
+function syncAgentResultSqlToEditor() {
+    if (!agentRunDialog.resultSql) return;
+    aiSqlDialog.aiSql = agentRunDialog.resultSql;
+}
+
+function openAgentSqlTest() {
+    syncAgentResultSqlToEditor();
+    const sql = agentRunDialog.resultSql || aiSqlDialog.aiSql || form.value.customSql || '';
+    if (!sql) {
+        proxy.$modal.msgWarning('暂无 SQL 可测试');
+        return;
+    }
+    aiSqlDialog.aiSql = sql;
+    openSqlTestPage();
+}
+
+async function sendAgentFollowup() {
+    const message = String(agentRunDialog.followupInput || '').trim();
+    if (!message) {
+        proxy.$modal.msgWarning('请先填写修改说明');
+        return;
+    }
+    if (!agentRunDialog.sessionId) {
+        proxy.$modal.msgWarning('当前没有可续轮的会话，请重新编写');
+        return;
+    }
+    if (agentRunDialog.running) return;
+
+    const followupMessage = [
+        '【继续修改】在上一轮生成的 custom_sql 基础上按用户要求增量修改，禁止无关重写。',
+        '【产出】仍写入 dataServiceSql/' + (form.value.code || 'service') + '.sql，保持服务编码不变。',
+        '【用户要求】',
+        message
+    ].join('\n');
+
+    agentRunDialog.followupInput = '';
+    agentRunDialog.running = true;
+    agentRunDialog.cancelling = false;
+    agentRunDialog.progressStatus = '';
+    agentRunDialog.phase = 'running';
+    agentRunDialog.percentage = 5;
+    agentRunDialog.statusText = '追问任务已提交，等待调度...';
+    agentRunDialog.resultSql = agentRunDialog.resultSql || aiSqlDialog.aiSql || '';
+    agentUserStopped = false;
+    aiSqlDialog.rewriting = true;
+    aiSqlDialog.agentStatusText = '继续修改中...';
+    appendAgentLog(`[用户继续修改] ${message}`);
+
+    let taskId = '';
+    try {
+        const res = await followupDataServiceSqlAgent({
+            sessionId: agentRunDialog.sessionId,
+            message: followupMessage
+        });
+        taskId = res?.data?.taskId || res?.taskId;
+        if (!taskId) {
+            throw new Error(res?.msg || '未返回 taskId');
+        }
+        appendAgentLog(`[系统] 追问任务已提交 taskId=${taskId}`);
+    } catch (err) {
+        agentRunDialog.running = false;
+        agentRunDialog.phase = 'failed';
+        agentRunDialog.progressStatus = 'exception';
+        agentRunDialog.statusText = err.message || '追问任务提交失败';
+        aiSqlDialog.rewriting = false;
+        appendAgentLog('[错误] ' + (err.message || String(err)));
+        proxy.$modal.msgError(err.message || '追问任务提交失败');
+        return;
+    }
+
+    try {
+        const { finalStatus, finalError, paused } = await monitorAgentTask(taskId);
+        if (paused) {
+            return;
+        }
+        if (finalStatus !== 'SUCCESS') {
+            throw new Error(finalError || `继续修改失败（${finalStatus || 'UNKNOWN'}）`);
+        }
+        await finalizeAgentSuccess(taskId);
+    } catch (err) {
+        if (err.name === 'AbortError' && agentUserStopped) {
+            return;
+        }
+        console.error('继续修改失败', err);
+        agentRunDialog.phase = 'failed';
+        agentRunDialog.progressStatus = 'exception';
+        agentRunDialog.statusText = err.message || '继续修改失败';
+        appendAgentLog('[错误] ' + (err.message || String(err)));
+        proxy.$modal.msgError(err.message || '继续修改失败');
+    } finally {
+        if (agentRunDialog.phase !== 'paused' && agentRunDialog.phase !== 'blocked') {
+            agentRunDialog.running = false;
+            aiSqlDialog.rewriting = false;
+            stopAgentTimers();
+        }
+        aiAgentAbortController = null;
+    }
 }
 
 async function handleResumeAgentTask() {
@@ -1099,6 +1253,9 @@ function onAiSqlDialogOpen() {
     }
     loadAllModules();
     const recover = loadAgentRecoverRecord();
+    if (recover?.sessionId) {
+        agentRunDialog.sessionId = recover.sessionId;
+    }
     if (recover?.taskId) {
         agentRecoverTaskId.value = recover.taskId;
         if (!agentRunDialog.running) {
@@ -1106,6 +1263,14 @@ function onAiSqlDialogOpen() {
             agentRunDialog.phase = 'paused';
             agentRunDialog.statusText = '检测到未完成的任务，可恢复监控';
             agentRunDialog.progressStatus = 'warning';
+        }
+    } else if (recover?.sessionId) {
+        agentRecoverTaskId.value = '';
+        if (!agentRunDialog.running && agentRunDialog.phase !== 'success') {
+            agentRunDialog.phase = 'success';
+            agentRunDialog.progressStatus = 'success';
+            agentRunDialog.statusText = '可继续修改或测试 SQL';
+            agentRunDialog.resultSql = agentRunDialog.resultSql || aiSqlDialog.aiSql || '';
         }
     } else {
         agentRecoverTaskId.value = '';
@@ -1441,10 +1606,13 @@ async function handleAiRewriteSql() {
             selectedModelIds: [...aiSqlDialog.selectedModuleIds]
         });
         const taskId = submitRes.data?.taskId || submitRes.taskId;
+        const sessionId = submitRes.data?.sessionId || submitRes.sessionId || '';
         if (!taskId) {
             throw new Error('未获取到任务 ID');
         }
-        appendAgentLog(`[系统] 任务已提交 taskId=${taskId}`);
+        agentRunDialog.sessionId = sessionId;
+        appendAgentLog(`[系统] 任务已提交 taskId=${taskId}`
+            + (sessionId ? ` sessionId=${sessionId}` : ''));
 
         const { finalStatus, finalError, paused } = await monitorAgentTask(taskId);
         if (paused) {
@@ -1852,6 +2020,18 @@ function submitForm() {
     font-weight: 600;
     color: #67c23a;
     margin-bottom: 6px;
+}
+
+.agent-followup-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.agent-followup-box .el-input {
+    flex: 1;
+    min-width: 0;
 }
 
 .prompt-title {

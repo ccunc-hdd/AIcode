@@ -88,6 +88,11 @@ class AgentPromptMetadataHelperTest {
         assertTrue(first.prompt().contains("编写阶段禁止一切 mysql"));
         assertTrue(first.prompt().contains("data_services:"));
         assertTrue(first.prompt().contains("api_stats_demo_0"));
+        assertTrue(first.prompt().contains("uses_relation_middle_table: yes"));
+        assertTrue(first.prompt().contains("params: mainId"));
+        assertTrue(first.prompt().contains("tables: lc_demo,sys_lc_data_relation"));
+        assertTrue(first.prompt().contains("sql_preview:"));
+        assertTrue(first.prompt().contains("已有数据服务是否够用，以本清单 data_services 摘要为准"));
         assertTrue(first.prompt().contains("page_id=99"));
         assertTrue(first.prompt().contains("lc_demo"));
         assertTrue(first.prompt().contains("title(标题)"));
@@ -109,6 +114,23 @@ class AgentPromptMetadataHelperTest {
         int firstIdx = first.prompt().indexOf("【元数据已注入");
         int lastIdx = second.prompt().lastIndexOf("【元数据已注入");
         assertTrue(firstIdx >= 0 && firstIdx == lastIdx);
+    }
+
+    @Test
+    void dataServiceSqlSummaryHelpersExtractTablesParamsAndPreview() {
+        String sql = "SELECT t.id\nFROM lc_chapter t\n"
+                + "JOIN sys_lc_data_relation r ON r.relate_id = t.id\n"
+                + "WHERE r.main_id = :mainId AND (:status IS NULL OR t.status = :status)";
+        assertEquals(List.of("lc_chapter", "sys_lc_data_relation"),
+                AgentPromptMetadataHelper.extractSqlTables(sql));
+        assertEquals(List.of("mainId", "status"),
+                AgentPromptMetadataHelper.extractSqlNamedParams(sql));
+        assertEquals(List.of("mainId"),
+                AgentPromptMetadataHelper.extractReqParamNames(
+                        "[{\"name\":\"mainId\",\"type\":\"Long\",\"required\":true}]"));
+        String preview = AgentPromptMetadataHelper.previewSql(sql);
+        assertTrue(preview.contains("lc_chapter"));
+        assertFalse(preview.contains("\n"));
     }
 
     @Test
@@ -287,7 +309,12 @@ class AgentPromptMetadataHelperTest {
         service.setCode("api_stats_demo_0");
         service.setName("演示统计");
         service.setType("2");
-        service.setCustomSql("SELECT 1");
+        service.setCustomSql(
+                "SELECT t.id, t.title FROM lc_demo t "
+                        + "INNER JOIN sys_lc_data_relation r ON r.relate_id = t.id "
+                        + "WHERE r.main_id = :mainId AND t.del_flag = '0'");
+        service.setReqParamsJson(
+                "[{\"name\":\"mainId\",\"type\":\"Long\",\"required\":true,\"description\":\"主模块ID\"}]");
         return (SysLcDataServiceMapper) Proxy.newProxyInstance(
                 SysLcDataServiceMapper.class.getClassLoader(),
                 new Class<?>[] {SysLcDataServiceMapper.class},

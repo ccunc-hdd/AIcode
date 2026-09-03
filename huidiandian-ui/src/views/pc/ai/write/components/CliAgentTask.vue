@@ -55,7 +55,7 @@
           <el-icon class="cli-usage-help-banner__icon"><QuestionFilled /></el-icon>
           <div class="cli-usage-help-banner__text">
             <strong>使用帮助：AI页面功能开发</strong>
-            <span>任务失败处理、页面链接、业务规则、条件判断、工作流与消息发送等说明</span>
+            <span>任务失败、页面链接、业务规则、条件判断、工作流、消息发送、子模块列表与相关字段中间表等说明</span>
           </div>
           <el-button type="warning" round @click.stop="openUsageHelp">查看帮助</el-button>
         </div>
@@ -100,6 +100,23 @@
             <div class="cli-section-head">
               <span class="cli-section-title">本次优化需求</span>
               <span class="cli-section-desc">说清楚要改什么即可，尽量具体</span>
+            </div>
+            <div class="cli-route-pick">
+              <span class="cli-route-pick-label">路由选择</span>
+              <el-tree-select
+                v-model="selectedRouteKey"
+                class="cli-route-pick-select"
+                :data="routeTree"
+                filterable
+                clearable
+                check-strictly
+                :loading="routeOptionsLoading"
+                :props="{ label: 'label', children: 'children', disabled: 'disabled', value: 'value' }"
+                node-key="value"
+                placeholder="按分类选择页面路由，写入下方需求"
+                :render-after-expand="false"
+                @change="handleRouteSelect"
+              />
             </div>
             <el-input
               v-model="optimizeRequirement"
@@ -242,8 +259,9 @@ import { ref, computed, nextTick, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, QuestionFilled, View } from '@element-plus/icons-vue'
 import { marked } from 'marked'
-import { savePageSource, publishPageVersion } from '@/api/lowCode/dynamicPage'
+import { savePageSource, publishPageVersion, listPageSource } from '@/api/lowCode/dynamicPage'
 import { getPrompt } from '@/api/ai/prompt'
+import request from '@/utils/request'
 import {
   submitAgentTask,
   followupAgentTask,
@@ -336,6 +354,10 @@ const answerSubmitting = ref(false)
 const cancelling = ref(false)
 const optimizeRequirement = ref('')
 const optimizeMode = ref('light')
+const routeTree = ref([])
+const routePageMap = ref({})
+const routeOptionsLoading = ref(false)
+const selectedRouteKey = ref('')
 const followupInput = ref('')
 const recoverable = ref(null)
 const previewing = ref(false)
@@ -353,6 +375,7 @@ const requiresOptimizeInput = computed(
 )
 const showUsageHelp = computed(() => (
   pendingSkill.value === 'lowcode-static-to-dynamic'
+  || pendingSkill.value === 'vue-one-click-write-online'
   || pendingSkill.value === 'vue-page-optimize-online'
 ))
 
@@ -920,9 +943,11 @@ async function beginSkill(command) {
     logs.value = []
     optimizeRequirement.value = ''
     optimizeMode.value = 'light'
+    selectedRouteKey.value = ''
     followupInput.value = ''
     resetRunState('')
     dialogOpen.value = true
+    void loadRouteOptions()
     return
   }
   const prevSkillCode = pendingSkill.value
@@ -1269,6 +1294,180 @@ function applyQuickMessage(text) {
   }
 }
 
+/** 与预览/发布一致：/dynamic/{module}/{pageCode}，mobile 加前缀 */
+function buildPageRoutePath(row) {
+  const moduleName = row?.modelTableName || row?.pageCategory || 'common'
+  let routePath = `/dynamic/${moduleName}/${row?.pageCode || ''}`
+  if (row?.terminalType === 'mobile') {
+    routePath = `/mobile${routePath}`
+  }
+  return routePath
+}
+
+function formatRouteInsertText(item) {
+  return `${item.pageName} ${item.routePath}`
+}
+
+function appendRouteText(item) {
+  if (!item?.routePath) return
+  const insert = formatRouteInsertText(item)
+  const current = String(optimizeRequirement.value || '')
+  if (!current.trim()) {
+    optimizeRequirement.value = insert
+    return
+  }
+  const sep = current.endsWith('\n') ? '' : '\n'
+  const next = `${current}${sep}${insert}`
+  optimizeRequirement.value = next.length > 2000 ? next.slice(0, 2000) : next
+}
+
+function handleRouteSelect(key) {
+  if (!key) return
+  const item = routePageMap.value[key]
+  if (item) {
+    appendRouteText(item)
+  }
+  nextTick(() => {
+    selectedRouteKey.value = ''
+  })
+}
+
+function findCategoryNodeById(list, id) {
+  if (id == null || id === '' || !Array.isArray(list)) return null
+  const target = String(id)
+  for (const node of list) {
+    if (String(node.id) === target) return node
+    if (node.children?.length) {
+      const found = findCategoryNodeById(node.children, id)
+      if (found) return found
+    }
+  }
+  return null
+}
+
+function collectCategoryIds(node, out = []) {
+  if (!node) return out
+  if (node.id != null) out.push(node.id)
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) {
+      collectCategoryIds(child, out)
+    }
+  }
+  return out
+}
+
+function groupPagesByCategory(list) {
+  const map = new Map()
+  for (const row of list) {
+    if (!row?.pageCode || row.pageCategory == null) continue
+    const catKey = String(row.pageCategory)
+    if (!map.has(catKey)) map.set(catKey, [])
+    map.get(catKey).push(row)
+  }
+  return map
+}
+
+/**
+ * 分类树 + 页面叶子；分类节点不可选，仅页面可选。
+ * 空分类（无页面且无子节点页面）会被裁剪。
+ */
+function buildRouteTreeNodes(categoryNodes, pagesByCategory, pageMap) {
+  if (!Array.isArray(categoryNodes) || !categoryNodes.length) return []
+  const result = []
+  for (const cat of categoryNodes) {
+    const childCats = buildRouteTreeNodes(cat.children || [], pagesByCategory, pageMap)
+    const pages = pagesByCategory.get(String(cat.id)) || []
+    const pageLeaves = []
+    for (const row of pages) {
+      const routePath = buildPageRoutePath(row)
+      const value = `page:${row.id || row.pageCode}:${routePath}`
+      const pageName = String(row.pageName || row.pageCode).trim() || row.pageCode
+      pageMap[value] = { pageName, routePath, pageCode: row.pageCode }
+      pageLeaves.push({
+        value,
+        label: `${pageName}  ${routePath}`,
+        disabled: false
+      })
+    }
+    const children = [...childCats, ...pageLeaves]
+    if (!children.length) continue
+    result.push({
+      value: `cat:${cat.id}`,
+      label: cat.label || cat.nodeName || String(cat.id),
+      disabled: true,
+      children
+    })
+  }
+  return result
+}
+
+async function fetchCategoryTree() {
+  const res = await request({
+    url: '/system/categoryTree/tree',
+    method: 'get',
+    params: { categoryType: 'module_type' }
+  })
+  return Array.isArray(res.data) ? res.data : []
+}
+
+async function fetchTerminalPages(terminalType) {
+  const res = await listPageSource({
+    terminalType: terminalType || 'pc',
+    pageNum: 1,
+    pageSize: 500
+  })
+  return res.rows || res.data?.records || res.data || []
+}
+
+/**
+ * 工作门户节点：全量分类 + 全量路由；
+ * 其他节点：仅当前节点及其子树下的路由。
+ */
+async function loadRouteOptions() {
+  const page = props.page
+  routeTree.value = []
+  routePageMap.value = {}
+  selectedRouteKey.value = ''
+  if (!page) return
+
+  routeOptionsLoading.value = true
+  try {
+    const [categoryTree, allPages] = await Promise.all([
+      fetchCategoryTree(),
+      fetchTerminalPages(page.terminalType)
+    ])
+
+    const currentNode = findCategoryNodeById(categoryTree, page.pageCategory)
+    const isWorkPortal = !!(currentNode && currentNode.value === 'work_portal')
+
+    let scopeRoots = categoryTree
+    let allowedCategoryIds = null
+    if (!isWorkPortal) {
+      if (!currentNode) {
+        routeTree.value = []
+        return
+      }
+      scopeRoots = [currentNode]
+      allowedCategoryIds = new Set(collectCategoryIds(currentNode).map((id) => String(id)))
+    }
+
+    const scopedPages = allowedCategoryIds
+      ? allPages.filter((row) => row?.pageCategory != null && allowedCategoryIds.has(String(row.pageCategory)))
+      : allPages
+
+    const pageMap = {}
+    const tree = buildRouteTreeNodes(scopeRoots, groupPagesByCategory(scopedPages), pageMap)
+    routePageMap.value = pageMap
+    routeTree.value = tree
+  } catch (err) {
+    console.error(err)
+    routeTree.value = []
+    routePageMap.value = {}
+  } finally {
+    routeOptionsLoading.value = false
+  }
+}
+
 async function handlePreview() {
   const page = props.page
   if (!page || !page.pageCode) return
@@ -1595,6 +1794,24 @@ onBeforeUnmount(() => {
 .cli-section-desc {
   font-size: 12px;
   color: #909399;
+}
+
+.cli-route-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cli-route-pick-label {
+  flex: none;
+  font-size: 13px;
+  color: #606266;
+}
+
+.cli-route-pick-select {
+  flex: 1;
+  min-width: 0;
 }
 
 .cli-optimize-mode {

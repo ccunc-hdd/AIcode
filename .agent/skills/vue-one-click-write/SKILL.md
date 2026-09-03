@@ -667,6 +667,7 @@ onMounted(async () => {
   ```sql
   WHERE r.main_table = 'lc_xxx' AND r.main_id = :mainId AND r.field_name = 'yyy'
   ```
+- **[CRITICAL — 主模块详情页子模块列表]**：页签内子模块数据列表**禁止**查子模块全表。**必须**经 `sys_lc_data_relation` 按当前主模块 `:mainId` 关联过滤（正向/反向写法见 §1.1）；追问「XX列表加载失败」时优先修该 SQL。
 
 **第五步：编写 SQL（规范红线）**
 - **主键 ID 规范**：新增 `sys_lc_data_service` 记录的 `INSERT` 语句中，主键 `id` 必须生成为 18-19 位数字雪花 ID（Snowflake ID），例如 `317975196424343552`，禁止使用 1、2 等自增小整数值。

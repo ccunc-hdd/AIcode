@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -63,6 +64,18 @@ public class AgentPromptMetadataHelper {
     static final int MAX_ROUTES = 20;
 
     static final int MAX_DATA_SERVICES = 15;
+
+    /** 单条已有数据服务注入的 custom_sql 预览上限，避免撑爆元数据 */
+    static final int MAX_SQL_PREVIEW_CHARS = 280;
+
+    private static final Pattern SQL_TABLE_PATTERN = Pattern.compile(
+            "(?i)\\b(?:from|join)\\s+`?([a-zA-Z_][\\w]*)`?");
+
+    private static final Pattern SQL_NAMED_PARAM_PATTERN = Pattern.compile(
+            ":([a-zA-Z_][\\w]*)");
+
+    private static final Pattern REQ_PARAM_NAME_PATTERN = Pattern.compile(
+            "\"name\"\\s*:\\s*\"([^\"]+)\"");
 
     private static final Logger log = LoggerFactory.getLogger(AgentPromptMetadataHelper.class);
 
@@ -199,8 +212,8 @@ public class AgentPromptMetadataHelper {
                             ? "快照已固化，禁止为核对白名单查库。\n"
                             : "缺项时 G4 干跑失败后再补查，禁止臆造。\n");
             if (SKILL_ONLINE_WRITE.equals(skillCode) || SKILL_STATIC_TO_DYNAMIC.equals(skillCode)) {
-                block.append("【G2 零查库】编写阶段禁止一切 mysql（含 SHOW DATABASES、枚举表、核对白名单、读取 custom_sql）；")
-                        .append("直接按本清单写 Vue/dataServiceSql。")
+                block.append("【G2 零查库】编写阶段禁止一切 mysql（含 SHOW DATABASES、枚举表、核对白名单、查库读取 custom_sql）；")
+                        .append("已有数据服务是否够用，以本清单 data_services 摘要为准；直接按本清单写 Vue/dataServiceSql。")
                         .append("仅当 G4 custom_sql 干跑失败（Unknown column/语法错）或平台回灌校验失败时，")
                         .append("才允许针对失败项补查字段，禁止探路查库。\n");
             }
@@ -295,6 +308,10 @@ public class AgentPromptMetadataHelper {
 
     private void appendDataServices(StringBuilder block, Long pageId) {
         block.append("data_services:\n");
+        block.append("- 判定: 对照需求数据点核摘要（tables/params/uses_relation_middle_table/sql_preview）；")
+                .append("四项均够 → 只调该 code、禁止再为该点写/改 SQL；")
+                .append("缺表/缺参/缺中间表关联/字段不足 → 不够，新建 code 或同 code 幂等覆盖；")
+                .append("禁止查库读 custom_sql 正文\n");
         if (pageId == null || dataServiceMapper == null) {
             block.append("- （未注入，需求涉及统计时再写 dataServiceSql）\n");
             return;
@@ -326,9 +343,118 @@ public class AgentPromptMetadataHelper {
                 block.append(" sql_len=").append(sqlLen);
             }
             block.append('\n');
+            appendDataServiceCapabilitySummary(block, service);
         }
-        block.append("- 说明: Vue 调用 POST /api/lc/data-service/${code}；重写时 dataServiceSql 按 code 幂等 upsert，")
-                .append("需求未要求新统计可复用已有 code\n");
+        block.append("- 说明: Vue 调用 POST /api/lc/data-service/${code}；")
+                .append("能力够用只复用；不够才 dataServiceSql 按 code 幂等 upsert（会覆盖旧 SQL）或换新 code\n");
+    }
+
+    /**
+     * 注入已有数据服务能力摘要，供 Agent 判断是否够用（不查库读正文）。
+     */
+    void appendDataServiceCapabilitySummary(StringBuilder block, SysLcDataService service) {
+        if (block == null || service == null) {
+            return;
+        }
+        String customSql = service.getCustomSql();
+        String params = joinDistinct(extractReqParamNames(service.getReqParamsJson()),
+                extractSqlNamedParams(customSql));
+        String tables = joinDistinct(extractSqlTables(customSql));
+        boolean usesRelation = customSql != null
+                && customSql.toLowerCase(Locale.ROOT).contains("sys_lc_data_relation");
+        block.append("  params: ").append(StringUtils.isEmpty(params) ? "（无）" : params).append('\n');
+        block.append("  tables: ").append(StringUtils.isEmpty(tables) ? "（未解析到）" : tables).append('\n');
+        block.append("  uses_relation_middle_table: ").append(usesRelation ? "yes" : "no").append('\n');
+        String preview = previewSql(customSql);
+        if (StringUtils.isNotEmpty(preview)) {
+            block.append("  sql_preview: ").append(preview).append('\n');
+        }
+    }
+
+    /**
+     * 压缩 SQL 为单行预览，超长截断。
+     */
+    static String previewSql(String customSql) {
+        if (StringUtils.isEmpty(customSql)) {
+            return "";
+        }
+        String oneLine = customSql.replace('\r', ' ').replace('\n', ' ').replaceAll("\\s+", " ").trim();
+        if (oneLine.length() <= MAX_SQL_PREVIEW_CHARS) {
+            return oneLine;
+        }
+        return oneLine.substring(0, MAX_SQL_PREVIEW_CHARS) + "…";
+    }
+
+    static List<String> extractSqlTables(String customSql) {
+        List<String> tables = new ArrayList<>();
+        if (StringUtils.isEmpty(customSql)) {
+            return tables;
+        }
+        Matcher matcher = SQL_TABLE_PATTERN.matcher(customSql);
+        while (matcher.find()) {
+            String table = matcher.group(1);
+            if (StringUtils.isEmpty(table) || tables.contains(table)) {
+                continue;
+            }
+            tables.add(table);
+        }
+        return tables;
+    }
+
+    static List<String> extractSqlNamedParams(String customSql) {
+        List<String> params = new ArrayList<>();
+        if (StringUtils.isEmpty(customSql)) {
+            return params;
+        }
+        Matcher matcher = SQL_NAMED_PARAM_PATTERN.matcher(customSql);
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            if (StringUtils.isEmpty(name) || name.startsWith("_") || params.contains(name)) {
+                continue;
+            }
+            params.add(name);
+        }
+        return params;
+    }
+
+    static List<String> extractReqParamNames(String reqParamsJson) {
+        List<String> params = new ArrayList<>();
+        if (StringUtils.isEmpty(reqParamsJson)) {
+            return params;
+        }
+        Matcher matcher = REQ_PARAM_NAME_PATTERN.matcher(reqParamsJson);
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            if (StringUtils.isEmpty(name) || params.contains(name)) {
+                continue;
+            }
+            params.add(name);
+        }
+        return params;
+    }
+
+    static String joinDistinct(List<String> first, List<String> second) {
+        LinkedHashSet<String> set = new LinkedHashSet<>();
+        addNonEmpty(set, first);
+        addNonEmpty(set, second);
+        return String.join(",", set);
+    }
+
+    static String joinDistinct(List<String> list) {
+        LinkedHashSet<String> set = new LinkedHashSet<>();
+        addNonEmpty(set, list);
+        return String.join(",", set);
+    }
+
+    private static void addNonEmpty(LinkedHashSet<String> set, List<String> list) {
+        if (list == null) {
+            return;
+        }
+        for (String item : list) {
+            if (StringUtils.isNotEmpty(item)) {
+                set.add(item);
+            }
+        }
     }
 
     /**

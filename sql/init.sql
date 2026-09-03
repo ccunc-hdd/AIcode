@@ -5,13 +5,13 @@
  Source Server Type    : MySQL
  Source Server Version : 80046 (8.0.46)
  Source Host           : localhost:3306
- Source Schema         : init
+ Source Schema         : db_4gxkbi
 
  Target Server Type    : MySQL
  Target Server Version : 80046 (8.0.46)
  File Encoding         : 65001
 
- Date: 02/09/2026 12:42:19
+ Date: 03/09/2026 18:04:57
 */
 
 SET NAMES utf8mb4;
@@ -3219,11 +3219,2691 @@ CREATE TABLE `kg_task`  (
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '异步任务管理表' ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '异步任务管理表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of kg_task
 -- ----------------------------
+
+-- ----------------------------
+-- Table structure for lc_class
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_class`;
+CREATE TABLE `lc_class`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '关联培训班' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_class
+-- ----------------------------
+INSERT INTO `lc_class` VALUES (341111032573464576, '关联培训班全量查询', '查询平台所有关联培训班的列表及基本信息', 341047927378153472, '附件_1', 1, 103, NULL, '2026-07-30 14:53:27', NULL, '0', '0');
+INSERT INTO `lc_class` VALUES (341111032598630400, '分类1关联培训班统计', '统计分类1下所有关联培训班的数量和状态', 341047927378153472, '附件_2', 1, 103, NULL, '2026-07-30 14:53:27', NULL, '0', '0');
+INSERT INTO `lc_class` VALUES (341111032627990528, '分类2关联培训班统计', '统计分类2下所有关联培训班的开班与结业情况', 341047927386542080, '附件_3', 1, 103, NULL, '2026-07-30 14:53:27', NULL, '0', '0');
+INSERT INTO `lc_class` VALUES (341111032653156352, '关联培训班按课程查询', '按课程维度查询关联的培训班信息', 341047927378153472, '附件_4', 1, 103, NULL, '2026-07-30 14:53:27', NULL, '0', '0');
+INSERT INTO `lc_class` VALUES (341111032678322176, '关联培训班按证书查询', '按证书维度查询关联的培训班信息', 341047927386542080, '附件_5', 1, 103, NULL, '2026-07-30 14:53:27', NULL, '0', '0');
+INSERT INTO `lc_class` VALUES (341111032703488000, '关联培训班按考试查询', '按考试维度查询关联的培训班信息', 341047927378153472, '附件_6', 1, 103, NULL, '2026-07-30 14:53:27', NULL, '0', '0');
+INSERT INTO `lc_class` VALUES (341111032728653824, '关联培训班新增验证', '验证新增关联培训班时的字段校验和保存功能', 341047927386542080, '附件_7', 1, 103, NULL, '2026-07-30 14:53:27', NULL, '0', '0');
+INSERT INTO `lc_class` VALUES (341111032753819648, '关联培训班删除验证', '验证删除关联培训班时的确认机制和级联处理', 341047927378153472, '附件_8', 1, 103, NULL, '2026-07-30 14:53:27', NULL, '0', '0');
+INSERT INTO `lc_class` VALUES (341111032778985472, '关联培训班批量导入', '验证批量导入关联培训班数据的处理逻辑', 341047927386542080, '附件_9', 1, 103, NULL, '2026-07-30 14:53:27', NULL, '0', '0');
+INSERT INTO `lc_class` VALUES (341111032804151296, '关联培训班附件上传', '验证关联培训班附件上传下载功能及格式校验', 341047927378153472, '附件_10', 1, 103, NULL, '2026-07-30 14:53:27', NULL, '0', '0');
+
+-- ----------------------------
+-- Table structure for lc_column
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_column`;
+CREATE TABLE `lc_column`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `column_no` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '栏目编号',
+  `parent_column` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '上级栏目',
+  `sort_order` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '展示顺序',
+  `cover_image` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '封面图',
+  `target_url` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '链接地址',
+  `is_open_new` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '新窗打开',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '所属栏目' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_column
+-- ----------------------------
+INSERT INTO `lc_column` VALUES (340794921676050432, '企业概况', '展示企业基本信息与发展历程', 337969650174398464, '附件_1', 1, 103, NULL, '2026-07-29 17:57:20', '2026-07-29 18:35:53', '0', '2', 'COL-001', NULL, '5841', '封面图_1', '/about/company', '337977972332040192');
+INSERT INTO `lc_column` VALUES (340794921747353600, '政策法规', '最新行业政策与内部规章制度', 337969650174398464, '附件_2', 1, 103, NULL, '2026-07-29 17:57:21', '2026-07-29 18:35:53', '0', '2', 'COL-002', NULL, '8244', '封面图_2', '/policy/list', '337977972340428800');
+INSERT INTO `lc_column` VALUES (340794921789296640, '培训通知', '近期培训计划与报名须知', 337969650174398464, '附件_3', 1, 103, NULL, '2026-07-29 17:57:21', '2026-07-29 18:35:53', '0', '2', 'COL-003', NULL, '4279', '封面图_3', '/training/notice', '337977972340428800');
+INSERT INTO `lc_column` VALUES (340794921827045376, '学习指南', '平台操作手册与学习路径指引', 337969650186981376, '附件_4', 1, 103, NULL, '2026-07-29 17:57:21', '2026-07-29 18:35:53', '0', '2', 'COL-004', NULL, '9170', '封面图_4', '/guide/learning', '337977972332040192');
+INSERT INTO `lc_column` VALUES (340794921864794112, '讲师风采', '核心讲师团队介绍与课程方向', 337969650174398464, '附件_5', 1, 103, NULL, '2026-07-29 17:57:21', '2026-07-29 18:35:53', '0', '2', 'COL-005', NULL, '86', '封面图_5', '/teacher/showcase', '337977972340428800');
+INSERT INTO `lc_column` VALUES (340794921902542848, '证书查询', '学员证书真伪验证与下载入口', 337969650186981376, '附件_6', 1, 103, NULL, '2026-07-29 17:57:21', '2026-07-29 18:35:53', '0', '2', 'COL-006', NULL, '3414', '封面图_6', '/cert/query', '337977972332040192');
+INSERT INTO `lc_column` VALUES (340794921940291584, '考试动态', '近期考试安排与成绩发布时间', 337969650174398464, '附件_7', 1, 103, NULL, '2026-07-29 17:57:21', '2026-07-29 18:35:53', '0', '2', 'COL-007', NULL, '9772', '封面图_7', '/exam/news', '337977972340428800');
+INSERT INTO `lc_column` VALUES (340794921990623232, '优秀案例', '标杆项目与培训成果展示', 337969650186981376, '附件_8', 1, 103, NULL, '2026-07-29 17:57:21', '2026-07-29 18:35:53', '0', '2', 'COL-008', NULL, '437', '封面图_8', '/case/best', '337977972332040192');
+INSERT INTO `lc_column` VALUES (340794922028371968, '常见问题', '平台使用高频问题解答', 337969650174398464, '附件_9', 1, 103, NULL, '2026-07-29 17:57:21', '2026-07-29 18:35:53', '0', '2', 'COL-009', NULL, '3760', '封面图_9', '/faq/list', '337977972340428800');
+INSERT INTO `lc_column` VALUES (340794922061926400, '联系我们', '培训管理部门联系方式与办公地址', 337969650186981376, '附件_10', 1, 103, NULL, '2026-07-29 17:57:21', '2026-07-29 18:35:53', '0', '2', 'COL-010', NULL, '9223', '封面图_10', '/contact/us', '337977972332040192');
+INSERT INTO `lc_column` VALUES (340804781406818304, '企业新闻', '发布公司内部重要新闻与动态', 337969650174398464, '附件_1', 1, 103, NULL, '2026-07-29 18:36:31', NULL, '0', '0', 'NEWS001', NULL, '6798', '封面图_1', '/news/company', '337977972332040192');
+INSERT INTO `lc_column` VALUES (340804781444567040, '培训公告', '各类培训计划与报名通知发布', 337969650174398464, '附件_2', 1, 103, NULL, '2026-07-29 18:36:31', NULL, '0', '0', 'TRAIN002', NULL, '7762', '封面图_2', '/notice/training', '337977972340428800');
+INSERT INTO `lc_column` VALUES (340804781478121472, '政策法规', '行业相关政策与法规解读', 337969650186981376, '附件_3', 1, 103, NULL, '2026-07-29 18:36:31', NULL, '0', '0', 'LAW003', NULL, '4248', '封面图_3', '/policy/laws', '337977972332040192');
+INSERT INTO `lc_column` VALUES (340804781511675904, '学习资源', '提供课程资料与学习工具下载', 337969650174398464, '附件_4', 1, 103, NULL, '2026-07-29 18:36:31', NULL, '0', '0', 'RES004', NULL, '8114', '封面图_4', '/resources/learn', '337977972340428800');
+INSERT INTO `lc_column` VALUES (340804781549424640, '专家观点', '行业专家及内部讲师分享见解', 337969650186981376, '附件_5', 1, 103, NULL, '2026-07-29 18:36:31', NULL, '0', '0', 'EXP005', NULL, '1907', '封面图_5', '/expert/views', '337977972332040192');
+INSERT INTO `lc_column` VALUES (340804781582979072, '优秀案例', '展示培训成功案例与最佳实践', 337969650174398464, '附件_6', 1, 103, NULL, '2026-07-29 18:36:31', NULL, '0', '0', 'CASE006', NULL, '2689', '封面图_6', '/cases/best', '337977972340428800');
+INSERT INTO `lc_column` VALUES (340804781616533504, '互动问答', '学员常见问题及答疑汇总', 337969650186981376, '附件_7', 1, 103, NULL, '2026-07-29 18:36:31', NULL, '0', '0', 'FAQ007', NULL, '6724', '封面图_7', '/qa/interactive', '337977972332040192');
+INSERT INTO `lc_column` VALUES (340804781650087936, '考试指南', '各类考试报名及备考须知', 337969650174398464, '附件_8', 1, 103, NULL, '2026-07-29 18:36:31', NULL, '0', '0', 'EXAM008', NULL, '7376', '封面图_8', '/guide/exam', '337977972340428800');
+INSERT INTO `lc_column` VALUES (340804781679448064, '荣誉榜', '表彰优秀学员及培训团队', 337969650186981376, '附件_9', 1, 103, NULL, '2026-07-29 18:36:31', NULL, '0', '0', 'HON009', NULL, '4595', '封面图_9', '/honor/ranking', '337977972332040192');
+INSERT INTO `lc_column` VALUES (340804781717196800, '合作机构', '合作培训机构及服务商信息', 337969650174398464, '附件_10', 1, 103, NULL, '2026-07-29 18:36:31', NULL, '0', '0', 'PART010', NULL, '1441', '封面图_10', '/partner/orgs', '337977972332040192');
+
+-- ----------------------------
+-- Table structure for lc_course
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_course`;
+CREATE TABLE `lc_course`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '关联课程' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_course
+-- ----------------------------
+INSERT INTO `lc_course` VALUES (341111169601376256, '关联课程全量查询', '查询平台所有关联课程的列表及基本信息', 341047926837088256, '附件_1', 1, 103, NULL, '2026-07-30 14:54:00', NULL, '0', '0');
+INSERT INTO `lc_course` VALUES (341111169626542080, '分类1关联课程统计', '统计分类1下所有关联课程的数量和类型分布', 341047926837088256, '附件_2', 1, 103, NULL, '2026-07-30 14:54:00', NULL, '0', '0');
+INSERT INTO `lc_course` VALUES (341111169651707904, '分类2关联课程统计', '统计分类2下所有关联课程的上线与学习情况', 341047926845476864, '附件_3', 1, 103, NULL, '2026-07-30 14:54:00', NULL, '0', '0');
+INSERT INTO `lc_course` VALUES (341111169676873728, '关联课程按培训班查询', '按培训班维度查询关联的课程信息', 341047926837088256, '附件_4', 1, 103, NULL, '2026-07-30 14:54:00', NULL, '0', '0');
+INSERT INTO `lc_course` VALUES (341111169706233856, '关联课程按证书查询', '按证书维度查询关联的课程信息', 341047926845476864, '附件_5', 1, 103, NULL, '2026-07-30 14:54:00', NULL, '0', '0');
+INSERT INTO `lc_course` VALUES (341111169727205376, '关联课程按考试查询', '按考试维度查询关联的课程信息', 341047926837088256, '附件_6', 1, 103, NULL, '2026-07-30 14:54:00', NULL, '0', '0');
+INSERT INTO `lc_course` VALUES (341111169752371200, '关联课程新增验证', '验证新增关联课程时的必填字段和唯一性校验', 341047926845476864, '附件_7', 1, 103, NULL, '2026-07-30 14:54:00', NULL, '0', '0');
+INSERT INTO `lc_course` VALUES (341111169777537024, '关联课程编辑验证', '验证编辑关联课程信息时的数据回显和更新功能', 341047926837088256, '附件_8', 1, 103, NULL, '2026-07-30 14:54:00', NULL, '0', '0');
+INSERT INTO `lc_course` VALUES (341111169802702848, '关联课程解绑验证', '验证解除关联课程与培训班证书等关系的处理逻辑', 341047926845476864, '附件_9', 1, 103, NULL, '2026-07-30 14:54:00', NULL, '0', '0');
+INSERT INTO `lc_course` VALUES (341111169832062976, '关联课程附件管理', '验证关联课程附件的上传下载预览及删除功能', 341047926837088256, '附件_10', 1, 103, NULL, '2026-07-30 14:54:00', NULL, '0', '0');
+
+-- ----------------------------
+-- Table structure for lc_djdtxx
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_djdtxx`;
+CREATE TABLE `lc_djdtxx`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `option_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '选项 ',
+  `option_text` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '选项内容',
+  `is_correct` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '正确答案',
+  `is_selected` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学员选择',
+  `is_wrong` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否错选',
+  `score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '得分',
+  `sort_order` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '排序序号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '记录学员选择的试题选项，对比正确答案，标记错题与漏答题；讲师可查看学员错题分布。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_djdtxx
+-- ----------------------------
+INSERT INTO `lc_djdtxx` VALUES (340795665829466112, '选项内容_1', '摘要_1', 8661, '附件_1', 1, 103, NULL, '2026-07-29 18:00:18', '2026-07-29 18:08:53', '0', '2', '4561', '选项内容_1', '0', '1', '1', '9764', '3997');
+INSERT INTO `lc_djdtxx` VALUES (340795665854631936, '选项内容_2', '摘要_2', 2714, '附件_2', 1, 103, NULL, '2026-07-29 18:00:18', '2026-07-29 18:08:53', '0', '2', '9416', '选项内容_2', '1', '1', '1', '2241', '1976');
+INSERT INTO `lc_djdtxx` VALUES (340795665883992064, '选项内容_3', '摘要_3', 1897, '附件_3', 1, 103, NULL, '2026-07-29 18:00:18', '2026-07-29 18:08:53', '0', '2', '7572', '选项内容_3', '1', '1', '1', '2063', '3173');
+INSERT INTO `lc_djdtxx` VALUES (340795665913352192, '选项内容_4', '摘要_4', 6732, '附件_4', 1, 103, NULL, '2026-07-29 18:00:18', '2026-07-29 18:08:53', '0', '2', '8141', '选项内容_4', '0', '1', '1', '2683', '446');
+INSERT INTO `lc_djdtxx` VALUES (340795665942712320, '选项内容_5', '摘要_5', 4645, '附件_5', 1, 103, NULL, '2026-07-29 18:00:18', '2026-07-29 18:08:53', '0', '2', '5399', '选项内容_5', '1', '0', '0', '9600', '5614');
+INSERT INTO `lc_djdtxx` VALUES (340795665967878144, '选项内容_6', '摘要_6', 4317, '附件_6', 1, 103, NULL, '2026-07-29 18:00:18', '2026-07-29 18:08:53', '0', '2', '6744', '选项内容_6', '1', '0', '1', '3062', '208');
+INSERT INTO `lc_djdtxx` VALUES (340795665997238272, '选项内容_7', '摘要_7', 199, '附件_7', 1, 103, NULL, '2026-07-29 18:00:18', '2026-07-29 18:08:53', '0', '2', '3707', '选项内容_7', '0', '0', '1', '8858', '5967');
+INSERT INTO `lc_djdtxx` VALUES (340795666022404096, '选项内容_8', '摘要_8', 9267, '附件_8', 1, 103, NULL, '2026-07-29 18:00:18', '2026-07-29 18:08:53', '0', '2', '1079', '选项内容_8', '0', '0', '1', '8315', '4116');
+INSERT INTO `lc_djdtxx` VALUES (340795666051764224, '选项内容_9', '摘要_9', 5534, '附件_9', 1, 103, NULL, '2026-07-29 18:00:18', '2026-07-29 18:08:53', '0', '2', '8831', '选项内容_9', '0', '0', '0', '120', '1180');
+INSERT INTO `lc_djdtxx` VALUES (340795666081124352, '选项内容_10', '摘要_10', 271, '附件_10', 1, 103, NULL, '2026-07-29 18:00:18', '2026-07-29 18:08:53', '0', '2', '9873', '选项内容_10', '0', '0', '0', '4728', '2639');
+INSERT INTO `lc_djdtxx` VALUES (341107799260008448, '单选题选项显示验证', '验证单选按钮选项内容正确显示', 337962811814711296, '附件_1', 1, 103, NULL, '2026-07-30 14:40:36', '2026-08-05 11:25:45', '0', '2', '2352', 'A. 课程开发与设计\nB. 培训需求分析\nC. 培训效果评估\nD. 培训计划制定', '0', '1', '1', '7674', '8192');
+INSERT INTO `lc_djdtxx` VALUES (341107799289368576, '多选题选项显示验证', '验证多选按钮选项内容及摘要正确显示', 337962811818905600, '附件_2', 1, 103, NULL, '2026-07-30 14:40:36', '2026-08-05 11:25:45', '0', '2', '8061', 'A. 线上直播\nB. 线下面授\nC. 混合式学习\nD. 自主学习', '1', '1', '1', '9043', '3844');
+INSERT INTO `lc_djdtxx` VALUES (341107799314534400, '选项附件上传功能', '验证选项是否支持上传附件（如图片、文档）', 337962811814711296, '附件_3', 1, 103, NULL, '2026-07-30 14:40:36', '2026-08-05 11:25:45', '0', '2', '5653', '请选择您认为正确的培训方法，并上传相关案例附件', '1', '0', '0', '1584', '3284');
+INSERT INTO `lc_djdtxx` VALUES (341107799339700224, '正确答案标识验证', '验证预设正确答案在选项中的高亮或标记', 337962811818905600, '附件_4', 1, 103, NULL, '2026-07-30 14:40:36', '2026-08-05 11:25:45', '0', '2', '3825', 'A. 需求调研\nB. 课程设计\nC. 培训实施\nD. 评估反馈（正确答案：C）', '1', '0', '1', '9438', '7212');
+INSERT INTO `lc_djdtxx` VALUES (341107799369060352, '学员选择记录验证', '验证学员选择后是否记录所选选项及是否错选', 337962811814711296, '附件_5', 1, 103, NULL, '2026-07-30 14:40:36', '2026-08-05 11:25:45', '0', '2', '9617', 'A. 项目管理\nB. 时间管理\nC. 沟通技巧\nD. 领导力（您选择了B，正确答案为C）', '0', '0', '1', '892', '4027');
+INSERT INTO `lc_djdtxx` VALUES (341107799394226176, '得分计算逻辑验证', '验证正确选项得分正确，错误选项不得分', 337962811818905600, '附件_6', 1, 103, NULL, '2026-07-30 14:40:36', '2026-08-05 11:25:45', '0', '2', '5724', 'A. 3分\nB. 0分\nC. 5分\nD. 1分（正确答案A，得分3）', '0', '0', '0', '5057', '3014');
+INSERT INTO `lc_djdtxx` VALUES (341107799419392000, '排序序号功能验证', '验证选项按排序序号正确排列顺序', 337962811814711296, '附件_7', 1, 103, NULL, '2026-07-30 14:40:36', '2026-08-05 11:25:45', '0', '2', '6675', '1. 第一阶段\n2. 第二阶段\n3. 第三阶段\n4. 第四阶段', '1', '1', '1', '9429', '7498');
+INSERT INTO `lc_djdtxx` VALUES (341107799444557824, '选项内容摘要显示', '验证选项摘要信息在列表页正确截断或完整显示', 337962811818905600, '附件_8', 1, 103, NULL, '2026-07-30 14:40:36', '2026-08-05 11:25:45', '0', '2', '632', 'A. 此选项为正确选项，涉及培训管理的核心流程，摘要内容应清晰显示', '0', '1', '0', '7584', '6132');
+INSERT INTO `lc_djdtxx` VALUES (341107799469723648, '错选提示与反馈', '验证学员错选后系统是否提示错选并显示正确选项', 337962811814711296, '附件_9', 1, 103, NULL, '2026-07-30 14:40:36', '2026-08-05 11:25:45', '0', '2', '7073', 'A. 错误选项（您选择了A，正确答案为B）\nB. 正确选项\nC. 干扰项\nD. 干扰项', '1', '1', '0', '3845', '372');
+INSERT INTO `lc_djdtxx` VALUES (341107799494889472, '选项内容与类别关联', '验证不同类别下选项内容及字段完整性', 337962811818905600, '附件_10', 1, 103, NULL, '2026-07-30 14:40:36', '2026-08-05 11:25:45', '0', '2', '6762', '分类2：A. 培训证书编号\nB. 发证日期\nC. 有效期\nD. 发证机构（必填选项）', '0', '1', '0', '6294', '4770');
+
+-- ----------------------------
+-- Table structure for lc_djst
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_djst`;
+CREATE TABLE `lc_djst`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '本题得分',
+  `full_score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '本题满分',
+  `is_correct` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否正确',
+  `review_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批阅状态',
+  `subjective_answer` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '主观答案',
+  `review_remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批阅备注',
+  `duration_sec` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '答题耗时',
+  `qpcs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '切屏次数',
+  `is_missy` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否漏答',
+  `is_marked` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否标记',
+  `sort_order` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '排序序号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '查看每一道试题作答记录，区分客观题自动判分与主观题待批阅状态；讲师可逐题核对学员作答内容。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_djst
+-- ----------------------------
+INSERT INTO `lc_djst` VALUES (340796047704068096, '验证主观答案与批阅状态联动逻辑', '当主观答案为空时，批阅状态应自动设为无需批阅；当主观答案有内容时，批阅状态默认待批阅，批阅后变为已批阅，检查联动准确性', 337962811495944192, '附件_1', 1, 103, NULL, '2026-07-29 18:01:49', '2026-07-29 18:08:51', '0', '2', '6569', '2771', '正确', '待批阅', '项目管理的核心是平衡范围、时间、成本和质量四要素。', '', '2284', '3568', '1', '1', '2285');
+INSERT INTO `lc_djst` VALUES (340796047741816832, '验证批阅后是否正确字段更新正确性', '批阅人员将主观题标记为正确、错误或部分正确后，是否正确字段应同步更新，且本题得分按批阅结果计算，验证更新逻辑无误', 337962811504332800, '附件_2', 1, 103, NULL, '2026-07-29 18:01:49', '2026-07-29 18:08:51', '0', '2', '6764', '4912', '部分正确', '已批阅', '我认为风险管理需要识别、评估和应对。', '提到识别和应对，但缺少评估环节，部分正确', '7678', '8258', '0', '1', '6312');
+INSERT INTO `lc_djst` VALUES (340796047775371264, '验证本题得分与本题满分比例关系', '检查本题得分不得大于本题满分，且得分应为数值类型；批阅后得分自动计算，批阅备注变更时得分不自动变化，需人工调整或系统规则明确', 337962811495944192, '附件_3', 1, 103, NULL, '2026-07-29 18:01:49', '2026-07-29 18:08:51', '0', '2', '8776', '5655', '正确', '已批阅', '培训需求分析应从组织、岗位和个人三个层面进行。', '回答完整，逻辑清晰', '1476', '8823', '1', '0', '6866');
+INSERT INTO `lc_djst` VALUES (340796047813120000, '验证答题耗时与切屏次数异常记录', '测试答题耗时超过题目建议时间3倍以上，或切屏次数大于5次时，系统是否在批阅备注或摘要中给出警示标记，辅助批阅判断', 337962811504332800, '附件_4', 1, 103, NULL, '2026-07-29 18:01:49', '2026-07-29 18:08:51', '0', '2', '9137', '3916', '错误', '已批阅', '考试管理包括命题、组卷、监考和阅卷。', '答题耗时过长且切屏4次，需关注，答案遗漏评分标准', '3795', '4081', '0', '1', '5578');
+INSERT INTO `lc_djst` VALUES (340796047850868736, '验证是否漏答与是否标记联合作用', '当是否漏答为是时，本题得分应为0且是否正确设为错误；若同时是否标记为是，则在列表中有特殊高亮或标记，便于快速定位问题题目', 337962811495944192, '附件_5', 1, 103, NULL, '2026-07-29 18:01:49', '2026-07-29 18:08:51', '0', '2', '9227', '355', '错误', '无需批阅', '', '漏答，自动判错', '6848', '1315', '0', '1', '2481');
+INSERT INTO `lc_djst` VALUES (340796047884423168, '验证附件与主观答案关联展示', '上传附件（如手写答题照片、计算过程文件）后，附件应与该题绑定，批阅时可下载查看，且附件存在时主观答案可辅助说明，不冲突', 337962811504332800, '附件_6', 1, 103, NULL, '2026-07-29 18:01:49', '2026-07-29 18:08:51', '0', '2', '5675', '9327', '正确', '已批阅', '详见附件中的推导过程。', '附件推导正确，答案无误', '4902', '4441', '1', '0', '2886');
+INSERT INTO `lc_djst` VALUES (340796047922171904, '验证排序序号控制试题显示顺序', '调整同一试卷下各试题的排序序号，页面展示顺序同步变化；序号重复或缺失时系统应有提示或自动修复，保证顺序逻辑正确', 337962811495944192, '附件_7', 1, 103, NULL, '2026-07-29 18:01:49', '2026-07-29 18:08:51', '0', '2', '8119', '2573', '正确', '已批阅', '课程设计应遵循ADDIE模型。', '回答标准', '4016', '8073', '1', '1', '7846');
+INSERT INTO `lc_djst` VALUES (340796047959920640, '验证批阅备注内容长度与特殊字符处理', '批阅备注输入较长文本（超过200字）及特殊字符（如换行、表情、HTML标签）时，能完整保存和显示，不出现截断或XSS安全问题', 337962811504332800, '附件_8', 1, 103, NULL, '2026-07-29 18:01:49', '2026-07-29 18:08:51', '0', '2', '4617', '2069', '部分正确', '已批阅', '学习效果评估可以使用柯氏四级模型。', '回答方向正确，但未详细说明四级内容，部分正确。建议补充反应、学习、行为、结果四个层次。', '5163', '498', '1', '1', '1428');
+INSERT INTO `lc_djst` VALUES (340796047997669376, '验证答题选项与主观答案的切换显示', '对于同时包含答题选项（选择题）和主观答案的复合题型，系统应能清晰区分并分别显示选项选择和主观文本，互不覆盖，批阅时两者均可查看', 337962811495944192, '附件_9', 1, 103, NULL, '2026-07-29 18:01:49', '2026-07-29 18:08:51', '0', '2', '6421', '1982', '正确', '已批阅', '选B，因为项目章程由发起人发布。', '选项选择正确，主观理由充分', '9518', '4489', '0', '0', '1558');
+INSERT INTO `lc_djst` VALUES (340796048031223808, '验证批量批阅时是否正确和得分批量更新', '对多道主观题进行批量批阅（如全部设为正确或全部设为错误），检查是否正确字段、本题得分、批阅状态和批阅备注是否同步更新，且无遗漏或错位', 337962811504332800, '附件_10', 1, 103, NULL, '2026-07-29 18:01:49', '2026-07-29 18:08:51', '0', '2', '9156', '7198', '错误', '已批阅', '证书有效期为3年。', '批量批阅统一判定为错误，实际有效期为5年', '8133', '8934', '1', '1', '4505');
+INSERT INTO `lc_djst` VALUES (341107672633970688, '标题_1', '主观答案_1', 3, '附件_1', 1, 103, NULL, '2026-07-30 14:40:06', '2026-08-05 10:49:06', '0', '2', '1289', '6282', '337969264302624768', '337969264638169088', '', '', '2516', '1792', '1', '0', '8239');
+INSERT INTO `lc_djst` VALUES (341107672671719424, '标题_2', '主观答案_2', 1, '附件_2', 1, 103, NULL, '2026-07-30 14:40:06', '2026-08-05 10:49:06', '0', '2', '2944', '3321', '337969264311013376', '337969264638169088', '', '', '5025', '1241', '1', '0', '5763');
+INSERT INTO `lc_djst` VALUES (341107672705273856, '标题_3', '主观答案_3', 2, '附件_3', 1, 103, NULL, '2026-07-30 14:40:06', '2026-08-05 10:49:06', '0', '2', '5444', '566', '337969264302624768', '337969264638169088', '', '', '4505', '9538', '1', '1', '8287');
+INSERT INTO `lc_djst` VALUES (341107672747216896, '标题_4', '主观答案_4', 5, '附件_4', 1, 103, NULL, '2026-07-30 14:40:06', '2026-08-05 10:49:06', '0', '2', '1714', '7353', '337969264319401984', '337969264613003264', '参考答案：安全生产法规定...', '答对一半，继续完善', '2770', '2604', '0', '1', '6523');
+INSERT INTO `lc_djst` VALUES (341107672780771328, '标题_5', '主观答案_5', 4, '附件_5', 1, 103, NULL, '2026-07-30 14:40:06', '2026-08-05 10:49:06', '0', '2', '4537', '4230', '337969264302624768', '337969264638169088', '', '', '6998', '1107', '1', '0', '1761');
+INSERT INTO `lc_djst` VALUES (341107672818520064, '标题_6', '主观答案_6', 4, '附件_6', 1, 103, NULL, '2026-07-30 14:40:06', '2026-08-05 10:49:06', '0', '2', '7560', '7226', '337969264311013376', '337969264638169088', '', '', '8512', '877', '0', '0', '5805');
+INSERT INTO `lc_djst` VALUES (341107672852074496, '标题_7', '主观答案_7', 4, '附件_7', 1, 103, NULL, '2026-07-30 14:40:06', '2026-08-05 10:49:06', '0', '2', '7970', '6732', '337969264302624768', '337969264629780480', '管理核心包括计划、组织、领导、控制', '回答完整，表述准确', '6108', '5178', '1', '0', '5133');
+INSERT INTO `lc_djst` VALUES (341107672889823232, '标题_8', '主观答案_8', 4, '附件_8', 1, 103, NULL, '2026-07-30 14:40:06', '2026-08-05 10:49:06', '0', '2', '5101', '9775', '337969264319401984', '337969264613003264', '质量体系包含质量策划...', '部分要点缺失，需补充', '3131', '9620', '0', '1', '3521');
+INSERT INTO `lc_djst` VALUES (341107672923377664, '标题_9', '主观答案_9', 3, '附件_9', 1, 103, NULL, '2026-07-30 14:40:06', '2026-08-05 10:49:06', '0', '2', '3214', '4620', '337969264302624768', '337969264638169088', '', '', '28', '5566', '1', '0', '780');
+INSERT INTO `lc_djst` VALUES (341107672956932096, '标题_10', '主观答案_10', 4, '附件_10', 1, 103, NULL, '2026-07-30 14:40:06', '2026-08-05 10:49:06', '0', '2', '1790', '8058', '337969264311013376', '337969264638169088', '', '', '5348', '4983', '1', '1', '4800');
+
+-- ----------------------------
+-- Table structure for lc_dtctgz
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_dtctgz`;
+CREATE TABLE `lc_dtctgz`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_dtctgz
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for lc_dtdt
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_dtdt`;
+CREATE TABLE `lc_dtdt`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `ksj_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '答卷 ',
+  `v_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '大题 ',
+  `v_seq` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '大题序号',
+  `v_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '大题名称',
+  `total_score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '总分',
+  `actual_score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '得分',
+  `review_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批阅状态',
+  `reviewz` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批阅人',
+  `review_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批阅时间',
+  `dacontent` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '答案内容',
+  `review_comment` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批阅评语',
+  `is_miss` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否漏答',
+  `duration` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '答题耗时',
+  `qpcs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '切屏次数',
+  `jomaly_flag` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '异常标记',
+  `relateDjst` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '答卷试题',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '拆分答卷内各大题作答数据，单独查看学员单道大题答题情况与得分；讲师批阅主观题时使用。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_dtdt
+-- ----------------------------
+INSERT INTO `lc_dtdt` VALUES (340797447741771776, '大题名称显示正确性验证', '验证答卷大题列表中大题名称与试卷定义的大题名称一致，无截断或乱码', 337962811156205568, '附件_1', 1, 103, NULL, '2026-07-29 18:07:23', '2026-07-29 18:08:48', '0', '2', '7544', '9459', '4697', '单项选择题', '4672', '7243', '337969211055935488', '张明', '2026-07-29 18:07:23', '<p>测试内容_1</p>', '整体作答良好，部分题目需加强理解', '0', '2534', '1790', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (340797447783714816, '批阅状态默认值验证', '答卷提交后，大题批阅状态默认为\'待批阅\'，且状态不可由学员修改', 337962811164594176, '附件_2', 1, 103, NULL, '2026-07-29 18:07:23', '2026-07-29 18:08:48', '0', '2', '7285', '5838', '4120', '多项选择题', '9629', '9012', '337969211055935488', '', '2026-07-29 18:07:23', '<p>测试内容_2</p>', '', '1', '3331', '1815', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (340797447834046464, '已批阅状态得分显示', '批阅人完成批阅后，状态变为\'已批阅\'，得分字段正确显示且不可再修改', 337962811156205568, '附件_3', 1, 103, NULL, '2026-07-29 18:07:23', '2026-07-29 18:08:48', '0', '2', '5615', '3615', '1987', '判断题', '4530', '2863', '337969211064324096', '李丽', '2026-07-29 18:07:23', '<p>测试内容_3</p>', '全部正确，逻辑清晰', '1', '3049', '2652', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (340797447867600896, '未作答大题处理逻辑', '学员未作答的大题，批阅状态自动标记为\'未作答\'，批阅人无需批阅直接给0分', 337962811164594176, '附件_4', 1, 103, NULL, '2026-07-29 18:07:23', '2026-07-29 18:08:48', '0', '2', '1563', '5569', '5715', '简答题', '3140', '3774', '337969211072712704', '', '2026-07-29 18:07:23', '<p>测试内容_4</p>', '学员未作答本题', '1', '5623', '4902', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (340797447905349632, '批阅评语保存与显示', '批阅人填写批阅评语后保存，验证评语内容在详情页正确显示且支持换行', 337962811156205568, '附件_5', 1, 103, NULL, '2026-07-29 18:07:23', '2026-07-29 18:08:48', '0', '2', '5431', '4341', '9564', '论述题', '5422', '2973', '337969211064324096', '王芳', '2026-07-29 18:07:23', '<p>测试内容_5</p>', '论点充分，但结构稍显松散，建议加强逻辑层次', '1', '9125', '3006', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (340797447938904064, '附件上传与关联验证', '批阅时上传附件（如批注文件），验证附件与正确大题关联且可下载', 337962811164594176, '附件_6', 1, 103, NULL, '2026-07-29 18:07:23', '2026-07-29 18:08:48', '0', '2', '7357', '4426', '9578', '案例分析题', '6747', '8593', '337969211064324096', '赵刚', '2026-07-29 18:07:23', '<p>测试内容_6</p>', '详见批注文件', '0', '5780', '1025', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (340797447976652800, '异常标记触发条件验证', '系统检测到切屏次数超过阈值时，自动将该大题标记为\'异常\'', 337962811156205568, '附件_7', 1, 103, NULL, '2026-07-29 18:07:23', '2026-07-29 18:08:48', '0', '2', '3487', '8915', '6213', '填空题', '9702', '5979', '337969211055935488', '', '2026-07-29 18:07:23', '<p>测试内容_7</p>', '检测到多次切屏行为，待人工核实', '1', '4626', '5964', '337969213161476096', NULL);
+INSERT INTO `lc_dtdt` VALUES (340797448010207232, '批阅人权限校验', '非批阅人尝试批阅某大题，系统拒绝操作并提示无权限', 337962811164594176, '附件_8', 1, 103, NULL, '2026-07-29 18:07:23', '2026-07-29 18:08:48', '0', '2', '4522', '5588', '1375', '排序题', '7504', '5300', '337969211055935488', '', '2026-07-29 18:07:23', '<p>测试内容_8</p>', '', '0', '5637', '7040', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (340797448047955968, '批阅时间自动记录', '批阅人提交批阅结果后，系统自动记录批阅时间，且时间精确到秒', 337962811156205568, '附件_9', 1, 103, NULL, '2026-07-29 18:07:23', '2026-07-29 18:08:48', '0', '2', '2517', '2133', '514', '匹配题', '7946', '1504', '337969211064324096', '陈静', '2026-07-29 18:07:23', '<p>测试内容_9</p>', '匹配完全正确，用时较短', '0', '7901', '7967', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (340797448085704704, '大题总分与小题分数合计一致性', '修改大题下某小题得分后，大题总分自动重新计算，确保与小题得分合计一致', 337962811164594176, '附件_10', 1, 103, NULL, '2026-07-29 18:07:23', '2026-07-29 18:08:48', '0', '2', '8464', '445', '452', '综合题', '6374', '5165', '337969211064324096', '刘峰', '2026-07-29 18:07:23', '<p>测试内容_10</p>', '各小题给分合理，总分已校验', '1', '5380', '3292', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (341107358308634624, '大题名称_1', '批阅评语_1', 1, '附件_1', 1, 103, NULL, '2026-07-30 14:38:51', '2026-07-30 14:57:01', '0', '2', '9716', '158', '4769', '安全生产基础知识', '6412', '1042', '337969211064324096', '张明', '2026-07-30 14:38:51', '<p>测试内容_1</p>', '全部答对，知识点掌握扎实', '1', '9321', '7299', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (341107358358966272, '大题名称_2', '批阅评语_2', 4, '附件_2', 1, 103, NULL, '2026-07-30 14:38:51', '2026-07-30 14:57:01', '0', '2', '6040', '335', '9425', '专业技能实操题', '5054', '5600', '337969211055935488', '', '2026-07-30 14:38:51', '<p>测试内容_2</p>', '', '0', '6760', '5638', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (341107358392520704, '大题名称_3', '批阅评语_3', 5, '附件_3', 1, 103, NULL, '2026-07-30 14:38:51', '2026-07-30 14:57:01', '0', '2', '2476', '4908', '1137', '管理案例分析', '4141', '5306', '337969211064324096', '李华', '2026-07-30 14:38:51', '<p>测试内容_3</p>', '逻辑清晰，分析角度全面，扣1分', '0', '5033', '7735', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (341107358430269440, '大题名称_4', '批阅评语_4', 5, '附件_4', 1, 103, NULL, '2026-07-30 14:38:51', '2026-07-30 14:57:01', '0', '2', '7287', '9870', '4144', '质量管理体系', '9021', '993', '337969211072712704', '', '2026-07-30 14:38:51', '<p>测试内容_4</p>', '', '1', '551', '1857', '337969213161476096', NULL);
+INSERT INTO `lc_dtdt` VALUES (341107358468018176, '大题名称_5', '批阅评语_5', 4, '附件_5', 1, 103, NULL, '2026-07-30 14:38:51', '2026-07-30 14:57:01', '0', '2', '4294', '6098', '3411', '消防安全简答题', '9897', '5413', '337969211064324096', '王芳', '2026-07-30 14:38:51', '<p>测试内容_5</p>', '回答完整，表述准确', '0', '8690', '2253', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (341107358505766912, '大题名称_6', '批阅评语_6', 3, '附件_6', 1, 103, NULL, '2026-07-30 14:38:51', '2026-07-30 14:57:01', '0', '2', '6388', '5387', '127', '数字化技术应用', '4759', '3204', '337969211055935488', '', '2026-07-30 14:38:51', '<p>测试内容_6</p>', '', '0', '4765', '2380', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (341107358539321344, '大题名称_7', '批阅评语_7', 2, '附件_7', 1, 103, NULL, '2026-07-30 14:38:51', '2026-07-30 14:57:01', '0', '2', '3286', '3412', '9359', '领导力情境题', '6169', '8884', '337969211064324096', '陈静', '2026-07-30 14:38:51', '<p>测试内容_7</p>', '策略得当，但缺乏具体执行细节', '1', '1194', '4351', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (341107358577070080, '大题名称_8', '批阅评语_8', 2, '附件_8', 1, 103, NULL, '2026-07-30 14:38:51', '2026-07-30 14:57:01', '0', '2', '6264', '9152', '6774', '职业素养论述题', '6186', '1226', '337969211055935488', '', '2026-07-30 14:38:51', '<p>测试内容_8</p>', '', '0', '9084', '6691', '337969213161476096', NULL);
+INSERT INTO `lc_dtdt` VALUES (341107358610624512, '大题名称_9', '批阅评语_9', 4, '附件_9', 1, 103, NULL, '2026-07-30 14:38:51', '2026-07-30 14:57:01', '0', '2', '4124', '8464', '1265', '专项技术综合题', '1447', '7807', '337969211064324096', '赵敏', '2026-07-30 14:38:51', '<p>测试内容_9</p>', '技术方案可行，需优化成本部分', '1', '3153', '5653', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (341107358644178944, '大题名称_10', '批阅评语_10', 3, '附件_10', 1, 103, NULL, '2026-07-30 14:38:51', '2026-07-30 14:57:01', '0', '2', '342', '1216', '7897', '新员工入职考核', '817', '4277', '337969211072712704', '', '2026-07-30 14:38:51', '<p>测试内容_10</p>', '', '1', '3547', '7488', '337969213148893184', NULL);
+INSERT INTO `lc_dtdt` VALUES (341116420626714624, '大题名称_1', '批阅评语_1', 2, '附件_1', 1, 103, NULL, '2026-07-30 15:14:52', NULL, '0', '0', '9958', '6317', '7591', '大题名称_1', '2648', '1772', '4', '批阅人_1', '2026-07-30 15:14:52', '答案内容_1', '批阅评语_1', '1', '7770', '7010', '3', NULL);
+INSERT INTO `lc_dtdt` VALUES (341116420664463360, '大题名称_2', '批阅评语_2', 1, '附件_2', 1, 103, NULL, '2026-07-30 15:14:52', NULL, '0', '0', '8670', '4446', '9230', '大题名称_2', '5030', '906', '1', '批阅人_2', '2026-07-30 15:14:52', '答案内容_2', '批阅评语_2', '0', '1419', '1644', '5', NULL);
+INSERT INTO `lc_dtdt` VALUES (341116420702212096, '大题名称_3', '批阅评语_3', 1, '附件_3', 1, 103, NULL, '2026-07-30 15:14:52', NULL, '0', '0', '1402', '7340', '5248', '大题名称_3', '7942', '4749', '4', '批阅人_3', '2026-07-30 15:14:52', '答案内容_3', '批阅评语_3', '0', '5996', '2210', '1', NULL);
+INSERT INTO `lc_dtdt` VALUES (341116420744155136, '大题名称_4', '批阅评语_4', 2, '附件_4', 1, 103, NULL, '2026-07-30 15:14:52', NULL, '0', '0', '6218', '2818', '365', '大题名称_4', '7003', '3700', '1', '批阅人_4', '2026-07-30 15:14:52', '答案内容_4', '批阅评语_4', '1', '5712', '8200', '3', NULL);
+INSERT INTO `lc_dtdt` VALUES (341116420790292480, '大题名称_5', '批阅评语_5', 4, '附件_5', 1, 103, NULL, '2026-07-30 15:14:52', NULL, '0', '0', '9799', '5224', '2395', '大题名称_5', '261', '4073', '1', '批阅人_5', '2026-07-30 15:14:52', '答案内容_5', '批阅评语_5', '1', '6951', '2033', '3', NULL);
+INSERT INTO `lc_dtdt` VALUES (341116420828041216, '大题名称_6', '批阅评语_6', 4, '附件_6', 1, 103, NULL, '2026-07-30 15:14:52', NULL, '0', '0', '4034', '1181', '90', '大题名称_6', '8390', '5044', '4', '批阅人_6', '2026-07-30 15:14:52', '答案内容_6', '批阅评语_6', '0', '1289', '6247', '2', NULL);
+INSERT INTO `lc_dtdt` VALUES (341116420865789952, '大题名称_7', '批阅评语_7', 1, '附件_7', 1, 103, NULL, '2026-07-30 15:14:52', NULL, '0', '0', '6398', '8934', '5753', '大题名称_7', '7159', '9907', '5', '批阅人_7', '2026-07-30 15:14:52', '答案内容_7', '批阅评语_7', '0', '4148', '5511', '3', NULL);
+INSERT INTO `lc_dtdt` VALUES (341116420903538688, '大题名称_8', '批阅评语_8', 5, '附件_8', 1, 103, NULL, '2026-07-30 15:14:52', NULL, '0', '0', '2911', '2946', '3165', '大题名称_8', '6201', '1311', '4', '批阅人_8', '2026-07-30 15:14:52', '答案内容_8', '批阅评语_8', '1', '8117', '2303', '5', NULL);
+INSERT INTO `lc_dtdt` VALUES (341116420937093120, '大题名称_9', '批阅评语_9', 2, '附件_9', 1, 103, NULL, '2026-07-30 15:14:52', NULL, '0', '0', '6969', '3535', '8280', '大题名称_9', '9802', '7198', '5', '批阅人_9', '2026-07-30 15:14:52', '答案内容_9', '批阅评语_9', '1', '4876', '5605', '5', NULL);
+INSERT INTO `lc_dtdt` VALUES (341116420974841856, '大题名称_10', '批阅评语_10', 5, '附件_10', 1, 103, NULL, '2026-07-30 15:14:52', NULL, '0', '0', '456', '8600', '4651', '大题名称_10', '8545', '8167', '4', '批阅人_10', '2026-07-30 15:14:52', '答案内容_10', '批阅评语_10', '0', '4376', '2561', '4', NULL);
+
+-- ----------------------------
+-- Table structure for lc_dtstgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_dtstgl`;
+CREATE TABLE `lc_dtstgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `sort_order` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '排序号',
+  `score_self` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '单题分值',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '向大题内添加对应试题，调整试题顺序；单题独立设置分值；讲师可调整自有试卷大题内试题。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_dtstgl
+-- ----------------------------
+INSERT INTO `lc_dtstgl` VALUES (341105224360005632, '冲突处理情景判断题-第1题', '模拟项目组内两名成员因资源分配产生争执，判断最佳处理方式', 337961771811868672, '附件_1', 1, 103, NULL, '2026-07-30 14:30:22', NULL, '0', '0', '8000', '3750');
+INSERT INTO `lc_dtstgl` VALUES (341105224393560064, '冲突处理情景判断题-第2题', '产品经理与开发团队因优先级分歧，判断是否应上报高层', 337961771820257280, '附件_2', 1, 103, NULL, '2026-07-30 14:30:22', NULL, '0', '0', '2462', '8999');
+INSERT INTO `lc_dtstgl` VALUES (341105224418725888, '核心价值观多选题-第1题', '选择属于公司核心价值观的选项（多选）', 337961771811868672, '附件_3', 1, 103, NULL, '2026-07-30 14:30:22', NULL, '0', '0', '3176', '5021');
+INSERT INTO `lc_dtstgl` VALUES (341105224448086016, '核心价值观多选题-第2题', '识别不符合公司文化倡导的行为选项', 337961771820257280, '附件_4', 1, 103, NULL, '2026-07-30 14:30:22', NULL, '0', '0', '301', '9655');
+INSERT INTO `lc_dtstgl` VALUES (341105224477446144, '销售异议处理题-第1题', '客户说“价格太高”，选择最合适的回应话术', 337961771811868672, '附件_5', 1, 103, NULL, '2026-07-30 14:30:22', NULL, '0', '0', '6936', '220');
+INSERT INTO `lc_dtstgl` VALUES (341105224506806272, '销售异议处理题-第2题', '客户说“我考虑一下”，判断最佳的跟进策略', 337961771820257280, '附件_6', 1, 103, NULL, '2026-07-30 14:30:22', NULL, '0', '0', '4618', '1710');
+INSERT INTO `lc_dtstgl` VALUES (341105224531972096, '安全规范判断题-第1题', '判断“在非禁烟区可以吸烟”这一说法是否正确', 337961771811868672, '附件_7', 1, 103, NULL, '2026-07-30 14:30:22', NULL, '0', '0', '8317', '5769');
+INSERT INTO `lc_dtstgl` VALUES (341105224561332224, '安全规范判断题-第2题', '判断“设备停机时可以不挂警示牌”这一操作是否正确', 337961771820257280, '附件_8', 1, 103, NULL, '2026-07-30 14:30:22', NULL, '0', '0', '9408', '3084');
+INSERT INTO `lc_dtstgl` VALUES (341105224590692352, 'Excel函数实操题-第1题', '使用VLOOKUP函数根据员工编号匹配部门名称', 337961771811868672, '附件_9', 1, 103, NULL, '2026-07-30 14:30:22', NULL, '0', '0', '8604', '6887');
+INSERT INTO `lc_dtstgl` VALUES (341105224620052480, 'Excel函数实操题-第2题', '使用IF嵌套判断销售业绩等级（优秀/合格/待改进）', 337961771820257280, '附件_10', 1, 103, NULL, '2026-07-30 14:30:22', NULL, '0', '0', '8499', '9616');
+
+-- ----------------------------
+-- Table structure for lc_jltl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_jltl`;
+CREATE TABLE `lc_jltl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `content` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '内容',
+  `is_top` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '置顶',
+  `is_essence` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '精华',
+  `view_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '浏览数',
+  `reply_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '回复数',
+  `publish_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发布时间',
+  `last_reply_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '最后回复时间',
+  `publisher` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发布人',
+  `last_reply_user` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '最后回复人',
+  `dept` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '部门',
+  `post_state` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '状态',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_jltl
+-- ----------------------------
+INSERT INTO `lc_jltl` VALUES (341111298328760320, '如何提高培训参与度讨论', '讨论提升企业员工培训参与度的有效方法和建议', 341046309375053824, '附件_1', 1, 103, NULL, '2026-07-30 14:54:31', NULL, '0', '0', '<p>测试内容_1</p>', '0', '1', '4148', '2973', '发布时间_1', '最后回复时间_1', NULL, NULL, '108', '341047335889014784');
+INSERT INTO `lc_jltl` VALUES (341111298366509056, '新课程推荐与反馈收集', '发布新上线课程介绍并收集学员的反馈意见', 341046309375053824, '附件_2', 1, 103, NULL, '2026-07-30 14:54:31', NULL, '0', '0', '<p>测试内容_2</p>', '0', '1', '7512', '8127', '发布时间_2', '最后回复时间_2', NULL, NULL, '108', '341047335889014784');
+INSERT INTO `lc_jltl` VALUES (341111298404257792, '培训班开班通知讨论区', '发布最新培训班开班信息供学员交流讨论', 341046309383442432, '附件_3', 1, 103, NULL, '2026-07-30 14:54:31', NULL, '0', '0', '<p>测试内容_3</p>', '1', '0', '1391', '1051', '发布时间_3', '最后回复时间_3', NULL, NULL, '108', '341047335889014784');
+INSERT INTO `lc_jltl` VALUES (341111298437812224, '考试经验分享交流', '学员分享考试备考经验和复习方法', 341046309383442432, '附件_4', 1, 103, NULL, '2026-07-30 14:54:31', NULL, '0', '0', '<p>测试内容_4</p>', '1', '1', '1323', '6729', '发布时间_4', '最后回复时间_4', NULL, NULL, '108', '341047335889014784');
+INSERT INTO `lc_jltl` VALUES (341111298475560960, '证书申请流程答疑', '解答学员关于证书申请流程的常见问题', 341046309375053824, '附件_5', 1, 103, NULL, '2026-07-30 14:54:31', NULL, '0', '0', '<p>测试内容_5</p>', '0', '0', '9044', '6136', '发布时间_5', '最后回复时间_5', NULL, NULL, '108', '341047335889014784');
+INSERT INTO `lc_jltl` VALUES (341111298513309696, '课程内容优化建议', '征集学员对现有课程内容改进的建议和需求', 341046309383442432, '附件_6', 1, 103, NULL, '2026-07-30 14:54:31', NULL, '0', '0', '<p>测试内容_6</p>', '0', '0', '6620', '6156', '发布时间_6', '最后回复时间_6', NULL, NULL, '108', '341047335880626176');
+INSERT INTO `lc_jltl` VALUES (341111298551058432, '培训心得分享专区', '学员分享参加培训后的心得体会和收获', 341046309375053824, '附件_7', 1, 103, NULL, '2026-07-30 14:54:31', NULL, '0', '0', '<p>测试内容_7</p>', '1', '0', '8720', '3410', '发布时间_7', '最后回复时间_7', NULL, NULL, '108', '341047335889014784');
+INSERT INTO `lc_jltl` VALUES (341111298588807168, '已关闭的历史讨论帖', '查看已关闭的过期讨论帖内容', 341046309383442432, '附件_8', 1, 103, NULL, '2026-07-30 14:54:31', NULL, '0', '0', '<p>测试内容_8</p>', '1', '1', '3146', '4352', '发布时间_8', '最后回复时间_8', NULL, NULL, '108', '341047335893209088');
+INSERT INTO `lc_jltl` VALUES (341111298622361600, '置顶精华帖示例', '平台使用指南和常见问题汇总的置顶精华帖', 341046309375053824, '附件_9', 1, 103, NULL, '2026-07-30 14:54:31', NULL, '0', '0', '<p>测试内容_9</p>', '1', '1', '2051', '3086', '发布时间_9', '最后回复时间_9', NULL, NULL, '108', '341047335889014784');
+INSERT INTO `lc_jltl` VALUES (341111298660110336, '分类2交流讨论帖', '分类2下的一个普通交流讨论帖含附件内容', 341046309383442432, '附件_10', 1, 103, NULL, '2026-07-30 14:54:31', NULL, '0', '0', '<p>测试内容_10</p>', '0', '1', '8871', '7451', '发布时间_10', '最后回复时间_10', NULL, NULL, '108', '341047335889014784');
+
+-- ----------------------------
+-- Table structure for lc_jsjxsjtj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_jsjxsjtj`;
+CREATE TABLE `lc_jsjxsjtj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `teacher_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '讲师',
+  `course_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程数',
+  `training_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班数',
+  `student_total` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学员总量',
+  `avg_completion_rate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '平均完成率',
+  `exam_pass_rate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '及格率',
+  `stat_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计日期',
+  `period_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '周期类型',
+  `period_start` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '周期开始',
+  `period_end` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '周期结束',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '统计每位讲师名下课程、培训班数量、授课学员总量、学员平均完成率、所带班级考试及格率。以柱状图对比讲师教学指标，用于教学效果评估，支持按讲师维度筛选并导出讲师教学评估报表。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_jsjxsjtj
+-- ----------------------------
+INSERT INTO `lc_jsjxsjtj` VALUES (340804881705209856, '张伟1月教学统计', '1月整体教学数据汇总', 337963189394345984, '附件_1', 1, 103, NULL, '2026-07-29 18:36:55', NULL, '0', '0', NULL, '7040', '3827', '5399', '857', '3462', '2026-07-29 18:36:55', '337970418398924800', '2026-07-29 18:36:55', '2026-07-29 18:36:55');
+INSERT INTO `lc_jsjxsjtj` VALUES (340804881738764288, '李芳本周授课数据', '本周课程完成与及格情况', 337963189406928896, '附件_2', 1, 103, NULL, '2026-07-29 18:36:55', NULL, '0', '0', NULL, '1179', '2411', '6088', '169', '4602', '2026-07-29 18:36:55', '337970418390536192', '2026-07-29 18:36:55', '2026-07-29 18:36:55');
+INSERT INTO `lc_jsjxsjtj` VALUES (340804881772318720, '王磊年度教学报告', '全年课程量及学员成长分析', 337963189394345984, '附件_3', 1, 103, NULL, '2026-07-29 18:36:55', NULL, '0', '0', NULL, '8571', '9167', '5055', '9192', '3040', '2026-07-29 18:36:55', '337970418407313408', '2026-07-29 18:36:55', '2026-07-29 18:36:55');
+INSERT INTO `lc_jsjxsjtj` VALUES (340804881805873152, '陈静今日课堂统计', '当日授课进度与互动数据', 337963189406928896, '附件_4', 1, 103, NULL, '2026-07-29 18:36:55', NULL, '0', '0', NULL, '1935', '9732', '8002', '1727', '4534', '2026-07-29 18:36:55', '337970418382147584', '2026-07-29 18:36:55', '2026-07-29 18:36:55');
+INSERT INTO `lc_jsjxsjtj` VALUES (340804881835233280, '赵岩季度教学复盘', '本季度课程数与平均完成率', 337963189394345984, '附件_5', 1, 103, NULL, '2026-07-29 18:36:55', NULL, '0', '0', NULL, '2275', '6074', '9864', '9914', '3393', '2026-07-29 18:36:55', '337970418398924800', '2026-07-29 18:36:55', '2026-07-29 18:36:55');
+INSERT INTO `lc_jsjxsjtj` VALUES (340804881868787712, '刘洋上半年教学概览', '半年度培训总量与及格率', 337963189406928896, '附件_6', 1, 103, NULL, '2026-07-29 18:36:55', NULL, '0', '0', NULL, '9502', '2060', '9219', '5926', '4246', '2026-07-29 18:36:55', '337970418407313408', '2026-07-29 18:36:55', '2026-07-29 18:36:55');
+INSERT INTO `lc_jsjxsjtj` VALUES (340804881902342144, '孙丽本月培训统计', '本月各培训班学员表现', 337963189394345984, '附件_7', 1, 103, NULL, '2026-07-29 18:36:55', NULL, '0', '0', NULL, '4824', '5158', '9', '8727', '7266', '2026-07-29 18:36:55', '337970418398924800', '2026-07-29 18:36:55', '2026-07-29 18:36:55');
+INSERT INTO `lc_jsjxsjtj` VALUES (340804881935896576, '周明本周教学明细', '本周课程分布与学员总数', 337963189406928896, '附件_8', 1, 103, NULL, '2026-07-29 18:36:55', NULL, '0', '0', NULL, '2923', '7494', '3413', '574', '5472', '2026-07-29 18:36:55', '337970418390536192', '2026-07-29 18:36:55', '2026-07-29 18:36:55');
+INSERT INTO `lc_jsjxsjtj` VALUES (340804881965256704, '吴晶今日教学日志', '当日各时段授课数据记录', 337963189394345984, '附件_9', 1, 103, NULL, '2026-07-29 18:36:55', NULL, '0', '0', NULL, '5519', '5205', '2206', '4838', '1101', '2026-07-29 18:36:55', '337970418382147584', '2026-07-29 18:36:55', '2026-07-29 18:36:55');
+INSERT INTO `lc_jsjxsjtj` VALUES (340804881998811136, '郑华年度教学总结', '全年累计培训班及学员总量', 337963189406928896, '附件_10', 1, 103, NULL, '2026-07-29 18:36:55', NULL, '0', '0', NULL, '128', '5764', '5049', '8961', '5267', '2026-07-29 18:36:55', '337970418407313408', '2026-07-29 18:36:55', '2026-07-29 18:36:55');
+
+-- ----------------------------
+-- Table structure for lc_kcfp
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcfp`;
+CREATE TABLE `lc_kcfp`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `course_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程名称',
+  `course_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程ID',
+  `student_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学员ID',
+  `batch_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配批次ID',
+  `class_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班ID',
+  `assign_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配时间',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcfp
+-- ----------------------------
+INSERT INTO `lc_kcfp` VALUES (341100958446653440, '分配批次名称必填校验', '分配批次名称为空时提交，系统提示“分配批次名称不能为空”', 341048176154906624, '附件_1', 1, 103, NULL, '2026-07-30 14:13:25', NULL, '0', '0', 'Java开发入门', 'COURSE-001', 'STU-1001', 'BATCH-001', 'CLASS-001', '分配时间_1');
+INSERT INTO `lc_kcfp` VALUES (341100958476013568, '课程名称与课程ID匹配校验', '选择的课程名称与课程ID不对应时，系统提示“课程名称与ID不匹配”', 341048176159100928, '附件_2', 1, 103, NULL, '2026-07-30 14:13:25', NULL, '0', '0', 'Python基础', 'COURSE-001', 'STU-1002', 'BATCH-001', 'CLASS-001', '分配时间_2');
+INSERT INTO `lc_kcfp` VALUES (341100958505373696, '学员ID合法性校验', '输入的学员ID在系统中不存在时，系统提示“学员ID无效，请重新输入”', 341048176154906624, '附件_3', 1, 103, NULL, '2026-07-30 14:13:25', NULL, '0', '0', '项目管理实战', 'COURSE-002', 'STU-9999', 'BATCH-002', 'CLASS-002', '分配时间_3');
+INSERT INTO `lc_kcfp` VALUES (341100958534733824, '同一课程与学员重复分配校验', '同一学员在同一课程下重复分配时，系统提示“该学员已分配此课程，请勿重复分配”', 341048176159100928, '附件_4', 1, 103, NULL, '2026-07-30 14:13:25', NULL, '0', '0', '安全规范培训', 'COURSE-003', 'STU-1001', 'BATCH-003', 'CLASS-003', '分配时间_4');
+INSERT INTO `lc_kcfp` VALUES (341100958564093952, '分配批次ID与分配批次名称关联校验', '分配批次ID与系统中分配批次名称不一致时，系统提示“分配批次信息不匹配”', 341048176154906624, '附件_5', 1, 103, NULL, '2026-07-30 14:13:25', NULL, '0', '0', '数据分析基础', 'COURSE-004', 'STU-1003', 'BATCH-999', 'CLASS-004', '分配时间_5');
+INSERT INTO `lc_kcfp` VALUES (341100958597648384, '培训班ID有效性校验', '输入的培训班ID不存在时，系统提示“培训班ID无效，请检查”', 341048176159100928, '附件_6', 1, 103, NULL, '2026-07-30 14:13:25', NULL, '0', '0', '团队管理课程', 'COURSE-005', 'STU-1004', 'BATCH-004', 'CLASS-999', '分配时间_6');
+INSERT INTO `lc_kcfp` VALUES (341100958635397120, '备注说明字数限制校验', '备注说明超过500字符时提交，系统提示“备注说明不能超过500个字符”', 341048176154906624, '附件_7', 1, 103, NULL, '2026-07-30 14:13:25', NULL, '0', '0', '前端开发课程', 'COURSE-006', 'STU-1005', 'BATCH-005', 'CLASS-005', '分配时间_7');
+INSERT INTO `lc_kcfp` VALUES (341100958664757248, '分配时间自动生成校验', '提交分配后，分配时间字段自动填充为系统当前时间，且不可手动编辑', 341048176159100928, '附件_8', 1, 103, NULL, '2026-07-30 14:13:25', NULL, '0', '0', '信息安全基础', 'COURSE-007', 'STU-1006', 'BATCH-006', 'CLASS-006', '分配时间_8');
+INSERT INTO `lc_kcfp` VALUES (341100958698311680, '附件上传格式校验', '上传非pdf/docx/xlsx格式文件时，系统提示“附件仅支持pdf、docx、xlsx格式”', 341048176154906624, '附件_9', 1, 103, NULL, '2026-07-30 14:13:25', NULL, '0', '0', '质量管理体系', 'COURSE-008', 'STU-1007', 'BATCH-007', 'CLASS-007', '分配时间_9');
+INSERT INTO `lc_kcfp` VALUES (341100958731866112, '批量分配时所有必填字段校验', '批量导入分配数据时，若存在分配批次名称为空或课程ID为空的行，系统提示“第X行数据不完整，请补充”', 341048176159100928, '附件_10', 1, 103, NULL, '2026-07-30 14:13:25', NULL, '0', '0', 'Docker容器化', 'COURSE-009', 'STU-1008', 'BATCH-008', 'CLASS-008', '分配时间_10');
+
+-- ----------------------------
+-- Table structure for lc_kcfpgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcfpgl`;
+CREATE TABLE `lc_kcfpgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `jYocation_no` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配编号',
+  `method` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配方式',
+  `count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配人数',
+  `state` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配状态',
+  `jYocation_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配时间',
+  `operator` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '操作人',
+  `alloc_list` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配名单',
+  `kszs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考试证书',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '将培训班、学员批量分配至对应考场，校验人数上限；分配后向学员推送考试通知；仅平台、企业管理员可分配，讲师仅查看名单。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcfpgl
+-- ----------------------------
+INSERT INTO `lc_kcfpgl` VALUES (341106956418813952, '分配编号_1', '分配名单_1', 5, '附件_1', 1, 103, NULL, '2026-07-30 14:37:15', NULL, '0', '0', '分配编号_1', '337968958772744192', '308', '337968959309615104', '2026-07-30 14:37:15', NULL, '张三,李四,王五', NULL);
+INSERT INTO `lc_kcfpgl` VALUES (341106956448174080, '分配编号_2', '分配名单_2', 2, '附件_2', 1, 103, NULL, '2026-07-30 14:37:15', NULL, '0', '0', '分配编号_2', '337968958781132800', '4961', '337968959326392320', '2026-07-30 14:37:15', NULL, '赵一,钱二,孙三', NULL);
+INSERT INTO `lc_kcfpgl` VALUES (341106956481728512, '分配编号_3', '分配名单_3', 4, '附件_3', 1, 103, NULL, '2026-07-30 14:37:15', NULL, '0', '0', '分配编号_3', '337968958768549888', '4340', '337968959301226496', '2026-07-30 14:37:15', NULL, '刘一,陈二,杨三', NULL);
+INSERT INTO `lc_kcfpgl` VALUES (341106956519477248, '分配编号_4', '分配名单_4', 5, '附件_4', 1, 103, NULL, '2026-07-30 14:37:15', NULL, '0', '0', '分配编号_4', '337968958772744192', '7537', '337968959334780928', '2026-07-30 14:37:15', NULL, '黄一,周九,吴十', NULL);
+INSERT INTO `lc_kcfpgl` VALUES (341106956553031680, '分配编号_5', '分配名单_5', 3, '附件_5', 1, 103, NULL, '2026-07-30 14:37:15', NULL, '0', '0', '分配编号_5', '337968958781132800', '3843', '337968959309615104', '2026-07-30 14:37:15', NULL, '徐一,孙二,朱三', NULL);
+INSERT INTO `lc_kcfpgl` VALUES (341106956586586112, '分配编号_6', '分配名单_6', 3, '附件_6', 1, 103, NULL, '2026-07-30 14:37:15', NULL, '0', '0', '分配编号_6', '337968958768549888', '4731', '337968959301226496', '2026-07-30 14:37:15', NULL, '林一,何二,郭三', NULL);
+INSERT INTO `lc_kcfpgl` VALUES (341106956620140544, '分配编号_7', '分配名单_7', 4, '附件_7', 1, 103, NULL, '2026-07-30 14:37:15', NULL, '0', '0', '分配编号_7', '337968958772744192', '5068', '337968959326392320', '2026-07-30 14:37:15', NULL, '高一,罗二,郑三', NULL);
+INSERT INTO `lc_kcfpgl` VALUES (341106956657889280, '分配编号_8', '分配名单_8', 2, '附件_8', 1, 103, NULL, '2026-07-30 14:37:15', NULL, '0', '0', '分配编号_8', '337968958781132800', '7766', '337968959334780928', '2026-07-30 14:37:15', NULL, '梁一,宋二,唐三', NULL);
+INSERT INTO `lc_kcfpgl` VALUES (341106956687249408, '分配编号_9', '分配名单_9', 2, '附件_9', 1, 103, NULL, '2026-07-30 14:37:15', NULL, '0', '0', '分配编号_9', '337968958768549888', '8959', '337968959309615104', '2026-07-30 14:37:15', NULL, '谢一,韩二,曹三', NULL);
+INSERT INTO `lc_kcfpgl` VALUES (341106956716609536, '分配编号_10', '分配名单_10', 4, '附件_10', 1, 103, NULL, '2026-07-30 14:37:15', NULL, '0', '0', '分配编号_10', '337968958772744192', '1621', '337968959301226496', '2026-07-30 14:37:15', NULL, '许一,邓二,冯三', NULL);
+
+-- ----------------------------
+-- Table structure for lc_kcfppc
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcfppc`;
+CREATE TABLE `lc_kcfppc`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `pcn` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批次编号',
+  `prc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批次名称',
+  `ksrq` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '开始日期',
+  `jsrq` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结束日期',
+  `xxxs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学习时长',
+  `sskc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属课程',
+  `ssbm` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属部门',
+  `fpfw` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配范围',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '对课程划分培训批次，按企业、车间、班组分配课程学习批次，实现分批次管控学习时间、人员范围。仅企业管理员、平台管理员可操作，讲师仅查看批次分配结果。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcfppc
+-- ----------------------------
+INSERT INTO `lc_kcfppc` VALUES (341100661729005568, '批次编号必填校验', '批次编号为空时提交，系统提示“批次编号不能为空”', 337957173084688384, '附件_1', 1, 103, NULL, '2026-07-30 14:12:15', NULL, '0', '0', '', 'Java开发培训批次01', '2026-07-30 14:12:15', '2026-07-30 14:12:15', '1242', NULL, '102', '337967033549459456');
+INSERT INTO `lc_kcfppc` VALUES (341100661766754304, '批次编号唯一性校验', '输入已存在的批次编号时，系统提示“批次编号已存在，请重新输入”', 337957173093076992, '附件_2', 1, 103, NULL, '2026-07-30 14:12:15', NULL, '0', '0', 'BATCH-2026-001', 'Python基础培训', '2026-07-30 14:12:15', '2026-07-30 14:12:15', '3121', NULL, '102', '337967033549459456');
+INSERT INTO `lc_kcfppc` VALUES (341100661800308736, '批次名称必填校验', '批次名称为空时提交，系统提示“批次名称不能为空”', 337957173084688384, '附件_3', 1, 103, NULL, '2026-07-30 14:12:15', NULL, '0', '0', 'BATCH-2026-002', '', '2026-07-30 14:12:15', '2026-07-30 14:12:15', '2750', NULL, '102', '337967033557848064');
+INSERT INTO `lc_kcfppc` VALUES (341100661833863168, '开始日期与结束日期逻辑校验', '开始日期晚于结束日期时提交，系统提示“开始日期不能晚于结束日期”', 337957173093076992, '附件_4', 1, 103, NULL, '2026-07-30 14:12:15', NULL, '0', '0', 'BATCH-2026-003', '项目管理培训批次', '2026-07-30 14:12:15', '2026-07-30 14:12:15', '51', NULL, '102', '337967033557848064');
+INSERT INTO `lc_kcfppc` VALUES (341100661867417600, '分配范围数据字典显示', '验证分配范围下拉列表正确显示“全部学员、按部门、按人员”三个选项，且选中值可保存', 337957173084688384, '附件_5', 1, 103, NULL, '2026-07-30 14:12:15', NULL, '0', '0', 'BATCH-2026-004', '安全规范培训', '2026-07-30 14:12:15', '2026-07-30 14:12:15', '2755', NULL, '102', '337967033566236672');
+INSERT INTO `lc_kcfppc` VALUES (341100661900972032, '按部门分配时部门必选校验', '分配范围选择“按部门”时，未选择所属部门直接提交，系统提示“请至少选择一个部门”', 337957173093076992, '附件_6', 1, 103, NULL, '2026-07-30 14:12:15', NULL, '0', '0', 'BATCH-2026-005', '部门管理培训', '2026-07-30 14:12:15', '2026-07-30 14:12:15', '7266', NULL, '', '337967033557848064');
+INSERT INTO `lc_kcfppc` VALUES (341100661934526464, '按人员分配时人员必选校验', '分配范围选择“按人员”时，未选择具体人员直接提交，系统提示“请至少选择一位学员”', 337957173084688384, '附件_7', 1, 103, NULL, '2026-07-30 14:12:15', NULL, '0', '0', 'BATCH-2026-006', '精英人才培养', '2026-07-30 14:12:15', '2026-07-30 14:12:15', '1319', NULL, '102', '337967033566236672');
+INSERT INTO `lc_kcfppc` VALUES (341100661972275200, '摘要字数限制校验', '摘要超过200字符时提交，系统提示“摘要不能超过200个字符”', 337957173093076992, '附件_8', 1, 103, NULL, '2026-07-30 14:12:15', NULL, '0', '0', 'BATCH-2026-007', '技能提升培训', '2026-07-30 14:12:15', '2026-07-30 14:12:15', '9079', NULL, '102', '337967033549459456');
+INSERT INTO `lc_kcfppc` VALUES (341100662005829632, '学习时长数值校验', '学习时长输入负数或非数字时，系统提示“请输入有效的学习时长（小时）”', 337957173084688384, '附件_9', 1, 103, NULL, '2026-07-30 14:12:15', NULL, '0', '0', 'BATCH-2026-008', '新员工入职培训', '2026-07-30 14:12:15', '2026-07-30 14:12:15', '643', NULL, '102', '337967033549459456');
+INSERT INTO `lc_kcfppc` VALUES (341100662039384064, '附件上传格式与大小校验', '上传超过10MB或非pdf/docx/xlsx格式文件时，系统提示“附件格式或大小不符合要求”', 337957173093076992, '附件_10', 1, 103, NULL, '2026-07-30 14:12:15', NULL, '0', '0', 'BATCH-2026-009', '专业技能培训批次', '2026-07-30 14:12:15', '2026-07-30 14:12:15', '6502', NULL, '102', '337967033557848064');
+
+-- ----------------------------
+-- Table structure for lc_kcfppcgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcfppcgl`;
+CREATE TABLE `lc_kcfppcgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcfppcgl
+-- ----------------------------
+INSERT INTO `lc_kcfppcgl` VALUES (341106812608712704, '2026年7月第一批次', '7月1日至7月15日考场分配批次，包含安全生产培训学员', 341048581530193920, '附件_1', 1, 103, NULL, '2026-07-30 14:36:41', NULL, '0', '0');
+INSERT INTO `lc_kcfppcgl` VALUES (341106812633878528, '2026年7月第二批次', '7月16日至7月31日考场分配批次，包含专业技能考核学员', 341048581538582528, '附件_2', 1, 103, NULL, '2026-07-30 14:36:41', NULL, '0', '0');
+INSERT INTO `lc_kcfppcgl` VALUES (341106812659044352, '2026年8月第一批次', '8月1日至8月15日考场分配批次，包含管理能力专项学员', 341048581530193920, '附件_3', 1, 103, NULL, '2026-07-30 14:36:41', NULL, '0', '0');
+INSERT INTO `lc_kcfppcgl` VALUES (341106812684210176, '2026年8月第二批次', '8月16日至8月31日考场分配批次，包含新员工入职培训学员', 341048581538582528, '附件_4', 1, 103, NULL, '2026-07-30 14:36:41', NULL, '0', '0');
+INSERT INTO `lc_kcfppcgl` VALUES (341106812709376000, '2026年9月第一批次', '9月1日至9月15日考场分配批次，包含高级技术认证学员', 341048581530193920, '附件_5', 1, 103, NULL, '2026-07-30 14:36:41', NULL, '0', '0');
+INSERT INTO `lc_kcfppcgl` VALUES (341106812734541824, '2026年9月第二批次', '9月16日至9月30日考场分配批次，包含质量体系培训学员', 341048581538582528, '附件_6', 1, 103, NULL, '2026-07-30 14:36:41', NULL, '0', '0');
+INSERT INTO `lc_kcfppcgl` VALUES (341106812759707648, '2026年10月第一批次', '10月1日至10月15日考场分配批次，包含消防安全培训学员', 341048581530193920, '附件_7', 1, 103, NULL, '2026-07-30 14:36:41', NULL, '0', '0');
+INSERT INTO `lc_kcfppcgl` VALUES (341106812784873472, '2026年10月第二批次', '10月16日至10月31日考场分配批次，包含数字化技能考核学员', 341048581538582528, '附件_8', 1, 103, NULL, '2026-07-30 14:36:41', NULL, '0', '0');
+INSERT INTO `lc_kcfppcgl` VALUES (341106812805844992, '2026年11月第一批次', '11月1日至11月15日考场分配批次，包含领导力专项培训学员', 341048581530193920, '附件_9', 1, 103, NULL, '2026-07-30 14:36:41', NULL, '0', '0');
+INSERT INTO `lc_kcfppcgl` VALUES (341106812831010816, '2026年11月第二批次', '11月16日至11月30日考场分配批次，包含职业素养结业考核学员', 341048581538582528, '附件_10', 1, 103, NULL, '2026-07-30 14:36:41', NULL, '0', '0');
+
+-- ----------------------------
+-- Table structure for lc_kcgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcgl`;
+CREATE TABLE `lc_kcgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `room_no` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考场编号',
+  `capacity` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考场容量',
+  `start_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '开始时间',
+  `end_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结束时间',
+  `exam_duration` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '限时时长',
+  `is_active` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否启用',
+  `publish_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发布状态',
+  `room_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考场类型',
+  `relateSjgl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '试卷管理',
+  `relateKczsgl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考场证书管理',
+  `relateKcfpgl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考场分配管理',
+  `relateKsdj` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考试答卷',
+  `relateKstj` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考试统计',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '创建线上考场，设置容量、考试起止时间、防作弊规则（切屏检测、限时作答）；维护基础信息，停用过期考场；讲师可申请考场，无法直接发布审核。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcgl
+-- ----------------------------
+INSERT INTO `lc_kcgl` VALUES (341105392199274496, '2026年领导力认证正式考场', '中层管理者领导力考核，含情景题与论述题', 337961772134830080, '附件_1', 1, 103, NULL, '2026-07-30 14:31:02', NULL, '0', '0', 'RM-2026-001', '1159', '开始时间_1', '结束时间_1', '7067', '337975168909578240', '337975169236733952', '337975169576472576', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcgl` VALUES (341105392270577664, '新员工入职综合考场', '企业文化、制度与办公技能考核，限时90分钟', 337961772143218688, '附件_2', 1, 103, NULL, '2026-07-30 14:31:02', NULL, '0', '0', 'RM-2026-002', '3939', '开始时间_2', '结束时间_2', '8774', '337975168909578240', '337975169228345344', '337975169576472576', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcgl` VALUES (341105392341880832, '销售实战模拟考场', '客户异议处理与方案呈现，含录像监控', 337975167596761088, '附件_3', 1, 103, NULL, '2026-07-30 14:31:02', NULL, '0', '0', 'RM-2026-003', '5142', '开始时间_3', '结束时间_3', '5802', '337975168917966848', '337975169219956736', '337975169584861184', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcgl` VALUES (341105392408989696, '安全持证复审考场', '法规与应急处置考核，切屏自动交卷', 337961772134830080, '附件_4', 1, 103, NULL, '2026-07-30 14:31:02', NULL, '0', '0', 'RM-2026-004', '8538', '开始时间_4', '结束时间_4', '3117', '337975168909578240', '337975169236733952', '337975169576472576', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcgl` VALUES (341105392476098560, '数字化办公技能模拟考场', 'Excel与PPT实操演练，允许交卷后查看解析', 337961772143218688, '附件_5', 1, 103, NULL, '2026-07-30 14:31:02', NULL, '0', '0', 'RM-2026-005', '5614', '开始时间_5', '结束时间_5', '6424', '337975168917966848', '337975169245122560', '337975169584861184', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcgl` VALUES (341105392555790336, '敏捷项目管理正式考场', '敏捷理念与看板应用，限时120分钟', 337975167596761088, '附件_6', 1, 103, NULL, '2026-07-30 14:31:03', NULL, '0', '0', 'RM-2026-006', '5715', '开始时间_6', '结束时间_6', '8870', '337975168909578240', '337975169228345344', '337975169576472576', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcgl` VALUES (341105392622899200, '客户服务沟通模拟考场', '投诉处理与服务礼仪，允许补答一次', 337961772134830080, '附件_7', 1, 103, NULL, '2026-07-30 14:31:03', NULL, '0', '0', 'RM-2026-007', '1949', '开始时间_7', '结束时间_7', '8764', '337975168917966848', '337975169219956736', '337975169584861184', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcgl` VALUES (341105392690008064, '财务知识正式考场', '报表解读与成本分析，禁止复制粘贴', 337961772143218688, '附件_8', 1, 103, NULL, '2026-07-30 14:31:03', NULL, '0', '0', 'RM-2026-008', '7014', '开始时间_8', '结束时间_8', '6682', '337975168909578240', '337975169236733952', '337975169576472576', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcgl` VALUES (341105392761311232, '团队协作模拟考场', '冲突解决与协作工具应用，含情景模拟', 337975167596761088, '附件_9', 1, 103, NULL, '2026-07-30 14:31:03', NULL, '0', '0', 'RM-2026-009', '4166', '开始时间_9', '结束时间_9', '7929', '337975168917966848', '337975169245122560', '337975169584861184', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcgl` VALUES (341105392828420096, '职业素养综合模拟考场', '时间管理与职业规划，不限切屏次数', 337961772134830080, '附件_10', 1, 103, NULL, '2026-07-30 14:31:03', NULL, '0', '0', 'RM-2026-010', '8068', '开始时间_10', '结束时间_10', '5457', '337975168909578240', '337975169228345344', '337975169584861184', NULL, NULL, NULL, NULL, NULL);
+
+-- ----------------------------
+-- Table structure for lc_kcsq
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcsq`;
+CREATE TABLE `lc_kcsq`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `sqn` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '申请编号',
+  `kc_gl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '关联课程',
+  `sh_zt` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '审核状态',
+  `sqsm` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '申请说明',
+  `o` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '讲师/企业管理员创建课程后提交平台管理员审核，审核通过方可上线至门户网站对外展示；驳回课程可修改后重新提交申请。支持查看审核状态与审核意见。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcsq
+-- ----------------------------
+INSERT INTO `lc_kcsq` VALUES (341101101573083136, '申请编号必填校验', '申请编号为空时提交，系统提示“申请编号不能为空”', 337957173445398528, '附件_1', 1, 103, NULL, '2026-07-30 14:13:59', NULL, '0', '0', '', NULL, '337967108988211200', '申请开通Java开发课程权限', '首次申请');
+INSERT INTO `lc_kcsq` VALUES (341101101615026176, '申请编号唯一性校验', '输入已存在的申请编号时，系统提示“申请编号已存在，请重新输入”', 337957173453787136, '附件_2', 1, 103, NULL, '2026-07-30 14:13:59', NULL, '0', '0', 'APP-2026-001', NULL, '337967108988211200', '申请Python基础课程', '重复编号测试');
+INSERT INTO `lc_kcsq` VALUES (341101101656969216, '申请说明必填校验', '申请说明为空时提交，系统提示“申请说明不能为空”', 337957173445398528, '附件_3', 1, 103, NULL, '2026-07-30 14:13:59', NULL, '0', '0', 'APP-2026-002', NULL, '337967108988211200', '', '说明缺失校验');
+INSERT INTO `lc_kcsq` VALUES (341101101690523648, '关联课程必选校验', '未选择关联课程直接提交时，系统提示“请选择关联课程”', 337957173453787136, '附件_4', 1, 103, NULL, '2026-07-30 14:13:59', NULL, '0', '0', 'APP-2026-003', NULL, '337967108988211200', '申请项目管理课程学习', '课程未选');
+INSERT INTO `lc_kcsq` VALUES (341101101728272384, '审核状态初始值校验', '新提交的课程申请，审核状态默认为“待审核”（id=337967108988211200）', 337957173445398528, '附件_5', 1, 103, NULL, '2026-07-30 14:14:00', NULL, '0', '0', 'APP-2026-004', NULL, '337967108988211200', '申请数据分析课程', '默认状态验证');
+INSERT INTO `lc_kcsq` VALUES (341101101761826816, '审核通过后状态变更校验', '管理员审核通过后，审核状态变更为“已通过”（id=337967109000794112），且申请人可开始学习', 337957173453787136, '附件_6', 1, 103, NULL, '2026-07-30 14:14:00', NULL, '0', '0', 'APP-2026-005', NULL, '337967109000794112', '申请安全规范培训课程', '通过状态验证');
+INSERT INTO `lc_kcsq` VALUES (341101101799575552, '审核驳回时驳回原因必填校验', '审核状态选择“已驳回”时，必须填写驳回原因，否则提示“请填写驳回原因”', 337957173445398528, '附件_7', 1, 103, NULL, '2026-07-30 14:14:00', NULL, '0', '0', 'APP-2026-006', NULL, '337967109009182720', '申请前端开发课程', '驳回原因必填');
+INSERT INTO `lc_kcsq` VALUES (341101101833129984, '申请说明字数限制校验', '申请说明超过500字符时提交，系统提示“申请说明不能超过500个字符”', 337957173453787136, '附件_8', 1, 103, NULL, '2026-07-30 14:14:00', NULL, '0', '0', 'APP-2026-007', NULL, '337967108988211200', '申请说明超长测试内容，旨在验证系统对申请说明字段的长度限制是否生效，确保超过500字符时系统能够正确拦截并给出明确提示信息，防止过长的申请说明影响页面展示和数据处理效率', '超长说明验证');
+INSERT INTO `lc_kcsq` VALUES (341101101866684416, '附件上传格式与大小校验', '上传超过10MB或非pdf/docx/jpg格式文件时，系统提示“附件格式或大小不符合要求”', 337957173445398528, '附件_9', 1, 103, NULL, '2026-07-30 14:14:00', NULL, '0', '0', 'APP-2026-008', NULL, '337967108988211200', '申请质量管理体系课程', '附件校验');
+INSERT INTO `lc_kcsq` VALUES (341101101896044544, '备注字段可空提交校验', '备注为空时提交课程申请，系统允许成功提交，不报错', 337957173453787136, '附件_10', 1, 103, NULL, '2026-07-30 14:14:00', NULL, '0', '0', 'APP-2026-009', NULL, '337967108988211200', '申请Docker容器化课程', '');
+
+-- ----------------------------
+-- Table structure for lc_kcsqgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcsqgl`;
+CREATE TABLE `lc_kcsqgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `kc_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考场名称',
+  `kc_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考场编号',
+  `apply_reason` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '申请理由',
+  `qwstart` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '期望开始',
+  `qwend` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '期望结束',
+  `exam_duration` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '预计时长',
+  `student_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考生人数',
+  `apply_user` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '申请人',
+  `apply_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '审核状态',
+  `audit_opinion` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '审核意见',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '讲师/企业管理员提交考场审核，校验试卷、证书、时间配置；审核通过后对外开放，驳回可修改重提；平台审核。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcsqgl
+-- ----------------------------
+INSERT INTO `lc_kcsqgl` VALUES (341107082856108032, '考场名称_1', '申请理由_1', 3, '附件_1', 1, 103, NULL, '2026-07-30 14:37:46', NULL, '0', '0', '安全生产专场考场', 'KC-2026-001', '本月安全生产培训结业考核，预计参考学员120人', '2026-07-30 14:37:45', '2026-07-30 14:37:45', '5400', '3268', NULL, '337969068793532416', '场地及设备符合要求，同意安排', '优先安排一楼多媒体教室');
+INSERT INTO `lc_kcsqgl` VALUES (341107082889662464, '考场名称_2', '申请理由_2', 3, '附件_2', 1, 103, NULL, '2026-07-30 14:37:46', NULL, '0', '0', '专业技能认证考场', 'KC-2026-002', '专业技能岗位认证考试，需配备考试专用电脑', '2026-07-30 14:37:45', '2026-07-30 14:37:45', '3345', '1795', NULL, '337969068785143808', '', '需提前测试考试系统稳定性');
+INSERT INTO `lc_kcsqgl` VALUES (341107082923216896, '考场名称_3', '申请理由_3', 1, '附件_3', 1, 103, NULL, '2026-07-30 14:37:46', NULL, '0', '0', '管理能力专项考场', 'KC-2026-003', '中层管理人员专项能力评估考试', '2026-07-30 14:37:45', '2026-07-30 14:37:45', '6729', '5848', NULL, '337969068801921024', '考场容量不足，建议更换大教室', '重新提交申请');
+INSERT INTO `lc_kcsqgl` VALUES (341107082956771328, '考场名称_4', '申请理由_4', 4, '附件_4', 1, 103, NULL, '2026-07-30 14:37:46', NULL, '0', '0', '新员工入职考场', 'KC-2026-004', '第三季度新员工入职培训结业考试', '2026-07-30 14:37:45', '2026-07-30 14:37:46', '8673', '8692', NULL, '337969068793532416', '通过，安排7月20日上午场次', '已分配监考人员');
+INSERT INTO `lc_kcsqgl` VALUES (341107082986131456, '考场名称_5', '申请理由_5', 3, '附件_5', 1, 103, NULL, '2026-07-30 14:37:46', NULL, '0', '0', '高级技术认证考场', 'KC-2026-005', '高级工程师技术资格认证考试', '2026-07-30 14:37:46', '2026-07-30 14:37:46', '600', '729', NULL, '337969068785143808', '', '需准备投影设备用于实操演示');
+INSERT INTO `lc_kcsqgl` VALUES (341107083019685888, '考场名称_6', '申请理由_6', 4, '附件_6', 1, 103, NULL, '2026-07-30 14:37:46', NULL, '0', '0', '质量体系考核考场', 'KC-2026-006', 'ISO质量管理体系专项考核', '2026-07-30 14:37:46', '2026-07-30 14:37:46', '4984', '6695', NULL, '337969068801921024', '时间与其他考试冲突，请调整日期', '已调整日期重新提交');
+INSERT INTO `lc_kcsqgl` VALUES (341107083053240320, '考场名称_7', '申请理由_7', 2, '附件_7', 1, 103, NULL, '2026-07-30 14:37:46', NULL, '0', '0', '消防安全演练考场', 'KC-2026-007', '消防安全知识考核，含实操部分', '2026-07-30 14:37:46', '2026-07-30 14:37:46', '4614', '6890', NULL, '337969068793532416', '同意，需预留实操场地', '实操区域已预留');
+INSERT INTO `lc_kcsqgl` VALUES (341107083086794752, '考场名称_8', '申请理由_8', 5, '附件_8', 1, 103, NULL, '2026-07-30 14:37:46', NULL, '0', '0', '数字化技能考场', 'KC-2026-008', '数字化转型技能培训结业考核', '2026-07-30 14:37:46', '2026-07-30 14:37:46', '687', '2645', NULL, '337969068785143808', '', '需确保网络畅通');
+INSERT INTO `lc_kcsqgl` VALUES (341107083128737792, '考场名称_9', '申请理由_9', 3, '附件_9', 1, 103, NULL, '2026-07-30 14:37:46', NULL, '0', '0', '领导力提升考场', 'KC-2026-009', '领导力提升专项培训结业评估', '2026-07-30 14:37:46', '2026-07-30 14:37:46', '6444', '949', NULL, '337969068793532416', '审核通过，可使用董事会会议室', '座位已按分组布置');
+INSERT INTO `lc_kcsqgl` VALUES (341107083158097920, '考场名称_10', '申请理由_10', 3, '附件_10', 1, 103, NULL, '2026-07-30 14:37:46', NULL, '0', '0', '职业素养结业考场', 'KC-2026-010', '年度职业素养培训结业统一考试', '2026-07-30 14:37:46', '2026-07-30 14:37:46', '821', '1124', NULL, '337969068801921024', '申请人数超过考场容量，需分流', '拆分批次后重新提交申请');
+
+-- ----------------------------
+-- Table structure for lc_kcxx
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcxx`;
+CREATE TABLE `lc_kcxx`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `kc_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程名称',
+  `kc_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程编号',
+  `kc_train_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训分类',
+  `kc_position` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '适用岗位',
+  `kc_hours` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学时',
+  `kc_study_req` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学习要求',
+  `kc_intro` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程简介',
+  `kc_visibility` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '可见范围',
+  `kc_audit_state` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '审核状态',
+  `kc_cover` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程封面',
+  `kc_teacher` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '授课讲师',
+  `certificateTemplateId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结业证书',
+  `examRoomId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程考试',
+  `batchId` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程分配',
+  `chapter_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程章节',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '新建、编辑、删除课程基础信息，设置课程名称、培训分类、适用岗位、学时、学习要求、课程简介；控制课程可见范围。讲师可创建、修改自有授课课程；企业管理员审核课程信息；平台管理员全局管控所有课程。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcxx
+-- ----------------------------
+INSERT INTO `lc_kcxx` VALUES (341100313123622912, '课程名称必填校验', '课程名称为空时提交，系统提示“课程名称不能为空”', 337957171717345280, '课程封面_1', 1, 103, NULL, '2026-07-30 14:10:51', NULL, '0', '0', '', 'KC-2026-001', '337966721359024128', '337966721728122880', '2506', '完成全部章节学习并通过课后测验', '<p>测试内容_1</p>', '337966722768310272', '337966723095465984', '课程封面_1', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcxx` VALUES (341100313199120384, '课程编号唯一性校验', '输入已存在的课程编号时，系统提示“课程编号已存在，请重新输入”', 337957171725733888, '课程封面_2', 1, 103, NULL, '2026-07-30 14:10:52', NULL, '0', '0', 'Java开发入门', 'KC-2026-001', '337966721359024128', '337966721736511488', '4598', '掌握Java基础语法', '<p>测试内容_2</p>', '337966722768310272', '337966723095465984', '课程封面_2', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcxx` VALUES (341100313266229248, '培训分类数据字典显示', '验证培训分类下拉列表正确显示“技术培训、管理培训、安全培训、其他”四个选项，且选中值可保存', 337957171717345280, '课程封面_3', 1, 103, NULL, '2026-07-30 14:10:52', NULL, '0', '0', '项目管理实战', 'KC-2026-002', '337966721367412736', '337966721728122880', '3574', '完成项目案例实操', '<p>测试内容_3</p>', '337966722772504576', '337966723095465984', '课程封面_3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcxx` VALUES (341100313333338112, '适用岗位多选保存校验', '适用岗位同时勾选“管理岗”和“技术岗”后提交，系统正确保存两个选中值', 337957171725733888, '课程封面_4', 1, 103, NULL, '2026-07-30 14:10:52', NULL, '0', '0', '数据分析基础', 'KC-2026-003', '337966721359024128', '337966721728122880,337966721736511488', '1865', '掌握数据分析工具使用', '<p>测试内容_4</p>', '337966722768310272', '337966723095465984', '课程封面_4', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcxx` VALUES (341100313396252672, '学时字段数值校验', '学时为负数或非数字字符时，系统提示“请输入有效的学时数（正整数）”', 337957171717345280, '课程封面_5', 1, 103, NULL, '2026-07-30 14:10:52', NULL, '0', '0', '安全操作规程', 'KC-2026-004', '337966721379995648', '337966721744900096', '7776', '学习安全操作规范', '<p>测试内容_5</p>', '337966722780893184', '337966723095465984', '课程封面_5', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcxx` VALUES (341100313463361536, '可见范围与权限联动校验', '选择“指定部门”后，系统必须弹出部门选择器且至少选择1个部门方可提交，否则提示“请选择指定部门”', 337957171725733888, '课程封面_6', 1, 103, NULL, '2026-07-30 14:10:52', NULL, '0', '0', '部门管理培训', 'KC-2026-005', '337966721367412736', '337966721728122880', '9012', '完成管理课程学习', '<p>测试内容_6</p>', '337966722780893184', '337966723095465984', '课程封面_6', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcxx` VALUES (341100313526276096, '课程封面图片格式校验', '上传非jpg/png格式的封面图片时，系统提示“课程封面仅支持jpg、png格式”', 337957171717345280, '课程封面_7', 1, 103, NULL, '2026-07-30 14:10:52', NULL, '0', '0', '前端开发课程', 'KC-2026-006', '337966721359024128', '337966721736511488', '9020', '完成前端项目开发', '<p>测试内容_7</p>', '337966722768310272', '337966723095465984', '课程封面_7', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcxx` VALUES (341100313589190656, '学习要求字数限制校验', '学习要求超过500字符时提交，系统提示“学习要求不能超过500个字符”', 337957171725733888, '课程封面_8', 1, 103, NULL, '2026-07-30 14:10:52', NULL, '0', '0', '质量管理体系', 'KC-2026-007', '337966721388384256', '337966721757483008', '8666', '学习质量管理体系标准及实施方法，掌握内部审核流程，完成相关案例分析及报告撰写，通过最终考核评估', '<p>测试内容_8</p>', '337966722772504576', '337966723095465984', '课程封面_8', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcxx` VALUES (341100313652105216, '审核状态初始值与提交流转', '新课程提交后审核状态默认为“待审核”，审核通过后状态变更为“已通过”且课程对学员可见', 337957171717345280, '课程封面_9', 1, 103, NULL, '2026-07-30 14:10:52', NULL, '0', '0', '信息安全基础', 'KC-2026-008', '337966721379995648', '337966721736511488', '4698', '掌握信息安全基础知识', '<p>测试内容_9</p>', '337966722768310272', '337966723095465984', '课程封面_9', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcxx` VALUES (341100313710825472, '课程分配后讲师关联校验', '在课程分配中选择“授课讲师”后，课程信息模块的“授课讲师”字段同步显示该讲师姓名，且不可编辑', 337957171725733888, '课程封面_10', 1, 103, NULL, '2026-07-30 14:10:52', NULL, '0', '0', '团队管理课程', 'KC-2026-009', '337966721367412736', '337966721728122880', '335', '完成团队管理案例分析', '<p>测试内容_10</p>', '337966722772504576', '337966723099660288', '课程封面_10', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kcxx` VALUES (342493046505607168, '123', '123', 337957171725733888, NULL, 1, 103, NULL, '2026-08-03 10:25:05', NULL, '0', '0', '123', '213', '337966721367412736', NULL, '231', '213', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+
+-- ----------------------------
+-- Table structure for lc_kcxxjd
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcxxjd`;
+CREATE TABLE `lc_kcxxjd`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `student` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学员',
+  `course!` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程',
+  `totalDuration` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学习时长',
+  `lastStudyTime` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '最后学习',
+  `studyCount` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学习次数',
+  `completionPercent` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '完成百分比',
+  `isPassy` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否通过',
+  `examScore` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考核成绩',
+  `startTime` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '开始学习',
+  `yjwc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '预计完成',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学习备注',
+  `progressStatus` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '完成状态',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '实时记录每位学员课程学习进度，展示章节完成状态、累计学习时长、未完成内容。讲师可查看本人授课课程下全部学员学习进度明细，支持按学员或章节筛选查询。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcxxjd
+-- ----------------------------
+INSERT INTO `lc_kcxxjd` VALUES (341101242233262080, '标题自动生成校验', '课程学习进度记录创建后，标题自动生成为“课程名称-学员姓名”格式', 337957173801914368, '附件_1', 1, 103, NULL, '2026-07-30 14:14:33', NULL, '0', '0', NULL, NULL, '3686', '2026-07-30 14:14:33', '1974', '8643', '1', '9623', '2026-07-30 14:14:33', '2026-07-30 14:14:33', '首次学习记录', '337967197186035712');
+INSERT INTO `lc_kcxxjd` VALUES (341101242279399424, '学习备注字数限制校验', '学习备注超过200字符时提交，系统提示“学习备注不能超过200个字符”', 337957173810302976, '附件_2', 1, 103, NULL, '2026-07-30 14:14:33', NULL, '0', '0', NULL, NULL, '5024', '2026-07-30 14:14:33', '3066', '7788', '1', '3858', '2026-07-30 14:14:33', '2026-07-30 14:14:33', '学习备注超长测试内容，旨在验证系统对学习备注字段的长度限制是否生效，确保超过200字符时系统能够正确拦截并给出明确提示信息，防止过长的备注影响页面展示和数据处理效率', '337967197194424320');
+INSERT INTO `lc_kcxxjd` VALUES (341101242321342464, '完成状态数据字典显示校验', '验证完成状态下拉列表正确显示“未开始、进行中、已完成、未通过”四个选项，且选中值可保存', 337957173801914368, '附件_3', 1, 103, NULL, '2026-07-30 14:14:33', NULL, '0', '0', NULL, NULL, '7403', '2026-07-30 14:14:33', '2060', '4927', '1', '7389', '2026-07-30 14:14:33', '2026-07-30 14:14:33', '状态选项验证', '337967197186035712');
+INSERT INTO `lc_kcxxjd` VALUES (341101242359091200, '学习时长自动累加校验', '学员每次学习后，学习时长字段自动累加本次学习分钟数，且数值正确', 337957173810302976, '附件_4', 1, 103, NULL, '2026-07-30 14:14:33', NULL, '0', '0', NULL, NULL, '3547', '2026-07-30 14:14:33', '2658', '8425', '0', '7697', '2026-07-30 14:14:33', '2026-07-30 14:14:33', '时长累加测试', '337967197194424320');
+INSERT INTO `lc_kcxxjd` VALUES (341101242401034240, '完成百分比自动计算校验', '根据已学习章节数与总章节数，完成百分比自动计算并展示为“已学章节数/总章节数”格式', 337957173801914368, '附件_5', 1, 103, NULL, '2026-07-30 14:14:33', NULL, '0', '0', NULL, NULL, '466', '2026-07-30 14:14:33', '5508', '8890', '0', '4886', '2026-07-30 14:14:33', '2026-07-30 14:14:33', '百分比计算验证', '337967197202812928');
+INSERT INTO `lc_kcxxjd` VALUES (341101242442977280, '最后学习时间自动更新校验', '学员每次学习后，“最后学习”字段自动更新为当前系统时间', 337957173810302976, '附件_6', 1, 103, NULL, '2026-07-30 14:14:33', NULL, '0', '0', NULL, NULL, '776', '2026-07-30 14:14:33', '8588', '8145', '0', '2487', '2026-07-30 14:14:33', '2026-07-30 14:14:33', '最后学习时间更新', '337967197194424320');
+INSERT INTO `lc_kcxxjd` VALUES (341101242484920320, '学习次数自动递增校验', '学员每次进入课程学习，“学习次数”字段自动加1', 337957173801914368, '附件_7', 1, 103, NULL, '2026-07-30 14:14:33', NULL, '0', '0', NULL, NULL, '2016', '2026-07-30 14:14:33', '3693', '1012', '0', '6593', '2026-07-30 14:14:33', '2026-07-30 14:14:33', '学习次数递增验证', '337967197194424320');
+INSERT INTO `lc_kcxxjd` VALUES (341101242522669056, '是否通过状态联动校验', '完成状态为“已完成”时，系统根据考核成绩自动判断“是否通过”（≥60分为通过）', 337957173810302976, '附件_8', 1, 103, NULL, '2026-07-30 14:14:33', NULL, '0', '0', NULL, NULL, '422', '2026-07-30 14:14:33', '5626', '7380', '0', '2690', '2026-07-30 14:14:33', '2026-07-30 14:14:33', '通过状态联动测试', '337967197202812928');
+INSERT INTO `lc_kcxxjd` VALUES (341101242564612096, '预计完成日期计算校验', '根据课程总学时和每日推荐学习时长，系统自动计算“预计完成”日期并展示', 337957173801914368, '附件_9', 1, 103, NULL, '2026-07-30 14:14:33', NULL, '0', '0', NULL, NULL, '9491', '2026-07-30 14:14:33', '2966', '7340', '1', '5553', '2026-07-30 14:14:33', '2026-07-30 14:14:33', '预计完成日期验证', '337967197186035712');
+INSERT INTO `lc_kcxxjd` VALUES (341101242602360832, '附件上传格式校验', '上传非pdf/docx/jpg格式文件时，系统提示“附件仅支持pdf、docx、jpg格式”', 337957173810302976, '附件_10', 1, 103, NULL, '2026-07-30 14:14:33', NULL, '0', '0', NULL, NULL, '1556', '2026-07-30 14:14:33', '7856', '7791', '1', '681', '2026-07-30 14:14:33', '2026-07-30 14:14:33', '附件格式校验测试', '337967197194424320');
+
+-- ----------------------------
+-- Table structure for lc_kcxxtj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcxxtj`;
+CREATE TABLE `lc_kcxxtj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `course_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程名称',
+  `batch_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批次名称',
+  `stat_date_start` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计起始',
+  `stat_date_end` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计截止',
+  `zrs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '总人数',
+  `wcrs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '完成人数',
+  `completion_rate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '完成率',
+  `avg_study_hours` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '平均学时',
+  `unfinished_list` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '未完成人员',
+  `stat_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计时间',
+  `create_user` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '创建人',
+  `upt` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属部门',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  `report_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计类别',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '多维度统计课程数据：总学习人数、课程完成率、平均学时、未完成人员清单；生成可视化统计报表（柱状图、饼图等），支持导出Excel/PDF。讲师可导出本人授课课程的学习统计数据。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcxxtj
+-- ----------------------------
+INSERT INTO `lc_kcxxtj` VALUES (341101380083257344, '课程名称必填校验', '课程名称为空时生成统计报表，系统提示“请选择课程名称”', 337957174137458688, '附件_1', 1, 103, NULL, '2026-07-30 14:15:06', NULL, '0', '0', '', '2026年第一期', '2026-07-30 14:15:06', '2026-07-30 14:15:06', '3481', '6645', '4101', '6253', '张三、李四', '2026-07-30 14:15:06', 'admin', '106', '统计测试', '337967274822602752');
+INSERT INTO `lc_kcxxtj` VALUES (341101380116811776, '统计类别数据字典显示校验', '统计类别下拉列表正确显示“按课程、按批次、按部门、其他”四个选项，且选中值可保存', 337957174145847296, '附件_2', 1, 103, NULL, '2026-07-30 14:15:06', NULL, '0', '0', 'Java开发入门', '2026年第一期', '2026-07-30 14:15:06', '2026-07-30 14:15:06', '8628', '2563', '9376', '4282', '王五', '2026-07-30 14:15:06', 'admin', '106', '类别选项验证', '337967274830991360');
+INSERT INTO `lc_kcxxtj` VALUES (341101380141977600, '统计起始与统计截止逻辑校验', '统计起始日期晚于统计截止日期时，系统提示“起始日期不能晚于截止日期”', 337957174137458688, '附件_3', 1, 103, NULL, '2026-07-30 14:15:06', NULL, '0', '0', 'Python基础', '2026年第二期', '2026-07-30 14:15:06', '2026-07-30 14:15:06', '6980', '958', '9431', '2428', '赵六', '2026-07-30 14:15:06', 'admin', '106', '日期逻辑校验', '337967274822602752');
+INSERT INTO `lc_kcxxtj` VALUES (341101380171337728, '未完成人员列表正确性校验', '统计结果中“未完成人员”列表与实际情况一致，包含所有未完成课程的学员姓名', 337957174145847296, '附件_4', 1, 103, NULL, '2026-07-30 14:15:06', NULL, '0', '0', '项目管理实战', '2026年第三期', '2026-07-30 14:15:06', '2026-07-30 14:15:06', '6219', '3151', '491', '5896', '孙七、周八、吴九', '2026-07-30 14:15:06', 'admin', '106', '未完成人员验证', '337967274830991360');
+INSERT INTO `lc_kcxxtj` VALUES (341101380200697856, '完成率自动计算校验', '系统根据总人数和完成人数自动计算完成率，并显示为百分比格式（如85.5%）', 337957174137458688, '附件_5', 1, 103, NULL, '2026-07-30 14:15:06', NULL, '0', '0', '安全规范培训', '2026年第四期', '2026-07-30 14:15:06', '2026-07-30 14:15:06', '9217', '6349', '2851', '3135', '郑十', '2026-07-30 14:15:06', 'admin', '106', '完成率计算验证', '337967274839379968');
+INSERT INTO `lc_kcxxtj` VALUES (341101380225863680, '平均学时自动计算校验', '系统根据所有学员学习总时长除以总人数，自动计算平均学时并展示', 337957174145847296, '附件_6', 1, 103, NULL, '2026-07-30 14:15:06', NULL, '0', '0', '数据分析基础', '2026年第五期', '2026-07-30 14:15:06', '2026-07-30 14:15:06', '1831', '1776', '6593', '7392', '冯一、陈二', '2026-07-30 14:15:06', 'admin', '106', '平均学时验证', '337967274822602752');
+INSERT INTO `lc_kcxxtj` VALUES (341101380255223808, '统计时间自动生成校验', '生成统计报表后，统计时间自动填充为系统当前时间，且不可手动修改', 337957174137458688, '附件_7', 1, 103, NULL, '2026-07-30 14:15:06', NULL, '0', '0', '团队管理课程', '2026年第六期', '2026-07-30 14:15:06', '2026-07-30 14:15:06', '5417', '7776', '8719', '9352', '褚三', '2026-07-30 14:15:06', 'admin', '106', '统计时间自动生成', '337967274847768576');
+INSERT INTO `lc_kcxxtj` VALUES (341101380284583936, '按部门统计时部门数据完整性校验', '选择“按部门”统计时，需至少选择一个部门，否则提示“请选择所属部门”', 337957174145847296, '附件_8', 1, 103, NULL, '2026-07-30 14:15:06', NULL, '0', '0', '前端开发课程', '2026年第七期', '2026-07-30 14:15:06', '2026-07-30 14:15:06', '4047', '7900', '9803', '532', '卫四', '2026-07-30 14:15:06', 'admin', '', '部门必选验证', '337967274839379968');
+INSERT INTO `lc_kcxxtj` VALUES (341101380309749760, '未完成人员列表导出格式校验', '导出未完成人员列表时，导出文件格式正确（支持Excel或CSV），且内容与列表一致', 337957174137458688, '附件_9', 1, 103, NULL, '2026-07-30 14:15:06', NULL, '0', '0', '信息安全基础', '2026年第八期', '2026-07-30 14:15:06', '2026-07-30 14:15:06', '2656', '3494', '3101', '4247', '蒋五、沈六', '2026-07-30 14:15:06', 'admin', '106', '导出功能验证', '337967274830991360');
+INSERT INTO `lc_kcxxtj` VALUES (341101380339109888, '备注字段字数限制校验', '备注超过500字符时提交，系统提示“备注不能超过500个字符”', 337957174145847296, '附件_10', 1, 103, NULL, '2026-07-30 14:15:06', NULL, '0', '0', '质量管理体系', '2026年第九期', '2026-07-30 14:15:06', '2026-07-30 14:15:06', '8452', '1307', '3105', '6279', '韩七', '2026-07-30 14:15:06', 'admin', '106', '备注超长测试内容，旨在验证系统对备注字段的长度限制是否生效，确保超过500字符时系统能够正确拦截并给出明确提示信息，防止过长的备注影响统计报表展示和数据处理效率', '337967274822602752');
+
+-- ----------------------------
+-- Table structure for lc_kcyytj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kcyytj`;
+CREATE TABLE `lc_kcyytj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `tjzq` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计周期',
+  `tj` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计范围',
+  `ksrq` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '开始日期',
+  `jsrq` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结束日期',
+  `ksl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程总量',
+  `sxkc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '上线课程',
+  `zxxrc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '总学习人次',
+  `pjwr` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '平均完成率',
+  `drcxs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '单课平均学时',
+  `wjwcn` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '未完成占比',
+  `rmkcph` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '热门课程排行',
+  `wrph` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '低完成率排行',
+  `tjsj` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计时间',
+  `tjbz` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计备注',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '统计课程总量、上线课程数、课程总学习人次、平均完成率、单课程学时、未完成学员占比。分析热门课程与低完成率课程，以柱状图展示课程学习人次排名，折线图呈现完成率变化，支持导出课程运营报表。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kcyytj
+-- ----------------------------
+INSERT INTO `lc_kcyytj` VALUES (341117438663987200, '标题_1', '热门课程排行_1', 2, '附件_1', 1, 103, NULL, '2026-07-30 15:18:55', NULL, '0', '0', '4', '4', '2026-07-30 15:18:55', '2026-07-30 15:18:55', '9720', '2930', '721', '9743', '7112', '9678', '热门课程排行_1', '低完成率排行_1', '2026-07-30 15:18:55', '统计备注_1');
+INSERT INTO `lc_kcyytj` VALUES (341117438693347328, '标题_2', '热门课程排行_2', 5, '附件_2', 1, 103, NULL, '2026-07-30 15:18:55', NULL, '0', '0', '3', '1', '2026-07-30 15:18:55', '2026-07-30 15:18:55', '5117', '8447', '1642', '8169', '6163', '818', '热门课程排行_2', '低完成率排行_2', '2026-07-30 15:18:55', '统计备注_2');
+INSERT INTO `lc_kcyytj` VALUES (341117438718513152, '标题_3', '热门课程排行_3', 3, '附件_3', 1, 103, NULL, '2026-07-30 15:18:55', NULL, '0', '0', '5', '1', '2026-07-30 15:18:55', '2026-07-30 15:18:55', '3940', '6296', '8100', '7776', '7536', '6670', '热门课程排行_3', '低完成率排行_3', '2026-07-30 15:18:55', '统计备注_3');
+INSERT INTO `lc_kcyytj` VALUES (341117438747873280, '标题_4', '热门课程排行_4', 5, '附件_4', 1, 103, NULL, '2026-07-30 15:18:55', NULL, '0', '0', '1', '2', '2026-07-30 15:18:55', '2026-07-30 15:18:55', '3745', '1379', '9486', '4305', '7496', '3940', '热门课程排行_4', '低完成率排行_4', '2026-07-30 15:18:55', '统计备注_4');
+INSERT INTO `lc_kcyytj` VALUES (341117438773039104, '标题_5', '热门课程排行_5', 5, '附件_5', 1, 103, NULL, '2026-07-30 15:18:55', NULL, '0', '0', '5', '2', '2026-07-30 15:18:55', '2026-07-30 15:18:55', '2002', '1327', '4119', '5986', '2793', '4402', '热门课程排行_5', '低完成率排行_5', '2026-07-30 15:18:55', '统计备注_5');
+INSERT INTO `lc_kcyytj` VALUES (341117438802399232, '标题_6', '热门课程排行_6', 4, '附件_6', 1, 103, NULL, '2026-07-30 15:18:55', NULL, '0', '0', '4', '4', '2026-07-30 15:18:55', '2026-07-30 15:18:55', '6658', '6631', '9806', '2586', '7895', '7230', '热门课程排行_6', '低完成率排行_6', '2026-07-30 15:18:55', '统计备注_6');
+INSERT INTO `lc_kcyytj` VALUES (341117438827565056, '标题_7', '热门课程排行_7', 3, '附件_7', 1, 103, NULL, '2026-07-30 15:18:55', NULL, '0', '0', '5', '3', '2026-07-30 15:18:55', '2026-07-30 15:18:55', '248', '6935', '7384', '1536', '4894', '8044', '热门课程排行_7', '低完成率排行_7', '2026-07-30 15:18:55', '统计备注_7');
+INSERT INTO `lc_kcyytj` VALUES (341117438856925184, '标题_8', '热门课程排行_8', 3, '附件_8', 1, 103, NULL, '2026-07-30 15:18:55', NULL, '0', '0', '5', '2', '2026-07-30 15:18:55', '2026-07-30 15:18:55', '195', '6182', '7128', '7904', '6520', '2999', '热门课程排行_8', '低完成率排行_8', '2026-07-30 15:18:55', '统计备注_8');
+INSERT INTO `lc_kcyytj` VALUES (341117438886285312, '标题_9', '热门课程排行_9', 2, '附件_9', 1, 103, NULL, '2026-07-30 15:18:55', NULL, '0', '0', '4', '1', '2026-07-30 15:18:55', '2026-07-30 15:18:55', '2329', '6249', '1367', '4819', '322', '4446', '热门课程排行_9', '低完成率排行_9', '2026-07-30 15:18:55', '统计备注_9');
+INSERT INTO `lc_kcyytj` VALUES (341117438911451136, '标题_10', '热门课程排行_10', 5, '附件_10', 1, 103, NULL, '2026-07-30 15:18:55', NULL, '0', '0', '2', '2', '2026-07-30 15:18:55', '2026-07-30 15:18:55', '7444', '922', '8796', '4687', '9489', '9034', '热门课程排行_10', '低完成率排行_10', '2026-07-30 15:18:55', '统计备注_10');
+
+-- ----------------------------
+-- Table structure for lc_kczj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kczj`;
+CREATE TABLE `lc_kczj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `sort_order` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '排序号',
+  `study_duration` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学习时长',
+  `is_required` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否必修',
+  `chapter_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '章节编号',
+  `resource_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '资源类型',
+  `is_free` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否免费',
+  `learning_objective` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学习目标',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '搭建课程树形章节结构，支持增删调整章节顺序；为章节绑定PPT、PDF、视频等课件资源，配置章节学习时长要求。讲师可维护本人授课课程的全部章节与课件。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kczj
+-- ----------------------------
+INSERT INTO `lc_kczj` VALUES (341100558410715136, '章节编号必填校验', '章节编号为空时提交，系统提示“章节编号不能为空”', 337957172103221248, '附件_1', 1, 103, NULL, '2026-07-30 14:11:50', NULL, '0', '0', '3095', '9230', '1', '', '337966794675458048', '1', '掌握Java基础语法');
+INSERT INTO `lc_kczj` VALUES (341100558440075264, '章节编号唯一性校验', '同一课程下输入已存在的章节编号时，系统提示“章节编号已存在，请重新输入”', 337957172111609856, '附件_2', 1, 103, NULL, '2026-07-30 14:11:50', NULL, '0', '0', '4572', '5639', '0', 'CH-01', '337966794675458048', '0', '理解面向对象编程思想');
+INSERT INTO `lc_kczj` VALUES (341100558469435392, '资源类型数据字典显示', '验证资源类型下拉列表正确显示“PPT、视频、音频、其他”，且选中值可正常保存', 337957172103221248, '附件_3', 1, 103, NULL, '2026-07-30 14:11:50', NULL, '0', '0', '3575', '8951', '0', 'CH-02', '337966794692235264', '1', '掌握Spring框架核心概念');
+INSERT INTO `lc_kczj` VALUES (341100558494601216, '排序号数值校验', '排序号输入负数或非数字时，系统提示“请输入有效的正整数排序号”', 337957172111609856, '附件_4', 1, 103, NULL, '2026-07-30 14:11:50', NULL, '0', '0', '9432', '4780', '0', 'CH-03', '337966794683846656', '1', '了解数据库设计原理');
+INSERT INTO `lc_kczj` VALUES (341100558523961344, '学习目标字数限制校验', '学习目标超过200字符时提交，系统提示“学习目标不能超过200个字符”', 337957172103221248, '附件_5', 1, 103, NULL, '2026-07-30 14:11:50', NULL, '0', '0', '8788', '9735', '1', 'CH-04', '337966794700623872', '1', '学习目标字数超限验证，内容超过200字符边界测试，请确保系统能够正确拦截并给出明确提示信息，防止过长的学习目标影响课程章节展示效果');
+INSERT INTO `lc_kczj` VALUES (341100558553321472, '是否必修默认值校验', '新建章节时，“是否必修”默认选中“是”，且可手动切换为“否”', 337957172111609856, '附件_6', 1, 103, NULL, '2026-07-30 14:11:50', NULL, '0', '0', '2576', '6197', '0', 'CH-05', '337966794675458048', '1', '掌握单元测试编写方法');
+INSERT INTO `lc_kczj` VALUES (341100558578487296, '附件上传格式校验', '上传非pdf/ppt/mp4格式文件时，系统提示“附件仅支持pdf、ppt、mp4格式”', 337957172103221248, '附件_7', 1, 103, NULL, '2026-07-30 14:11:50', NULL, '0', '0', '732', '3114', '1', 'CH-06', '337966794709012480', '1', '学习项目部署流程');
+INSERT INTO `lc_kczj` VALUES (341100558607847424, '学习时长格式校验', '学习时长输入负数或非数字时，系统提示“请输入有效的学习时长（分钟）”', 337957172111609856, '附件_8', 1, 103, NULL, '2026-07-30 14:11:50', NULL, '0', '0', '4406', '7609', '1', 'CH-07', '337966794692235264', '1', '理解微服务架构概念');
+INSERT INTO `lc_kczj` VALUES (341100558633013248, '资源类型与附件联动校验', '选择资源类型为“视频”时，附件上传仅允许mp4格式，否则提示“视频类型仅支持mp4格式”', 337957172103221248, '附件_9', 1, 103, NULL, '2026-07-30 14:11:50', NULL, '0', '0', '3263', '6945', '1', 'CH-08', '337966794692235264', '1', '掌握Docker容器化操作');
+INSERT INTO `lc_kczj` VALUES (341100558662373376, '章节排序调整后顺序校验', '拖动修改章节排序号后，课程章节列表按新排序号重新排列，且所有排序号连续无重复', 337957172111609856, '附件_10', 1, 103, NULL, '2026-07-30 14:11:50', NULL, '0', '0', '9051', '9831', '0', 'CH-09', '337966794683846656', '0', '学习Kubernetes编排基础');
+
+-- ----------------------------
+-- Table structure for lc_kczsgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kczsgl`;
+CREATE TABLE `lc_kczsgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `cert_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '关联证书',
+  `valid_dk+` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '有效天数',
+  `zsbh` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书编号',
+  `zsname` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书名称',
+  `zs_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书类型',
+  `zsgrade` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书等级',
+  `passscore` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '合格分数',
+  `examtime` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考试时长',
+  `certtemplate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书模板',
+  `certstyle` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书样式',
+  `validity` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '有效期限',
+  `validityunit` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '有效期单位',
+  `issuedept` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发证机构',
+  `certdesc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书说明',
+  `needpic` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '需粘贴照片',
+  `autogrant` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '自动发放',
+  `zs_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书状态',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '为考场绑定考核合格证书，学员分数达标后自动匹配证书发放；讲师仅查看绑定证书，不可修改关联关系。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kczsgl
+-- ----------------------------
+INSERT INTO `lc_kczsgl` VALUES (341105514408710144, 1, 103, NULL, '2026-07-30 14:31:32', '2026-07-30 14:31:50', '0', '2', NULL, '9331', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105514433875968, 1, 103, NULL, '2026-07-30 14:31:32', '2026-07-30 14:31:50', '0', '2', NULL, '8451', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105514463236096, 1, 103, NULL, '2026-07-30 14:31:32', '2026-07-30 14:31:50', '0', '2', NULL, '7005', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105514488401920, 1, 103, NULL, '2026-07-30 14:31:32', '2026-07-30 14:31:50', '0', '2', NULL, '8051', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105514513567744, 1, 103, NULL, '2026-07-30 14:31:32', '2026-07-30 14:31:50', '0', '2', NULL, '6545', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105514538733568, 1, 103, NULL, '2026-07-30 14:31:32', '2026-07-30 14:31:50', '0', '2', NULL, '7870', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105514563899392, 1, 103, NULL, '2026-07-30 14:31:32', '2026-07-30 14:31:50', '0', '2', NULL, '2577', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105514584870912, 1, 103, NULL, '2026-07-30 14:31:32', '2026-07-30 14:31:50', '0', '2', NULL, '9869', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105514610036736, 1, 103, NULL, '2026-07-30 14:31:32', '2026-07-30 14:31:50', '0', '2', NULL, '5435', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105514635202560, 1, 103, NULL, '2026-07-30 14:31:32', '2026-07-30 14:31:50', '0', '2', NULL, '4755', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105762040418304, 1, 103, NULL, '2026-07-30 14:32:31', '2026-07-30 14:34:16', '0', '2', NULL, '8259', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105762069778432, 1, 103, NULL, '2026-07-30 14:32:31', '2026-07-30 14:34:16', '0', '2', NULL, '4235', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105762099138560, 1, 103, NULL, '2026-07-30 14:32:31', '2026-07-30 14:34:16', '0', '2', NULL, '3303', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105762128498688, 1, 103, NULL, '2026-07-30 14:32:31', '2026-07-30 14:34:16', '0', '2', NULL, '695', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105762157858816, 1, 103, NULL, '2026-07-30 14:32:31', '2026-07-30 14:34:16', '0', '2', NULL, '3375', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105762187218944, 1, 103, NULL, '2026-07-30 14:32:31', '2026-07-30 14:34:16', '0', '2', NULL, '6706', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105762216579072, 1, 103, NULL, '2026-07-30 14:32:31', '2026-07-30 14:34:16', '0', '2', NULL, '9687', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105762245939200, 1, 103, NULL, '2026-07-30 14:32:31', '2026-07-30 14:34:16', '0', '2', NULL, '2997', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105762275299328, 1, 103, NULL, '2026-07-30 14:32:31', '2026-07-30 14:34:16', '0', '2', NULL, '5057', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341105762300465152, 1, 103, NULL, '2026-07-30 14:32:31', '2026-07-30 14:34:16', '0', '2', NULL, '2112', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_kczsgl` VALUES (341106720438882304, 1, 103, NULL, '2026-07-30 14:36:19', '2026-07-30 14:56:55', '0', '2', NULL, NULL, 'ZSBH-2026-001', '安全生产结业证书', '341106592365809664', '341106592537776128', '7065', '9527', '证书模板_1', '证书样式_1', '5357', '341106593225641984', '企业安全培训中心', '完成安全生产全部课程学习并通过结业考核', '1', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341106720468242432, 1, 103, NULL, '2026-07-30 14:36:19', '2026-07-30 14:56:55', '0', '2', NULL, NULL, 'ZSBH-2026-002', '专业技能合格证书', '341106592374198272', '341106592546164736', '926', '8859', '证书模板_2', '证书样式_2', '2777', '341106593234030592', '人力资源发展部', '通过岗位专业技能考试，达到合格标准', '0', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341106720493408256, 1, 103, NULL, '2026-07-30 14:36:19', '2026-07-30 14:56:55', '0', '2', NULL, NULL, 'ZSBH-2026-003', '管理能力专项证书', '341106592382586880', '341106592554553344', '3044', '4630', '证书模板_3', '证书样式_3', '785', '341106593225641984', '企业管理学院', '完成管理能力专项培训并通过评审', '0', '1', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341106720518574080, 1, 103, NULL, '2026-07-30 14:36:19', '2026-07-30 14:56:55', '0', '2', NULL, NULL, 'ZSBH-2026-004', '新员工入职培训证书', '341106592365809664', '341106592537776128', '9821', '5911', '证书模板_4', '证书样式_4', '2976', '341106593234030592', '员工发展中心', '完成新员工入职必修课程并通过考核', '0', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341106720543739904, 1, 103, NULL, '2026-07-30 14:36:19', '2026-07-30 14:56:55', '0', '2', NULL, NULL, 'ZSBH-2026-005', '高级技术专项证书', '341106592382586880', '341106592554553344', '9325', '9581', '证书模板_5', '证书样式_5', '4097', '341106593225641984', '技术认证委员会', '通过高级技术能力专项认证考试', '0', '1', '341106593821233152');
+INSERT INTO `lc_kczsgl` VALUES (341106720573100032, 1, 103, NULL, '2026-07-30 14:36:19', '2026-07-30 14:56:55', '0', '2', NULL, NULL, 'ZSBH-2026-006', '质量体系合格证书', '341106592374198272', '341106592546164736', '254', '2757', '证书模板_6', '证书样式_6', '5644', '341106593234030592', '质量管理中心', '通过质量管理体系培训并考核合格', '0', '1', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341106720598265856, 1, 103, NULL, '2026-07-30 14:36:19', '2026-07-30 14:56:55', '0', '2', NULL, NULL, 'ZSBH-2026-007', '消防安全结业证书', '341106592365809664', '341106592537776128', '990', '6122', '证书模板_7', '证书样式_7', '6131', '341106593225641984', '安全环保部', '完成消防安全培训全部课程并结业', '1', '1', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341106720623431680, 1, 103, NULL, '2026-07-30 14:36:19', '2026-07-30 14:56:55', '0', '2', NULL, NULL, 'ZSBH-2026-008', '数字化技能合格证书', '341106592374198272', '341106592546164736', '8697', '4309', '证书模板_8', '证书样式_8', '3395', '341106593234030592', '数字化转型办公室', '通过数字化工具应用技能考核', '1', '0', '341106593821233152');
+INSERT INTO `lc_kczsgl` VALUES (341106720652791808, 1, 103, NULL, '2026-07-30 14:36:19', '2026-07-30 14:56:55', '0', '2', NULL, NULL, 'ZSBH-2026-009', '领导力专项证书', '341106592382586880', '341106592554553344', '7364', '6171', '证书模板_9', '证书样式_9', '4127', '341106593225641984', '领导力发展中心', '完成领导力提升专项培训并通过评估', '1', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341106720677957632, 1, 103, NULL, '2026-07-30 14:36:19', '2026-07-30 14:56:55', '0', '2', NULL, NULL, 'ZSBH-2026-010', '职业素养结业证书', '341106592365809664', '341106592537776128', '3660', '176', '证书模板_10', '证书样式_10', '977', '341106593234030592', '职业发展中心', '完成职业素养系列课程学习并结业', '0', '1', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113626758877184, 1, 103, NULL, '2026-07-30 15:03:46', NULL, '0', '0', NULL, NULL, 'Z001', '安全生产结业证', '341106592365809664', '341106592537776128', '9664', '3686', '证书模板_1', '证书样式_1', '4958', '341106593234030592', '苏州市应急管理局', '完成安全培训课程后颁发', '0', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113626784043008, 1, 103, NULL, '2026-07-30 15:03:46', NULL, '0', '0', NULL, NULL, 'Z002', '电工特种作业合格证', '341106592374198272', '341106592546164736', '9358', '5947', '证书模板_2', '证书样式_2', '8010', '341106593225641984', '江苏省电力行业协会', '理论及实操考核均达标', '0', '1', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113626809208832, 1, 103, NULL, '2026-07-30 15:03:46', NULL, '0', '0', NULL, NULL, 'Z003', '焊接专项技能证书', '341106592382586880', '341106592554553344', '9504', '4577', '证书模板_3', '证书样式_3', '3761', '341106593234030592', '中国焊接协会', '专项技能水平认证', '1', '1', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113626838568960, 1, 103, NULL, '2026-07-30 15:03:46', NULL, '0', '0', NULL, NULL, 'Z004', '消防安全结业证', '341106592365809664', '341106592537776128', '4977', '4912', '证书模板_4', '证书样式_4', '2074', '341106593234030592', '苏州市消防救援支队', '消防法规与实操培训结业', '0', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113626863734784, 1, 103, NULL, '2026-07-30 15:03:46', NULL, '0', '0', NULL, NULL, 'Z005', '高压电工合格证', '341106592374198272', '341106592546164736', '1655', '7400', '证书模板_5', '证书样式_5', '1915', '341106593225641984', '国家能源局', '高压电工作业资质认证', '1', '1', '341106593821233152');
+INSERT INTO `lc_kczsgl` VALUES (341113626888900608, 1, 103, NULL, '2026-07-30 15:03:46', NULL, '0', '0', NULL, NULL, 'Z006', '心理咨询专项证书', '341106592382586880', '341106592537776128', '3152', '3084', '证书模板_6', '证书样式_6', '785', '341106593234030592', '中国心理学会', '心理咨询基础专项能力', '1', '1', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113626914066432, 1, 103, NULL, '2026-07-30 15:03:46', NULL, '0', '0', NULL, NULL, 'Z007', '管理培训结业证', '341106592365809664', '341106592546164736', '3178', '2697', '证书模板_7', '证书样式_7', '6234', '341106593234030592', '苏州大学继续教育学院', '中层管理课程结业', '0', '1', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113626939232256, 1, 103, NULL, '2026-07-30 15:03:46', NULL, '0', '0', NULL, NULL, 'Z008', '起重机械合格证', '341106592374198272', '341106592554553344', '992', '1035', '证书模板_8', '证书样式_8', '2071', '341106593225641984', '江苏省特种设备研究院', '起重操作技能考核合格', '1', '0', '341106593821233152');
+INSERT INTO `lc_kczsgl` VALUES (341113626964398080, 1, 103, NULL, '2026-07-30 15:03:46', NULL, '0', '0', NULL, NULL, 'Z009', '大数据分析专项证', '341106592382586880', '341106592546164736', '4110', '9564', '证书模板_9', '证书样式_9', '4022', '341106593234030592', '工业和信息化部人才中心', '大数据分析专项技术认证', '0', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113626989563904, 1, 103, NULL, '2026-07-30 15:03:46', NULL, '0', '0', NULL, NULL, 'Z010', '急救技能合格证', '341106592374198272', '341106592537776128', '5275', '8686', '证书模板_10', '证书样式_10', '6875', '341106593225641984', '中国红十字会', '心肺复苏及急救操作合格', '1', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113967525105664, 1, 103, NULL, '2026-07-30 15:05:07', NULL, '0', '0', NULL, NULL, 'Z001', '安全生产结业证', '341106592365809664', '341106592537776128', '7510', '2239', '证书模板_1', '证书样式_1', '781', '341106593234030592', '苏州市应急管理局', '完成安全培训课程后颁发', '0', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113967550271488, 1, 103, NULL, '2026-07-30 15:05:07', NULL, '0', '0', NULL, NULL, 'Z002', '电工特种作业合格证', '341106592374198272', '341106592546164736', '511', '9518', '证书模板_2', '证书样式_2', '808', '341106593225641984', '江苏省电力行业协会', '理论及实操考核均达标', '1', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113967579631616, 1, 103, NULL, '2026-07-30 15:05:07', NULL, '0', '0', NULL, NULL, 'Z003', '焊接专项技能证书', '341106592382586880', '341106592554553344', '1671', '2264', '证书模板_3', '证书样式_3', '31', '341106593234030592', '中国焊接协会', '专项技能水平认证', '0', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113967604797440, 1, 103, NULL, '2026-07-30 15:05:07', NULL, '0', '0', NULL, NULL, 'Z004', '消防安全结业证', '341106592365809664', '341106592537776128', '2939', '5710', '证书模板_4', '证书样式_4', '5128', '341106593234030592', '苏州市消防救援支队', '消防法规与实操培训结业', '0', '1', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113967634157568, 1, 103, NULL, '2026-07-30 15:05:07', NULL, '0', '0', NULL, NULL, 'Z005', '高压电工合格证', '341106592374198272', '341106592546164736', '1932', '1096', '证书模板_5', '证书样式_5', '2817', '341106593225641984', '国家能源局', '高压电工作业资质认证', '1', '0', '341106593821233152');
+INSERT INTO `lc_kczsgl` VALUES (341113967659323392, 1, 103, NULL, '2026-07-30 15:05:07', NULL, '0', '0', NULL, NULL, 'Z006', '心理咨询专项证书', '341106592382586880', '341106592537776128', '1704', '5816', '证书模板_6', '证书样式_6', '9021', '341106593234030592', '中国心理学会', '心理咨询基础专项能力', '0', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113967688683520, 1, 103, NULL, '2026-07-30 15:05:07', NULL, '0', '0', NULL, NULL, 'Z007', '管理培训结业证', '341106592365809664', '341106592546164736', '2315', '4470', '证书模板_7', '证书样式_7', '9076', '341106593234030592', '苏州大学继续教育学院', '中层管理课程结业', '0', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113967713849344, 1, 103, NULL, '2026-07-30 15:05:07', NULL, '0', '0', NULL, NULL, 'Z008', '起重机械合格证', '341106592374198272', '341106592554553344', '458', '6292', '证书模板_8', '证书样式_8', '4393', '341106593225641984', '江苏省特种设备研究院', '起重操作技能考核合格', '0', '0', '341106593821233152');
+INSERT INTO `lc_kczsgl` VALUES (341113967739015168, 1, 103, NULL, '2026-07-30 15:05:07', NULL, '0', '0', NULL, NULL, 'Z009', '大数据分析专项证', '341106592382586880', '341106592546164736', '9260', '5640', '证书模板_9', '证书样式_9', '7530', '341106593234030592', '工业和信息化部人才中心', '大数据分析专项技术认证', '1', '1', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341113967768375296, 1, 103, NULL, '2026-07-30 15:05:07', NULL, '0', '0', NULL, NULL, 'Z010', '急救技能合格证', '341106592374198272', '341106592537776128', '7043', '456', '证书模板_10', '证书样式_10', '2116', '341106593225641984', '中国红十字会', '心肺复苏及急救操作合格', '1', '0', '341106593812844544');
+INSERT INTO `lc_kczsgl` VALUES (341114214494113792, 1, 103, NULL, '2026-07-30 15:06:06', NULL, '0', '0', NULL, NULL, '证书编号_1', '证书名称_1', '3', '2', '3908', '5222', '证书模板_1', '证书样式_1', '7665', '5', '发证机构_1', '证书说明_1', '0', '1', '1');
+INSERT INTO `lc_kczsgl` VALUES (341114214523473920, 1, 103, NULL, '2026-07-30 15:06:06', NULL, '0', '0', NULL, NULL, '证书编号_2', '证书名称_2', '5', '1', '6945', '4947', '证书模板_2', '证书样式_2', '5299', '3', '发证机构_2', '证书说明_2', '0', '1', '5');
+INSERT INTO `lc_kczsgl` VALUES (341114214548639744, 1, 103, NULL, '2026-07-30 15:06:06', NULL, '0', '0', NULL, NULL, '证书编号_3', '证书名称_3', '1', '5', '7388', '5977', '证书模板_3', '证书样式_3', '4243', '3', '发证机构_3', '证书说明_3', '0', '1', '3');
+INSERT INTO `lc_kczsgl` VALUES (341114214577999872, 1, 103, NULL, '2026-07-30 15:06:06', NULL, '0', '0', NULL, NULL, '证书编号_4', '证书名称_4', '4', '4', '6451', '6053', '证书模板_4', '证书样式_4', '9473', '2', '发证机构_4', '证书说明_4', '0', '1', '2');
+INSERT INTO `lc_kczsgl` VALUES (341114214607360000, 1, 103, NULL, '2026-07-30 15:06:06', NULL, '0', '0', NULL, NULL, '证书编号_5', '证书名称_5', '5', '2', '4297', '6435', '证书模板_5', '证书样式_5', '5686', '5', '发证机构_5', '证书说明_5', '1', '1', '3');
+INSERT INTO `lc_kczsgl` VALUES (341114214632525824, 1, 103, NULL, '2026-07-30 15:06:06', NULL, '0', '0', NULL, NULL, '证书编号_6', '证书名称_6', '3', '1', '5704', '6989', '证书模板_6', '证书样式_6', '8579', '4', '发证机构_6', '证书说明_6', '0', '0', '1');
+INSERT INTO `lc_kczsgl` VALUES (341114214661885952, 1, 103, NULL, '2026-07-30 15:06:06', NULL, '0', '0', NULL, NULL, '证书编号_7', '证书名称_7', '4', '3', '2515', '1831', '证书模板_7', '证书样式_7', '9121', '5', '发证机构_7', '证书说明_7', '0', '1', '5');
+INSERT INTO `lc_kczsgl` VALUES (341114214691246080, 1, 103, NULL, '2026-07-30 15:06:06', NULL, '0', '0', NULL, NULL, '证书编号_8', '证书名称_8', '1', '3', '5557', '4618', '证书模板_8', '证书样式_8', '8407', '1', '发证机构_8', '证书说明_8', '0', '1', '3');
+INSERT INTO `lc_kczsgl` VALUES (341114214720606208, 1, 103, NULL, '2026-07-30 15:06:06', NULL, '0', '0', NULL, NULL, '证书编号_9', '证书名称_9', '2', '2', '8931', '3438', '证书模板_9', '证书样式_9', '6641', '3', '发证机构_9', '证书说明_9', '0', '1', '5');
+INSERT INTO `lc_kczsgl` VALUES (341114214749966336, 1, 103, NULL, '2026-07-30 15:06:06', NULL, '0', '0', NULL, NULL, '证书编号_10', '证书名称_10', '2', '4', '2886', '5127', '证书模板_10', '证书样式_10', '4946', '5', '发证机构_10', '证书说明_10', '0', '1', '1');
+INSERT INTO `lc_kczsgl` VALUES (341115591274401792, 1, 103, NULL, '2026-07-30 15:11:34', NULL, '0', '0', NULL, NULL, '证书编号_1', '证书名称_1', '3', '1', '2056', '2276', '证书模板_1', '证书样式_1', '7420', '4', '发证机构_1', '证书说明_1', '0', '1', '1');
+INSERT INTO `lc_kczsgl` VALUES (341115591303761920, 1, 103, NULL, '2026-07-30 15:11:34', NULL, '0', '0', NULL, NULL, '证书编号_2', '证书名称_2', '1', '5', '9222', '9401', '证书模板_2', '证书样式_2', '529', '4', '发证机构_2', '证书说明_2', '1', '0', '2');
+INSERT INTO `lc_kczsgl` VALUES (341115591333122048, 1, 103, NULL, '2026-07-30 15:11:34', NULL, '0', '0', NULL, NULL, '证书编号_3', '证书名称_3', '4', '5', '6709', '6976', '证书模板_3', '证书样式_3', '427', '4', '发证机构_3', '证书说明_3', '0', '0', '2');
+INSERT INTO `lc_kczsgl` VALUES (341115591366676480, 1, 103, NULL, '2026-07-30 15:11:34', NULL, '0', '0', NULL, NULL, '证书编号_4', '证书名称_4', '5', '2', '4134', '5642', '证书模板_4', '证书样式_4', '1847', '3', '发证机构_4', '证书说明_4', '1', '1', '2');
+INSERT INTO `lc_kczsgl` VALUES (341115591417008128, 1, 103, NULL, '2026-07-30 15:11:34', NULL, '0', '0', NULL, NULL, '证书编号_5', '证书名称_5', '4', '1', '2100', '2610', '证书模板_5', '证书样式_5', '7933', '4', '发证机构_5', '证书说明_5', '0', '0', '5');
+INSERT INTO `lc_kczsgl` VALUES (341115591446368256, 1, 103, NULL, '2026-07-30 15:11:34', NULL, '0', '0', NULL, NULL, '证书编号_6', '证书名称_6', '3', '2', '8356', '6683', '证书模板_6', '证书样式_6', '6155', '4', '发证机构_6', '证书说明_6', '0', '0', '4');
+INSERT INTO `lc_kczsgl` VALUES (341115591475728384, 1, 103, NULL, '2026-07-30 15:11:34', NULL, '0', '0', NULL, NULL, '证书编号_7', '证书名称_7', '3', '1', '1809', '7576', '证书模板_7', '证书样式_7', '1185', '2', '发证机构_7', '证书说明_7', '0', '0', '5');
+INSERT INTO `lc_kczsgl` VALUES (341115591505088512, 1, 103, NULL, '2026-07-30 15:11:34', NULL, '0', '0', NULL, NULL, '证书编号_8', '证书名称_8', '3', '4', '1418', '2208', '证书模板_8', '证书样式_8', '3717', '3', '发证机构_8', '证书说明_8', '0', '1', '4');
+INSERT INTO `lc_kczsgl` VALUES (341115591534448640, 1, 103, NULL, '2026-07-30 15:11:34', NULL, '0', '0', NULL, NULL, '证书编号_9', '证书名称_9', '1', '3', '4644', '1482', '证书模板_9', '证书样式_9', '377', '5', '发证机构_9', '证书说明_9', '0', '0', '3');
+INSERT INTO `lc_kczsgl` VALUES (341115591563808768, 1, 103, NULL, '2026-07-30 15:11:34', NULL, '0', '0', NULL, NULL, '证书编号_10', '证书名称_10', '1', '5', '5634', '9804', '证书模板_10', '证书样式_10', '7959', '2', '发证机构_10', '证书说明_10', '1', '1', '3');
+INSERT INTO `lc_kczsgl` VALUES (341116194385956864, 1, 103, NULL, '2026-07-30 15:13:58', NULL, '0', '0', NULL, NULL, '证书编号_1', '证书名称_1', '4', '3', '4801', '9833', '证书模板_1', '证书样式_1', '8819', '1', '发证机构_1', '证书说明_1', '0', '1', '3');
+INSERT INTO `lc_kczsgl` VALUES (341116194419511296, 1, 103, NULL, '2026-07-30 15:13:58', NULL, '0', '0', NULL, NULL, '证书编号_2', '证书名称_2', '2', '3', '2141', '4553', '证书模板_2', '证书样式_2', '4305', '5', '发证机构_2', '证书说明_2', '1', '1', '5');
+INSERT INTO `lc_kczsgl` VALUES (341116194448871424, 1, 103, NULL, '2026-07-30 15:13:58', NULL, '0', '0', NULL, NULL, '证书编号_3', '证书名称_3', '5', '2', '8003', '4406', '证书模板_3', '证书样式_3', '2648', '3', '发证机构_3', '证书说明_3', '0', '0', '3');
+INSERT INTO `lc_kczsgl` VALUES (341116194478231552, 1, 103, NULL, '2026-07-30 15:13:58', NULL, '0', '0', NULL, NULL, '证书编号_4', '证书名称_4', '3', '5', '765', '8504', '证书模板_4', '证书样式_4', '9452', '4', '发证机构_4', '证书说明_4', '1', '1', '5');
+INSERT INTO `lc_kczsgl` VALUES (341116194507591680, 1, 103, NULL, '2026-07-30 15:13:58', NULL, '0', '0', NULL, NULL, '证书编号_5', '证书名称_5', '2', '4', '3415', '3237', '证书模板_5', '证书样式_5', '345', '3', '发证机构_5', '证书说明_5', '0', '0', '3');
+INSERT INTO `lc_kczsgl` VALUES (341116194536951808, 1, 103, NULL, '2026-07-30 15:13:58', NULL, '0', '0', NULL, NULL, '证书编号_6', '证书名称_6', '3', '4', '1004', '5866', '证书模板_6', '证书样式_6', '1735', '2', '发证机构_6', '证书说明_6', '1', '0', '4');
+INSERT INTO `lc_kczsgl` VALUES (341116194566311936, 1, 103, NULL, '2026-07-30 15:13:58', NULL, '0', '0', NULL, NULL, '证书编号_7', '证书名称_7', '2', '2', '8353', '1775', '证书模板_7', '证书样式_7', '444', '3', '发证机构_7', '证书说明_7', '1', '1', '5');
+INSERT INTO `lc_kczsgl` VALUES (341116194595672064, 1, 103, NULL, '2026-07-30 15:13:58', NULL, '0', '0', NULL, NULL, '证书编号_8', '证书名称_8', '4', '5', '8603', '9923', '证书模板_8', '证书样式_8', '443', '3', '发证机构_8', '证书说明_8', '0', '1', '5');
+INSERT INTO `lc_kczsgl` VALUES (341116194625032192, 1, 103, NULL, '2026-07-30 15:13:58', NULL, '0', '0', NULL, NULL, '证书编号_9', '证书名称_9', '5', '2', '340', '8711', '证书模板_9', '证书样式_9', '367', '1', '发证机构_9', '证书说明_9', '1', '1', '1');
+INSERT INTO `lc_kczsgl` VALUES (341116194654392320, 1, 103, NULL, '2026-07-30 15:13:58', NULL, '0', '0', NULL, NULL, '证书编号_10', '证书名称_10', '5', '2', '9281', '1838', '证书模板_10', '证书样式_10', '1529', '2', '发证机构_10', '证书说明_10', '0', '0', '4');
+INSERT INTO `lc_kczsgl` VALUES (341116266729312256, 1, 103, NULL, '2026-07-30 15:14:15', NULL, '0', '0', NULL, NULL, '证书编号_1', '证书名称_1', '4', '1', '9264', '2361', '证书模板_1', '证书样式_1', '673', '4', '发证机构_1', '证书说明_1', '0', '0', '4');
+INSERT INTO `lc_kczsgl` VALUES (341116266758672384, 1, 103, NULL, '2026-07-30 15:14:15', NULL, '0', '0', NULL, NULL, '证书编号_2', '证书名称_2', '1', '1', '3404', '8606', '证书模板_2', '证书样式_2', '264', '1', '发证机构_2', '证书说明_2', '1', '0', '4');
+INSERT INTO `lc_kczsgl` VALUES (341116266788032512, 1, 103, NULL, '2026-07-30 15:14:15', NULL, '0', '0', NULL, NULL, '证书编号_3', '证书名称_3', '2', '2', '5012', '9196', '证书模板_3', '证书样式_3', '5365', '5', '发证机构_3', '证书说明_3', '1', '0', '1');
+INSERT INTO `lc_kczsgl` VALUES (341116266813198336, 1, 103, NULL, '2026-07-30 15:14:15', NULL, '0', '0', NULL, NULL, '证书编号_4', '证书名称_4', '5', '1', '3682', '5918', '证书模板_4', '证书样式_4', '1796', '4', '发证机构_4', '证书说明_4', '0', '1', '1');
+INSERT INTO `lc_kczsgl` VALUES (341116266842558464, 1, 103, NULL, '2026-07-30 15:14:15', NULL, '0', '0', NULL, NULL, '证书编号_5', '证书名称_5', '5', '1', '5116', '8248', '证书模板_5', '证书样式_5', '9230', '5', '发证机构_5', '证书说明_5', '1', '0', '3');
+INSERT INTO `lc_kczsgl` VALUES (341116266871918592, 1, 103, NULL, '2026-07-30 15:14:15', NULL, '0', '0', NULL, NULL, '证书编号_6', '证书名称_6', '1', '2', '1330', '7626', '证书模板_6', '证书样式_6', '2494', '2', '发证机构_6', '证书说明_6', '1', '1', '3');
+INSERT INTO `lc_kczsgl` VALUES (341116266901278720, 1, 103, NULL, '2026-07-30 15:14:15', NULL, '0', '0', NULL, NULL, '证书编号_7', '证书名称_7', '5', '3', '2136', '919', '证书模板_7', '证书样式_7', '9524', '4', '发证机构_7', '证书说明_7', '1', '1', '3');
+INSERT INTO `lc_kczsgl` VALUES (341116266926444544, 1, 103, NULL, '2026-07-30 15:14:15', NULL, '0', '0', NULL, NULL, '证书编号_8', '证书名称_8', '5', '1', '6052', '1605', '证书模板_8', '证书样式_8', '2247', '1', '发证机构_8', '证书说明_8', '1', '1', '3');
+INSERT INTO `lc_kczsgl` VALUES (341116266955804672, 1, 103, NULL, '2026-07-30 15:14:15', NULL, '0', '0', NULL, NULL, '证书编号_9', '证书名称_9', '4', '4', '348', '2447', '证书模板_9', '证书样式_9', '3914', '5', '发证机构_9', '证书说明_9', '1', '0', '4');
+INSERT INTO `lc_kczsgl` VALUES (341116266989359104, 1, 103, NULL, '2026-07-30 15:14:15', NULL, '0', '0', NULL, NULL, '证书编号_10', '证书名称_10', '4', '3', '1331', '9386', '证书模板_10', '证书样式_10', '2339', '5', '发证机构_10', '证书说明_10', '1', '1', '2');
+INSERT INTO `lc_kczsgl` VALUES (341117512039141376, 1, 103, NULL, '2026-07-30 15:19:12', NULL, '0', '0', NULL, NULL, '证书编号_1', '证书名称_1', '1', '5', '3207', '6120', '证书模板_1', '证书样式_1', '7746', '3', '发证机构_1', '证书说明_1', '0', '1', '1');
+INSERT INTO `lc_kczsgl` VALUES (341117512068501504, 1, 103, NULL, '2026-07-30 15:19:12', NULL, '0', '0', NULL, NULL, '证书编号_2', '证书名称_2', '4', '3', '7357', '3592', '证书模板_2', '证书样式_2', '7463', '4', '发证机构_2', '证书说明_2', '0', '1', '1');
+INSERT INTO `lc_kczsgl` VALUES (341117512093667328, 1, 103, NULL, '2026-07-30 15:19:12', NULL, '0', '0', NULL, NULL, '证书编号_3', '证书名称_3', '3', '2', '6871', '6675', '证书模板_3', '证书样式_3', '2076', '1', '发证机构_3', '证书说明_3', '1', '1', '2');
+INSERT INTO `lc_kczsgl` VALUES (341117512123027456, 1, 103, NULL, '2026-07-30 15:19:12', NULL, '0', '0', NULL, NULL, '证书编号_4', '证书名称_4', '4', '2', '9580', '4972', '证书模板_4', '证书样式_4', '1206', '2', '发证机构_4', '证书说明_4', '1', '0', '3');
+INSERT INTO `lc_kczsgl` VALUES (341117512148193280, 1, 103, NULL, '2026-07-30 15:19:12', NULL, '0', '0', NULL, NULL, '证书编号_5', '证书名称_5', '4', '4', '5424', '2098', '证书模板_5', '证书样式_5', '7078', '3', '发证机构_5', '证书说明_5', '0', '1', '1');
+INSERT INTO `lc_kczsgl` VALUES (341117512177553408, 1, 103, NULL, '2026-07-30 15:19:12', NULL, '0', '0', NULL, NULL, '证书编号_6', '证书名称_6', '3', '4', '7371', '871', '证书模板_6', '证书样式_6', '1549', '3', '发证机构_6', '证书说明_6', '1', '1', '2');
+INSERT INTO `lc_kczsgl` VALUES (341117512202719232, 1, 103, NULL, '2026-07-30 15:19:12', NULL, '0', '0', NULL, NULL, '证书编号_7', '证书名称_7', '4', '5', '4501', '1069', '证书模板_7', '证书样式_7', '7672', '2', '发证机构_7', '证书说明_7', '0', '1', '2');
+INSERT INTO `lc_kczsgl` VALUES (341117512232079360, 1, 103, NULL, '2026-07-30 15:19:12', NULL, '0', '0', NULL, NULL, '证书编号_8', '证书名称_8', '3', '1', '9219', '9046', '证书模板_8', '证书样式_8', '1393', '5', '发证机构_8', '证书说明_8', '0', '1', '5');
+INSERT INTO `lc_kczsgl` VALUES (341117512257245184, 1, 103, NULL, '2026-07-30 15:19:12', NULL, '0', '0', NULL, NULL, '证书编号_9', '证书名称_9', '5', '2', '1931', '3600', '证书模板_9', '证书样式_9', '4058', '2', '发证机构_9', '证书说明_9', '1', '0', '2');
+INSERT INTO `lc_kczsgl` VALUES (341117512282411008, 1, 103, NULL, '2026-07-30 15:19:12', NULL, '0', '0', NULL, NULL, '证书编号_10', '证书名称_10', '3', '1', '5098', '2870', '证书模板_10', '证书样式_10', '7649', '4', '发证机构_10', '证书说明_10', '0', '0', '2');
+
+-- ----------------------------
+-- Table structure for lc_ksdj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_ksdj`;
+CREATE TABLE `lc_ksdj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `sheet_no` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '答卷编号',
+  `start_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '作答开始',
+  `zw_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '作答结束',
+  `duration` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '作答时长',
+  `score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '得分',
+  `is_pass` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否及格',
+  `qp_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '切屏次数',
+  `violation_record` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '违规记录',
+  `review_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批阅状态',
+  `total_questions` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '总题数',
+  `correct_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '正确题数',
+  `wrong_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '错误题数',
+  `submit_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '提交时间',
+  `relateDtdt` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考卷大题',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '存储所有学员作答原始答卷，支持查看完整内容、作答时间、切屏违规记录；答卷永久留存作为考核档案；讲师可查看本班全部答卷。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_ksdj
+-- ----------------------------
+INSERT INTO `lc_ksdj` VALUES (340797773257510912, '答卷编号自动生成唯一性', '验证每次考试生成的答卷编号全局唯一，格式包含考试ID和学员ID', 337962810732580864, '附件_1', 1, 103, NULL, '2026-07-29 18:08:40', '2026-07-29 18:08:46', '0', '2', 'EX20260729U001', '2026-07-29 09:00:00', '2026-07-29 10:30:00', '9793', '5523', '1', '7453', '无违规', '337969139064901632', '2951', '5073', '9942', '2026-07-29 10:30:15', NULL);
+INSERT INTO `lc_ksdj` VALUES (340797773295259648, '作答开始和结束时间记录', '进入考试页面记录作答开始时间，提交答卷记录作答结束时间，时间精确到秒', 337962810740969472, '附件_2', 1, 103, NULL, '2026-07-29 18:08:40', '2026-07-29 18:08:46', '0', '2', 'EX20260729U002', '2026-07-29 14:00:00', '2026-07-29 15:20:30', '8590', '9272', '0', '4470', '无违规', '337969139064901632', '2225', '642', '660', '2026-07-29 15:20:45', NULL);
+INSERT INTO `lc_ksdj` VALUES (340797773333008384, '作答时长自动计算验证', '根据作答开始和结束时间自动计算时长（结束-开始），验证时长显示格式为\'X小时X分X秒\'', 337962810732580864, '附件_3', 1, 103, NULL, '2026-07-29 18:08:40', '2026-07-29 18:08:46', '0', '2', 'EX20260729U003', '2026-07-29 10:00:00', '2026-07-29 11:35:20', '8125', '2343', '0', '7110', '无违规', '337969139073290240', '5015', '1640', '6464', '2026-07-29 11:35:30', NULL);
+INSERT INTO `lc_ksdj` VALUES (340797773370757120, '得分和是否及格联动验证', '批阅完成后显示得分，根据合格分数线自动判定\'是否及格\'（≥60为及格）', 337962810740969472, '附件_4', 1, 103, NULL, '2026-07-29 18:08:40', '2026-07-29 18:08:46', '0', '2', 'EX20260729U004', '2026-07-29 08:30:00', '2026-07-29 09:50:00', '1992', '6831', '1', '4687', '无违规', '337969139073290240', '3022', '1918', '1579', '2026-07-29 09:50:10', NULL);
+INSERT INTO `lc_ksdj` VALUES (340797773408505856, '切屏次数记录与更新', '学员在考试过程中切出考试页面3次，验证系统准确记录切屏次数并显示', 337962810732580864, '附件_5', 1, 103, NULL, '2026-07-29 18:08:40', '2026-07-29 18:08:46', '0', '2', 'EX20260729U005', '2026-07-29 13:00:00', '2026-07-29 14:10:00', '9718', '9375', '0', '4233', '切屏3次', '337969139064901632', '8189', '7605', '3528', '2026-07-29 14:10:05', NULL);
+INSERT INTO `lc_ksdj` VALUES (340797773442060288, '违规记录录入与展示', '批阅人手动录入违规记录（如\'疑似抄袭\'），验证违规记录在答卷详情中展示', 337962810740969472, '附件_6', 1, 103, NULL, '2026-07-29 18:08:40', '2026-07-29 18:08:46', '0', '2', 'EX20260729U006', '2026-07-29 15:00:00', '2026-07-29 16:20:00', '1886', '2126', '0', '7323', '疑似抄袭，已标记', '337969139073290240', '4360', '6198', '7509', '2026-07-29 16:20:18', NULL);
+INSERT INTO `lc_ksdj` VALUES (340797773475614720, '批阅状态流转测试', '答卷提交后状态为\'待批阅\'，批阅完成保存后状态自动变更为\'已批阅\'', 337962810732580864, '附件_7', 1, 103, NULL, '2026-07-29 18:08:40', '2026-07-29 18:08:46', '0', '2', 'EX20260729U007', '2026-07-29 09:30:00', '2026-07-29 10:50:00', '2215', '9181', '1', '3855', '无违规', '337969139064901632', '7014', '224', '1891', '2026-07-29 10:50:22', NULL);
+INSERT INTO `lc_ksdj` VALUES (340797773513363456, '提交时间自动记录', '学员点击提交答卷按钮，系统自动记录提交时间，不可由学员编辑', 337962810740969472, '附件_8', 1, 103, NULL, '2026-07-29 18:08:40', '2026-07-29 18:08:46', '0', '2', 'EX20260729U008', '2026-07-29 11:00:00', '2026-07-29 12:15:00', '5792', '4253', '1', '8068', '无违规', '337969139064901632', '173', '2638', '46', '2026-07-29 12:15:08', NULL);
+INSERT INTO `lc_ksdj` VALUES (340797773551112192, '总题数与正确/错误题数一致性', '验证总题数 = 正确题数 + 错误题数 + 未答题数，且各数值准确', 337962810732580864, '附件_9', 1, 103, NULL, '2026-07-29 18:08:40', '2026-07-29 18:08:46', '0', '2', 'EX20260729U009', '2026-07-29 16:00:00', '2026-07-29 17:30:00', '1765', '6388', '1', '7912', '无违规', '337969139073290240', '4190', '4298', '6929', '2026-07-29 17:30:12', NULL);
+INSERT INTO `lc_ksdj` VALUES (340797773584666624, '附件上传与答卷关联', '学员提交答卷时上传附件（如手写解答照片），验证附件正确关联到该答卷', 337962810740969472, '附件_10', 1, 103, NULL, '2026-07-29 18:08:40', '2026-07-29 18:08:46', '0', '2', 'EX20260729U010', '2026-07-29 14:30:00', '2026-07-29 15:50:00', '1543', '5962', '0', '4145', '无违规', '337969139064901632', '7329', '5986', '7736', '2026-07-29 15:50:35', NULL);
+INSERT INTO `lc_ksdj` VALUES (341107199608754176, '答卷编号_1', '违规记录_1', 1, '附件_1', 1, 103, NULL, '2026-07-30 14:38:13', NULL, '0', '0', 'DJ-2026-001', '2026-07-01 09:00:00', '2026-07-01 11:00:00', '5008', '7328', '1', '1581', '无违规', '337969139073290240', '4795', '2354', '1523', '2026-07-01 10:45:23', NULL);
+INSERT INTO `lc_ksdj` VALUES (341107199646502912, '答卷编号_2', '违规记录_2', 2, '附件_2', 1, 103, NULL, '2026-07-30 14:38:13', NULL, '0', '0', 'DJ-2026-002', '2026-07-01 14:30:00', '2026-07-01 16:30:00', '3126', '6434', '1', '9973', '切屏1次', '337969139064901632', '5124', '3768', '6403', '2026-07-01 16:20:15', NULL);
+INSERT INTO `lc_ksdj` VALUES (341107199680057344, '答卷编号_3', '违规记录_3', 3, '附件_3', 1, 103, NULL, '2026-07-30 14:38:13', NULL, '0', '0', 'DJ-2026-003', '2026-07-02 09:00:00', '2026-07-02 11:30:00', '9318', '7453', '1', '9817', '无违规', '337969139073290240', '3058', '8405', '3205', '2026-07-02 11:15:40', NULL);
+INSERT INTO `lc_ksdj` VALUES (341107199717806080, '答卷编号_4', '违规记录_4', 4, '附件_4', 1, 103, NULL, '2026-07-30 14:38:13', NULL, '0', '0', 'DJ-2026-004', '2026-07-02 14:00:00', '2026-07-02 16:00:00', '1154', '6729', '1', '8016', '切屏3次', '337969139064901632', '9883', '8147', '1136', '2026-07-02 15:50:10', NULL);
+INSERT INTO `lc_ksdj` VALUES (341107199751360512, '答卷编号_5', '违规记录_5', 1, '附件_5', 1, 103, NULL, '2026-07-30 14:38:13', NULL, '0', '0', 'DJ-2026-005', '2026-07-03 09:30:00', '2026-07-03 11:30:00', '1720', '3074', '0', '8052', '无违规', '337969139073290240', '2499', '6270', '4984', '2026-07-03 11:25:55', NULL);
+INSERT INTO `lc_ksdj` VALUES (341107199789109248, '答卷编号_6', '违规记录_6', 2, '附件_6', 1, 103, NULL, '2026-07-30 14:38:13', NULL, '0', '0', 'DJ-2026-006', '2026-07-03 14:30:00', '2026-07-03 16:30:00', '8224', '3477', '1', '9281', '切屏2次', '337969139064901632', '7286', '2052', '3034', '2026-07-03 16:18:32', NULL);
+INSERT INTO `lc_ksdj` VALUES (341107199826857984, '答卷编号_7', '违规记录_7', 5, '附件_7', 1, 103, NULL, '2026-07-30 14:38:13', NULL, '0', '0', 'DJ-2026-007', '2026-07-04 09:00:00', '2026-07-04 11:00:00', '5451', '5921', '1', '7219', '无违规', '337969139073290240', '3611', '3941', '9244', '2026-07-04 10:55:20', NULL);
+INSERT INTO `lc_ksdj` VALUES (341107199860412416, '答卷编号_8', '违规记录_8', 2, '附件_8', 1, 103, NULL, '2026-07-30 14:38:13', NULL, '0', '0', 'DJ-2026-008', '2026-07-04 14:00:00', '2026-07-04 16:00:00', '4180', '5543', '1', '5691', '切屏1次', '337969139073290240', '9312', '2771', '687', '2026-07-04 15:45:50', NULL);
+INSERT INTO `lc_ksdj` VALUES (341107199898161152, '答卷编号_9', '违规记录_9', 5, '附件_9', 1, 103, NULL, '2026-07-30 14:38:13', NULL, '0', '0', 'DJ-2026-009', '2026-07-05 09:30:00', '2026-07-05 12:00:00', '160', '1898', '0', '6507', '无违规', '337969139064901632', '82', '9523', '5790', '2026-07-05 11:50:33', NULL);
+INSERT INTO `lc_ksdj` VALUES (341107199931715584, '答卷编号_10', '违规记录_10', 2, '附件_10', 1, 103, NULL, '2026-07-30 14:38:13', NULL, '0', '0', 'DJ-2026-010', '2026-07-05 14:30:00', '2026-07-05 17:00:00', '3567', '1647', '1', '9860', '切屏4次', '337969139073290240', '9044', '1306', '9806', '2026-07-05 16:30:45', NULL);
+
+-- ----------------------------
+-- Table structure for lc_kskhtj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kskhtj`;
+CREATE TABLE `lc_kskhtj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `stat_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计日期',
+  `start_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '开始日期',
+  `zw_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结束日期',
+  `exam_room_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考场数',
+  `exam_session_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '场次数',
+  `attendy_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '参考数',
+  `absent_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '缺考数',
+  `pass_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '及格数',
+  `pass_rate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '及格率',
+  `avg_score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '平均分',
+  `max_score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '最高分',
+  `min_score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '最低分',
+  `score_distribution` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分数段',
+  `frequent_wrong_questions` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '高频错题',
+  `cycle_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计周期',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '统计考场开办数量、总考试场次、参考人数、缺考人数、整体及格率、分数段分布、高频错题统计。以柱状图展示分数段，饼图展示及格/不及格占比，列表呈现高频错题，汇总考核结果并定位薄弱知识点，支持导出考试报表。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kskhtj
+-- ----------------------------
+INSERT INTO `lc_kskhtj` VALUES (341110750565240832, '考试考核每日统计', '统计当日考试考核的考场数、参考人数及及格率', 337963188689702912, '附件_1', 1, 103, NULL, '2026-07-30 14:52:20', NULL, '0', '0', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '6120', '3355', '2728', '7032', '3711', '1351', '4544', '7181', '1741', '0-59分:5人,60-69分:12人,70-79分:20人,80-89分:15人,90-100分:8人', '题目A,题目B,题目C', '337970362006507520');
+INSERT INTO `lc_kskhtj` VALUES (341110750594600960, '考试考核每周统计', '统计本周考试考核的平均分、最高分和最低分', 337963188689702912, '附件_2', 1, 103, NULL, '2026-07-30 14:52:20', NULL, '0', '0', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '3733', '547', '751', '3464', '8508', '8633', '8580', '3449', '7604', '0-59分:15人,60-69分:30人,70-79分:45人,80-89分:25人,90-100分:10人', '题目D,题目E', '337970362010701824');
+INSERT INTO `lc_kskhtj` VALUES (341110750623961088, '考试考核月度统计', '统计本月各考场数、场次数及缺考情况', 337963188693897216, '附件_3', 1, 103, NULL, '2026-07-30 14:52:20', NULL, '0', '0', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '1564', '5676', '4591', '9361', '5499', '5118', '3090', '4093', '4583', '0-59分:40人,60-69分:80人,70-79分:100人,80-89分:60人,90-100分:20人', '题目F,题目G,题目H,题目I', '337970362023284736');
+INSERT INTO `lc_kskhtj` VALUES (341110750653321216, '考试考核年度统计', '统计本年度考试考核的整体及格率和平均分趋势', 337963188689702912, '附件_4', 1, 103, NULL, '2026-07-30 14:52:20', NULL, '0', '0', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '622', '3477', '7280', '3642', '1239', '1270', '1726', '9368', '3674', '0-59分:200人,60-69分:350人,70-79分:500人,80-89分:300人,90-100分:150人', '题目J,题目K,题目L', '337970362027479040');
+INSERT INTO `lc_kskhtj` VALUES (341110750682681344, '分类2考试每日统计', '统计分类2考试每日的参考数、缺考数及及格数', 337963188693897216, '附件_5', 1, 103, NULL, '2026-07-30 14:52:20', NULL, '0', '0', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '3807', '350', '7134', '4003', '4718', '1203', '7815', '213', '4194', '0-59分:3人,60-69分:8人,70-79分:15人,80-89分:10人,90-100分:4人', '题目M,题目N', '337970362006507520');
+INSERT INTO `lc_kskhtj` VALUES (341110750712041472, '分类2考试每周统计', '统计分类2考试每周的考场数与最高分最低分', 337963188693897216, '附件_6', 1, 103, NULL, '2026-07-30 14:52:20', NULL, '0', '0', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '8425', '1550', '9378', '1868', '9965', '3485', '4856', '4917', '9289', '0-59分:10人,60-69分:20人,70-79分:35人,80-89分:18人,90-100分:7人', '题目O,题目P,题目Q', '337970362010701824');
+INSERT INTO `lc_kskhtj` VALUES (341110750737207296, '分类1考试月度统计', '统计分类1考试月度的及格率与平均分对比', 337963188689702912, '附件_7', 1, 103, NULL, '2026-07-30 14:52:20', NULL, '0', '0', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '6468', '2667', '3438', '1707', '5269', '3307', '4673', '6112', '7563', '0-59分:50人,60-69分:90人,70-79分:120人,80-89分:70人,90-100分:30人', '题目R,题目S', '337970362023284736');
+INSERT INTO `lc_kskhtj` VALUES (341110750766567424, '分类1考试年度统计', '统计分类1考试年度的场次数及高频错题汇总', 337963188689702912, '附件_8', 1, 103, NULL, '2026-07-30 14:52:20', NULL, '0', '0', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '1522', '9767', '8450', '4683', '3308', '2132', '2716', '4755', '4579', '0-59分:180人,60-69分:400人,70-79分:550人,80-89分:320人,90-100分:160人', '题目T,题目U,题目V,题目W', '337970362027479040');
+INSERT INTO `lc_kskhtj` VALUES (341110750795927552, '考试考核分数段专项统计', '统计分析各分数段人数分布及高频错题对应关系', 337963188693897216, '附件_9', 1, 103, NULL, '2026-07-30 14:52:20', NULL, '0', '0', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '6252', '70', '1792', '6935', '1449', '2418', '3163', '4678', '8932', '0-59分:25人,60-69分:50人,70-79分:65人,80-89分:35人,90-100分:12人', '题目X,题目Y,题目Z', '337970362023284736');
+INSERT INTO `lc_kskhtj` VALUES (341110750825287680, '考试考核自定义周期统计', '按自定义开始日期和结束日期统计考试考核数据含附件', 337963188689702912, '附件_10', 1, 103, NULL, '2026-07-30 14:52:20', NULL, '0', '0', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '2026-07-30 14:52:20', '4385', '5523', '8781', '9248', '3234', '3846', '2267', '9959', '1160', '0-59分:8人,60-69分:15人,70-79分:22人,80-89分:13人,90-100分:5人', '题目AA,题目BB', '337970362006507520');
+
+-- ----------------------------
+-- Table structure for lc_kstj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_kstj`;
+CREATE TABLE `lc_kstj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `kaochjx_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '关联考场',
+  `peixunban_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '关联培训班',
+  `tongji_start` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计开始',
+  `tongji_end` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计结束',
+  `cjyj_renshu` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '参考人数',
+  `jige_renshu` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '及格人数',
+  `jige_lv` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '及格率',
+  `pingjun_fz` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '平均分',
+  `zuigj_fz` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '最高分',
+  `zuidi_fz` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '最低分',
+  `fzhuduan` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分数段分布',
+  `gaopin_cuoti` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '高频错题',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '多维度数据分析：参考人数、及格率、分数段分布、高频错题统计；生成考试分析报表；讲师可导出本班统计数据用于教学优化。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_kstj
+-- ----------------------------
+INSERT INTO `lc_kstj` VALUES (340795492235612160, '验证关联考场数据同步准确性', '检查考试统计中关联考场字段是否与考场管理模块中的实际考场信息一致，包括考场名称、座位数、状态等', 337962812158644224, '附件_1', 1, 103, NULL, '2026-07-29 17:59:37', '2026-07-29 18:35:54', '0', '2', '考场A', '培训班001', '2026-07-29 17:59:36', '2026-07-29 17:59:36', '9302', '9516', '6081', '8070', '6909', '1445', '分数段分布_1', '题目5（错误率65%）,题目12（错误率58%）');
+INSERT INTO `lc_kstj` VALUES (340795492269166592, '验证分数段分布统计完整性', '检查分数段分布是否覆盖全部参考人员，各分数段人数之和等于参考人数，且分段区间（如0-59,60-69,70-79,80-89,90-100）显示正确', 337962812167032832, '附件_2', 1, 103, NULL, '2026-07-29 17:59:37', '2026-07-29 18:35:54', '0', '2', '考场B', '培训班002', '2026-07-29 17:59:37', '2026-07-29 17:59:37', '7717', '7146', '45', '3696', '6967', '1437', '分数段分布_2', '题目3（错误率72%）,题目8（错误率61%）');
+INSERT INTO `lc_kstj` VALUES (340795492298526720, '验证类别筛选对统计数据的影响', '按分类1和分类2筛选考试统计后，关联考场、培训班、分数段分布、高频错题等数据应随之变化，确保筛选逻辑正确', 337962812158644224, '附件_3', 1, 103, NULL, '2026-07-29 17:59:37', '2026-07-29 18:35:54', '0', '2', '考场C', '培训班003', '2026-07-29 17:59:37', '2026-07-29 17:59:37', '7632', '7394', '1349', '9470', '8056', '3174', '分数段分布_3', '题目1（错误率55%）,题目9（错误率50%）');
+INSERT INTO `lc_kstj` VALUES (340795492327886848, '验证附件上传与下载功能', '测试考试统计模块是否支持上传附件（如考试分析报告），并能正常下载、预览，附件格式包括PDF、Excel、Word等', 337962812167032832, '附件_4', 1, 103, NULL, '2026-07-29 17:59:37', '2026-07-29 18:35:54', '0', '2', '考场A', '培训班004', '2026-07-29 17:59:37', '2026-07-29 17:59:37', '3659', '5990', '3334', '2223', '6958', '1613', '分数段分布_4', '题目2（错误率68%）,题目7（错误率53%）');
+INSERT INTO `lc_kstj` VALUES (340795492357246976, '验证关联培训班过滤联动效果', '选择特定关联培训班后，参考人数、及格人数、及格率、平均分、最高分、最低分、分数段分布及高频错题均应仅展示该培训班的数据，确保联动准确', 337962812158644224, '附件_5', 1, 103, NULL, '2026-07-29 17:59:37', '2026-07-29 18:35:54', '0', '2', '考场B', '培训班005', '2026-07-29 17:59:37', '2026-07-29 17:59:37', '470', '9638', '37', '8789', '7989', '5058', '分数段分布_5', '题目4（错误率70%）,题目11（错误率62%）');
+INSERT INTO `lc_kstj` VALUES (340795492386607104, '验证统计开始与结束日期范围校验', '设置统计开始日期晚于统计结束日期时，系统应给出错误提示并阻止查询；设置合法日期范围后，统计数据应正确反映该时间段内的考试数据', 337962812167032832, '附件_6', 1, 103, NULL, '2026-07-29 17:59:37', '2026-07-29 18:35:54', '0', '2', '考场C', '培训班006', '2026-07-29 17:59:37', '2026-07-29 17:59:37', '9236', '9587', '7793', '1669', '9414', '8670', '分数段分布_6', '题目6（错误率60%）,题目10（错误率57%）');
+INSERT INTO `lc_kstj` VALUES (340795492415967232, '验证及格率与平均分计算逻辑正确性', '检查及格率=及格人数/参考人数*100%是否准确，平均分=所有参考人员总分/参考人数，并与分数段分布数据交叉验证，确保逻辑一致', 337962812158644224, '附件_7', 1, 103, NULL, '2026-07-29 17:59:37', '2026-07-29 18:35:54', '0', '2', '考场A', '培训班007', '2026-07-29 17:59:37', '2026-07-29 17:59:37', '7851', '9362', '8598', '8704', '2811', '1101', '分数段分布_7', '题目13（错误率63%）,题目15（错误率52%）');
+INSERT INTO `lc_kstj` VALUES (340795492445327360, '验证最高分、最低分与分数段分布匹配', '检查最高分和最低分是否落在对应分数段内，例如最高分95应在90-100段，最低分32应在0-59段，且不超出合理范围', 337962812167032832, '附件_8', 1, 103, NULL, '2026-07-29 17:59:37', '2026-07-29 18:35:54', '0', '2', '考场B', '培训班008', '2026-07-29 17:59:37', '2026-07-29 17:59:37', '8490', '3977', '3921', '9835', '7421', '9939', '分数段分布_8', '题目14（错误率66%）,题目16（错误率49%）');
+INSERT INTO `lc_kstj` VALUES (340795492474687488, '验证高频错题按错误率排序及显示', '检查高频错题列表是否按错误率从高到低排序，且显示题目编号、错误率百分比，错误率计算正确（答错人数/参考人数）', 337962812158644224, '附件_9', 1, 103, NULL, '2026-07-29 17:59:37', '2026-07-29 18:35:54', '0', '2', '考场C', '培训班009', '2026-07-29 17:59:37', '2026-07-29 17:59:37', '2499', '5225', '1607', '7329', '8488', '1656', '分数段分布_9', '题目17（错误率78%）,题目18（错误率71%）,题目19（错误率64%）');
+INSERT INTO `lc_kstj` VALUES (340795492504047616, '验证空数据场景的占位提示', '当统计范围内无任何考试记录时，参考人数、及格人数等数值应显示为0，分数段分布和高频错题区域应显示\'暂无数据\'提示，不得报错', 337962812167032832, '附件_10', 1, 103, NULL, '2026-07-29 17:59:37', '2026-07-29 18:35:54', '0', '2', '考场D', '培训班010', '2026-07-29 17:59:37', '2026-07-29 17:59:37', '9451', '5152', '6703', '7749', '3230', '2735', '分数段分布_10', '暂无高频错题数据');
+INSERT INTO `lc_kstj` VALUES (341108187971325952, '关联考场显示验证', '验证考试统计中关联考场信息是否正确显示', 337962812158644224, '附件_1', 1, 103, NULL, '2026-07-30 14:42:09', NULL, '0', '0', '北京中心考场-101', '2026年第一期管理培训班', '2026-07-30 14:42:09', '2026-07-30 14:42:09', '8325', '4537', '1469', '8879', '7887', '2110', '0-59:2人,60-69:5人,70-79:8人,80-89:4人,90-100:1人', '项目管理流程题（错选率65%），需求分析方法题（错选率58%）');
+INSERT INTO `lc_kstj` VALUES (341108188000686080, '分数段分布图表验证', '验证分数段分布数据与图表展示一致性', 337962812167032832, '附件_2', 1, 103, NULL, '2026-07-30 14:42:09', NULL, '0', '0', '上海分部考场-205', '销售精英特训营第12期', '2026-07-30 14:42:09', '2026-07-30 14:42:09', '1395', '7274', '7231', '6218', '9378', '2729', '0-59:0人,60-69:3人,70-79:12人,80-89:15人,90-100:6人', '客户异议处理题（错选率72%），谈判策略题（错选率61%）');
+INSERT INTO `lc_kstj` VALUES (341108188025851904, '参考人数统计准确性', '验证参考人数与实际参加考试人数一致', 337962812158644224, '附件_3', 1, 103, NULL, '2026-07-30 14:42:09', NULL, '0', '0', '深圳考点-308', '新员工入职培训第9期', '2026-07-30 14:42:09', '2026-07-30 14:42:09', '527', '8086', '5762', '694', '8536', '6369', '0-59:4人,60-69:6人,70-79:10人,80-89:3人,90-100:0人', '公司制度题（错选率80%），安全规范题（错选率55%）');
+INSERT INTO `lc_kstj` VALUES (341108188055212032, '及格率计算验证', '验证及格率=（及格人数/参考人数）*100% 是否正确', 337962812167032832, '附件_4', 1, 103, NULL, '2026-07-30 14:42:09', NULL, '0', '0', '广州考场-412', '中层管理能力提升班', '2026-07-30 14:42:09', '2026-07-30 14:42:09', '2980', '8307', '5256', '3410', '8623', '220', '0-59:1人,60-69:4人,70-79:9人,80-89:11人,90-100:5人', '团队激励题（错选率48%），绩效面谈题（错选率53%）');
+INSERT INTO `lc_kstj` VALUES (341108188084572160, '平均分、最高分、最低分统计', '验证统计开始到结束区间内平均分、最高分、最低分数据正确', 337962812158644224, '附件_5', 1, 103, NULL, '2026-07-30 14:42:09', NULL, '0', '0', '成都考点-516', '数字化转型培训第2期', '2026-07-30 14:42:09', '2026-07-30 14:42:09', '5538', '1692', '1350', '1784', '9920', '6364', '0-59:2人,60-69:7人,70-79:13人,80-89:8人,90-100:2人', '数据分析题（错选率67%），系统操作题（错选率59%）');
+INSERT INTO `lc_kstj` VALUES (341108188109737984, '统计时间范围筛选验证', '验证统计开始和结束日期过滤后数据正确', 337962812167032832, '附件_6', 1, 103, NULL, '2026-07-30 14:42:09', NULL, '0', '0', '杭州考场-619', '财务合规培训班', '2026-07-30 14:42:09', '2026-07-30 14:42:09', '5862', '8043', '7731', '3250', '7787', '7899', '0-59:0人,60-69:2人,70-79:6人,80-89:10人,90-100:7人', '税务法规题（错选率42%），报表编制题（错选率51%）');
+INSERT INTO `lc_kstj` VALUES (341108188139098112, '关联培训班数据联动', '验证选择不同关联培训班后统计数据同步更新', 337962812158644224, '附件_7', 1, 103, NULL, '2026-07-30 14:42:09', NULL, '0', '0', '南京考场-721', '项目经理认证冲刺班', '2026-07-30 14:42:09', '2026-07-30 14:42:09', '587', '2426', '1826', '5005', '722', '7654', '0-59:3人,60-69:5人,70-79:7人,80-89:12人,90-100:3人', '风险识别题（错选率63%），进度控制题（错选率57%）');
+INSERT INTO `lc_kstj` VALUES (341108188168458240, '高频错题排序与展示', '验证高频错题按错选率从高到低排序并展示题目摘要', 337962812167032832, '附件_8', 1, 103, NULL, '2026-07-30 14:42:09', NULL, '0', '0', '武汉考场-823', '人力资源高级研修班', '2026-07-30 14:42:09', '2026-07-30 14:42:09', '2809', '2060', '5410', '6026', '8467', '6197', '0-59:1人,60-69:3人,70-79:8人,80-89:14人,90-100:4人', '劳动法案例题（错选率78%），薪酬设计题（错选率66%），招聘流程题（错选率49%）');
+INSERT INTO `lc_kstj` VALUES (341108188193624064, '附件导出功能验证', '验证统计报告附件（Excel/PDF）导出内容完整', 337962812158644224, '附件_9', 1, 103, NULL, '2026-07-30 14:42:09', NULL, '0', '0', '西安考场-926', '安全生产培训第5期', '2026-07-30 14:42:09', '2026-07-30 14:42:09', '663', '7139', '3240', '1217', '1951', '7524', '0-59:5人,60-69:9人,70-79:11人,80-89:2人,90-100:0人', '应急预案题（错选率71%），消防操作题（错选率64%），隐患排查题（错选率52%）');
+INSERT INTO `lc_kstj` VALUES (341108188222984192, '分数段分布与及格线联动', '验证调整及格分数线（如60分改为70分）后分数段分布及及格率变化', 337962812167032832, '附件_10', 1, 103, NULL, '2026-07-30 14:42:09', NULL, '0', '0', '郑州考场-1027', '服务礼仪提升班', '2026-07-30 14:42:09', '2026-07-30 14:42:09', '9657', '4960', '3198', '7919', '5200', '4127', '0-59:2人,60-69:6人,70-79:12人,80-89:8人,90-100:2人', '客户沟通题（错选率60%），投诉处理题（错选率54%），仪容仪表题（错选率45%）');
+
+-- ----------------------------
+-- Table structure for lc_nrfb
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_nrfb`;
+CREATE TABLE `lc_nrfb`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `author` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '作者',
+  `source` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '来源',
+  `sortOrder` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '排序号',
+  `pageviews` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '浏览量',
+  `isTop` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否置顶',
+  `auditStatus` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '审核状态',
+  `publishTime` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发布时间',
+  `coverImage` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '封面图',
+  `content` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '正文内容',
+  `column!` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属栏目',
+  `video_upload` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '视频上传',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '后台管理模块，负责门户资讯内容的全生命周期管理。包括栏目管理（新增、编辑、删除资讯栏目，配置展示顺序与封面图）；内容编辑（录入图文公告、行业资讯、培训案例，支持上传图片与附件）；发布审核（编辑完成后提交审核，审核通过同步至门户资讯频道，驳回可修改重提）；内容运维（已上线资讯支持下线、编辑、删除，支持多条件检索历史资讯）。仅平台管理员拥有操作权限。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_nrfb
+-- ----------------------------
+INSERT INTO `lc_nrfb` VALUES (340802953541718016, '数字化转型实战指南', '深入剖析企业数字化转型的关键路径与实操方法', 337963033785667584, '附件资料_1', 1, 103, NULL, '2026-07-29 18:29:15', '2026-07-29 18:35:54', '0', '2', '张伟', '企业管理杂志', '1172', '8722', '1', '337969648999993344', '2026-07-29 18:29:15', '封面图_1', '<p>测试内容_1</p>', NULL, '视频上传_1');
+INSERT INTO `lc_nrfb` VALUES (340802953579466752, '2026年培训行业趋势分析', '基于大数据预测未来三年培训行业的发展方向', 337963033798250496, '附件资料_2', 1, 103, NULL, '2026-07-29 18:29:15', '2026-07-29 18:35:54', '0', '2', '李娜', '培训研究网', '3223', '8352', '0', '337969648991604736', '2026-07-29 18:29:15', '封面图_2', '<p>测试内容_2</p>', NULL, '视频上传_2');
+INSERT INTO `lc_nrfb` VALUES (340802953617215488, '高效团队建设五步法', '从沟通到执行，打造高绩效团队的完整策略', 337963033785667584, '附件资料_3', 1, 103, NULL, '2026-07-29 18:29:15', '2026-07-29 18:35:54', '0', '2', '王强', '内部编写', '2633', '5585', '0', '337969649008381952', '2026-07-29 18:29:15', '封面图_3', '<p>测试内容_3</p>', NULL, '视频上传_3');
+INSERT INTO `lc_nrfb` VALUES (340802953650769920, '新任管理者领导力提升', '针对初级管理者的核心技能与心态转变课程', 337963033798250496, '附件资料_4', 1, 103, NULL, '2026-07-29 18:29:15', '2026-07-29 18:35:54', '0', '2', '陈敏', '哈佛商业评论', '1729', '1146', '1', '337969648999993344', '2026-07-29 18:29:15', '封面图_4', '<p>测试内容_4</p>', NULL, '视频上传_4');
+INSERT INTO `lc_nrfb` VALUES (340802953688518656, 'AI赋能企业培训实践', '探索人工智能在培训管理中的具体应用场景', 337963033785667584, '附件资料_5', 1, 103, NULL, '2026-07-29 18:29:15', '2026-07-29 18:35:54', '0', '2', '赵岩', '科技日报', '8748', '8530', '0', '337969649016770560', '2026-07-29 18:29:15', '封面图_5', '<p>测试内容_5</p>', NULL, '视频上传_5');
+INSERT INTO `lc_nrfb` VALUES (340802953730461696, '在线学习平台运营策略', '提升学员活跃度与完成率的运营方法论', 337963033798250496, '附件资料_6', 1, 103, NULL, '2026-07-29 18:29:15', '2026-07-29 18:35:54', '0', '2', '刘芳', '运营研究社', '4851', '9138', '0', '337969648991604736', '2026-07-29 18:29:15', '封面图_6', '<p>测试内容_6</p>', NULL, '视频上传_6');
+INSERT INTO `lc_nrfb` VALUES (340802953768210432, '培训效果评估工具应用', '介绍柯氏评估等实用工具的操作要点', 337963033785667584, '附件资料_7', 1, 103, NULL, '2026-07-29 18:29:15', '2026-07-29 18:35:54', '0', '2', '孙洁', '培训经理网', '6517', '70', '1', '337969648999993344', '2026-07-29 18:29:15', '封面图_7', '<p>测试内容_7</p>', NULL, '视频上传_7');
+INSERT INTO `lc_nrfb` VALUES (340802953805959168, '跨部门协作沟通技巧', '解决部门壁垒，提升组织协同效率的实战课程', 337963033798250496, '附件资料_8', 1, 103, NULL, '2026-07-29 18:29:16', '2026-07-29 18:35:54', '0', '2', '周涛', '内部编写', '1382', '9680', '0', '337969649008381952', '2026-07-29 18:29:15', '封面图_8', '<p>测试内容_8</p>', NULL, '视频上传_8');
+INSERT INTO `lc_nrfb` VALUES (340802953847902208, '微课设计与开发全流程', '从选题到成片，快速制作高质量微课的指南', 337963033785667584, '附件资料_9', 1, 103, NULL, '2026-07-29 18:29:16', '2026-07-29 18:35:54', '0', '2', '吴晶', '教育技术期刊', '8763', '718', '0', '337969648991604736', '2026-07-29 18:29:15', '封面图_9', '<p>测试内容_9</p>', NULL, '视频上传_9');
+INSERT INTO `lc_nrfb` VALUES (340802953885650944, '企业知识管理体系建设', '构建系统化知识库，促进组织经验沉淀与复用', 337963033798250496, '附件资料_10', 1, 103, NULL, '2026-07-29 18:29:16', '2026-07-29 18:35:54', '0', '2', '郑凯', '管理科学评论', '6409', '7334', '1', '337969648999993344', '2026-07-29 18:29:15', '封面图_10', '<p>测试内容_10</p>', NULL, '视频上传_10');
+INSERT INTO `lc_nrfb` VALUES (341108337812836352, '内容发布-新增文章完整流程验证', '验证填写所有必填字段后成功发布文章并进入待审核状态', 337963033785667584, '附件资料_1', 1, 103, NULL, '2026-07-30 14:42:45', NULL, '0', '0', '张培训', '培训管理部', '8168', '5958', '0', '337969648991604736', '2026-07-30 14:42:45', '封面图_1', '<p>测试内容_1</p>', NULL, '视频上传_1');
+INSERT INTO `lc_nrfb` VALUES (341108337846390784, '内容发布-封面图与视频上传功能', '验证支持上传封面图（jpg/png）和视频（mp4）并正常显示', 337963033798250496, '附件资料_2', 1, 103, NULL, '2026-07-30 14:42:45', NULL, '0', '0', '李课件', '课程开发组', '634', '9938', '1', '337969648999993344', '2026-07-30 14:42:45', '封面图_2', '<p>测试内容_2</p>', NULL, '视频上传_2');
+INSERT INTO `lc_nrfb` VALUES (341108337884139520, '内容发布-置顶功能与排序号验证', '验证置顶内容优先显示且排序号小的排在前面', 337963033785667584, '附件资料_3', 1, 103, NULL, '2026-07-30 14:42:45', NULL, '0', '0', '王运营', '平台运营中心', '852', '7939', '0', '337969648999993344', '2026-07-30 14:42:45', '封面图_3', '<p>测试内容_3</p>', NULL, '视频上传_3');
+INSERT INTO `lc_nrfb` VALUES (341108337917693952, '内容发布-附件资料上传与下载', '验证支持上传docx/pdf/zip附件且学员可下载', 337963033798250496, '附件资料_4', 1, 103, NULL, '2026-07-30 14:42:45', NULL, '0', '0', '陈资源', '学习资源部', '7653', '3811', '0', '337969648999993344', '2026-07-30 14:42:45', '封面图_4', '<p>测试内容_4</p>', NULL, '视频上传_4');
+INSERT INTO `lc_nrfb` VALUES (341108337951248384, '内容发布-浏览量自动累加验证', '验证学员每次浏览正文后浏览量字段自动加1且不重复计算同一会话', 337963033785667584, '附件资料_5', 1, 103, NULL, '2026-07-30 14:42:45', NULL, '0', '0', '赵统计', '数据分析组', '7650', '9568', '1', '337969648999993344', '2026-07-30 14:42:45', '封面图_5', '<p>测试内容_5</p>', NULL, '视频上传_5');
+INSERT INTO `lc_nrfb` VALUES (341108337984802816, '内容发布-审核驳回与重新提交', '验证审核驳回后内容不可见，修改后重新提交恢复待审核状态', 337963033798250496, '附件资料_6', 1, 103, NULL, '2026-07-30 14:42:45', NULL, '0', '0', '孙编辑', '内容审核部', '8643', '4539', '1', '337969648991604736', '2026-07-30 14:42:45', '封面图_6', '<p>测试内容_6</p>', NULL, '视频上传_6');
+INSERT INTO `lc_nrfb` VALUES (341108338018357248, '内容发布-已下线内容前端不可见', '验证已下线状态的内容在前台门户网站不显示但仍可在后台查看', 337963033785667584, '附件资料_7', 1, 103, NULL, '2026-07-30 14:42:45', NULL, '0', '0', '周管理员', '系统管理组', '3424', '5399', '0', '337969649016770560', '2026-07-30 14:42:45', '封面图_7', '<p>测试内容_7</p>', NULL, '视频上传_7');
+INSERT INTO `lc_nrfb` VALUES (341108338051911680, '内容发布-按所属栏目筛选展示', '验证选择不同所属栏目后只显示该栏目下的内容列表', 337963033798250496, '附件资料_8', 1, 103, NULL, '2026-07-30 14:42:45', NULL, '0', '0', '吴栏目', '栏目管理组', '4003', '9832', '1', '337969648999993344', '2026-07-30 14:42:45', '封面图_8', '<p>测试内容_8</p>', NULL, '视频上传_8');
+INSERT INTO `lc_nrfb` VALUES (341108338085466112, '内容发布-正文内容富文本编辑', '验证正文支持文字加粗、插入图片、表格、超链接等富文本格式', 337963033785667584, '附件资料_9', 1, 103, NULL, '2026-07-30 14:42:45', NULL, '0', '0', '郑内容', '内容制作组', '920', '5696', '0', '337969648999993344', '2026-07-30 14:42:45', '封面图_9', '<p>测试内容_9</p>', NULL, '视频上传_9');
+INSERT INTO `lc_nrfb` VALUES (341108338119020544, '内容发布-发布时间计划与定时发布', '验证设置发布时间为未来时间时，内容到点自动发布并更新状态', 337963033798250496, '附件资料_10', 1, 103, NULL, '2026-07-30 14:42:45', NULL, '0', '0', '刘计划', '发布调度组', '1585', '755', '1', '337969648991604736', '2026-07-30 14:42:45', '封面图_10', '<p>测试内容_10</p>', NULL, '视频上传_10');
+
+-- ----------------------------
+-- Table structure for lc_ptztyyzl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_ptztyyzl`;
+CREATE TABLE `lc_ptztyyzl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `startDate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计起始日',
+  `zwDate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计截止日',
+  `qyTotal` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业总数',
+  `stuTotal` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学员总数',
+  `courseTotal` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程总数',
+  `trainTotal` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班数',
+  `examTotal` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考试总数',
+  `certTotal` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书总数',
+  `activeqy` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '活跃企业',
+  `activeJu` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '活跃学员',
+  `newqy` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '新增企业',
+  `newJu` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '新增学员',
+  `courseRate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程完成率',
+  `trainPass` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训通过率',
+  `examPass` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考试及格率',
+  `updateTime` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '数据更新时间',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '整合企业、学员、课程、培训、考试、证书核心指标，生成综合数据看板，直观展示平台整体运行状态。包含核心指标卡（总量与趋势）、关键指标折线图/柱状图组合，支持按时间周期（日/月/季/年）筛选数据，并提供全平台运营报表导出功能。平台管理员可查看，为决策层提供全局数据视图。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_ptztyyzl
+-- ----------------------------
+INSERT INTO `lc_ptztyyzl` VALUES (340795076458450944, '2026年Q2平台运营总览', '第二季度整体培训数据汇总与分析', 337963186227646464, '附件_1', 1, 103, NULL, '2026-07-29 17:57:57', '2026-07-29 17:58:30', '0', '2', '2026-07-29 17:57:57', '2026-07-29 17:57:57', '7626', '7074', '5645', '3060', '6667', '8461', '1964', '6269', '1792', '8426', '6908', '5747', '8992', '2026-07-29 17:57:57');
+INSERT INTO `lc_ptztyyzl` VALUES (340795076487811072, '年度培训数据统计报告', '本年度截至7月底全平台核心指标概览', 337963186231840768, '附件_2', 1, 103, NULL, '2026-07-29 17:57:57', '2026-07-29 17:58:30', '0', '2', '2026-07-29 17:57:57', '2026-07-29 17:57:57', '6476', '2166', '7938', '3096', '392', '9345', '4960', '39', '8445', '8398', '1550', '6051', '722', '2026-07-29 17:57:57');
+INSERT INTO `lc_ptztyyzl` VALUES (340795076517171200, '月度运营简报-2026年7月', '7月份平台活跃度与培训成果关键数据', 337963186227646464, '附件_3', 1, 103, NULL, '2026-07-29 17:57:57', '2026-07-29 17:58:30', '0', '2', '2026-07-29 17:57:57', '2026-07-29 17:57:57', '4082', '4956', '1479', '5944', '5259', '3772', '8154', '2735', '8673', '5550', '2188', '7620', '8251', '2026-07-29 17:57:57');
+INSERT INTO `lc_ptztyyzl` VALUES (340795076546531328, '上半年培训成效综合分析', '1-6月课程完成率、通过率及增长趋势', 337963186231840768, '附件_4', 1, 103, NULL, '2026-07-29 17:57:57', '2026-07-29 17:58:30', '0', '2', '2026-07-29 17:57:57', '2026-07-29 17:57:57', '9083', '9855', '6919', '2139', '5934', '3488', '1370', '2743', '1580', '4657', '2982', '1013', '1844', '2026-07-29 17:57:57');
+INSERT INTO `lc_ptztyyzl` VALUES (340795076575891456, '新入驻企业专项统计', '近30天新增企业及其学员参与情况', 337963186227646464, '附件_5', 1, 103, NULL, '2026-07-29 17:57:57', '2026-07-29 17:58:30', '0', '2', '2026-07-29 17:57:57', '2026-07-29 17:57:57', '7668', '5768', '3698', '2930', '8613', '6473', '7807', '3517', '6165', '1083', '7160', '1232', '9583', '2026-07-29 17:57:57');
+INSERT INTO `lc_ptztyyzl` VALUES (340795076605251584, '证书发放与考试及格率周报', '本周证书总数、考试及格率及环比变化', 337963186231840768, '附件_6', 1, 103, NULL, '2026-07-29 17:57:57', '2026-07-29 17:58:30', '0', '2', '2026-07-29 17:57:57', '2026-07-29 17:57:57', '9486', '1826', '7766', '8601', '1715', '1777', '366', '5577', '1000', '9091', '2014', '5041', '4418', '2026-07-29 17:57:57');
+INSERT INTO `lc_ptztyyzl` VALUES (340795076634611712, '课程资源建设进度总览', '当前课程总数及新增课程分布情况', 337963186227646464, '附件_7', 1, 103, NULL, '2026-07-29 17:57:57', '2026-07-29 17:58:30', '0', '2', '2026-07-29 17:57:57', '2026-07-29 17:57:57', '3517', '5140', '6169', '7641', '7407', '5880', '7319', '733', '6262', '9741', '9901', '5814', '6223', '2026-07-29 17:57:57');
+INSERT INTO `lc_ptztyyzl` VALUES (340795076663971840, '学员学习行为综合统计', '活跃学员占比、学习完成率及参与度分析', 337963186231840768, '附件_8', 1, 103, NULL, '2026-07-29 17:57:57', '2026-07-29 17:58:30', '0', '2', '2026-07-29 17:57:57', '2026-07-29 17:57:57', '3030', '6831', '5609', '4675', '2149', '5631', '7078', '5299', '1343', '7383', '4590', '33', '8523', '2026-07-29 17:57:57');
+INSERT INTO `lc_ptztyyzl` VALUES (340795076697526272, '培训班运营效率评估', '培训班次、学员覆盖及结业率数据', 337963186227646464, '附件_9', 1, 103, NULL, '2026-07-29 17:57:57', '2026-07-29 17:58:30', '0', '2', '2026-07-29 17:57:57', '2026-07-29 17:57:57', '8658', '2306', '5384', '7961', '4568', '263', '3130', '7743', '7060', '4950', '1380', '1646', '4052', '2026-07-29 17:57:57');
+INSERT INTO `lc_ptztyyzl` VALUES (340795076726886400, '平台整体健康度诊断报告', '涵盖活跃度、增长率、及格率等综合指标', 337963186231840768, '附件_10', 1, 103, NULL, '2026-07-29 17:57:57', '2026-07-29 17:58:30', '0', '2', '2026-07-29 17:57:57', '2026-07-29 17:57:57', '2064', '9423', '4100', '5341', '8750', '4470', '2683', '3496', '7286', '8063', '1039', '6652', '9642', '2026-07-29 17:57:57');
+INSERT INTO `lc_ptztyyzl` VALUES (340795311675019264, '验证所有统计字段完整显示', '检查平台整体运营总览模块是否正常展示标题、摘要、类别、附件、统计起始日、统计截止日、企业总数、学员总数、课程总数、培训班数、考试总数、证书总数、活跃企业、活跃学员、新增企业、新增学员、课程完成率、培训通过率、考试及格率、数据更新时间等全部字段', 337963186227646464, '附件_1', 1, 103, NULL, '2026-07-29 17:58:53', '2026-07-29 18:35:53', '0', '2', '2026-07-29 17:58:53', '2026-07-29 17:58:53', '1787', '8678', '1561', '794', '8902', '3027', '7356', '1155', '8848', '4385', '1920', '1518', '453', '2026-07-29 17:58:53');
+INSERT INTO `lc_ptztyyzl` VALUES (340795311708573696, '验证统计起始日与截止日逻辑校验', '设置统计起始日晚于统计截止日，系统应给出提示或自动修正，确保日期范围有效', 337963186231840768, '附件_2', 1, 103, NULL, '2026-07-29 17:58:53', '2026-07-29 18:35:53', '0', '2', '2026-07-29 17:58:53', '2026-07-29 17:58:53', '9538', '5261', '5719', '1451', '2608', '13', '6842', '3708', '8415', '5495', '9697', '686', '4483', '2026-07-29 17:58:53');
+INSERT INTO `lc_ptztyyzl` VALUES (340795311737933824, '验证统计数据与各子模块一致性', '比对运营总览中的企业总数、学员总数、课程总数、培训班数、考试总数、证书总数与对应管理模块的实际记录数，确保数据一致', 337963186227646464, '附件_3', 1, 103, NULL, '2026-07-29 17:58:53', '2026-07-29 18:35:53', '0', '2', '2026-07-29 17:58:53', '2026-07-29 17:58:53', '9402', '7194', '7072', '8618', '307', '4182', '1891', '3257', '5979', '190', '1811', '5541', '1408', '2026-07-29 17:58:53');
+INSERT INTO `lc_ptztyyzl` VALUES (340795311767293952, '验证活跃企业与活跃学员计算逻辑', '检查活跃企业（统计周期内有培训或考试活动的企业）和活跃学员（统计周期内有学习或考试行为的学员）数据是否按规则正确统计', 337963186231840768, '附件_4', 1, 103, NULL, '2026-07-29 17:58:53', '2026-07-29 18:35:53', '0', '2', '2026-07-29 17:58:53', '2026-07-29 17:58:53', '2929', '1584', '7016', '1647', '8072', '9757', '2868', '5066', '6906', '6740', '3539', '4603', '251', '2026-07-29 17:58:53');
+INSERT INTO `lc_ptztyyzl` VALUES (340795311796654080, '验证新增企业与新增学员时间范围过滤', '验证新增企业数和新增学员数是否仅统计统计起始日到截止日期间注册或首次登录的实体，不包含历史数据', 337963186227646464, '附件_5', 1, 103, NULL, '2026-07-29 17:58:54', '2026-07-29 18:35:53', '0', '2', '2026-07-29 17:58:53', '2026-07-29 17:58:53', '4612', '6060', '9349', '8671', '9001', '4786', '9315', '8061', '8967', '4278', '6401', '1982', '7378', '2026-07-29 17:58:53');
+INSERT INTO `lc_ptztyyzl` VALUES (340795311826014208, '验证课程完成率、培训通过率、考试及格率计算公式', '检查课程完成率=已完成课程人次/总选课人次，培训通过率=通过培训班人次/参训总人次，考试及格率=及格人次/参考总人次，确保公式正确且百分比显示合理', 337963186231840768, '附件_6', 1, 103, NULL, '2026-07-29 17:58:54', '2026-07-29 18:35:53', '0', '2', '2026-07-29 17:58:53', '2026-07-29 17:58:53', '7181', '6083', '2501', '7276', '4973', '3749', '5128', '908', '9089', '6159', '8653', '1479', '811', '2026-07-29 17:58:53');
+INSERT INTO `lc_ptztyyzl` VALUES (340795311855374336, '验证附件上传与下载功能', '测试运营总览模块是否支持上传附件（如运营报告），并能够正常下载已上传的附件，附件名称和大小显示正确', 337963186227646464, '附件_7', 1, 103, NULL, '2026-07-29 17:58:54', '2026-07-29 18:35:53', '0', '2', '2026-07-29 17:58:53', '2026-07-29 17:58:53', '3157', '9472', '8190', '9641', '5561', '8448', '7124', '2832', '125', '4202', '6186', '4389', '1913', '2026-07-29 17:58:53');
+INSERT INTO `lc_ptztyyzl` VALUES (340795311884734464, '验证数据更新时间自动刷新机制', '检查数据更新时间是否随统计数据变化自动更新，或手动刷新后时间戳正确变更，且时间格式符合要求', 337963186231840768, '附件_8', 1, 103, NULL, '2026-07-29 17:58:54', '2026-07-29 18:35:53', '0', '2', '2026-07-29 17:58:53', '2026-07-29 17:58:53', '8748', '8649', '4155', '869', '4908', '6236', '8902', '7284', '7873', '4039', '5006', '4893', '1311', '2026-07-29 17:58:53');
+INSERT INTO `lc_ptztyyzl` VALUES (340795311914094592, '验证类别筛选功能', '测试按分类1和分类2筛选运营总览数据，切换分类后统计数字、摘要等信息应随之变化，且筛选条件生效', 337963186227646464, '附件_9', 1, 103, NULL, '2026-07-29 17:58:54', '2026-07-29 18:35:53', '0', '2', '2026-07-29 17:58:53', '2026-07-29 17:58:53', '9767', '8143', '8663', '5200', '248', '8925', '608', '4958', '5245', '1653', '458', '1741', '3584', '2026-07-29 17:58:53');
+INSERT INTO `lc_ptztyyzl` VALUES (340795311943454720, '验证摘要内容与标题关联性及超长文本处理', '检查摘要是否准确概括当前运营概况，且当摘要内容超出显示区域时，系统应有省略或滚动/展开交互，不影响整体布局', 337963186231840768, '附件_10', 1, 103, NULL, '2026-07-29 17:58:54', '2026-07-29 18:35:53', '0', '2', '2026-07-29 17:58:53', '2026-07-29 17:58:53', '7951', '2642', '3333', '6198', '2512', '9295', '5357', '1325', '5755', '4564', '2179', '9092', '2951', '2026-07-29 17:58:53');
+INSERT INTO `lc_ptztyyzl` VALUES (341018705230172160, '验证所有统计字段完整显示', '检查工作门户总览模块是否完整展示标题、摘要、类别、附件、统计起止日、企业总数、学员总数、课程总数、培训班数、考试总数、证书总数、活跃企业、活跃学员、新增企业、新增学员、课程完成率、培训通过率、考试及格率、数据更新时间等全部字段', 337963186227646464, '附件_1', 1, 103, NULL, '2026-07-30 08:46:35', NULL, '0', '0', '2026-07-30 08:46:35', '2026-07-30 08:46:35', '973', '5460', '7406', '7092', '280', '6679', '6560', '6598', '5299', '850', '6103', '402', '5266', '2026-07-30 08:46:35');
+INSERT INTO `lc_ptztyyzl` VALUES (341018705259532288, '验证统计起始日和截止日筛选功能', '分别选择不同的统计起始日和截止日组合，检查企业总数、学员总数、课程总数等统计数据是否随日期区间正确变化', 337963186231840768, '附件_2', 1, 103, NULL, '2026-07-30 08:46:35', NULL, '0', '0', '2026-07-30 08:46:35', '2026-07-30 08:46:35', '450', '9686', '6154', '9417', '8921', '2472', '444', '7468', '1191', '4265', '4720', '2991', '5889', '2026-07-30 08:46:35');
+INSERT INTO `lc_ptztyyzl` VALUES (341018705288892416, '验证附件上传与下载功能', '在总览模块上传附件（如PDF、Excel），检查附件是否成功保存并可正常下载，下载内容与上传一致', 337963186227646464, '附件_3', 1, 103, NULL, '2026-07-30 08:46:35', NULL, '0', '0', '2026-07-30 08:46:35', '2026-07-30 08:46:35', '5073', '634', '604', '8016', '5259', '3340', '6562', '2936', '4548', '5099', '9834', '7875', '2350', '2026-07-30 08:46:35');
+INSERT INTO `lc_ptztyyzl` VALUES (341018705318252544, '验证新增企业和新学员数据准确性', '在统计周期内新增若干企业和学员，检查总览模块的“新增企业”和“新增学员”数字是否与实际新增记录一致', 337963186231840768, '附件_4', 1, 103, NULL, '2026-07-30 08:46:35', NULL, '0', '0', '2026-07-30 08:46:35', '2026-07-30 08:46:35', '5883', '6821', '9674', '9940', '6298', '4754', '5023', '7400', '6647', '2108', '7562', '4936', '2189', '2026-07-30 08:46:35');
+INSERT INTO `lc_ptztyyzl` VALUES (341018705347612672, '验证课程完成率、培训通过率、考试及格率计算逻辑', '模拟完成课程、通过培训、及格考试的学员数据，检查三项百分比是否按公式（完成数/应完成数、通过数/参训数、及格数/参考数）正确计算', 337963186227646464, '附件_5', 1, 103, NULL, '2026-07-30 08:46:35', NULL, '0', '0', '2026-07-30 08:46:35', '2026-07-30 08:46:35', '3775', '7646', '3984', '335', '6059', '8471', '5368', '6274', '2129', '9155', '1998', '4065', '6394', '2026-07-30 08:46:35');
+INSERT INTO `lc_ptztyyzl` VALUES (341018705376972800, '验证活跃企业和活跃学员统计规则', '按平台定义的活跃规则（如最近7天登录或操作），检查活跃企业数和活跃学员数是否准确反映实际活跃行为', 337963186231840768, '附件_6', 1, 103, NULL, '2026-07-30 08:46:35', NULL, '0', '0', '2026-07-30 08:46:35', '2026-07-30 08:46:35', '8842', '9903', '9041', '3111', '8315', '5086', '7858', '4819', '7956', '5415', '6111', '4005', '3805', '2026-07-30 08:46:35');
+INSERT INTO `lc_ptztyyzl` VALUES (341018705402138624, '验证数据更新时间戳的实时性', '在平台进行数据变更操作后，检查“数据更新时间”是否自动刷新为最新时间，且时间与服务器时间一致', 337963186227646464, '附件_7', 1, 103, NULL, '2026-07-30 08:46:35', NULL, '0', '0', '2026-07-30 08:46:35', '2026-07-30 08:46:35', '1037', '6738', '3362', '4226', '3215', '4471', '6639', '4652', '8618', '6731', '1940', '9019', '4056', '2026-07-30 08:46:35');
+INSERT INTO `lc_ptztyyzl` VALUES (341018705431498752, '验证类别筛选功能（分类1和分类2）', '分别选择分类1和分类2，检查总览数据是否按类别过滤显示，不同类别下的统计数据应有区别', 337963186231840768, '附件_8', 1, 103, NULL, '2026-07-30 08:46:35', NULL, '0', '0', '2026-07-30 08:46:35', '2026-07-30 08:46:35', '2208', '5147', '3281', '4566', '4464', '9080', '3069', '6019', '3404', '7251', '6131', '3604', '4016', '2026-07-30 08:46:35');
+INSERT INTO `lc_ptztyyzl` VALUES (341018705460858880, '验证摘要内容的完整性和可读性', '检查摘要字段是否准确概括当前运营状态，包含关键指标亮点或异常提示，格式无截断或乱码', 337963186227646464, '附件_9', 1, 103, NULL, '2026-07-30 08:46:35', NULL, '0', '0', '2026-07-30 08:46:35', '2026-07-30 08:46:35', '9456', '7077', '1204', '820', '4000', '9440', '2345', '5905', '336', '7510', '4370', '9406', '9631', '2026-07-30 08:46:35');
+INSERT INTO `lc_ptztyyzl` VALUES (341018705486024704, '验证空数据或无数据场景下的展示', '在无任何企业、学员、课程等数据的情况下，检查总览模块是否显示为0或“-”，无报错，且摘要给出合理提示', 337963186231840768, '附件_10', 1, 103, NULL, '2026-07-30 08:46:35', NULL, '0', '0', '2026-07-30 08:46:35', '2026-07-30 08:46:35', '4675', '7516', '4455', '7758', '5470', '2196', '9513', '8784', '7102', '6550', '1148', '2736', '8326', '2026-07-30 08:46:35');
+INSERT INTO `lc_ptztyyzl` VALUES (341019241929117696, '验证所有统计字段完整显示', '检查工作门户、企业管理等10个模块的统计字段（企业总数、学员总数等）是否全部正确展示，无缺失', 337963186227646464, '附件_1', 1, 103, NULL, '2026-07-30 08:48:43', NULL, '0', '0', '2026-07-30 08:48:43', '2026-07-30 08:48:43', '556', '1597', '2432', '4669', '9840', '760', '833', '6150', '3019', '8336', '9191', '8631', '9809', '2026-07-30 08:48:43');
+INSERT INTO `lc_ptztyyzl` VALUES (341019241958477824, '统计起始日与截止日逻辑校验', '验证统计起始日早于截止日时数据正常加载；起始日晚于截止日时系统提示错误并阻止查询', 337963186231840768, '附件_2', 1, 103, NULL, '2026-07-30 08:48:43', NULL, '0', '0', '2026-07-30 08:48:43', '2026-07-30 08:48:43', '6032', '2029', '5128', '3312', '5723', '1550', '6475', '5710', '2025', '1359', '8148', '3610', '5644', '2026-07-30 08:48:43');
+INSERT INTO `lc_ptztyyzl` VALUES (341019241992032256, '附件上传与下载功能测试', '测试运营总览模块支持上传附件（如Excel报告），并验证下载附件内容与上传一致', 337963186227646464, '附件_3', 1, 103, NULL, '2026-07-30 08:48:43', NULL, '0', '0', '2026-07-30 08:48:43', '2026-07-30 08:48:43', '1289', '8952', '6548', '4333', '7492', '9617', '2089', '4936', '1231', '8348', '3863', '1441', '8301', '2026-07-30 08:48:43');
+INSERT INTO `lc_ptztyyzl` VALUES (341019242021392384, '活跃企业与活跃学员数据准确性', '对比活跃企业（指定周期内有培训活动的企业）和活跃学员（有学习记录）数量与明细数据是否匹配', 337963186231840768, '附件_4', 1, 103, NULL, '2026-07-30 08:48:43', NULL, '0', '0', '2026-07-30 08:48:43', '2026-07-30 08:48:43', '7648', '9135', '241', '1641', '7114', '8008', '2769', '3946', '3257', '143', '3489', '9137', '2051', '2026-07-30 08:48:43');
+INSERT INTO `lc_ptztyyzl` VALUES (341019242054946816, '新增企业与新增学员趋势验证', '统计起始日至截止日期间新增的企业数和学员数，与系统实际新增记录进行比对，验证数值准确', 337963186227646464, '附件_5', 1, 103, NULL, '2026-07-30 08:48:43', NULL, '0', '0', '2026-07-30 08:48:43', '2026-07-30 08:48:43', '9452', '6582', '7055', '9938', '2257', '3070', '9140', '5007', '4348', '2577', '7266', '9465', '2155', '2026-07-30 08:48:43');
+INSERT INTO `lc_ptztyyzl` VALUES (341019242084306944, '课程完成率、培训通过率、考试及格率计算逻辑', '验证完成率=完成课程数/总课程数，通过率=通过培训人数/参训人数，及格率=及格考试数/总考试数，结果百分比正确', 337963186231840768, '附件_6', 1, 103, NULL, '2026-07-30 08:48:43', NULL, '0', '0', '2026-07-30 08:48:43', '2026-07-30 08:48:43', '4390', '6816', '1138', '7263', '1902', '8458', '7879', '1848', '3985', '8518', '7849', '6832', '1492', '2026-07-30 08:48:43');
+INSERT INTO `lc_ptztyyzl` VALUES (341019242113667072, '数据更新时间字段动态刷新', '检查数据更新时间是否随统计条件变更或数据变动而自动更新，格式为年月日时分秒', 337963186227646464, '附件_7', 1, 103, NULL, '2026-07-30 08:48:43', NULL, '0', '0', '2026-07-30 08:48:43', '2026-07-30 08:48:43', '257', '6653', '8677', '7476', '9208', '6364', '4382', '4594', '579', '8871', '7998', '4058', '8507', '2026-07-30 08:48:43');
+INSERT INTO `lc_ptztyyzl` VALUES (341019242147221504, '类别筛选功能（分类1/分类2）', '分别选择分类1和分类2，验证总览数据仅显示对应类别的统计结果，切换时数据联动刷新', 337963186227646464, '附件_8', 1, 103, NULL, '2026-07-30 08:48:43', NULL, '0', '0', '2026-07-30 08:48:43', '2026-07-30 08:48:43', '2556', '3462', '2145', '2444', '2781', '1333', '6714', '2374', '131', '1099', '9638', '9134', '2191', '2026-07-30 08:48:43');
+INSERT INTO `lc_ptztyyzl` VALUES (341019242176581632, '摘要信息完整性与可读性', '检查摘要字段是否包含统计周期、关键指标概览及环比变化说明，内容简洁无截断', 337963186231840768, '附件_9', 1, 103, NULL, '2026-07-30 08:48:43', NULL, '0', '0', '2026-07-30 08:48:43', '2026-07-30 08:48:43', '6939', '4086', '6833', '72', '6335', '5342', '8136', '6822', '1381', '4871', '7094', '3818', '9414', '2026-07-30 08:48:43');
+INSERT INTO `lc_ptztyyzl` VALUES (341019242210136064, '空数据或零值场景处理', '在无任何企业、学员、课程等数据时，所有数值字段显示为0或‘-’，图表友好提示，不报错', 337963186227646464, '附件_10', 1, 103, NULL, '2026-07-30 08:48:43', NULL, '0', '0', '2026-07-30 08:48:43', '2026-07-30 08:48:43', '3809', '4367', '2920', '7735', '980', '5395', '1858', '3001', '2801', '264', '5106', '5276', '4122', '2026-07-30 08:48:43');
+INSERT INTO `lc_ptztyyzl` VALUES (341022408695746560, '验证所有统计字段完整显示', '检查工作门户、企业管理等10个模块的统计字段（企业总数、学员总数等）是否全部正确展示，无缺失', 337963186227646464, '附件_1', 1, 103, NULL, '2026-07-30 09:01:18', NULL, '0', '0', '2026-07-30 09:01:18', '2026-07-30 09:01:18', '9858', '1573', '6428', '8450', '2860', '5289', '7704', '8364', '2016', '6266', '4713', '907', '9724', '2026-07-30 09:01:18');
+INSERT INTO `lc_ptztyyzl` VALUES (341022408725106688, '统计起始日与截止日逻辑校验', '验证统计起始日早于截止日时数据正常加载；起始日晚于截止日时系统提示错误并阻止查询', 337963186231840768, '附件_2', 1, 103, NULL, '2026-07-30 09:01:18', NULL, '0', '0', '2026-07-30 09:01:18', '2026-07-30 09:01:18', '6969', '4384', '7744', '4307', '8419', '9230', '1056', '146', '5266', '9430', '8782', '4593', '8591', '2026-07-30 09:01:18');
+INSERT INTO `lc_ptztyyzl` VALUES (341022408800604160, '附件上传与下载功能测试', '测试运营总览模块支持上传附件（如Excel报告），并验证下载附件内容与上传一致', 337963186227646464, '附件_3', 1, 103, NULL, '2026-07-30 09:01:18', NULL, '0', '0', '2026-07-30 09:01:18', '2026-07-30 09:01:18', '4113', '6646', '4489', '4934', '5599', '4999', '1628', '914', '4996', '5688', '8277', '5927', '6407', '2026-07-30 09:01:18');
+INSERT INTO `lc_ptztyyzl` VALUES (341022408829964288, '活跃企业与活跃学员数据准确性', '对比活跃企业（指定周期内有培训活动的企业）和活跃学员（有学习记录）数量与明细数据是否匹配', 337963186231840768, '附件_4', 1, 103, NULL, '2026-07-30 09:01:18', NULL, '0', '0', '2026-07-30 09:01:18', '2026-07-30 09:01:18', '9211', '7581', '8942', '5506', '9806', '5127', '2155', '6966', '238', '3625', '2346', '2255', '3478', '2026-07-30 09:01:18');
+INSERT INTO `lc_ptztyyzl` VALUES (341022408859324416, '新增企业与新增学员趋势验证', '统计起始日至截止日期间新增的企业数和学员数，与系统实际新增记录进行比对，验证数值准确', 337963186227646464, '附件_5', 1, 103, NULL, '2026-07-30 09:01:18', NULL, '0', '0', '2026-07-30 09:01:18', '2026-07-30 09:01:18', '5495', '744', '9312', '6822', '1198', '4526', '3850', '8847', '5545', '8280', '7182', '9034', '9012', '2026-07-30 09:01:18');
+INSERT INTO `lc_ptztyyzl` VALUES (341022408884490240, '课程完成率、培训通过率、考试及格率计算逻辑', '验证完成率=完成课程数/总课程数，通过率=通过培训人数/参训人数，及格率=及格考试数/总考试数，结果百分比正确', 337963186231840768, '附件_6', 1, 103, NULL, '2026-07-30 09:01:18', NULL, '0', '0', '2026-07-30 09:01:18', '2026-07-30 09:01:18', '5476', '2269', '6328', '5163', '6358', '3447', '772', '7693', '8824', '8184', '5589', '6803', '207', '2026-07-30 09:01:18');
+INSERT INTO `lc_ptztyyzl` VALUES (341022408913850368, '数据更新时间字段动态刷新', '检查数据更新时间是否随统计条件变更或数据变动而自动更新，格式为年月日时分秒', 337963186227646464, '附件_7', 1, 103, NULL, '2026-07-30 09:01:18', NULL, '0', '0', '2026-07-30 09:01:18', '2026-07-30 09:01:18', '108', '7344', '2471', '5513', '1867', '954', '3378', '6674', '821', '3386', '4102', '1237', '1994', '2026-07-30 09:01:18');
+INSERT INTO `lc_ptztyyzl` VALUES (341022408943210496, '类别筛选功能（分类1/分类2）', '分别选择分类1和分类2，验证总览数据仅显示对应类别的统计结果，切换时数据联动刷新', 337963186227646464, '附件_8', 1, 103, NULL, '2026-07-30 09:01:18', NULL, '0', '0', '2026-07-30 09:01:18', '2026-07-30 09:01:18', '4253', '7637', '8767', '4630', '8083', '2572', '1440', '7256', '935', '5232', '8939', '5326', '8957', '2026-07-30 09:01:18');
+INSERT INTO `lc_ptztyyzl` VALUES (341022408968376320, '摘要信息完整性与可读性', '检查摘要字段是否包含统计周期、关键指标概览及环比变化说明，内容简洁无截断', 337963186231840768, '附件_9', 1, 103, NULL, '2026-07-30 09:01:18', NULL, '0', '0', '2026-07-30 09:01:18', '2026-07-30 09:01:18', '1091', '5821', '6415', '1315', '2675', '7066', '8676', '1498', '6320', '243', '9524', '7166', '1895', '2026-07-30 09:01:18');
+INSERT INTO `lc_ptztyyzl` VALUES (341022408997736448, '空数据或零值场景处理', '在无任何企业、学员、课程等数据时，所有数值字段显示为0或‘-’，图表友好提示，不报错', 337963186227646464, '附件_10', 1, 103, NULL, '2026-07-30 09:01:18', NULL, '0', '0', '2026-07-30 09:01:18', '2026-07-30 09:01:18', '7731', '6682', '3888', '6031', '2633', '8725', '5813', '4143', '9696', '4268', '4983', '3275', '425', '2026-07-30 09:01:18');
+INSERT INTO `lc_ptztyyzl` VALUES (341022527683956736, '验证所有统计字段完整显示', '检查工作门户、企业管理等10个模块的统计字段（企业总数、学员总数等）是否全部正确展示，无缺失', 337963186227646464, '附件_1', 1, 103, NULL, '2026-07-30 09:01:46', NULL, '0', '0', '2026-07-30 09:01:46', '2026-07-30 09:01:46', '8092', '252', '6697', '4493', '381', '540', '3457', '3946', '9102', '4047', '9965', '3591', '7514', '2026-07-30 09:01:46');
+INSERT INTO `lc_ptztyyzl` VALUES (341022527713316864, '统计起始日与截止日逻辑校验', '验证统计起始日早于截止日时数据正常加载；起始日晚于截止日时系统提示错误并阻止查询', 337963186231840768, '附件_2', 1, 103, NULL, '2026-07-30 09:01:46', NULL, '0', '0', '2026-07-30 09:01:46', '2026-07-30 09:01:46', '424', '6518', '205', '1430', '8120', '7205', '6554', '6638', '2197', '2927', '8573', '321', '3321', '2026-07-30 09:01:46');
+INSERT INTO `lc_ptztyyzl` VALUES (341022527742676992, '附件上传与下载功能测试', '测试运营总览模块支持上传附件（如Excel报告），并验证下载附件内容与上传一致', 337963186227646464, '附件_3', 1, 103, NULL, '2026-07-30 09:01:46', NULL, '0', '0', '2026-07-30 09:01:46', '2026-07-30 09:01:46', '7019', '2368', '1666', '9290', '9509', '7026', '6016', '3297', '538', '1153', '783', '5065', '7427', '2026-07-30 09:01:46');
+INSERT INTO `lc_ptztyyzl` VALUES (341022527772037120, '活跃企业与活跃学员数据准确性', '对比活跃企业（指定周期内有培训活动的企业）和活跃学员（有学习记录）数量与明细数据是否匹配', 337963186231840768, '附件_4', 1, 103, NULL, '2026-07-30 09:01:46', NULL, '0', '0', '2026-07-30 09:01:46', '2026-07-30 09:01:46', '833', '3173', '5319', '463', '8987', '1137', '5008', '8777', '5061', '1029', '7915', '8553', '5194', '2026-07-30 09:01:46');
+INSERT INTO `lc_ptztyyzl` VALUES (341022527801397248, '新增企业与新增学员趋势验证', '统计起始日至截止日期间新增的企业数和学员数，与系统实际新增记录进行比对，验证数值准确', 337963186227646464, '附件_5', 1, 103, NULL, '2026-07-30 09:01:46', NULL, '0', '0', '2026-07-30 09:01:46', '2026-07-30 09:01:46', '4356', '995', '3366', '230', '5270', '937', '3465', '6255', '9065', '9733', '2029', '8115', '6978', '2026-07-30 09:01:46');
+INSERT INTO `lc_ptztyyzl` VALUES (341022527830757376, '课程完成率、培训通过率、考试及格率计算逻辑', '验证完成率=完成课程数/总课程数，通过率=通过培训人数/参训人数，及格率=及格考试数/总考试数，结果百分比正确', 337963186231840768, '附件_6', 1, 103, NULL, '2026-07-30 09:01:46', NULL, '0', '0', '2026-07-30 09:01:46', '2026-07-30 09:01:46', '9094', '4770', '1931', '977', '7278', '2288', '6313', '2946', '5219', '9481', '6595', '1376', '5971', '2026-07-30 09:01:46');
+INSERT INTO `lc_ptztyyzl` VALUES (341022527855923200, '数据更新时间字段动态刷新', '检查数据更新时间是否随统计条件变更或数据变动而自动更新，格式为年月日时分秒', 337963186227646464, '附件_7', 1, 103, NULL, '2026-07-30 09:01:46', NULL, '0', '0', '2026-07-30 09:01:46', '2026-07-30 09:01:46', '8808', '3179', '4548', '6519', '3541', '1754', '2539', '6674', '4618', '2745', '3253', '1511', '32', '2026-07-30 09:01:46');
+INSERT INTO `lc_ptztyyzl` VALUES (341022527885283328, '类别筛选功能（分类1/分类2）', '分别选择分类1和分类2，验证总览数据仅显示对应类别的统计结果，切换时数据联动刷新', 337963186227646464, '附件_8', 1, 103, NULL, '2026-07-30 09:01:46', NULL, '0', '0', '2026-07-30 09:01:46', '2026-07-30 09:01:46', '9452', '2202', '3061', '514', '6331', '3975', '5920', '1331', '1934', '678', '1820', '4364', '7269', '2026-07-30 09:01:46');
+INSERT INTO `lc_ptztyyzl` VALUES (341022527914643456, '摘要信息完整性与可读性', '检查摘要字段是否包含统计周期、关键指标概览及环比变化说明，内容简洁无截断', 337963186231840768, '附件_9', 1, 103, NULL, '2026-07-30 09:01:46', NULL, '0', '0', '2026-07-30 09:01:46', '2026-07-30 09:01:46', '4556', '7720', '5981', '8689', '8283', '4181', '9877', '1619', '2584', '6962', '5149', '1038', '4999', '2026-07-30 09:01:46');
+INSERT INTO `lc_ptztyyzl` VALUES (341022527944003584, '空数据或零值场景处理', '在无任何企业、学员、课程等数据时，所有数值字段显示为0或‘-’，图表友好提示，不报错', 337963186227646464, '附件_10', 1, 103, NULL, '2026-07-30 09:01:46', NULL, '0', '0', '2026-07-30 09:01:46', '2026-07-30 09:01:46', '8278', '4974', '9291', '1074', '9736', '4579', '4202', '8889', '3438', '7161', '7871', '6835', '5745', '2026-07-30 09:01:46');
+INSERT INTO `lc_ptztyyzl` VALUES (341047141294280704, '互动交流数据纳入总览统计', '验证互动交流模块的活跃数据（如发帖、回帖、点赞）是否影响活跃企业/学员计数，并正确反映在总览中', 337963186227646464, '附件_1', 1, 103, NULL, '2026-07-30 10:39:34', NULL, '0', '0', '2026-07-30 10:39:34', '2026-07-30 10:39:34', '9819', '597', '8740', '7', '813', '5', '4294', '3821', '2441', '5517', '4014', '2696', '6926', '2026-07-30 10:39:34');
+INSERT INTO `lc_ptztyyzl` VALUES (341047141344612352, '多维度统计起始截止日联动查询', '分别设置不同起止日期，验证企业总数、学员总数等所有数值字段均按时间段重新计算，且摘要同步更新周期描述', 337963186231840768, '附件_2', 1, 103, NULL, '2026-07-30 10:39:34', NULL, '0', '0', '2026-07-30 10:39:34', '2026-07-30 10:39:34', '4942', '7732', '152', '4363', '6174', '4540', '5225', '5610', '7808', '4410', '8198', '4326', '8591', '2026-07-30 10:39:34');
+INSERT INTO `lc_ptztyyzl` VALUES (341047141373972480, '证书总数与考试及格率关联校验', '核对证书总数是否等于考试及格人次（或按规则映射），验证考试及格率变化时证书总数随之合理变动', 337963186227646464, '附件_3', 1, 103, NULL, '2026-07-30 10:39:34', NULL, '0', '0', '2026-07-30 10:39:34', '2026-07-30 10:39:34', '4834', '2184', '6106', '3413', '7644', '4604', '9495', '56', '1409', '2946', '6033', '2659', '9796', '2026-07-30 10:39:34');
+INSERT INTO `lc_ptztyyzl` VALUES (341047141407526912, '工作门户快捷入口跳转准确性', '点击总览中企业总数、课程总数等数值，验证能否正确跳转至对应管理模块的列表页并带筛选条件', 337963186231840768, '附件_4', 1, 103, NULL, '2026-07-30 10:39:34', NULL, '0', '0', '2026-07-30 10:39:34', '2026-07-30 10:39:34', '7617', '5511', '7122', '7600', '6825', '3949', '8470', '8745', '320', '3751', '1129', '2161', '2862', '2026-07-30 10:39:34');
+INSERT INTO `lc_ptztyyzl` VALUES (341047141441081344, '统计分析模块与总览数据一致性', '将总览中的汇总数据与统计分析模块独立生成的报告进行对比，确保企业、学员、课程等核心指标一致', 337963186227646464, '附件_5', 1, 103, NULL, '2026-07-30 10:39:34', NULL, '0', '0', '2026-07-30 10:39:34', '2026-07-30 10:39:34', '1509', '7004', '9003', '9636', '3638', '5884', '7444', '791', '9914', '5796', '594', '2123', '1432', '2026-07-30 10:39:34');
+INSERT INTO `lc_ptztyyzl` VALUES (341047141474635776, '附件上传多格式支持及预览', '测试上传PDF、Excel、Word等常见格式附件，验证文件存储成功且支持在线预览或下载', 337963186231840768, '附件_6', 1, 103, NULL, '2026-07-30 10:39:34', NULL, '0', '0', '2026-07-30 10:39:34', '2026-07-30 10:39:34', '731', '396', '8362', '984', '5358', '3396', '420', '6590', '7752', '7181', '9872', '275', '7229', '2026-07-30 10:39:34');
+INSERT INTO `lc_ptztyyzl` VALUES (341047141503995904, '培训班数与课程完成率联动影响', '新增或删除培训班，验证培训班数更新后课程完成率（完成课程/总课程）是否因关联课程变化而正确重算', 337963186227646464, '附件_7', 1, 103, NULL, '2026-07-30 10:39:34', NULL, '0', '0', '2026-07-30 10:39:34', '2026-07-30 10:39:34', '9549', '2176', '7362', '7462', '9216', '7746', '5164', '2887', '6662', '5571', '5065', '5885', '5290', '2026-07-30 10:39:34');
+INSERT INTO `lc_ptztyyzl` VALUES (341047141537550336, '类别筛选（分类1/分类2）后附件与摘要更新', '切换类别时，验证摘要内容、附件列表是否同步过滤为对应类别的数据，且不残留其他类别信息', 337963186231840768, '附件_8', 1, 103, NULL, '2026-07-30 10:39:34', NULL, '0', '0', '2026-07-30 10:39:34', '2026-07-30 10:39:34', '3887', '5836', '6035', '2720', '2915', '9073', '5587', '5803', '8644', '4405', '8857', '8904', '3208', '2026-07-30 10:39:34');
+INSERT INTO `lc_ptztyyzl` VALUES (341047141566910464, '活跃学员与新增学员去重逻辑验证', '同一学员在统计周期内多次学习，验证活跃学员计为1人，新增学员仅统计首次注册，二者数据无重复计算', 337963186227646464, '附件_9', 1, 103, NULL, '2026-07-30 10:39:34', NULL, '0', '0', '2026-07-30 10:39:34', '2026-07-30 10:39:34', '5026', '8835', '3130', '9313', '2134', '5141', '7635', '6362', '4607', '8058', '6043', '1146', '6533', '2026-07-30 10:39:34');
+INSERT INTO `lc_ptztyyzl` VALUES (341047141600464896, '数据更新时间精确到秒且时区正确', '修改系统时间或手动触发数据刷新后，检查数据更新时间字段是否显示当前服务器时间，精确到秒，且时区与系统设置一致', 337963186231840768, '附件_10', 1, 103, NULL, '2026-07-30 10:39:34', NULL, '0', '0', '2026-07-30 10:39:34', '2026-07-30 10:39:34', '2484', '5392', '566', '3763', '6948', '715', '3779', '8052', '5973', '8730', '9705', '1190', '6803', '2026-07-30 10:39:34');
+
+-- ----------------------------
+-- Table structure for lc_pxbfp
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_pxbfp`;
+CREATE TABLE `lc_pxbfp`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `course_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程名称',
+  `course_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程ID',
+  `student_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学员ID',
+  `batch_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配批次ID',
+  `class_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班ID',
+  `assign_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配时间',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_pxbfp
+-- ----------------------------
+INSERT INTO `lc_pxbfp` VALUES (341102013179891712, '分配批次名称_1', '备注说明_1', 1681, '附件_1', 1, 103, NULL, '2026-07-30 14:17:37', NULL, '0', '0', '课程名称_1', '课程ID_1', '学员ID_1', '分配批次ID_1', '培训班ID_1', '分配时间_1');
+INSERT INTO `lc_pxbfp` VALUES (341102013205057536, '分配批次名称_2', '备注说明_2', 1240, '附件_2', 1, 103, NULL, '2026-07-30 14:17:37', NULL, '0', '0', '课程名称_2', '课程ID_2', '学员ID_2', '分配批次ID_2', '培训班ID_2', '分配时间_2');
+INSERT INTO `lc_pxbfp` VALUES (341102013234417664, '分配批次名称_3', '备注说明_3', 6574, '附件_3', 1, 103, NULL, '2026-07-30 14:17:37', NULL, '0', '0', '课程名称_3', '课程ID_3', '学员ID_3', '分配批次ID_3', '培训班ID_3', '分配时间_3');
+INSERT INTO `lc_pxbfp` VALUES (341102013272166400, '分配批次名称_4', '备注说明_4', 417, '附件_4', 1, 103, NULL, '2026-07-30 14:17:37', NULL, '0', '0', '课程名称_4', '课程ID_4', '学员ID_4', '分配批次ID_4', '培训班ID_4', '分配时间_4');
+INSERT INTO `lc_pxbfp` VALUES (341102013301526528, '分配批次名称_5', '备注说明_5', 7447, '附件_5', 1, 103, NULL, '2026-07-30 14:17:37', NULL, '0', '0', '课程名称_5', '课程ID_5', '学员ID_5', '分配批次ID_5', '培训班ID_5', '分配时间_5');
+INSERT INTO `lc_pxbfp` VALUES (341102013330886656, '分配批次名称_6', '备注说明_6', 315, '附件_6', 1, 103, NULL, '2026-07-30 14:17:37', NULL, '0', '0', '课程名称_6', '课程ID_6', '学员ID_6', '分配批次ID_6', '培训班ID_6', '分配时间_6');
+INSERT INTO `lc_pxbfp` VALUES (341102013356052480, '分配批次名称_7', '备注说明_7', 7255, '附件_7', 1, 103, NULL, '2026-07-30 14:17:37', NULL, '0', '0', '课程名称_7', '课程ID_7', '学员ID_7', '分配批次ID_7', '培训班ID_7', '分配时间_7');
+INSERT INTO `lc_pxbfp` VALUES (341102013381218304, '分配批次名称_8', '备注说明_8', 3934, '附件_8', 1, 103, NULL, '2026-07-30 14:17:37', NULL, '0', '0', '课程名称_8', '课程ID_8', '学员ID_8', '分配批次ID_8', '培训班ID_8', '分配时间_8');
+INSERT INTO `lc_pxbfp` VALUES (341102013410578432, '分配批次名称_9', '备注说明_9', 2809, '附件_9', 1, 103, NULL, '2026-07-30 14:17:37', NULL, '0', '0', '课程名称_9', '课程ID_9', '学员ID_9', '分配批次ID_9', '培训班ID_9', '分配时间_9');
+INSERT INTO `lc_pxbfp` VALUES (341102013435744256, '分配批次名称_10', '备注说明_10', 8856, '附件_10', 1, 103, NULL, '2026-07-30 14:17:37', NULL, '0', '0', '课程名称_10', '课程ID_10', '学员ID_10', '分配批次ID_10', '培训班ID_10', '分配时间_10');
+
+-- ----------------------------
+-- Table structure for lc_pxbfppc
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_pxbfppc`;
+CREATE TABLE `lc_pxbfppc`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `batch_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批次编号',
+  `start_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '开始日期',
+  `zw_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结束日期',
+  `zdrs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '最大人数',
+  `dqrs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '当前人数',
+  `assign_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配方式',
+  `workshop` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '车间',
+  `team` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '班组',
+  `entry_start` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '入职起始',
+  `entry_end` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '入职截止',
+  `is_active` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '启用状态',
+  `sort_order` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '排序',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_pxbfppc
+-- ----------------------------
+INSERT INTO `lc_pxbfppc` VALUES (341101671704825856, '验证批次编号必填性', '不填写批次编号，其他字段正常填写，保存时系统提示\'批次编号不能为空\'', 337961432677224448, '附件_1', 1, 103, NULL, '2026-07-30 14:16:15', NULL, '0', '0', '', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '4450', '5706', '337967930618810368', '一车间', '', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '0', '4792', '');
+INSERT INTO `lc_pxbfppc` VALUES (341101671734185984, '验证分配方式为按车间时车间必填', '分配方式选择\'按车间\'，不选择车间，保存时系统提示\'请选择车间\'', 337961432685613056, '附件_2', 1, 103, NULL, '2026-07-30 14:16:15', NULL, '0', '0', 'BATCH2026001', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '304', '3739', '337967930618810368', '', '', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '1', '6028', '测试按车间必填');
+INSERT INTO `lc_pxbfppc` VALUES (341101671763546112, '验证分配方式为按班组时班组必填', '分配方式选择\'按班组\'，不选择班组，保存时系统提示\'请选择班组\'', 337961432677224448, '附件_3', 1, 103, NULL, '2026-07-30 14:16:15', NULL, '0', '0', 'BATCH2026002', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '4022', '8153', '337967930627198976', '二车间', '', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '1', '7067', '测试按班组必填');
+INSERT INTO `lc_pxbfppc` VALUES (341101671792906240, '验证分配方式为按入职时间时入职起止必填', '分配方式选择\'按入职时间\'，入职起始和入职截止为空，保存时系统提示\'请填写入职时间范围\'', 337961432685613056, '附件_4', 1, 103, NULL, '2026-07-30 14:16:15', NULL, '0', '0', 'BATCH2026003', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '7592', '8146', '337967930635587584', '', '', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '1', '6993', '测试入职时间必填');
+INSERT INTO `lc_pxbfppc` VALUES (341101671822266368, '验证开始日期不能晚于结束日期', '开始日期填入2026-08-01，结束日期填入2026-07-30，保存时系统提示\'开始日期不能晚于结束日期\'', 337961432677224448, '附件_5', 1, 103, NULL, '2026-07-30 14:16:15', NULL, '0', '0', 'BATCH2026004', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '3157', '5519', '337967930643976192', '', '', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '1', '9750', '日期逻辑校验');
+INSERT INTO `lc_pxbfppc` VALUES (341101671847432192, '验证当前人数不能超过最大人数', '最大人数设为10，当前人数手动填入15，保存时系统提示\'当前人数不能超过最大人数\'', 337961432685613056, '附件_6', 1, 103, NULL, '2026-07-30 14:16:15', NULL, '0', '0', 'BATCH2026005', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '8201', '8766', '337967930618810368', '三车间', '', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '0', '9531', '人数上限校验');
+INSERT INTO `lc_pxbfppc` VALUES (341101671876792320, '验证附件上传功能', '在附件字段上传一个PDF文件（大小2MB），保存后查看附件是否成功显示并可下载', 337961432677224448, '附件_7', 1, 103, NULL, '2026-07-30 14:16:15', NULL, '0', '0', 'BATCH2026006', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '1120', '4401', '337967930627198976', '四车间', '甲班', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '1', '7620', '测试附件上传');
+INSERT INTO `lc_pxbfppc` VALUES (341101671906152448, '验证启用状态默认值及切换', '新增批次时不修改启用状态，保存后默认为\'启用\'；再编辑将其改为\'禁用\'，保存后列表状态更新为禁用', 337961432685613056, '附件_8', 1, 103, NULL, '2026-07-30 14:16:15', NULL, '0', '0', 'BATCH2026007', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '8694', '4163', '337967930635587584', '', '', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '0', '5164', '测试状态默认和切换');
+INSERT INTO `lc_pxbfppc` VALUES (341101671931318272, '验证排序字段数值有效性', '排序字段输入负数（-1），保存时系统提示\'排序必须为正整数\'或自动取整', 337961432677224448, '附件_9', 1, 103, NULL, '2026-07-30 14:16:15', NULL, '0', '0', 'BATCH2026008', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '6026', '402', '337967930643976192', '', '', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '1', '970', '排序字段校验');
+INSERT INTO `lc_pxbfppc` VALUES (341101671956484096, '验证备注字段长度限制', '备注字段输入500个字符（超长），保存时系统提示\'备注不能超过200个字符\'（假设限制）', 337961432685613056, '附件_10', 1, 103, NULL, '2026-07-30 14:16:15', NULL, '0', '0', 'BATCH2026009', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '9681', '7934', '337967930618810368', '五车间', '', '2026-07-30 14:16:15', '2026-07-30 14:16:15', '1', '3775', '备注超长校验');
+
+-- ----------------------------
+-- Table structure for lc_pxbsq
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_pxbsq`;
+CREATE TABLE `lc_pxbsq`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `approvalState` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '审核状态',
+  `applyE欢` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '申请说明',
+  `relatePxbxx` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '关联培训班',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_pxbsq
+-- ----------------------------
+INSERT INTO `lc_pxbsq` VALUES (341102564089139200, '2026年下半年领导力培训申请', '申请为中层管理者开设领导力专项培训，提升团队管理能力', 337961484900503552, '附件_1', 1, 103, NULL, '2026-07-30 14:19:48', NULL, '0', '0', '337967973488791552', '申请为中层管理者开设领导力专项培训，提升团队管理能力', NULL);
+INSERT INTO `lc_pxbsq` VALUES (341102564126887936, '新员工入职培训申请（第三期）', '针对7月新入职员工，需安排企业文化与制度培训', 337961484908892160, '附件_2', 1, 103, NULL, '2026-07-30 14:19:48', NULL, '0', '0', '337967973497180160', '针对7月新入职员工，需安排企业文化与制度培训', NULL);
+INSERT INTO `lc_pxbsq` VALUES (341102564160442368, '销售团队大客户攻坚培训申请', '为销售部申请顾问式销售进阶课程，提升成单率', 337961484900503552, '附件_3', 1, 103, NULL, '2026-07-30 14:19:48', NULL, '0', '0', '337967973505568768', '为销售部申请顾问式销售进阶课程，提升成单率', NULL);
+INSERT INTO `lc_pxbsq` VALUES (341102564198191104, '安全生产持证复审培训申请', '涉及高危岗位员工证书复审，需在8月底前完成', 337961484908892160, '附件_4', 1, 103, NULL, '2026-07-30 14:19:48', NULL, '0', '0', '337967973488791552', '涉及高危岗位员工证书复审，需在8月底前完成', NULL);
+INSERT INTO `lc_pxbsq` VALUES (341102564231745536, '全员数字化办公技能提升申请', '申请开展Excel高级函数与PPT美化专项培训', 337961484900503552, '附件_5', 1, 103, NULL, '2026-07-30 14:19:48', NULL, '0', '0', '337967973497180160', '申请开展Excel高级函数与PPT美化专项培训', NULL);
+INSERT INTO `lc_pxbsq` VALUES (341102564265299968, '项目经理实战演练培训申请', '以公司实际项目为案例，申请敏捷管理实战课程', 337961484908892160, '附件_6', 1, 103, NULL, '2026-07-30 14:19:48', NULL, '0', '0', '337967973505568768', '以公司实际项目为案例，申请敏捷管理实战课程', NULL);
+INSERT INTO `lc_pxbsq` VALUES (341102564298854400, '客服中心服务礼仪专项申请', '针对一线客服人员，申请沟通技巧与投诉处理培训', 337961484900503552, '附件_7', 1, 103, NULL, '2026-07-30 14:19:48', NULL, '0', '0', '337967973488791552', '针对一线客服人员，申请沟通技巧与投诉处理培训', NULL);
+INSERT INTO `lc_pxbsq` VALUES (341102564332408832, '财务报销制度与合规培训申请', '面向各部门报销专员，申请最新财务政策解读课程', 337961484908892160, '附件_8', 1, 103, NULL, '2026-07-30 14:19:48', NULL, '0', '0', '337967973497180160', '面向各部门报销专员，申请最新财务政策解读课程', NULL);
+INSERT INTO `lc_pxbsq` VALUES (341102564365963264, '跨部门协作与冲突管理申请', '申请团队建设与冲突解决工作坊，含情景模拟环节', 337961484900503552, '附件_9', 1, 103, NULL, '2026-07-30 14:19:48', NULL, '0', '0', '337967973505568768', '申请团队建设与冲突解决工作坊，含情景模拟环节', NULL);
+INSERT INTO `lc_pxbsq` VALUES (341102564399517696, '储备干部职业素养培训申请', '为高潜员工申请时间管理、职业规划与表达力课程', 337961484908892160, '附件_10', 1, 103, NULL, '2026-07-30 14:19:48', NULL, '0', '0', '337967973488791552', '为高潜员工申请时间管理、职业规划与表达力课程', NULL);
+
+-- ----------------------------
+-- Table structure for lc_pxbxx
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_pxbxx`;
+CREATE TABLE `lc_pxbxx`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `pxxx` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训形式',
+  `pxzt` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训主题',
+  `pxqsj` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训起止时间',
+  `pxmb` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训目标',
+  `jyo` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结业标准',
+  `k}w` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '开放范围',
+  `qy` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '启用',
+  `pxmh` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班编号',
+  `relateZssj` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结业证书',
+  `relateKcxx` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程管理',
+  `relateKcgl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结业考试',
+  `relatePxbfppc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班分配',
+  `relatePxbxxjd` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班学习进度',
+  `relatePxbxxtj` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班学习统计',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_pxbxx
+-- ----------------------------
+INSERT INTO `lc_pxbxx` VALUES (341101506721878016, '培训主题必填校验', '培训主题为空时提交，系统提示“培训主题不能为空”', 337957306258034688, '附件_1', 1, 103, NULL, '2026-07-30 14:15:36', NULL, '0', '0', '337967636832980992', '', '培训起止时间_1', '提升团队管理能力', '完成课后测验且成绩≥80分', '337967638208712704', '1', 'TRAIN-2026-001', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_pxbxx` VALUES (341101506797375488, '培训形式数据字典显示校验', '培训形式下拉列表正确显示“集中面授、线上直播、混合式、其他”四个选项，且选中值可保存', 337957306266423296, '附件_2', 1, 103, NULL, '2026-07-30 14:15:36', NULL, '0', '0', '337967636845563904', '数字化转型培训', '培训起止时间_2', '掌握数字化工具应用', '提交数字化转型方案报告', '337967638221295616', '0', 'TRAIN-2026-002', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_pxbxx` VALUES (341101506872872960, '培训起止时间逻辑校验', '培训开始时间晚于结束时间时，系统提示“开始时间不能晚于结束时间”', 337957306258034688, '附件_3', 1, 103, NULL, '2026-07-30 14:15:36', NULL, '0', '0', '337967636841369600', '线上销售技巧培训', '培训起止时间_3', '提升线上销售转化率', '完成销售案例模拟考核', '337967638229684224', '1', 'TRAIN-2026-003', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_pxbxx` VALUES (341101506952564736, '培训目标字数限制校验', '培训目标超过500字符时提交，系统提示“培训目标不能超过500个字符”', 337957306266423296, '附件_4', 1, 103, NULL, '2026-07-30 14:15:36', NULL, '0', '0', '337967636832980992', '安全生产培训', '培训起止时间_4', '培训目标超长测试内容，旨在验证系统对培训目标字段的长度限制是否生效，确保超过500字符时系统能够正确拦截并给出明确提示信息，防止过长的培训目标影响页面展示和数据处理效率', '通过安全知识考核', '337967638208712704', '0', 'TRAIN-2026-004', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_pxbxx` VALUES (341101507028062208, '结业标准必填校验', '结业标准为空时提交，系统提示“请填写结业标准”', 337957306258034688, '附件_5', 1, 103, NULL, '2026-07-30 14:15:36', NULL, '0', '0', '337967636853952512', '新员工入职培训', '培训起止时间_5', '帮助新员工快速融入企业', '', '337967638221295616', '1', 'TRAIN-2026-005', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_pxbxx` VALUES (341101507107753984, '开放范围与可见权限联动校验', '选择“指定”开放范围时，必须选择至少一个部门或人员，否则提示“请选择指定的部门或人员”', 337957306266423296, '附件_6', 1, 103, NULL, '2026-07-30 14:15:36', NULL, '0', '0', '337967636845563904', '部门管理者培训', '培训起止时间_6', '提升部门管理效率', '完成管理案例分析', '337967638229684224', '1', 'TRAIN-2026-006', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_pxbxx` VALUES (341101507183251456, '培训班编号唯一性校验', '输入已存在的培训班编号时，系统提示“培训班编号已存在，请重新输入”', 337957306258034688, '附件_7', 1, 103, NULL, '2026-07-30 14:15:36', NULL, '0', '0', '337967636832980992', 'Python编程培训', '培训起止时间_7', '掌握Python基础编程', '完成编程项目作业', '337967638208712704', '0', 'TRAIN-2026-001', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_pxbxx` VALUES (341101507254554624, '启用状态默认值校验', '新建培训班时，“启用”状态默认勾选，且可手动取消勾选', 337957306266423296, '附件_8', 1, 103, NULL, '2026-07-30 14:15:36', NULL, '0', '0', '337967636841369600', '数据分析培训', '培训起止时间_8', '掌握数据分析工具', '完成数据分析报告', '337967638221295616', '1', 'TRAIN-2026-008', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_pxbxx` VALUES (341101507321663488, '附件上传格式与大小校验', '上传超过20MB或非pdf/docx/xlsx格式文件时，系统提示“附件格式或大小不符合要求”', 337957306258034688, '附件_9', 1, 103, NULL, '2026-07-30 14:15:36', NULL, '0', '0', '337967636832980992', '项目管理培训', '培训起止时间_9', '掌握项目管理方法论', '通过项目管理模拟考试', '337967638229684224', '1', 'TRAIN-2026-009', NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `lc_pxbxx` VALUES (341101507392966656, '培训形式切换时结业标准联动校验', '培训形式从“集中面授”切换为“线上直播”时，系统提示“结业标准中的线下考核需调整”并强制更新默认结业标准', 337957306266423296, '附件_10', 1, 103, NULL, '2026-07-30 14:15:36', NULL, '0', '0', '337967636841369600', '沟通技巧培训', '培训起止时间_10', '提升跨部门沟通能力', '完成线上沟通情景模拟', '337967638208712704', '1', 'TRAIN-2026-010', NULL, NULL, NULL, NULL, NULL, NULL);
+
+-- ----------------------------
+-- Table structure for lc_pxbxxjd
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_pxbxxjd`;
+CREATE TABLE `lc_pxbxxjd`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `student_user` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学员',
+  `total_progress` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '总进度',
+  `completed_courses` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '完成课程',
+  `total_courses` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '总课程数',
+  `pending_courses` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '待学课程',
+  `last_study_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '最后学习',
+  `study_duration` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学习时长',
+  `credit` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学分',
+  `is_qualified` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否达标',
+  `study_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学习状态',
+  `pending_content` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '待学内容',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_pxbxxjd
+-- ----------------------------
+INSERT INTO `lc_pxbxxjd` VALUES (341103272997818368, '2026年Q3领导力培训学习进度', '模块二：团队激励与沟通', 337961558640562176, '附件_1', 1, 103, NULL, '2026-07-30 14:22:37', NULL, '0', '0', NULL, '18', '1426', '4890', '6118', '2026-07-30 14:22:37', '137', '3084', '1', '337968064584880128', '模块二：团队激励与沟通', '学员尚未开始该模块学习');
+INSERT INTO `lc_pxbxxjd` VALUES (341103273035567104, '新员工入职培训学习进度', '企业文化与制度章节', 337961558644756480, '附件_2', 1, 103, NULL, '2026-07-30 14:22:37', NULL, '0', '0', NULL, '2918', '7468', '5788', '6657', '2026-07-30 14:22:37', '8200', '4812', '1', '337968064589074432', '企业文化与制度章节', '已完成前两节，剩余第三节待学');
+INSERT INTO `lc_pxbxxjd` VALUES (341103273069121536, '销售技巧专项培训学习进度', '顾问式销售流程与异议处理', 337961558640562176, '附件_3', 1, 103, NULL, '2026-07-30 14:22:37', NULL, '0', '0', NULL, '3650', '2442', '2525', '3220', '2026-07-30 14:22:37', '3520', '1766', '1', '337968064597463040', '顾问式销售流程与异议处理', '全部课程已完成，待考试');
+INSERT INTO `lc_pxbxxjd` VALUES (341103273102675968, '安全生产认证培训学习进度', '安全操作规程及应急演练', 337961558644756480, '附件_4', 1, 103, NULL, '2026-07-30 14:22:37', NULL, '0', '0', NULL, '4915', '7403', '6327', '2788', '2026-07-30 14:22:37', '8922', '4642', '0', '337968064584880128', '安全操作规程及应急演练', '待学内容较多，建议本周启动');
+INSERT INTO `lc_pxbxxjd` VALUES (341103273136230400, '数字化办公技能培训学习进度', 'Excel高级函数与数据透视表', 337961558640562176, '附件_5', 1, 103, NULL, '2026-07-30 14:22:37', NULL, '0', '0', NULL, '2775', '1832', '3783', '2525', '2026-07-30 14:22:37', '518', '1853', '0', '337968064589074432', 'Excel高级函数与数据透视表', '已完成基础部分，进阶内容待学');
+INSERT INTO `lc_pxbxxjd` VALUES (341103273173979136, '项目管理实战演练学习进度', '敏捷看板与冲刺规划', 337961558644756480, '附件_6', 1, 103, NULL, '2026-07-30 14:22:37', NULL, '0', '0', NULL, '2796', '4298', '2696', '1959', '2026-07-30 14:22:37', '8314', '3604', '1', '337968064597463040', '敏捷看板与冲刺规划', '学习进度100%，学分已达标');
+INSERT INTO `lc_pxbxxjd` VALUES (341103273207533568, '客户服务礼仪培训学习进度', '投诉处理与情绪管理', 337961558640562176, '附件_7', 1, 103, NULL, '2026-07-30 14:22:37', NULL, '0', '0', NULL, '4966', '5795', '1531', '2056', '2026-07-30 14:22:37', '9115', '5664', '0', '337968064584880128', '投诉处理与情绪管理', '因工作繁忙尚未开始学习');
+INSERT INTO `lc_pxbxxjd` VALUES (341103273241088000, '财务基础知识培训学习进度', '财务报表分析与预算编制', 337961558644756480, '附件_8', 1, 103, NULL, '2026-07-30 14:22:37', NULL, '0', '0', NULL, '8852', '9027', '1669', '3497', '2026-07-30 14:22:37', '2124', '9291', '1', '337968064589074432', '财务报表分析与预算编制', '已学一半，剩余章节待完成');
+INSERT INTO `lc_pxbxxjd` VALUES (341103273270448128, '团队协作与冲突管理学习进度', '冲突解决五步法实践', 337961558640562176, '附件_9', 1, 103, NULL, '2026-07-30 14:22:37', NULL, '0', '0', NULL, '9157', '2515', '3612', '5630', '2026-07-30 14:22:37', '6013', '4426', '1', '337968064597463040', '冲突解决五步法实践', '已完成全部待学内容，成绩优秀');
+INSERT INTO `lc_pxbxxjd` VALUES (341103273304002560, '职业素养提升培训学习进度', '时间管理矩阵与职业规划', 337961558644756480, '附件_10', 1, 103, NULL, '2026-07-30 14:22:37', NULL, '0', '0', NULL, '9080', '7739', '3171', '109', '2026-07-30 14:22:37', '6252', '1034', '0', '337968064584880128', '时间管理矩阵与职业规划', '待学内容较多，需安排集中学习');
+
+-- ----------------------------
+-- Table structure for lc_pxbxxtj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_pxbxxtj`;
+CREATE TABLE `lc_pxbxxtj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `training_class_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班 ',
+  `training_class_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班名称',
+  `cxzrs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '参训总人数',
+  `completion_rate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训完成率',
+  `credit_pass_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学分达标人数',
+  `fail_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '未达标人数',
+  `stat_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计日期',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_pxbxxtj
+-- ----------------------------
+INSERT INTO `lc_pxbxxtj` VALUES (341103989703708672, '2026年Q3领导力提升培训班', '中层管理者领导力培训，参训45人，完成率91%', 337961616769421312, '附件_1', 1, 103, NULL, '2026-07-30 14:25:28', NULL, '0', '0', '59', '2026年Q3领导力提升培训班', '6983', '2513', '968', '3628', '2026-07-30 14:25:28');
+INSERT INTO `lc_pxbxxtj` VALUES (341103989733068800, '新员工入职培训第7期', '7月新员工入职培训，参训32人，完成率78%', 337961616777809920, '附件_2', 1, 103, NULL, '2026-07-30 14:25:28', NULL, '0', '0', '3525', '新员工入职培训第7期', '2065', '7930', '9302', '2978', '2026-07-30 14:25:28');
+INSERT INTO `lc_pxbxxtj` VALUES (341103989758234624, '销售精英实战特训营', '大客户销售技巧培训，参训28人，完成率86%', 337961616769421312, '附件_3', 1, 103, NULL, '2026-07-30 14:25:28', NULL, '0', '0', '3022', '销售精英实战特训营', '8939', '25', '1425', '4329', '2026-07-30 14:25:28');
+INSERT INTO `lc_pxbxxtj` VALUES (341103989783400448, '安全生产持证复审培训班', '高危岗位安全复审，参训40人，完成率95%', 337961616777809920, '附件_4', 1, 103, NULL, '2026-07-30 14:25:28', NULL, '0', '0', '5021', '安全生产持证复审培训班', '5051', '7885', '5748', '2272', '2026-07-30 14:25:28');
+INSERT INTO `lc_pxbxxtj` VALUES (341103989808566272, '数字化办公技能提升班', 'Excel与PPT高级应用，参训50人，完成率72%', 337961616769421312, '附件_5', 1, 103, NULL, '2026-07-30 14:25:28', NULL, '0', '0', '4371', '数字化办公技能提升班', '8607', '9486', '705', '9985', '2026-07-30 14:25:28');
+INSERT INTO `lc_pxbxxtj` VALUES (341103989837926400, '敏捷项目管理实战班', '以实际项目为案例的敏捷培训，参训22人，完成率100%', 337961616777809920, '附件_6', 1, 103, NULL, '2026-07-30 14:25:28', NULL, '0', '0', '5984', '敏捷项目管理实战班', '9885', '5327', '9772', '5580', '2026-07-30 14:25:28');
+INSERT INTO `lc_pxbxxtj` VALUES (341103989863092224, '客户服务与沟通技巧培训班', '一线客服人员服务礼仪培训，参训36人，完成率83%', 337961616769421312, '附件_7', 1, 103, NULL, '2026-07-30 14:25:28', NULL, '0', '0', '6842', '客户服务与沟通技巧培训班', '1483', '9972', '6959', '9846', '2026-07-30 14:25:28');
+INSERT INTO `lc_pxbxxtj` VALUES (341103989888258048, '非财务人员财务知识培训班', '财务报表解读与预算基础，参训30人，完成率67%', 337961616777809920, '附件_8', 1, 103, NULL, '2026-07-30 14:25:28', NULL, '0', '0', '7451', '非财务人员财务知识培训班', '2373', '1087', '1483', '7051', '2026-07-30 14:25:28');
+INSERT INTO `lc_pxbxxtj` VALUES (341103989913423872, '团队冲突管理与协作培训班', '跨部门协作与冲突解决，参训26人，完成率88%', 337961616769421312, '附件_9', 1, 103, NULL, '2026-07-30 14:25:28', NULL, '0', '0', '333', '团队冲突管理与协作培训班', '789', '5069', '3458', '6996', '2026-07-30 14:25:28');
+INSERT INTO `lc_pxbxxtj` VALUES (341103989938589696, '职业素养与职业规划培训班', '时间管理与职业发展培训，参训42人，完成率74%', 337961616777809920, '附件_10', 1, 103, NULL, '2026-07-30 14:25:28', NULL, '0', '0', '1689', '职业素养与职业规划培训班', '2991', '6876', '5450', '2297', '2026-07-30 14:25:28');
+
+-- ----------------------------
+-- Table structure for lc_pxbyytj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_pxbyytj`;
+CREATE TABLE `lc_pxbyytj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `qy_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业名称',
+  `knj` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '开班时间',
+  `jysj` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结业时间',
+  `jhrs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '计划人数',
+  `cshrs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '参训人数',
+  `jyrs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结业人数',
+  `tgl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '通过率',
+  `wr` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '完成率',
+  `pjxs` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '平均学时',
+  `tjrq` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计日期',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '统计培训班开办总量、在办/已结业数量、参训总人次、整体结业通过率、各批次培训完成情况。以柱状图对比不同培训班培训效果，折线图展示通过率趋势，支持按行业、时间筛选并导出培训运营报表。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_pxbyytj
+-- ----------------------------
+INSERT INTO `lc_pxbyytj` VALUES (341110355759599616, '企业A培训班运营统计', '统计企业A在2026年7月开班的培训班运营数据', 337963187662098432, '附件_1', 1, 103, NULL, '2026-07-30 14:50:46', NULL, '0', '0', '企业A', '2026-07-30 14:50:46', '2026-07-30 14:50:46', '2647', '8503', '526', '2007', '36', '4742', '2026-07-30 14:50:46');
+INSERT INTO `lc_pxbyytj` VALUES (341110355788959744, '企业B培训班运营统计', '统计企业B在2026年上半年的培训班运营数据', 337963187662098432, '附件_2', 1, 103, NULL, '2026-07-30 14:50:46', NULL, '0', '0', '企业B', '2026-07-30 14:50:46', '2026-07-30 14:50:46', '9725', '3595', '4108', '7404', '6780', '5276', '2026-07-30 14:50:46');
+INSERT INTO `lc_pxbyytj` VALUES (341110355814125568, '企业C培训班运营统计', '统计企业C所有已结业培训班的通过率和完成率', 337963187670487040, '附件_3', 1, 103, NULL, '2026-07-30 14:50:46', NULL, '0', '0', '企业C', '2026-07-30 14:50:46', '2026-07-30 14:50:46', '734', '4369', '247', '4074', '3268', '9933', '2026-07-30 14:50:46');
+INSERT INTO `lc_pxbyytj` VALUES (341110355839291392, '企业D培训班运营统计', '统计企业D在2026年7月开班的培训班运营数据', 337963187662098432, '附件_4', 1, 103, NULL, '2026-07-30 14:50:46', NULL, '0', '0', '企业D', '2026-07-30 14:50:46', '2026-07-30 14:50:46', '2208', '3286', '4915', '9668', '1880', '1478', '2026-07-30 14:50:46');
+INSERT INTO `lc_pxbyytj` VALUES (341110355868651520, '企业E培训班运营统计', '统计企业E计划人数与实际参训人数的对比情况', 337963187662098432, '附件_5', 1, 103, NULL, '2026-07-30 14:50:46', NULL, '0', '0', '企业E', '2026-07-30 14:50:46', '2026-07-30 14:50:46', '9389', '8540', '7005', '6678', '1299', '3631', '2026-07-30 14:50:46');
+INSERT INTO `lc_pxbyytj` VALUES (341110355893817344, '企业F培训班运营统计', '统计企业F所有培训班的平均学时数据', 337963187670487040, '附件_6', 1, 103, NULL, '2026-07-30 14:50:46', NULL, '0', '0', '企业F', '2026-07-30 14:50:46', '2026-07-30 14:50:46', '7695', '7416', '746', '2956', '3600', '7116', '2026-07-30 14:50:46');
+INSERT INTO `lc_pxbyytj` VALUES (341110355923177472, '企业G培训班运营统计', '统计企业G在2026年度的培训班结业情况', 337963187662098432, '附件_7', 1, 103, NULL, '2026-07-30 14:50:46', NULL, '0', '0', '企业G', '2026-07-30 14:50:46', '2026-07-30 14:50:46', '7464', '855', '8520', '3418', '2299', '4593', '2026-07-30 14:50:46');
+INSERT INTO `lc_pxbyytj` VALUES (341110355948343296, '企业H培训班运营统计', '统计企业H分类2培训班的通过率排名', 337963187670487040, '附件_8', 1, 103, NULL, '2026-07-30 14:50:46', NULL, '0', '0', '企业H', '2026-07-30 14:50:46', '2026-07-30 14:50:46', '6034', '8844', '7879', '9778', '4791', '7401', '2026-07-30 14:50:46');
+INSERT INTO `lc_pxbyytj` VALUES (341110355977703424, '企业I培训班运营统计', '统计企业I培训班运营数据包含附件信息', 337963187662098432, '附件_9', 1, 103, NULL, '2026-07-30 14:50:46', NULL, '0', '0', '企业I', '2026-07-30 14:50:46', '2026-07-30 14:50:46', '8986', '3138', '7637', '1644', '7838', '2760', '2026-07-30 14:50:46');
+INSERT INTO `lc_pxbyytj` VALUES (341110356002869248, '企业J培训班运营统计', '统计企业J近期开班培训班的参训与结业人数', 337963187670487040, '附件_10', 1, 103, NULL, '2026-07-30 14:50:46', NULL, '0', '0', '企业J', '2026-07-30 14:50:46', '2026-07-30 14:50:46', '4731', '7475', '538', '4170', '9172', '2516', '2026-07-30 14:50:46');
+
+-- ----------------------------
+-- Table structure for lc_qysjtj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_qysjtj`;
+CREATE TABLE `lc_qysjtj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `stat_start_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '开始日期',
+  `stat_end_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '结束日期',
+  `qytotal` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业总数',
+  `newqy` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '新增企业',
+  `activeqy` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '活跃企业',
+  `resource_cnt` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训资源',
+  `create_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计日期',
+  `cycle_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '周期类型',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '统计全平台/本企业入驻总量、新增企业趋势、活跃企业数量、企业开通培训资源数量。以折线图展示企业入驻周期变化，柱状图对比各时段活跃度，支持按行业、规模维度下钻。提供企业运营报表导出，支持筛选时间范围。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_qysjtj
+-- ----------------------------
+INSERT INTO `lc_qysjtj` VALUES (341108529643524096, '企业总数统计准确性验证', '验证统计周期内企业总数与系统实际注册企业数量一致', 337963186638688256, '附件_1', 1, 103, NULL, '2026-07-30 14:43:30', NULL, '0', '0', '2026-07-30 14:43:30', '2026-07-30 14:43:30', '6239', '7583', '5311', '3336', '2026-07-30 14:43:30', '337969815585165312');
+INSERT INTO `lc_qysjtj` VALUES (341108529672884224, '新增企业数量日统计验证', '验证日报中新增企业数量等于当日00:00至23:59完成注册的企业数', 337963186651271168, '附件_2', 1, 103, NULL, '2026-07-30 14:43:30', NULL, '0', '0', '2026-07-30 14:43:30', '2026-07-30 14:43:30', '4252', '3438', '715', '6572', '2026-07-30 14:43:30', '337969815572582400');
+INSERT INTO `lc_qysjtj` VALUES (341108529698050048, '活跃企业定义与统计验证', '验证活跃企业（当日有学员登录或参与培训）数量统计正确', 337963186638688256, '附件_3', 1, 103, NULL, '2026-07-30 14:43:30', NULL, '0', '0', '2026-07-30 14:43:30', '2026-07-30 14:43:30', '7899', '8041', '2827', '712', '2026-07-30 14:43:30', '337969815572582400');
+INSERT INTO `lc_qysjtj` VALUES (341108529727410176, '周报周期累计数据验证', '验证周报中企业总数、新增企业、活跃企业为本周7天累计值', 337963186651271168, '附件_4', 1, 103, NULL, '2026-07-30 14:43:30', NULL, '0', '0', '2026-07-30 14:43:30', '2026-07-30 14:43:30', '6093', '5341', '7081', '8306', '2026-07-30 14:43:30', '337969815576776704');
+INSERT INTO `lc_qysjtj` VALUES (341108529756770304, '月报数据汇总与导出验证', '验证月报统计本月所有企业数据，并支持附件导出Excel文件', 337963186638688256, '附件_5', 1, 103, NULL, '2026-07-30 14:43:30', NULL, '0', '0', '2026-07-30 14:43:30', '2026-07-30 14:43:30', '3058', '9701', '3277', '3780', '2026-07-30 14:43:30', '337969815585165312');
+INSERT INTO `lc_qysjtj` VALUES (341108529781936128, '自定义日期区间统计验证', '验证选择任意开始日期和结束日期后，统计数据仅包含该区间内企业变化', 337963186651271168, '附件_6', 1, 103, NULL, '2026-07-30 14:43:30', NULL, '0', '0', '2026-07-30 14:43:30', '2026-07-30 14:43:30', '2507', '2936', '615', '8520', '2026-07-30 14:43:30', '337969815585165312');
+INSERT INTO `lc_qysjtj` VALUES (341108529811296256, '培训资源字段关联验证', '验证企业培训资源（课程数、培训班数、考试数）统计与实际情况匹配', 337963186638688256, '附件_7', 1, 103, NULL, '2026-07-30 14:43:30', NULL, '0', '0', '2026-07-30 14:43:30', '2026-07-30 14:43:30', '8256', '8204', '3221', '1308', '2026-07-30 14:43:30', '337969815576776704');
+INSERT INTO `lc_qysjtj` VALUES (341108529836462080, '统计日期默认与切换验证', '验证统计日期默认为当前日期，切换日期后所有指标同步刷新', 337963186651271168, '附件_8', 1, 103, NULL, '2026-07-30 14:43:31', NULL, '0', '0', '2026-07-30 14:43:30', '2026-07-30 14:43:30', '2171', '9961', '8561', '8773', '2026-07-30 14:43:30', '337969815572582400');
+INSERT INTO `lc_qysjtj` VALUES (341108529865822208, '周期类型切换数据联动验证', '验证从日报切换为周报或月报时，标题、摘要及所有数值字段自动更新', 337963186638688256, '附件_9', 1, 103, NULL, '2026-07-30 14:43:31', NULL, '0', '0', '2026-07-30 14:43:30', '2026-07-30 14:43:30', '6735', '2345', '4091', '7903', '2026-07-30 14:43:30', '337969815585165312');
+INSERT INTO `lc_qysjtj` VALUES (341108529890988032, '空数据周期占位与提示验证', '验证无企业活动记录的周期内，新增企业和活跃企业显示为0且摘要提示无误', 337963186651271168, '附件_10', 1, 103, NULL, '2026-07-30 14:43:31', NULL, '0', '0', '2026-07-30 14:43:30', '2026-07-30 14:43:30', '8392', '4123', '9134', '6722', '2026-07-30 14:43:30', '337969815576776704');
+
+-- ----------------------------
+-- Table structure for lc_qyxygl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_qyxygl`;
+CREATE TABLE `lc_qyxygl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `real_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '姓名',
+  `id_card` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '身份证号',
+  `phone` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '手机号',
+  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '邮箱',
+  `birth_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '出生日期',
+  `entry_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '入职日期',
+  `position` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '岗位',
+  `job_category` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '工种',
+  `education` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学历',
+  `major` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '专业',
+  `emergency_contact` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '紧急联系人',
+  `emergency_phone` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '紧急联系电话',
+  `account_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '账号状态',
+  `train_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训状态',
+  `reg_source` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '注册来源',
+  `reg_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '注册日期',
+  `work_years` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '工龄',
+  `age` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '年龄',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  `relateXyzc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学员注册',
+  `relateXysh` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '学员审核',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '企业管理员查看本企业全部学员信息台账，支持按岗位、工种、培训状态筛选学员，批量导出花名册；可对学员账号执行启用、关闭、信息编辑操作。平台管理员可查看全平台所有企业学员数据，讲师仅可查看授课范围内学员的基础信息，无编辑、启停权限。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_qyxygl
+-- ----------------------------
+INSERT INTO `lc_qyxygl` VALUES (341099304187990016, '工号唯一性校验', '输入已存在的工号时，系统提示‘工号已存在，请重新输入’', 337956835829092352, '附件_1', 1, 103, NULL, '2026-07-30 14:06:51', NULL, '0', '0', '张三', '110101199001011234', '13800001111', 'zhangsan@test.com', '出生日期_1', '入职日期_1', '337965184238882816', '337965184637341696', '337965184989663232', '计算机科学与技术', '李四', '13900001111', '0', '337965186436698112', '337965186780631040', '注册日期_1', '2037', '9810', '新入职管理人员', NULL, NULL);
+INSERT INTO `lc_qyxygl` VALUES (341099304259293184, '身份证号格式校验', '输入位数不足18位或含非法字符时，系统提示‘请输入正确的18位身份证号’', 337956835837480960, '附件_2', 1, 103, NULL, '2026-07-30 14:06:51', NULL, '0', '0', '王芳', '11010119900101', '13800002222', 'wangfang@test.com', '出生日期_2', '入职日期_2', '337965184247271424', '337965184645730304', '337965184981274624', '软件工程', '赵六', '13900002222', '1', '337965186436698112', '337965186789019648', '注册日期_2', '925', '9426', '批量导入技术岗', NULL, NULL);
+INSERT INTO `lc_qyxygl` VALUES (341099304313819136, '手机号格式校验', '输入非11位数字或包含字母时，系统提示‘请输入正确的手机号’', 337956835829092352, '附件_3', 1, 103, NULL, '2026-07-30 14:06:51', NULL, '0', '0', '李强', '110101199002021234', '1380000333', 'liqiang@test.com', '出生日期_3', '入职日期_3', '337965184255660032', '337965184654118912', '337965184998051840', '机械工程', '孙丽', '13900003333', '0', '337965186457669632', '337965186780631040', '注册日期_3', '5269', '8323', '生产岗在培人员', NULL, NULL);
+INSERT INTO `lc_qyxygl` VALUES (341099304364150784, '邮箱格式校验', '输入缺少@或域名的邮箱时，系统提示‘请输入正确的邮箱地址’', 337956835837480960, '附件_4', 1, 103, NULL, '2026-07-30 14:06:51', NULL, '0', '0', '陈静', '110101199003031234', '13800004444', 'chenjing#test.com', '出生日期_4', '入职日期_4', '337965184264048640', '337965184662507520', '337965184989663232', '旅游管理', '周明', '13900004444', '0', '337965186436698112', '337965186780631040', '注册日期_4', '9793', '6319', '服务岗待培训', NULL, NULL);
+INSERT INTO `lc_qyxygl` VALUES (341099304414482432, '出生日期与身份证号一致性校验', '录入的出生日期与身份证号中出生日期不一致时，系统提示‘出生日期与身份证号不匹配’', 337956835829092352, '附件_5', 1, 103, NULL, '2026-07-30 14:06:51', NULL, '0', '0', '赵敏', '110101199005051234', '13800005555', 'zhaomin@test.com', '出生日期_5', '入职日期_5', '337965184272437248', '337965184637341696', '337965184981274624', '市场营销', '吴刚', '13900005555', '1', '337965186436698112', '337965186780631040', '注册日期_5', '7194', '9265', '销售岗新人', NULL, NULL);
+INSERT INTO `lc_qyxygl` VALUES (341099304464814080, '紧急联系电话必填校验', '紧急联系人已填写但紧急联系电话为空时提交，系统提示‘请填写紧急联系电话’', 337956835837480960, '附件_6', 1, 103, NULL, '2026-07-30 14:06:51', NULL, '0', '0', '刘洋', '110101199006061234', '13800006666', 'liuyang@test.com', '出生日期_6', '入职日期_6', '337965184238882816', '337965184637341696', '337965185006440448', '行政管理', '郑华', '', '1', '337965186436698112', '337965186780631040', '注册日期_6', '9359', '582', '紧急联系电话缺失', NULL, NULL);
+INSERT INTO `lc_qyxygl` VALUES (341099304519340032, '培训状态与岗位联动显示', '选择培训状态为‘培训中’时，系统自动关联显示当前已参加的培训班名称', 337956835829092352, '附件_7', 1, 103, NULL, '2026-07-30 14:06:51', NULL, '0', '0', '孙伟', '110101199007071234', '13800007777', 'sunwei@test.com', '出生日期_7', '入职日期_7', '337965184255660032', '337965184654118912', '337965184998051840', '电气自动化', '黄丽', '13900007777', '1', '337965186457669632', '337965186789019648', '注册日期_7', '4644', '9506', '生产岗技能培训中', NULL, NULL);
+INSERT INTO `lc_qyxygl` VALUES (341099304569671680, '注册来源与注册日期自动生成', '选择注册来源为‘批量导入’时，注册日期自动填充为导入操作当天日期且不可手动修改', 337956835837480960, '附件_8', 1, 103, NULL, '2026-07-30 14:06:51', NULL, '0', '0', '周洁', '110101199008081234', '13800008888', 'zhoujie@test.com', '出生日期_8', '入职日期_8', '337965184264048640', '337965184662507520', '337965184989663232', '商务英语', '林峰', '13900008888', '1', '337965186436698112', '337965186789019648', '注册日期_8', '2001', '2437', '批量导入服务岗', NULL, NULL);
+INSERT INTO `lc_qyxygl` VALUES (341099304620003328, '工龄与入职日期自动计算', '录入入职日期后，系统自动计算工龄（当前日期减入职日期），并展示在工龄字段中', 337956835829092352, '附件_9', 1, 103, NULL, '2026-07-30 14:06:51', NULL, '0', '0', '吴敏', '110101199009091234', '13800009999', 'wumin@test.com', '出生日期_9', '入职日期_9', '337965184272437248', '337965184637341696', '337965184981274624', '电子商务', '徐强', '13900009999', '1', '337965186470252544', '337965186780631040', '注册日期_9', '8083', '8127', '销售岗已结业人员', NULL, NULL);
+INSERT INTO `lc_qyxygl` VALUES (341099304670334976, '学员审核状态与账号状态联动', '提交学员注册后审核状态为‘待审核’，审核通过后账号状态自动变为‘启用’，审核驳回后账号状态变为‘禁用’', 337956835837480960, '附件_10', 1, 103, NULL, '2026-07-30 14:06:51', NULL, '0', '0', '黄伟', '110101199010101234', '13800001010', 'huangwei@test.com', '出生日期_10', '入职日期_10', '337965184280825856', '337965184670896128', '337965185128075264', '物流管理', '何梅', '13900001010', '0', '337965186436698112', '337965186780631040', '注册日期_10', '343', '2984', '其他岗位新注册需审核', NULL, NULL);
+
+-- ----------------------------
+-- Table structure for lc_qyyhgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_qyyhgl`;
+CREATE TABLE `lc_qyyhgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `credit_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '信用代码',
+  `short_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业简称',
+  `reg_state` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '注册状态',
+  `contact_person` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '联系人',
+  `contact_phone` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '联系电话',
+  `contact_email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '电子邮箱',
+  `address` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业地址',
+  `enabled` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '启用状态',
+  `reg_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '注册时间',
+  `relateQyzlws` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '资料完善',
+  `relateQyyhzc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '注册信息',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '统一管理平台全部入驻企业账号，支持企业账号启用/停用、信息查询、权限范围配置、历史数据查看；支持按企业名称、行业、注册状态等多条件检索企业台账。仅平台管理员可操作，涵盖注册申请审核、账号生命周期管控及审计追溯。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_qyyhgl
+-- ----------------------------
+INSERT INTO `lc_qyyhgl` VALUES (341097888962711552, '企业名称必填校验', '企业名称为空时提交，系统提示‘企业名称不能为空’', 337956130477182976, '附件_1', 1, 103, NULL, '2026-07-30 14:01:14', NULL, '0', '0', '91440101MA5XXXXX', '测试公司', '337964966319624192', '张三', '13800001111', 'zhangsan@test.com', '北京市朝阳区测试路1号', '0', '注册时间_1', NULL, NULL);
+INSERT INTO `lc_qyyhgl` VALUES (341097889025626112, '经营范围长度校验', '经营范围超过最大长度（如500字符）时，系统提示‘经营范围不能超过500个字符’', 337956130485571584, '附件_2', 1, 103, NULL, '2026-07-30 14:01:14', NULL, '0', '0', '91440101MA5YYYYY', '科技有限', '337964966319624192', '李四', '13800002222', 'lisi@test.com', '上海市浦东新区测试路2号', '1', '注册时间_2', NULL, NULL);
+INSERT INTO `lc_qyyhgl` VALUES (341097889080152064, '所属行业数据字典显示', '验证所属行业下拉列表正确显示IT/互联网、制造业等10个选项，且选中值可保存', 337964964058894336, '附件_3', 1, 103, NULL, '2026-07-30 14:01:14', NULL, '0', '0', '91440101MA5ZZZZZ', '金融集团', '337964966332207104', '王五', '13800003333', 'wangwu@test.com', '深圳市南山区测试路3号', '0', '注册时间_3', NULL, NULL);
+INSERT INTO `lc_qyyhgl` VALUES (341097889130483712, '信用代码格式校验', '输入不符合统一社会信用代码格式（18位字母数字混合）时，系统提示‘请输入正确的信用代码’', 337964964067282944, '附件_4', 1, 103, NULL, '2026-07-30 14:01:14', NULL, '0', '0', '123456', '教育中心', '337964966319624192', '赵六', '13800004444', 'zhaoliu@test.com', '广州市天河区测试路4号', '1', '注册时间_4', NULL, NULL);
+INSERT INTO `lc_qyyhgl` VALUES (341097889185009664, '联系电话格式校验', '输入非数字或长度不正确时，系统提示‘请输入正确的手机号或固定电话’', 337964964075671552, '附件_5', 1, 103, NULL, '2026-07-30 14:01:14', NULL, '0', '0', '91440101MA5AAAAA', '健康管理', '337964966332207104', '孙七', '13800005555', 'sunqi@test.com', '成都市武侯区测试路5号', '1', '注册时间_5', NULL, NULL);
+INSERT INTO `lc_qyyhgl` VALUES (341097889239535616, '电子邮箱格式校验', '输入不符合邮箱格式（缺少@或域名）时，系统提示‘请输入正确的电子邮箱’', 337964964088254464, '附件_6', 1, 103, NULL, '2026-07-30 14:01:14', NULL, '0', '0', '91440101MA5BBBBB', '零售连锁', '337964966319624192', '周八', '13800006666', 'zhouba#test.com', '武汉市江汉区测试路6号', '0', '注册时间_6', NULL, NULL);
+INSERT INTO `lc_qyyhgl` VALUES (341097889298255872, '注册状态初始值验证', '新注册企业提交后，注册状态默认为‘待审核’（id=337964966319624192）', 337964964096643072, '附件_7', 1, 103, NULL, '2026-07-30 14:01:14', NULL, '0', '0', '91440101MA5CCCCC', '物流速运', '337964966319624192', '吴九', '13800007777', 'wujiu@test.com', '南京市玄武区测试路7号', '1', '注册时间_7', NULL, NULL);
+INSERT INTO `lc_qyyhgl` VALUES (341097889352781824, '注册状态切换与权限联动', '将注册状态由‘已通过’改为‘已关闭’后，该企业用户无法登录系统', 337964964105031680, '附件_8', 1, 103, NULL, '2026-07-30 14:01:14', NULL, '0', '0', '91440101MA5DDDDD', '地产置业', '337964966344790016', '郑十', '13800008888', 'zhengshi@test.com', '杭州市西湖区测试路8号', '0', '注册时间_8', NULL, NULL);
+INSERT INTO `lc_qyyhgl` VALUES (341097889407307776, '启用状态与注册状态关联', '注册状态为‘待审核’或‘已驳回’时，启用状态不可修改为‘启用’', 337964964113420288, '附件_9', 1, 103, NULL, '2026-07-30 14:01:14', NULL, '0', '0', '91440101MA5EEEEE', '文化传播', '337964966340595712', '冯一', '13800009999', 'fengyi@test.com', '长沙市岳麓区测试路9号', '1', '注册时间_9', NULL, NULL);
+INSERT INTO `lc_qyyhgl` VALUES (341097889466028032, '资料完善度与注册时间展示', '验证资料完善字段根据必填项（企业名称、信用代码、联系人、联系电话）是否完整自动计算百分比，且注册时间显示正确', 337964964121808896, '附件_10', 1, 103, NULL, '2026-07-30 14:01:14', NULL, '0', '0', '91440101MA5FFFFFF', '综合咨询', '337964966332207104', '陈二', '13800001010', 'chener@test.com', '郑州市金水区测试路10号', '0', '注册时间_10', NULL, NULL);
+
+-- ----------------------------
+-- Table structure for lc_qyyhzc
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_qyyhzc`;
+CREATE TABLE `lc_qyyhzc`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `lxr` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '联系人',
+  `lxr_dh` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '联系人电话',
+  `pxfzr_yx` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '联系邮箱',
+  `shzt` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '审核状态',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '提供企业线上入驻注册入口，企业填写主体信息、联系人、行业类型等提交注册申请。平台管理员审核注册申请，审核通过后企业方可开通管理账号并使用平台全部培训功能；驳回时企业可退回修改并重新提交。记录注册申请状态及审核日志。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_qyyhzc
+-- ----------------------------
+INSERT INTO `lc_qyyhzc` VALUES (341097636331393024, '企业名称必填校验', '验证企业名称为空时提交，系统提示‘企业名称不能为空’', 337956130112278528, '附件_1', 1, 103, NULL, '2026-07-30 14:00:13', NULL, '0', '0', '张三', '13800001111', 'zhangsan@test.com', '337963900781858816');
+INSERT INTO `lc_qyyhzc` VALUES (341097636381724672, '企业名称长度校验', '验证企业名称超过最大长度（如50字符）时，系统提示‘企业名称不能超过50个字符’', 337956130120667136, '附件_2', 1, 103, NULL, '2026-07-30 14:00:13', NULL, '0', '0', '李四', '13800002222', 'lisi@test.com', '337963900781858816');
+INSERT INTO `lc_qyyhzc` VALUES (341097636419473408, '经营范围内容校验', '验证经营范围为特殊字符或空时，系统提示‘经营范围不能为空’或格式错误', 337963899989135360, '附件_3', 1, 103, NULL, '2026-07-30 14:00:13', NULL, '0', '0', '王五', '13800003333', 'wangwu@test.com', '337963900781858816');
+INSERT INTO `lc_qyyhzc` VALUES (341097636457222144, '企业类型数据字典显示', '验证企业类型下拉列表正确显示国有企业、民营企业、外资企业、合资企业，且选中值可保存', 337963899997523968, '附件_4', 1, 103, NULL, '2026-07-30 14:00:13', NULL, '0', '0', '赵六', '13800004444', 'zhaoliu@test.com', '337963900786053120');
+INSERT INTO `lc_qyyhzc` VALUES (341097636494970880, '附件上传格式校验', '验证上传非允许格式（如exe文件）时，系统提示‘附件仅支持jpg、pdf、docx’等', 337956130112278528, '附件_5', 1, 103, NULL, '2026-07-30 14:00:13', NULL, '0', '0', '孙七', '13800005555', 'sunqi@test.com', '337963900781858816');
+INSERT INTO `lc_qyyhzc` VALUES (341097636528525312, '联系人电话格式校验', '验证输入非数字或长度不正确时，系统提示‘请输入正确的手机号或固定电话’', 337956130120667136, '附件_6', 1, 103, NULL, '2026-07-30 14:00:13', NULL, '0', '0', '周八', '13800006666', 'zhouba@test.com', '337963900786053120');
+INSERT INTO `lc_qyyhzc` VALUES (341097636566274048, '联系邮箱格式校验', '验证输入不符合邮箱格式（如缺少@）时，系统提示‘请输入正确的邮箱地址’', 337963899989135360, '附件_7', 1, 103, NULL, '2026-07-30 14:00:13', NULL, '0', '0', '吴九', '13800007777', 'wujiu#test.com', '337963900781858816');
+INSERT INTO `lc_qyyhzc` VALUES (341097636599828480, '审核状态初始值验证', '验证新注册用户提交后，审核状态默认为‘待审核’（id=337963900781858816）', 337963899997523968, '附件_8', 1, 103, NULL, '2026-07-30 14:00:13', NULL, '0', '0', '郑十', '13800008888', 'zhengshi@test.com', '337963900781858816');
+INSERT INTO `lc_qyyhzc` VALUES (341097636637577216, '审核通过状态展示', '验证管理员审核通过后，审核状态显示为‘审核通过’（id=337963900786053120），且用户可正常登录', 337956130112278528, '附件_9', 1, 103, NULL, '2026-07-30 14:00:13', NULL, '0', '0', '冯一', '13800009999', 'fengyi@test.com', '337963900786053120');
+INSERT INTO `lc_qyyhzc` VALUES (341097636666937344, '审核驳回与修改重提', '验证审核驳回后（id=337963900794441728），用户可修改信息重新提交，状态重置为‘待审核’', 337956130120667136, '附件_10', 1, 103, NULL, '2026-07-30 14:00:13', NULL, '0', '0', '陈二', '13800001010', 'chener@test.com', '337963900794441728');
+
+-- ----------------------------
+-- Table structure for lc_qyzlws
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_qyzlws`;
+CREATE TABLE `lc_qyzlws`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `company_short` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业简称',
+  `credit_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '信用代码',
+  `registered_capital` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '注册资金',
+  `establish_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '成立日期',
+  `employee_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '员工人数',
+  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业邮箱',
+  `phone` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '联系电话',
+  `fax` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '传真号码',
+  `website` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业网址',
+  `business_scope` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '经营范围',
+  `training_director` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训负责人',
+  `logo` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业标识',
+  `introduction` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业简介',
+  `audit_state` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '审核状态',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '企业管理员登录后完善、修改企业基础资料，包括企业名称、地址、经营范围、培训负责人、联系方式等信息。支持资料变更提交复核，留存企业资料修改记录，确保企业信息准确且变更过程可追溯，便于平台管理员复核确认。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_qyzlws
+-- ----------------------------
+INSERT INTO `lc_qyzlws` VALUES (341098793846050816, '企业名称必填校验', '企业名称为空时提交，系统提示‘企业名称不能为空’', 337956130833698816, '附件_1', 1, 103, NULL, '2026-07-30 14:04:49', NULL, '0', '0', '测试科技', '91440101MA5XXXXX', '638', '成立日期_1', '9794', 'test@company.com', '13800001111', '010-12345678', 'www.test.com', '软件开发与技术服务', NULL, '企业标识_1', '<p>测试内容_1</p>', '337964362356625408');
+INSERT INTO `lc_qyzlws` VALUES (341098793887993856, '企业地址长度校验', '企业地址超过200字符时，系统提示‘企业地址不能超过200个字符’', 337956130842087424, '附件_2', 1, 103, NULL, '2026-07-30 14:04:49', NULL, '0', '0', '金融咨询', '91440101MA5YYYYY', '7318', '成立日期_2', '304', 'finance@company.com', '13800002222', '010-87654321', 'www.finance.com', '金融投资咨询', NULL, '企业标识_2', '<p>测试内容_2</p>', '337964362356625408');
+INSERT INTO `lc_qyzlws` VALUES (341098793925742592, '所属行业数据字典显示', '验证所属行业下拉列表正确显示IT、金融、制造等10个选项，且选中值可保存', 337964359143788544, '附件_3', 1, 103, NULL, '2026-07-30 14:04:49', NULL, '0', '0', '制造集团', '91440101MA5ZZZZZ', '8316', '成立日期_3', '3656', 'mfg@company.com', '13800003333', '0755-12345678', 'www.mfg.com', '机械设备制造', NULL, '企业标识_3', '<p>测试内容_3</p>', '337964362365014016');
+INSERT INTO `lc_qyzlws` VALUES (341098793967685632, '信用代码格式校验', '输入不符合18位统一社会信用代码格式时，系统提示‘请输入正确的信用代码’', 337964359152177152, '附件_4', 1, 103, NULL, '2026-07-30 14:04:49', NULL, '0', '0', '教育中心', '123456789', '4405', '成立日期_4', '6022', 'edu@company.com', '13800004444', '021-87654321', 'www.edu.com', '职业技能培训', NULL, '企业标识_4', '<p>测试内容_4</p>', '337964362356625408');
+INSERT INTO `lc_qyzlws` VALUES (341098794005434368, '联系电话格式校验', '输入非数字或长度不正确时，系统提示‘请输入正确的联系电话’', 337964359160565760, '附件_5', 1, 103, NULL, '2026-07-30 14:04:49', NULL, '0', '0', '医疗健康', '91440101MA5AAAAA', '8679', '成立日期_5', '7548', 'health@company.com', '13800005555', '020-12345678', 'www.health.com', '医疗服务与健康管理', NULL, '企业标识_5', '<p>测试内容_5</p>', '337964362365014016');
+INSERT INTO `lc_qyzlws` VALUES (341098794047377408, '企业邮箱格式校验', '输入不符合邮箱格式（缺少@或域名）时，系统提示‘请输入正确的企业邮箱’', 337964359168954368, '附件_6', 1, 103, NULL, '2026-07-30 14:04:49', NULL, '0', '0', '零售连锁', '91440101MA5BBBBB', '699', '成立日期_6', '2828', 'retail#company.com', '13800006666', '028-87654321', 'www.retail.com', '日用百货零售', NULL, '企业标识_6', '<p>测试内容_6</p>', '337964362356625408');
+INSERT INTO `lc_qyzlws` VALUES (341098794089320448, '成立日期逻辑校验', '选择成立日期晚于当前日期时，系统提示‘成立日期不能晚于当前日期’', 337964359173148672, '附件_7', 1, 103, NULL, '2026-07-30 14:04:49', NULL, '0', '0', '地产开发', '91440101MA5CCCCC', '9011', '成立日期_7', '5564', 'realestate@company.com', '13800007777', '029-12345678', 'www.realestate.com', '房地产开发与经营', NULL, '企业标识_7', '<p>测试内容_7</p>', '337964362373402624');
+INSERT INTO `lc_qyzlws` VALUES (341098794131263488, '附件上传格式与大小校验', '上传超过10MB或非jpg/pdf/docx格式文件时，系统提示‘附件格式或大小不符合要求’', 337964359181537280, '附件_8', 1, 103, NULL, '2026-07-30 14:04:49', NULL, '0', '0', '能源科技', '91440101MA5DDDDD', '9723', '成立日期_8', '3563', 'energy@company.com', '13800008888', '0532-87654321', 'www.energy.com', '新能源技术研发', NULL, '企业标识_8', '<p>测试内容_8</p>', '337964362356625408');
+INSERT INTO `lc_qyzlws` VALUES (341098794169012224, '企业简介字数限制校验', '企业简介超过500字时，系统提示‘企业简介不能超过500个字符’', 337964359189925888, '附件_9', 1, 103, NULL, '2026-07-30 14:04:49', NULL, '0', '0', '文化传媒', '91440101MA5EEEEE', '8871', '成立日期_9', '5737', 'culture@company.com', '13800009999', '0571-12345678', 'www.culture.com', '文化传播与广告设计', NULL, '企业标识_9', '<p>测试内容_9</p>', '337964362365014016');
+INSERT INTO `lc_qyzlws` VALUES (341098794210955264, '审核状态初始值与变更联动', '资料完善提交后审核状态默认为‘待审核’，管理员审核通过后状态变更为‘已通过’且企业端可查看通过标识', 337964359198314496, '附件_10', 1, 103, NULL, '2026-07-30 14:04:49', NULL, '0', '0', '综合服务', '91440101MA5FFFFFF', '3673', '成立日期_10', '784', 'service@company.com', '13800001010', '0592-87654321', 'www.service.com', '企业管理咨询服务', NULL, '企业标识_10', '<p>测试内容_10</p>', '337964362356625408');
+
+-- ----------------------------
+-- Table structure for lc_sjdtgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_sjdtgl`;
+CREATE TABLE `lc_sjdtgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `vzf` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '大题总分',
+  `dtsm` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '题型说明',
+  `pxh` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '排序号',
+  `sfqy` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否启用',
+  `sfm` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否必答',
+  `sfxsu` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '显示得分',
+  `sjrsl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '随机题数',
+  `sfjxm` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '允许补答',
+  `relateDtstgl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '试题管理',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '管理试卷大题结构，新增、删除、调整大题排序；自定义每道大题分值、题型说明；讲师可编辑自己创建试卷的大题结构。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_sjdtgl
+-- ----------------------------
+INSERT INTO `lc_sjdtgl` VALUES (341105072362622976, '领导力情景判断题', '包含5道团队冲突与决策情景判断', 337961771484712960, '附件_1', 1, 103, NULL, '2026-07-30 14:29:46', NULL, '0', '0', '8476', '<p>测试内容_1</p>', '9778', '1', '0', '0', '156', '0', NULL);
+INSERT INTO `lc_sjdtgl` VALUES (341105072408760320, '企业文化多选题组', '考察核心价值观与使命认知，共4题', 337961771493101568, '附件_2', 1, 103, NULL, '2026-07-30 14:29:46', NULL, '0', '0', '7085', '<p>测试内容_2</p>', '31', '0', '0', '1', '6966', '1', NULL);
+INSERT INTO `lc_sjdtgl` VALUES (341105072446509056, '销售异议处理单选题', '针对常见客户异议选择最佳话术，共6题', 337961771484712960, '附件_3', 1, 103, NULL, '2026-07-30 14:29:46', NULL, '0', '0', '1931', '<p>测试内容_3</p>', '2918', '1', '1', '0', '5005', '1', NULL);
+INSERT INTO `lc_sjdtgl` VALUES (341105072484257792, '安全规范填空与判断混合题', '含危险源识别及操作规程判断，共8题', 337961771493101568, '附件_4', 1, 103, NULL, '2026-07-30 14:29:46', NULL, '0', '0', '3471', '<p>测试内容_4</p>', '7438', '0', '0', '0', '6530', '1', NULL);
+INSERT INTO `lc_sjdtgl` VALUES (341105072526200832, 'Excel高级函数实操题', '含VLOOKUP、IF嵌套等函数应用，共3大题', 337961771484712960, '附件_5', 1, 103, NULL, '2026-07-30 14:29:46', NULL, '0', '0', '9287', '<p>测试内容_5</p>', '9483', '0', '1', '1', '724', '0', NULL);
+INSERT INTO `lc_sjdtgl` VALUES (341105072563949568, '敏捷看板应用题', '根据案例设计看板列与流程，共2题', 337961771493101568, '附件_6', 1, 103, NULL, '2026-07-30 14:29:46', NULL, '0', '0', '2511', '<p>测试内容_6</p>', '785', '0', '0', '0', '2798', '0', NULL);
+INSERT INTO `lc_sjdtgl` VALUES (341105072601698304, '客户投诉处理模拟题', '提供真实投诉场景，要求写出处理步骤，共3题', 337961771484712960, '附件_7', 1, 103, NULL, '2026-07-30 14:29:46', NULL, '0', '0', '2529', '<p>测试内容_7</p>', '8810', '0', '1', '0', '1287', '0', NULL);
+INSERT INTO `lc_sjdtgl` VALUES (341105072639447040, '财务报表计算分析题', '含流动比率、毛利率等计算与解读，共4题', 337961771493101568, '附件_8', 1, 103, NULL, '2026-07-30 14:29:46', NULL, '0', '0', '4946', '<p>测试内容_8</p>', '385', '1', '1', '0', '5203', '1', NULL);
+INSERT INTO `lc_sjdtgl` VALUES (341105072681390080, '团队冲突角色扮演题', '模拟冲突场景，要求写出调解策略，共2题', 337961771484712960, '附件_9', 1, 103, NULL, '2026-07-30 14:29:46', NULL, '0', '0', '8630', '<p>测试内容_9</p>', '4385', '0', '0', '1', '6952', '0', NULL);
+INSERT INTO `lc_sjdtgl` VALUES (341105072719138816, '职业规划论述题', '结合个人情况撰写五年职业发展计划，共1题', 337961771493101568, '附件_10', 1, 103, NULL, '2026-07-30 14:29:46', NULL, '0', '0', '1241', '<p>测试内容_10</p>', '3946', '1', '0', '0', '7324', '0', NULL);
+
+-- ----------------------------
+-- Table structure for lc_sjgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_sjgl`;
+CREATE TABLE `lc_sjgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `paper_bh` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '试卷编号',
+  `total_score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '试卷总分',
+  `pass_score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '合格分数线',
+  `duration_min` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '考试时长',
+  `question_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '试题总数',
+  `obj_question_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '客观题数',
+  `subj_question_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '主观题数',
+  `publish_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发布状态',
+  `difficulty_dist` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '难度分布',
+  `knowledge_dist` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '知识点分布',
+  `is_template` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否模板',
+  `template_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '模板名称',
+  `relateSjdtgl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '大题管理',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '手动选题或按知识点/难度自动随机组卷；设置总分、考试时长、合格分数线；试卷状态流转（草稿→待发布→已发布→归档）；支持模板保存复用；讲师可为本班考试自主组卷。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_sjgl
+-- ----------------------------
+INSERT INTO `lc_sjgl` VALUES (341104940967661568, '2026年领导力中期考核试卷', '针对中层管理者领导力综合评估，含情景题与论述题', 337961771161751552, '附件_1', 1, 103, NULL, '2026-07-30 14:29:15', NULL, '0', '0', 'P-2026-001', '4574', '4390', '3206', '3794', '7084', '1241', '337974802566483968', '简单10%，中等60%，困难30%', '团队管理40%，沟通技巧30%，决策能力30%', '337974803308875776', '领导力评估模板V1', NULL);
+INSERT INTO `lc_sjgl` VALUES (341104941001216000, '新员工入职综合测试卷', '企业文化、制度规范与基础办公技能考核', 337961771170140160, '附件_2', 1, 103, NULL, '2026-07-30 14:29:15', NULL, '0', '0', 'P-2026-002', '2147', '6889', '5005', '4708', '8315', '7493', '337974802549706752', '简单50%，中等40%，困难10%', '企业文化30%，制度规范30%，办公技能40%', '337974803317264384', '', NULL);
+INSERT INTO `lc_sjgl` VALUES (341104941034770432, '销售精英实战模拟试卷', '含客户异议处理、需求挖掘与方案呈现', 337961771161751552, '附件_3', 1, 103, NULL, '2026-07-30 14:29:15', NULL, '0', '0', 'P-2026-003', '1858', '264', '6007', '4778', '4441', '8171', '337974802558095360', '简单20%，中等50%，困难30%', '销售流程40%，沟通话术30%，客户心理30%', '337974803308875776', '销售实战模拟模板', NULL);
+INSERT INTO `lc_sjgl` VALUES (341104941072519168, '安全生产持证复审试卷', '法规、操作规范及应急处置知识考核', 337961771170140160, '附件_4', 1, 103, NULL, '2026-07-30 14:29:15', NULL, '0', '0', 'P-2026-004', '359', '7344', '6292', '1052', '1889', '5975', '337974802566483968', '简单30%，中等50%，困难20%', '安全法规35%，操作规范40%，应急处理25%', '337974803317264384', '', NULL);
+INSERT INTO `lc_sjgl` VALUES (341104941106073600, '数字化办公技能实操试卷', 'Excel数据处理与PPT汇报设计实操题', 337961771161751552, '附件_5', 1, 103, NULL, '2026-07-30 14:29:15', NULL, '0', '0', 'P-2026-005', '2917', '2014', '3235', '5512', '8469', '4276', '337974802574872576', '简单20%，中等40%，困难40%', 'Excel函数40%，图表分析30%，PPT设计30%', '337974803308875776', '办公技能实操模板', NULL);
+INSERT INTO `lc_sjgl` VALUES (341104941139628032, '敏捷项目管理基础试卷', '敏捷理念、看板应用及冲刺规划', 337961771170140160, '附件_6', 1, 103, NULL, '2026-07-30 14:29:15', NULL, '0', '0', 'P-2026-006', '3893', '1450', '6244', '4247', '2954', '2702', '337974802549706752', '简单25%，中等45%，困难30%', '敏捷理念30%，看板应用35%，冲刺规划35%', '337974803317264384', '', NULL);
+INSERT INTO `lc_sjgl` VALUES (341104941173182464, '客户服务沟通技巧试卷', '服务礼仪、投诉处理与情绪管理', 337961771161751552, '附件_7', 1, 103, NULL, '2026-07-30 14:29:15', NULL, '0', '0', 'P-2026-007', '6778', '4327', '9381', '7479', '2220', '9483', '337974802558095360', '简单30%，中等50%，困难20%', '服务礼仪30%，投诉处理40%，情绪管理30%', '337974803308875776', '客服沟通评估模板', NULL);
+INSERT INTO `lc_sjgl` VALUES (341104941210931200, '财务基础知识测评试卷', '财务报表解读、预算编制及成本分析', 337961771170140160, '附件_8', 1, 103, NULL, '2026-07-30 14:29:15', NULL, '0', '0', 'P-2026-008', '9705', '8937', '6074', '1126', '6920', '5165', '337974802566483968', '简单20%，中等40%，困难40%', '报表解读35%，预算编制35%，成本分析30%', '337974803317264384', '', NULL);
+INSERT INTO `lc_sjgl` VALUES (341104941244485632, '团队协作与冲突管理试卷', '团队建设、冲突解决与协作工具应用', 337961771161751552, '附件_9', 1, 103, NULL, '2026-07-30 14:29:15', NULL, '0', '0', 'P-2026-009', '3558', '6649', '5261', '622', '8015', '287', '337974802574872576', '简单15%，中等45%，困难40%', '团队建设30%，冲突解决40%，协作工具30%', '337974803308875776', '团队协作测评模板', NULL);
+INSERT INTO `lc_sjgl` VALUES (341104941282234368, '职业素养与规划综合试卷', '时间管理、职业发展及表达力评估', 337961771170140160, '附件_10', 1, 103, NULL, '2026-07-30 14:29:15', NULL, '0', '0', 'P-2026-010', '3973', '7491', '427', '5480', '9623', '1977', '337974802549706752', '简单30%，中等50%，困难20%', '时间管理30%，职业规划40%，表达力30%', '337974803317264384', '', NULL);
+
+-- ----------------------------
+-- Table structure for lc_stgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_stgl`;
+CREATE TABLE `lc_stgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `question_bh` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '试题编号',
+  `difficulty_level` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '难度等级',
+  `knowledge_point` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '知识点',
+  `score_default` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '默认分值',
+  `analysis` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '试题解析',
+  `is_public` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否公用',
+  `source_type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '来源类型',
+  `belong_tk` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属题库',
+  `creator_teacher` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '创建讲师',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '试题全生命周期维护，支持单选、多选、判断、填空、主观题录入；标注难度、知识点、正确答案；支持Excel/Word批量导入导出；讲师可维护自有题库内所有试题。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_stgl
+-- ----------------------------
+INSERT INTO `lc_stgl` VALUES (341104322605617152, '领导力情景判断题-团队冲突处理', 'B', 337961770486468608, '附件_1', 1, 103, NULL, '2026-07-30 14:26:47', NULL, '0', '0', 'ST-2026-001', '337974591802707968', '团队冲突管理策略', '1372', '<p>测试内容_1</p>', '337974592742232064', '337974593027444736', NULL, NULL);
+INSERT INTO `lc_stgl` VALUES (341104322647560192, '企业文化多选题-核心价值观', 'A,B,C', 337961770494857216, '附件_2', 1, 103, NULL, '2026-07-30 14:26:47', NULL, '0', '0', 'ST-2026-002', '337974591794319360', '企业使命与价值观', '5355', '<p>测试内容_2</p>', '337974592750620672', '337974593035833344', NULL, NULL);
+INSERT INTO `lc_stgl` VALUES (341104322685308928, '销售话术判断题-异议处理', '正确', 337974591433609216, '附件_3', 1, 103, NULL, '2026-07-30 14:26:47', NULL, '0', '0', 'ST-2026-003', '337974591802707968', '顾问式销售技巧', '2400', '<p>测试内容_3</p>', '337974592742232064', '337974593027444736', NULL, NULL);
+INSERT INTO `lc_stgl` VALUES (341104322723057664, '安全规范单选题-危险源识别', 'C', 337961770486468608, '附件_4', 1, 103, NULL, '2026-07-30 14:26:47', NULL, '0', '0', 'ST-2026-004', '337974591811096576', '安全生产与应急处理', '8685', '<p>测试内容_4</p>', '337974592750620672', '337974593035833344', NULL, NULL);
+INSERT INTO `lc_stgl` VALUES (341104322760806400, 'Excel函数填空题-VLOOKUP用法', '近似匹配', 337974591446192128, '附件_5', 1, 103, NULL, '2026-07-30 14:26:47', NULL, '0', '0', 'ST-2026-005', '337974591802707968', '高级数据分析函数', '9749', '<p>测试内容_5</p>', '337974592742232064', '337974593027444736', NULL, NULL);
+INSERT INTO `lc_stgl` VALUES (341104322798555136, '敏捷管理多选题-看板要素', 'A,D,E', 337961770494857216, '附件_6', 1, 103, NULL, '2026-07-30 14:26:47', NULL, '0', '0', 'ST-2026-006', '337974591811096576', '敏捷项目管理框架', '4142', '<p>测试内容_6</p>', '337974592750620672', '337974593035833344', NULL, NULL);
+INSERT INTO `lc_stgl` VALUES (341104322836303872, '服务礼仪判断题-客户接待', '错误', 337974591433609216, '附件_7', 1, 103, NULL, '2026-07-30 14:26:47', NULL, '0', '0', 'ST-2026-007', '337974591794319360', '客户服务规范', '6895', '<p>测试内容_7</p>', '337974592742232064', '337974593027444736', NULL, NULL);
+INSERT INTO `lc_stgl` VALUES (341104322874052608, '财务报表单选题-流动比率计算', 'B', 337961770486468608, '附件_8', 1, 103, NULL, '2026-07-30 14:26:47', NULL, '0', '0', 'ST-2026-008', '337974591802707968', '财务比率分析', '2540', '<p>测试内容_8</p>', '337974592750620672', '337974593035833344', NULL, NULL);
+INSERT INTO `lc_stgl` VALUES (341104322911801344, '职业规划主观题-五年发展目标', '结合个人优势与行业趋势作答', 337974591450386432, '附件_9', 1, 103, NULL, '2026-07-30 14:26:47', NULL, '0', '0', 'ST-2026-009', '337974591811096576', '职业生涯规划方法', '3975', '<p>测试内容_9</p>', '337974592742232064', '337974593027444736', NULL, NULL);
+INSERT INTO `lc_stgl` VALUES (341104322949550080, '沟通技巧多选题-倾听层次', 'A,B,D', 337961770494857216, '附件_10', 1, 103, NULL, '2026-07-30 14:26:48', NULL, '0', '0', 'ST-2026-010', '337974591794319360', '高效沟通与反馈', '6344', '<p>测试内容_10</p>', '337974592750620672', '337974593035833344', NULL, NULL);
+
+-- ----------------------------
+-- Table structure for lc_stxx
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_stxx`;
+CREATE TABLE `lc_stxx`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `content` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '选项内容',
+  `is_correct` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否正确',
+  `sort_order` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '排序号',
+  `score` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '选项分值',
+  `xxjx` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '选项解析',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '配置试题备选答案，设置正确选项与干扰项；支持增删修改选项内容、调整选项展示顺序；讲师可编辑自有试题配套选项。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_stxx
+-- ----------------------------
+INSERT INTO `lc_stxx` VALUES (341104465652355072, '团队冲突处理-选项A', '直接向上级汇报冲突情况', 337961770847178752, '附件_1', 1, 103, NULL, '2026-07-30 14:27:22', NULL, '0', '0', '直接向上级汇报冲突情况', '0', '5710', '3589', '正确做法应先内部沟通，直接汇报可能激化矛盾');
+INSERT INTO `lc_stxx` VALUES (341104465677520896, '团队冲突处理-选项B', '主动与对方沟通，寻求共同解决方案', 337961770855567360, '附件_2', 1, 103, NULL, '2026-07-30 14:27:22', NULL, '0', '0', '主动与对方沟通，寻求共同解决方案', '0', '1676', '7238', '这是建设性处理冲突的推荐方式，体现协作能力');
+INSERT INTO `lc_stxx` VALUES (341104465706881024, '核心价值观-选项A', '客户至上', 337961770847178752, '附件_3', 1, 103, NULL, '2026-07-30 14:27:22', NULL, '0', '0', '客户至上', '1', '4809', '9630', '公司核心价值观之一，需全员践行');
+INSERT INTO `lc_stxx` VALUES (341104465732046848, '核心价值观-选项B', '创新驱动', 337961770855567360, '附件_4', 1, 103, NULL, '2026-07-30 14:27:22', NULL, '0', '0', '创新驱动', '0', '1943', '3048', '公司核心价值观之一，鼓励持续改进');
+INSERT INTO `lc_stxx` VALUES (341104465757212672, '危险源识别-选项C', '未佩戴安全防护用品', 337961770847178752, '附件_5', 1, 103, NULL, '2026-07-30 14:27:22', NULL, '0', '0', '未佩戴安全防护用品', '1', '7333', '8043', '属于直接危险源，应列入日常检查重点');
+INSERT INTO `lc_stxx` VALUES (341104465782378496, '危险源识别-选项D', '设备定期维护记录缺失', 337961770855567360, '附件_6', 1, 103, NULL, '2026-07-30 14:27:22', NULL, '0', '0', '设备定期维护记录缺失', '0', '5635', '9945', '属于管理性危险源，需完善制度流程');
+INSERT INTO `lc_stxx` VALUES (341104465807544320, 'VLOOKUP函数-选项A', '精确匹配', 337961770847178752, '附件_7', 1, 103, NULL, '2026-07-30 14:27:22', NULL, '0', '0', '精确匹配', '1', '29', '1886', '当第四个参数为FALSE时使用，适用于唯一值查找');
+INSERT INTO `lc_stxx` VALUES (341104465832710144, 'VLOOKUP函数-选项B', '近似匹配', 337961770855567360, '附件_8', 1, 103, NULL, '2026-07-30 14:27:22', NULL, '0', '0', '近似匹配', '1', '8098', '9292', '当第四个参数为TRUE时使用，适用于范围查找');
+INSERT INTO `lc_stxx` VALUES (341104465857875968, '看板要素-选项C', '进行中列', 337961770847178752, '附件_9', 1, 103, NULL, '2026-07-30 14:27:22', NULL, '0', '0', '进行中列', '0', '19', '8527', '看板核心列之一，反映当前工作进展');
+INSERT INTO `lc_stxx` VALUES (341104465883041792, '看板要素-选项D', '阻塞列', 337961770855567360, '附件_10', 1, 103, NULL, '2026-07-30 14:27:22', NULL, '0', '0', '阻塞列', '1', '5682', '1510', '用于标识遇到障碍的任务，便于及时协调资源');
+
+-- ----------------------------
+-- Table structure for lc_tkgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_tkgl`;
+CREATE TABLE `lc_tkgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '题库编号',
+  `type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '题库类型',
+  `industry` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属行业',
+  `position` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属岗位',
+  `is_disabled` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否停用',
+  `sort_order` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '排序号',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  `is_public` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否公开',
+  `target` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '适用对象',
+  `relateStgl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '试题管理',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '搭建多级试题库，按行业、岗位、知识点分类管理；支持题库新建、编辑、停用；区分企业私有题库与平台公共题库；讲师可创建、维护个人授课专用题库。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_tkgl
+-- ----------------------------
+INSERT INTO `lc_tkgl` VALUES (340795178812051456, '题库编号001', '基础题库', 337961770150924288, '附件_1', 1, 103, NULL, '2026-07-29 17:58:22', '2026-07-29 17:58:28', '0', '2', 'TK001', '337968307846123520', '337968308219416576', '337968308504629248', '1', '2779', '用于新员工入职培训', '1', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340795178853994496, '题库编号002', '销售专项', 337961770155118592, '附件_2', 1, 103, NULL, '2026-07-29 17:58:22', '2026-07-29 17:58:28', '0', '2', 'TK002', '337968307854512128', '337968308227805184', '337968308521406464', '0', '2900', '包含销售技巧与产品知识', '0', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (340795178895937536, '题库编号003', '管理能力测试', 337961770150924288, '附件_3', 1, 103, NULL, '2026-07-29 17:58:22', '2026-07-29 17:58:28', '0', '2', 'TK003', '337968307846123520', '337968308219416576', '337968308504629248', '0', '9800', '中层管理岗位晋升考核', '1', '337968309901332480', NULL);
+INSERT INTO `lc_tkgl` VALUES (340795178933686272, '题库编号004', '技术实操题库', 337961770155118592, '附件_4', 1, 103, NULL, '2026-07-29 17:58:22', '2026-07-29 17:58:28', '0', '2', 'TK004', '337968307854512128', '337968308227805184', '337968308513017856', '0', '3947', '含代码与故障处理', '1', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340795178971435008, '题库编号005', '公共基础通用', 337961770150924288, '附件_5', 1, 103, NULL, '2026-07-29 17:58:22', '2026-07-29 17:58:28', '0', '2', 'TK005', '337968307854512128', '337968308219416576', '337968308521406464', '1', '9965', '适用于所有岗位', '1', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340795179009183744, '题库编号006', '财务合规题库', 337961770155118592, '附件_6', 1, 103, NULL, '2026-07-29 17:58:22', '2026-07-29 17:58:28', '0', '2', 'TK006', '337968307846123520', '337968308227805184', '337968308504629248', '1', '7520', '包含财务制度和法规', '1', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (340795179042738176, '题库编号007', '销售实战案例', 337961770150924288, '附件_7', 1, 103, NULL, '2026-07-29 17:58:22', '2026-07-29 17:58:28', '0', '2', 'TK007', '337968307854512128', '337968308219416576', '337968308521406464', '1', '563', '真实场景模拟', '1', '337968309901332480', NULL);
+INSERT INTO `lc_tkgl` VALUES (340795179080486912, '题库编号008', '技术岗专业题', 337961770155118592, '附件_8', 1, 103, NULL, '2026-07-29 17:58:22', '2026-07-29 17:58:28', '0', '2', 'TK008', '337968307846123520', '337968308227805184', '337968308513017856', '0', '5654', '含编程与系统设计', '0', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340795179122429952, '题库编号009', '管理岗综合题', 337961770150924288, '附件_9', 1, 103, NULL, '2026-07-29 17:58:22', '2026-07-29 17:58:28', '0', '2', 'TK009', '337968307854512128', '337968308219416576', '337968308504629248', '1', '1104', '涵盖领导力与决策', '1', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (340795179160178688, '题库编号010', '全员安全培训', 337961770155118592, '附件_10', 1, 103, NULL, '2026-07-29 17:58:22', '2026-07-29 17:58:28', '0', '2', 'TK010', '337968307846123520', '337968308227805184', '337968308521406464', '1', '1425', '安全生产与应急处理', '0', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340796836942057472, '题库编号自动生成验证', '验证新建题库时系统自动生成唯一编号，且编号不可重复', 337961770150924288, '附件_1', 1, 103, NULL, '2026-07-29 18:04:57', '2026-07-29 18:06:11', '0', '2', 'TK20260729001', '337968307846123520', '337968308219416576', '337968308504629248', '1', '6914', '系统自动生成编号，保存后编号不可编辑', '1', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340796836979806208, '题库类型切换测试', '切换题库类型为\'平台公共\'后，验证该题库对全平台可见', 337961770155118592, '附件_2', 1, 103, NULL, '2026-07-29 18:04:57', '2026-07-29 18:06:11', '0', '2', 'TK20260729002', '337968307854512128', '337968308227805184', '337968308513017856', '0', '751', '平台公共题库可被所有企业引用', '0', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340796837017554944, '所属行业过滤查询', '按\'分类1\'行业筛选题库列表，验证仅显示该行业下的题库', 337961770150924288, '附件_3', 1, 103, NULL, '2026-07-29 18:04:57', '2026-07-29 18:06:11', '0', '2', 'TK20260729003', '337968307846123520', '337968308219416576', '337968308521406464', '0', '4995', '查询结果应只包含行业为分类1的题库', '1', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (340796837055303680, '所属岗位权限控制', '设置题库岗位为\'技术岗\'，验证非技术岗学员无法查看该题库', 337961770155118592, '附件_4', 1, 103, NULL, '2026-07-29 18:04:57', '2026-07-29 18:06:11', '0', '2', 'TK20260729004', '337968307854512128', '337968308227805184', '337968308513017856', '1', '8018', '岗位权限控制仅对指定岗位开放', '0', '337968309901332480', NULL);
+INSERT INTO `lc_tkgl` VALUES (340796837088858112, '是否停用功能验证', '将题库状态设为\'停用\'，验证前台无法搜索和使用该题库', 337961770150924288, '附件_5', 1, 103, NULL, '2026-07-29 18:04:57', '2026-07-29 18:06:11', '0', '2', 'TK20260729005', '337968307846123520', '337968308219416576', '337968308504629248', '1', '1140', '停用后题库不显示在可用列表中', '1', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340796837122412544, '排序号调整测试', '修改排序号数值，验证题库列表按排序号升序排列', 337961770155118592, '附件_6', 1, 103, NULL, '2026-07-29 18:04:57', '2026-07-29 18:06:11', '0', '2', 'TK20260729006', '337968307854512128', '337968308227805184', '337968308521406464', '0', '5536', '排序号越小越靠前，支持手动调整', '1', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (340796837160161280, '是否公开与适用对象联动', '设置\'是否公开\'为否，同时适用对象选择\'指定培训班\'，验证仅该培训班可见', 337961770150924288, '附件_7', 1, 103, NULL, '2026-07-29 18:04:57', '2026-07-29 18:06:11', '0', '2', 'TK20260729007', '337968307846123520', '337968308219416576', '337968308513017856', '0', '3659', '不公开且指定培训班时，仅培训班学员可访问', '1', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (340796837193715712, '附件上传与下载测试', '上传附件（如Excel导入模板），验证附件可正常下载且内容完整', 337961770155118592, '附件_8', 1, 103, NULL, '2026-07-29 18:04:57', '2026-07-29 18:06:11', '0', '2', 'TK20260729008', '337968307854512128', '337968308227805184', '337968308504629248', '0', '1129', '支持上传.xlsx/.docx格式，大小不超过10MB', '1', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340796837227270144, '试题管理批量操作', '在题库下批量新增10道试题，验证试题数量正确且关联题库编号', 337961770150924288, '附件_9', 1, 103, NULL, '2026-07-29 18:04:57', '2026-07-29 18:06:11', '0', '2', 'TK20260729009', '337968307846123520', '337968308219416576', '337968308521406464', '0', '9980', '试题管理支持批量导入和手动添加', '1', '337968309901332480', NULL);
+INSERT INTO `lc_tkgl` VALUES (340796837281796096, '备注字段编辑保存', '修改题库备注内容为\'2026年新版安全培训题库\'，保存后刷新验证内容更新', 337961770155118592, '附件_10', 1, 103, NULL, '2026-07-29 18:04:57', '2026-07-29 18:06:11', '0', '2', 'TK20260729010', '337968307854512128', '337968308227805184', '337968308513017856', '1', '3780', '备注支持200字符以内，保存后不可丢失', '0', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340797250974388224, '题库编号唯一性校验', '新增题库时输入已存在的编号，系统提示编号重复且保存失败', 337961770150924288, '附件_1', 1, 103, NULL, '2026-07-29 18:06:36', '2026-07-29 18:35:54', '0', '2', 'TK20260729001', '337968307846123520', '337968308219416576', '337968308504629248', '0', '5594', '编号为唯一标识，重复时给出明确错误提示', '1', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340797251007942656, '题库类型默认值验证', '新建题库时默认选中\'企业私有\'，且可正常切换为\'平台公共\'', 337961770155118592, '附件_2', 1, 103, NULL, '2026-07-29 18:06:36', '2026-07-29 18:35:54', '0', '2', 'TK20260729002', '337968307846123520', '337968308227805184', '337968308513017856', '1', '294', '默认类型为企业私有，切换后保存生效', '1', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (340797251045691392, '所属行业多选筛选测试', '选择\'分类1\'和\'分类2\'两个行业进行筛选，验证结果同时包含两类题库', 337961770150924288, '附件_3', 1, 103, NULL, '2026-07-29 18:06:36', '2026-07-29 18:35:54', '0', '2', 'TK20260729003', '337968307854512128', '337968308219416576', '337968308521406464', '0', '4456', '支持多选行业进行组合筛选', '1', '337968309901332480', NULL);
+INSERT INTO `lc_tkgl` VALUES (340797251079245824, '所属岗位为空时显示逻辑', '题库未设置所属岗位时，验证所有岗位学员均可见该题库', 337961770155118592, '附件_4', 1, 103, NULL, '2026-07-29 18:06:36', '2026-07-29 18:35:54', '0', '2', 'TK20260729004', '337968307846123520', '337968308227805184', NULL, '1', '4117', '岗位字段为空表示不限岗位', '0', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340797251112800256, '停用题库不可编辑试题', '将题库停用后，尝试新增或修改该题库下的试题，系统提示不可操作', 337961770150924288, '附件_5', 1, 103, NULL, '2026-07-29 18:06:36', '2026-07-29 18:35:54', '0', '2', 'TK20260729005', '337968307854512128', '337968308219416576', '337968308504629248', '1', '1089', '停用题库应禁止对试题进行增删改操作', '1', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (340797251150548992, '排序号重复处理机制', '为两个题库设置相同的排序号，验证列表排序仍稳定且不报错', 337961770155118592, '附件_6', 1, 103, NULL, '2026-07-29 18:06:36', '2026-07-29 18:35:54', '0', '2', 'TK20260729006', '337968307846123520', '337968308227805184', '337968308513017856', '0', '735', '排序号允许重复，重复时按编号或创建时间二次排序', '1', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340797251184103424, '适用对象为指定培训班权限验证', '设置适用对象为\'指定培训班\'，非该培训班学员无法访问该题库', 337961770150924288, '附件_7', 1, 103, NULL, '2026-07-29 18:06:36', '2026-07-29 18:35:54', '0', '2', 'TK20260729007', '337968307854512128', '337968308219416576', '337968308521406464', '1', '6336', '仅被指定的培训班学员可见和使用', '1', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (340797251217657856, '附件删除及重新上传', '上传附件后删除，再重新上传新附件，验证旧附件被替换且新附件可下载', 337961770155118592, '附件_8', 1, 103, NULL, '2026-07-29 18:06:36', '2026-07-29 18:35:54', '0', '2', 'TK20260729008', '337968307846123520', '337968308227805184', '337968308504629248', '0', '6630', '支持附件覆盖替换，保留最新版本', '1', '337968309901332480', NULL);
+INSERT INTO `lc_tkgl` VALUES (340797251255406592, '试题管理分页加载测试', '题库下试题数量超过50条，验证分页功能正常，页码切换数据正确', 337961770150924288, '附件_9', 1, 103, NULL, '2026-07-29 18:06:36', '2026-07-29 18:35:54', '0', '2', 'TK20260729009', '337968307854512128', '337968308219416576', '337968308513017856', '0', '1469', '试题列表支持分页，每页默认20条', '0', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (340797251288961024, '备注字段特殊字符保存', '备注中输入特殊字符（如<>&\"\'），保存后能正确显示且不引发XSS', 337961770155118592, '附件_10', 1, 103, NULL, '2026-07-29 18:06:36', '2026-07-29 18:35:54', '0', '2', 'TK20260729010', '337968307846123520', '337968308227805184', '337968308521406464', '0', '6265', '备注内容需进行HTML转义处理，防止脚本注入', '1', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (341104132536537088, 'QZL-2026-001', '中层管理者领导力测评题库，含情景判断题', 337961770150924288, '附件_1', 1, 103, NULL, '2026-07-30 14:26:02', '2026-08-07 17:05:24', '0', '0', 'QZL-2026-001', '337968307846123520', '337968308219416576', '337968308504629248', '0', '620', '含20道情景题和10道选择题，难度中等', '1', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (341104132574285824, 'XRY-2026-002', '新员工企业文化与制度考核题库', 337961770155118592, '附件_2', 1, 103, NULL, '2026-07-30 14:26:02', NULL, '0', '0', 'XRY-2026-002', '337968307846123520', '337968308227805184', '337968308513017856', '1', '1210', '包含公司历史、考勤制度、信息安全等内容', '0', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (341104132607840256, 'XS-2026-003', '销售顾问式沟通技巧专项题库', 337961770150924288, '附件_3', 1, 103, NULL, '2026-07-30 14:26:02', NULL, '0', '0', 'XS-2026-003', '337968307854512128', '337968308219416576', '337968308521406464', '0', '3255', '含客户异议处理模拟题，共15题', '1', '337968309901332480', NULL);
+INSERT INTO `lc_tkgl` VALUES (341104132645588992, 'AQ-2026-004', '安全生产法规及操作规范题库', 337961770155118592, '附件_4', 1, 103, NULL, '2026-07-30 14:26:02', NULL, '0', '0', 'AQ-2026-004', '337968307846123520', '337968308227805184', '337968308513017856', '0', '8297', '含危险源识别与应急措施，共30题', '0', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (341104132674949120, 'SZH-2026-005', '数字化办公Excel函数与PPT设计题库', 337961770150924288, '附件_5', 1, 103, NULL, '2026-07-30 14:26:02', NULL, '0', '0', 'SZH-2026-005', '337968307854512128', '337968308219416576', '337968308504629248', '1', '5913', '含实操题和理论题各10道', '0', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (341104132712697856, 'XM-2026-006', '敏捷项目管理实战题库', 337961770155118592, '附件_6', 1, 103, NULL, '2026-07-30 14:26:02', NULL, '0', '0', 'XM-2026-006', '337968307846123520', '337968308227805184', '337968308504629248', '1', '1226', '含看板应用和冲刺规划案例题', '0', '337968309901332480', NULL);
+INSERT INTO `lc_tkgl` VALUES (341104132746252288, 'KF-2026-007', '客户服务投诉处理与情绪管理题库', 337961770150924288, '附件_7', 1, 103, NULL, '2026-07-30 14:26:02', NULL, '0', '0', 'KF-2026-007', '337968307854512128', '337968308219416576', '337968308521406464', '0', '9301', '含服务场景模拟选择题，共18题', '1', '337968309884555264', NULL);
+INSERT INTO `lc_tkgl` VALUES (341104132779806720, 'CW-2026-008', '财务报表解读与预算编制基础题库', 337961770155118592, '附件_8', 1, 103, NULL, '2026-07-30 14:26:02', NULL, '0', '0', 'CW-2026-008', '337968307846123520', '337968308227805184', '337968308513017856', '0', '4256', '含计算分析和判断题，难度中等偏上', '0', '337968309892943872', NULL);
+INSERT INTO `lc_tkgl` VALUES (341104132813361152, 'TD-2026-009', '团队冲突解决与协作能力题库', 337961770150924288, '附件_9', 1, 103, NULL, '2026-07-30 14:26:02', NULL, '0', '0', 'TD-2026-009', '337968307854512128', '337968308219416576', '337968308504629248', '1', '6192', '含案例分析和角色扮演情境题', '1', '337968309901332480', NULL);
+INSERT INTO `lc_tkgl` VALUES (341104132863692800, 'SY-2026-010', '职业素养时间管理与职业规划题库', 337961770155118592, '附件_10', 1, 103, NULL, '2026-07-30 14:26:02', NULL, '0', '0', 'SY-2026-010', '337968307846123520', '337968308227805184', '337968308521406464', '0', '7363', '含自我评估和计划制定题，共12题', '0', '337968309884555264', NULL);
+
+-- ----------------------------
+-- Table structure for lc_tkzytj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_tkzytj`;
+CREATE TABLE `lc_tkzytj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `stat_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计日期',
+  `total_question_bjy` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '题库总量',
+  `total_question` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '试题总数',
+  `single_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '单选题数',
+  `multi_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '多选题数',
+  `pdts` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '判断题数',
+  `blank_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '填空题数',
+  `essk_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '简答题数',
+  `other_type_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '其他题型数',
+  `easy_ques_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '简单题数',
+  `medium_ques_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '中等题数',
+  `hard_ques_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '困难题数',
+  `total_use_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '总使用次数',
+  `unused_ques_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '闲置题数',
+  `active_ques_num` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '活跃题数',
+  `avg_difficulty` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '平均难度',
+  `stat_period` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '统计周期',
+  `trend_rate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '环比增长率',
+  `year_on_year` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '同比增长率',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '统计题库总量、试题总数、各题型占比、试题难度分布、试题使用频次、闲置试题数量。以饼图展示题型与难度占比，柱状图显示使用频次，分析题库资源利用率，支持导出题库分析报表。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_tkzytj
+-- ----------------------------
+INSERT INTO `lc_tkzytj` VALUES (341110589860483072, '题库资源全量统计', '统计全部题库的资源总量、试题总数及各题型分布情况', 337963188047974400, '附件_1', 1, 103, NULL, '2026-07-30 14:51:42', NULL, '0', '0', '2026-07-30 14:51:42', '6521', '2559', '5137', '9422', '244', '9678', '8038', '8343', '8180', '3830', '246', '6856', '6063', '9245', '平均难度_1', '统计周期_1', '9051', '5430');
+INSERT INTO `lc_tkzytj` VALUES (341110589889843200, '题库资源分类统计', '按分类2统计题库资源的使用次数和活跃情况', 337963188056363008, '附件_2', 1, 103, NULL, '2026-07-30 14:51:42', NULL, '0', '0', '2026-07-30 14:51:42', '8359', '3697', '7251', '7106', '7628', '7680', '496', '5084', '5970', '4244', '6120', '1839', '7037', '8601', '平均难度_2', '统计周期_2', '5101', '7166');
+INSERT INTO `lc_tkzytj` VALUES (341110589919203328, '题库难度分布统计', '统计题库中简单题、中等题、困难题的数量及平均难度', 337963188047974400, '附件_3', 1, 103, NULL, '2026-07-30 14:51:42', NULL, '0', '0', '2026-07-30 14:51:42', '4041', '3308', '1991', '3721', '8182', '115', '6893', '6091', '6336', '8195', '7859', '915', '8956', '6865', '平均难度_3', '统计周期_3', '8125', '5708');
+INSERT INTO `lc_tkzytj` VALUES (341110589948563456, '题库闲置与活跃统计', '统计闲置题数与活跃题数的占比情况', 337963188047974400, '附件_4', 1, 103, NULL, '2026-07-30 14:51:42', NULL, '0', '0', '2026-07-30 14:51:42', '9055', '9689', '1490', '6267', '4169', '8596', '3340', '5734', '5854', '1226', '5131', '3996', '1253', '5796', '平均难度_4', '统计周期_4', '9273', '1460');
+INSERT INTO `lc_tkzytj` VALUES (341110589973729280, '题库环比增长统计', '统计题库资源总量较上期的环比增长率', 337963188056363008, '附件_5', 1, 103, NULL, '2026-07-30 14:51:42', NULL, '0', '0', '2026-07-30 14:51:42', '9082', '6108', '4776', '1605', '9822', '5859', '7320', '1631', '2638', '1647', '2101', '5749', '2897', '1840', '平均难度_5', '统计周期_5', '861', '5368');
+INSERT INTO `lc_tkzytj` VALUES (341110590003089408, '题库同比增长统计', '统计题库资源总量较去年同期的同比增长率', 337963188047974400, '附件_6', 1, 103, NULL, '2026-07-30 14:51:42', NULL, '0', '0', '2026-07-30 14:51:42', '4250', '8013', '174', '2513', '3902', '3519', '2606', '2858', '2495', '3993', '7268', '617', '3175', '7634', '平均难度_6', '统计周期_6', '7220', '2122');
+INSERT INTO `lc_tkzytj` VALUES (341110590032449536, '题库题型细分统计', '统计单选题、多选题、判断题、填空题、简答题及其他题型的数量', 337963188056363008, '附件_7', 1, 103, NULL, '2026-07-30 14:51:42', NULL, '0', '0', '2026-07-30 14:51:42', '225', '162', '361', '4040', '9024', '6101', '3674', '6120', '9699', '3342', '5790', '7971', '4128', '8523', '平均难度_7', '统计周期_7', '6412', '8253');
+INSERT INTO `lc_tkzytj` VALUES (341110590061809664, '题库使用频次统计', '统计各题库的总使用次数并排序', 337963188047974400, '附件_8', 1, 103, NULL, '2026-07-30 14:51:42', NULL, '0', '0', '2026-07-30 14:51:42', '4061', '289', '9212', '1798', '1407', '5188', '1017', '3277', '8457', '8581', '3464', '7004', '7126', '6953', '平均难度_8', '统计周期_8', '9777', '5396');
+INSERT INTO `lc_tkzytj` VALUES (341110590091169792, '分类2题库综合统计', '统计分类2题库的试题总数、难度分布及使用情况', 337963188056363008, '附件_9', 1, 103, NULL, '2026-07-30 14:51:42', NULL, '0', '0', '2026-07-30 14:51:42', '3297', '7489', '8044', '4870', '2753', '7307', '5320', '6682', '7939', '5621', '2724', '1344', '8319', '8249', '平均难度_9', '统计周期_9', '48', '5441');
+INSERT INTO `lc_tkzytj` VALUES (341110590120529920, '题库定期统计快报', '按统计日期生成题库资源统计快报含附件', 337963188047974400, '附件_10', 1, 103, NULL, '2026-07-30 14:51:42', NULL, '0', '0', '2026-07-30 14:51:42', '9661', '1721', '1390', '3041', '9888', '8392', '7618', '3523', '3360', '1667', '1673', '5064', '3654', '5562', '平均难度_10', '统计周期_10', '4933', '6150');
+
+-- ----------------------------
+-- Table structure for lc_tlhf
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_tlhf`;
+CREATE TABLE `lc_tlhf`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `content` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '回复内容',
+  `parent_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '父回复ID',
+  `like_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '点赞数',
+  `is_adopt` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '是否采纳',
+  `reply_user` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '回复人',
+  `reply_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '回复时间',
+  `dept` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属部门',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_tlhf
+-- ----------------------------
+INSERT INTO `lc_tlhf` VALUES (341111679410638848, '直接回复讨论帖', '对交流讨论帖进行直接回复并验证内容显示', 341047420106444800, '附件_1', 1, 103, NULL, '2026-07-30 14:56:01', NULL, '0', '0', '这是一个直接回复的测试内容，用于验证回复功能是否正常。', NULL, '3865', '1', NULL, '回复时间_1', '104');
+INSERT INTO `lc_tlhf` VALUES (341111679452581888, '子回复嵌套验证', '对已有回复进行子回复，验证父回复ID关联关系', 341047420106444800, '附件_2', 1, 103, NULL, '2026-07-30 14:56:01', NULL, '0', '0', '这是针对上一层回复的子回复，测试嵌套功能。', NULL, '5457', '1', NULL, '回复时间_2', '104');
+INSERT INTO `lc_tlhf` VALUES (341111679490330624, '回复内容附件上传', '在回复中上传附件并验证附件下载功能', 341047420114833408, '附件_3', 1, 103, NULL, '2026-07-30 14:56:01', NULL, '0', '0', '回复中包含附件，请查收相关文档资料。', NULL, '8892', '1', NULL, '回复时间_3', '104');
+INSERT INTO `lc_tlhf` VALUES (341111679532273664, '回复点赞功能验证', '对回复进行点赞操作并验证点赞数更新', 341047420106444800, '附件_4', 1, 103, NULL, '2026-07-30 14:56:01', NULL, '0', '0', '这条回复帮助很大，欢迎大家点赞支持。', NULL, '9909', '0', NULL, '回复时间_4', '104');
+INSERT INTO `lc_tlhf` VALUES (341111679570022400, '采纳回复验证', '将某条回复标记为采纳并验证状态变更', 341047420114833408, '附件_5', 1, 103, NULL, '2026-07-30 14:56:01', NULL, '0', '0', '这条回复被采纳为最佳答案。', NULL, '4756', '0', NULL, '回复时间_5', '104');
+INSERT INTO `lc_tlhf` VALUES (341111679616159744, '分类2回复内容统计', '统计分类2下所有回复的数量和采纳率', 341047420114833408, '附件_6', 1, 103, NULL, '2026-07-30 14:56:01', NULL, '0', '0', '分类2下的回复内容统计测试数据。', NULL, '3422', '0', NULL, '回复时间_6', '104');
+INSERT INTO `lc_tlhf` VALUES (341111679658102784, '回复按时间排序验证', '验证回复列表按回复时间正序和倒序排列', 341047420106444800, '附件_7', 1, 103, NULL, '2026-07-30 14:56:01', NULL, '0', '0', '测试回复时间排序功能是否准确。', NULL, '3039', '1', NULL, '回复时间_7', '104');
+INSERT INTO `lc_tlhf` VALUES (341111679700045824, '回复内容编辑验证', '编辑已发布的回复内容并验证更新后的显示', 341047420114833408, '附件_8', 1, 103, NULL, '2026-07-30 14:56:01', NULL, '0', '0', '这是编辑后的回复内容，验证更新功能。', NULL, '6927', '1', NULL, '回复时间_8', '104');
+INSERT INTO `lc_tlhf` VALUES (341111679741988864, '回复删除验证', '删除回复并验证级联删除子回复的处理逻辑', 341047420106444800, '附件_9', 1, 103, NULL, '2026-07-30 14:56:01', NULL, '0', '0', '这条回复将被删除，同时验证子回复的处理。', NULL, '3232', '1', NULL, '回复时间_9', '104');
+INSERT INTO `lc_tlhf` VALUES (341111679779737600, '回复所属部门筛选', '按所属部门筛选查看回复列表', 341047420114833408, '附件_10', 1, 103, NULL, '2026-07-30 14:56:02', NULL, '0', '0', '按部门筛选回复数据的测试内容。', NULL, '4578', '0', NULL, '回复时间_10', '104');
+
+-- ----------------------------
+-- Table structure for lc_xxbj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_xxbj`;
+CREATE TABLE `lc_xxbj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `content` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '笔记内容',
+  `course_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '关联课程',
+  `class_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '关联培训班',
+  `is_public` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '公开',
+  `note_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '记录日期',
+  `dept` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属部门',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_xxbj
+-- ----------------------------
+INSERT INTO `lc_xxbj` VALUES (341111485604433920, '课程学习笔记记录', '记录课程学习过程中的重点知识和心得体会', 341046309718986752, '附件_1', 1, 103, NULL, '2026-07-30 14:55:15', NULL, '0', '0', '<p>测试内容_1</p>', NULL, NULL, '1', '记录日期_1', '104');
+INSERT INTO `lc_xxbj` VALUES (341111485650571264, '培训班学习笔记汇总', '汇总培训班期间各课程的学习笔记内容', 341046309718986752, '附件_2', 1, 103, NULL, '2026-07-30 14:55:15', NULL, '0', '0', '<p>测试内容_2</p>', NULL, NULL, '1', '记录日期_2', '104');
+INSERT INTO `lc_xxbj` VALUES (341111485692514304, '公开学习笔记分享', '将学习笔记设置为公开供其他学员参考学习', 341046309727375360, '附件_3', 1, 103, NULL, '2026-07-30 14:55:15', NULL, '0', '0', '<p>测试内容_3</p>', NULL, NULL, '0', '记录日期_3', '104');
+INSERT INTO `lc_xxbj` VALUES (341111485742845952, '关联课程笔记查看', '查看与特定课程关联的所有学习笔记', 341046309718986752, '附件_4', 1, 103, NULL, '2026-07-30 14:55:15', NULL, '0', '0', '<p>测试内容_4</p>', NULL, NULL, '0', '记录日期_4', '104');
+INSERT INTO `lc_xxbj` VALUES (341111485784788992, '关联培训班笔记查看', '查看与特定培训班关联的所有学习笔记', 341046309727375360, '附件_5', 1, 103, NULL, '2026-07-30 14:55:15', NULL, '0', '0', '<p>测试内容_5</p>', NULL, NULL, '0', '记录日期_5', '104');
+INSERT INTO `lc_xxbj` VALUES (341111485826732032, '学习笔记附件上传', '在学习笔记中上传附件并验证下载功能', 341046309718986752, '附件_6', 1, 103, NULL, '2026-07-30 14:55:15', NULL, '0', '0', '<p>测试内容_6</p>', NULL, NULL, '1', '记录日期_6', '104');
+INSERT INTO `lc_xxbj` VALUES (341111485868675072, '学习笔记按日期查询', '按记录日期筛选查询学习笔记列表', 341046309727375360, '附件_7', 1, 103, NULL, '2026-07-30 14:55:15', NULL, '0', '0', '<p>测试内容_7</p>', NULL, NULL, '0', '记录日期_7', '104');
+INSERT INTO `lc_xxbj` VALUES (341111485910618112, '学习笔记编辑更新', '编辑更新已有学习笔记的标题内容和公开状态', 341046309718986752, '附件_8', 1, 103, NULL, '2026-07-30 14:55:15', NULL, '0', '0', '<p>测试内容_8</p>', NULL, NULL, '0', '记录日期_8', '104');
+INSERT INTO `lc_xxbj` VALUES (341111485956755456, '分类2学习笔记统计', '统计分类2下学习笔记的数量和分布情况', 341046309727375360, '附件_9', 1, 103, NULL, '2026-07-30 14:55:15', NULL, '0', '0', '<p>测试内容_9</p>', NULL, NULL, '1', '记录日期_9', '104');
+INSERT INTO `lc_xxbj` VALUES (341111485998698496, '学习笔记删除验证', '验证删除学习笔记时的确认机制和数据清理', 341046309718986752, '附件_10', 1, 103, NULL, '2026-07-30 14:55:15', NULL, '0', '0', '<p>测试内容_10</p>', NULL, NULL, '1', '记录日期_10', '104');
+
+-- ----------------------------
+-- Table structure for lc_xysh
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_xysh`;
+CREATE TABLE `lc_xysh`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `reg_record` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '注册记录',
+  `audit_remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '审核备注',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '企业管理员对所属企业待审核的注册账号进行审核，审核通过后学员可登录平台参与课程、培训班及考试；审核不通过需填写驳回原因，学员可重新提交注册。支持批量审核操作，审核结果以站内信或邮件通知学员。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_xysh
+-- ----------------------------
+INSERT INTO `lc_xysh` VALUES (341099620480454656, '审核结果必选项校验', '未选择审核结果直接提交时，系统提示‘请选择审核结果’', 337956836475015168, '附件_1', 1, 103, NULL, '2026-07-30 14:08:06', NULL, '0', '0', NULL, '审核通过，资料齐全');
+INSERT INTO `lc_xysh` VALUES (341099620518203392, '驳回原因必填校验', '审核结果选择‘驳回’时，驳回原因为空提交，系统提示‘请填写驳回原因’', 337956836487598080, '附件_2', 1, 103, NULL, '2026-07-30 14:08:06', NULL, '0', '0', NULL, '驳回原因缺失，需补充');
+INSERT INTO `lc_xysh` VALUES (341099620551757824, '标题信息自动展示', '学员注册提交后，审核页面标题自动填充为‘学员注册审核-姓名+手机号’', 337956836475015168, '附件_3', 1, 103, NULL, '2026-07-30 14:08:06', NULL, '0', '0', NULL, '标题自动生成验证');
+INSERT INTO `lc_xysh` VALUES (341099620589506560, '附件预览与下载功能', '审核详情页中，点击附件可预览或下载，文件内容与上传时一致', 337956836487598080, '附件_4', 1, 103, NULL, '2026-07-30 14:08:06', NULL, '0', '0', NULL, '附件功能正常，可预览下载');
+INSERT INTO `lc_xysh` VALUES (341099620623060992, '驳回原因长度限制校验', '驳回原因超过200字符时提交，系统提示‘驳回原因不能超过200个字符’', 337956836487598080, '附件_5', 1, 103, NULL, '2026-07-30 14:08:06', NULL, '0', '0', NULL, '驳回原因超长测试，验证字数限制');
+INSERT INTO `lc_xysh` VALUES (341099620660809728, '审核通过后状态同步', '审核结果选择‘通过’并提交后，学员注册状态自动变更为‘已通过’，且可正常登录', 337956836475015168, '附件_6', 1, 103, NULL, '2026-07-30 14:08:06', NULL, '0', '0', NULL, '通过后状态联动验证');
+INSERT INTO `lc_xysh` VALUES (341099620698558464, '审核驳回后状态回退', '审核结果选择‘驳回’并填写原因提交后，学员注册状态变更为‘已驳回’，学员端可查看驳回原因', 337956836487598080, '附件_7', 1, 103, NULL, '2026-07-30 14:08:06', NULL, '0', '0', NULL, '驳回状态与原因展示验证');
+INSERT INTO `lc_xysh` VALUES (341099620732112896, '审核备注非必填提交', '审核备注为空时选择‘通过’提交，系统允许成功提交，不报错', 337956836475015168, '附件_8', 1, 103, NULL, '2026-07-30 14:08:06', NULL, '0', '0', NULL, '');
+INSERT INTO `lc_xysh` VALUES (341099620769861632, '审核记录历史追溯', '同一学员多次提交审核后，审核模块可查看历史审核记录（含每次审核结果、备注、时间）', 337956836487598080, '附件_9', 1, 103, NULL, '2026-07-30 14:08:06', NULL, '0', '0', NULL, '历史审核记录完整性验证');
+INSERT INTO `lc_xysh` VALUES (341099620807610368, '批量审核功能校验', '勾选多条待审核记录，选择‘通过’并填写统一审核备注后提交，所有选中记录审核状态同步更新', 337956836475015168, '附件_10', 1, 103, NULL, '2026-07-30 14:08:06', NULL, '0', '0', NULL, '批量通过功能验证，备注统一填写');
+
+-- ----------------------------
+-- Table structure for lc_xysjtj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_xysjtj`;
+CREATE TABLE `lc_xysjtj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '统计学员注册总量、新增学员趋势、活跃学员、未激活学员数量，以及分企业/分岗位学员分布。展示学员注册、审核、停用全流程台账数据，以折线图呈现趋势，饼图展示分布，支持导出学员统计报表。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_xysjtj
+-- ----------------------------
+INSERT INTO `lc_xysjtj` VALUES (341108655351009280, '学员总数统计准确性验证', '验证系统中学员总数与实际注册学员数量一致，不包含已注销账号', 337963186986815488, '附件_1', 1, 103, NULL, '2026-07-30 14:44:00', '2026-07-30 14:45:05', '0', '2');
+INSERT INTO `lc_xysjtj` VALUES (341108655376175104, '新增学员按日统计验证', '验证当日新增学员数量与系统注册日志中当日完成注册的学员数一致', 337963186995204096, '附件_2', 1, 103, NULL, '2026-07-30 14:44:00', '2026-07-30 14:45:05', '0', '2');
+INSERT INTO `lc_xysjtj` VALUES (341108655401340928, '学员活跃度统计验证', '验证活跃学员（近7天有登录或学习行为）数量统计正确', 337963186986815488, '附件_3', 1, 103, NULL, '2026-07-30 14:44:00', '2026-07-30 14:45:05', '0', '2');
+INSERT INTO `lc_xysjtj` VALUES (341108655426506752, '学员性别分布统计验证', '验证男、女学员人数及占比统计与学员信息表一致', 337963186995204096, '附件_4', 1, 103, NULL, '2026-07-30 14:44:00', '2026-07-30 14:45:05', '0', '2');
+INSERT INTO `lc_xysjtj` VALUES (341108655451672576, '学员学历层次分布验证', '验证本科、硕士、博士等学历层级学员人数统计准确', 337963186986815488, '附件_5', 1, 103, NULL, '2026-07-30 14:44:00', '2026-07-30 14:45:05', '0', '2');
+INSERT INTO `lc_xysjtj` VALUES (341108655476838400, '学员部门归属统计验证', '验证按企业部门维度统计的学员人数与部门实际成员数匹配', 337963186995204096, '附件_6', 1, 103, NULL, '2026-07-30 14:44:00', '2026-07-30 14:45:05', '0', '2');
+INSERT INTO `lc_xysjtj` VALUES (341108655502004224, '学员学习时长总统计验证', '验证全部学员累计学习总时长与各学员学习时长之和相等', 337963186986815488, '附件_7', 1, 103, NULL, '2026-07-30 14:44:00', '2026-07-30 14:45:05', '0', '2');
+INSERT INTO `lc_xysjtj` VALUES (341108655522975744, '学员课程完成率统计验证', '验证已结业学员占所有选课学员的百分比计算正确', 337963186995204096, '附件_8', 1, 103, NULL, '2026-07-30 14:44:00', '2026-07-30 14:45:05', '0', '2');
+INSERT INTO `lc_xysjtj` VALUES (341108655548141568, '学员考试通过率统计验证', '验证至少通过一门考试的学员人数占参考学员总数的比例准确', 337963186986815488, '附件_9', 1, 103, NULL, '2026-07-30 14:44:00', '2026-07-30 14:45:05', '0', '2');
+INSERT INTO `lc_xysjtj` VALUES (341108655573307392, '学员数据附件导出验证', '验证统计报表附件（Excel/PDF）导出内容包含所有维度的汇总数据', 337963186995204096, '附件_10', 1, 103, NULL, '2026-07-30 14:44:00', '2026-07-30 14:45:05', '0', '2');
+INSERT INTO `lc_xysjtj` VALUES (341109037527601152, '验证学员总数统计准确性', '检查首页统计卡片显示的学员总人数与数据库实际记录数是否一致，包含所有状态的学员。', 337963186986815488, '附件_1', 1, 103, NULL, '2026-07-30 14:45:32', NULL, '0', '0');
+INSERT INTO `lc_xysjtj` VALUES (341109037556961280, '按年度筛选学员增长趋势', '测试选择不同年度后，统计图表中按月显示的学员注册数量变化是否正确，数据应与后台查询结果匹配。', 337963186995204096, '附件_2', 1, 103, NULL, '2026-07-30 14:45:32', NULL, '0', '0');
+INSERT INTO `lc_xysjtj` VALUES (341109037577932800, '按部门维度统计学员分布', '选择部门筛选条件后，查看统计结果中各组织架构下的学员人数是否准确，并校验总数。', 337963186986815488, '附件_3', 1, 103, NULL, '2026-07-30 14:45:32', NULL, '0', '0');
+INSERT INTO `lc_xysjtj` VALUES (341109037603098624, '学员活跃度统计展示', '验证统计模块中按最后登录时间或学习时长划分的活跃、沉默学员数量是否正确，数据刷新及时。', 337963186995204096, '附件_4', 1, 103, NULL, '2026-07-30 14:45:32', NULL, '0', '0');
+INSERT INTO `lc_xysjtj` VALUES (341109037628264448, '导出统计报表功能检查', '点击导出按钮，验证生成的Excel或PDF文件内容是否与当前页面统计摘要数据完全一致，附件可正常下载。', 337963186986815488, '附件_5', 1, 103, NULL, '2026-07-30 14:45:32', NULL, '0', '0');
+INSERT INTO `lc_xysjtj` VALUES (341109037661818880, '学员持证情况统计', '检查统计模块中按证书类型或状态（有效/过期）汇总的学员人数，并与证书管理模块数据交叉核对。', 337963186995204096, '附件_6', 1, 103, NULL, '2026-07-30 14:45:32', NULL, '0', '0');
+INSERT INTO `lc_xysjtj` VALUES (341109037686984704, '课程完成率统计摘要', '验证统计模块中显示的学员平均课程完成率、未开始/进行中/已完成人数比例是否计算正确。', 337963186986815488, '附件_7', 1, 103, NULL, '2026-07-30 14:45:32', NULL, '0', '0');
+INSERT INTO `lc_xysjtj` VALUES (341109037712150528, '培训班报名人数统计', '统计各培训班下的报名学员数量，检查汇总数是否与培训班管理模块中的报名明细一致。', 337963186995204096, '附件_8', 1, 103, NULL, '2026-07-30 14:45:32', NULL, '0', '0');
+INSERT INTO `lc_xysjtj` VALUES (341109037737316352, '考试通过率统计展示', '验证按考试维度统计的学员通过人数、通过率百分比，以及不及格人数是否与考试管理数据同步。', 337963186986815488, '附件_9', 1, 103, NULL, '2026-07-30 14:45:32', NULL, '0', '0');
+INSERT INTO `lc_xysjtj` VALUES (341109037758287872, '统计摘要字段完整性检查', '检查统计页面中标题、摘要、类别、附件（如有）是否完整显示，附件图标可点击且链接有效。', 337963186995204096, '附件_10', 1, 103, NULL, '2026-07-30 14:45:32', NULL, '0', '0');
+
+-- ----------------------------
+-- Table structure for lc_xyzc
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_xyzc`;
+CREATE TABLE `lc_xyzc`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `phone` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '手机号',
+  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '邮箱',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '提供学员自主注册与企业批量导入两种模式。自主注册时，学员需选择所属企业并提交注册信息，系统生成待审核账号；批量导入支持企业管理员通过Excel模板一次性导入多名学员基本信息，导入后账号默认为待审核状态。讲师不参与注册流程。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_xyzc
+-- ----------------------------
+INSERT INTO `lc_xyzc` VALUES (341099448472047616, '姓名必填校验', '姓名为空时提交注册，系统提示“姓名不能为空”', 337956836152053760, '附件_1', 1, 103, NULL, '2026-07-30 14:07:25', NULL, '0', '0', '13800001111', 'zhangsan@test.com', '首次注册测试');
+INSERT INTO `lc_xyzc` VALUES (341099448505602048, '姓名长度校验', '姓名超过20个字符时提交，系统提示“姓名不能超过20个字符”', 337956836160442368, '附件_2', 1, 103, NULL, '2026-07-30 14:07:25', NULL, '0', '0', '13800002222', 'lisi@test.com', '超长姓名边界测试');
+INSERT INTO `lc_xyzc` VALUES (341099448547545088, '现住址必填校验', '现住址为空时提交注册，系统提示“现住址不能为空”', 337956836152053760, '附件_3', 1, 103, NULL, '2026-07-30 14:07:25', NULL, '0', '0', '13800003333', 'wangwu@test.com', '地址缺失校验');
+INSERT INTO `lc_xyzc` VALUES (341099448576905216, '性别数据字典显示', '验证性别下拉列表正确显示“男”和“女”两个选项，且选中值可正常保存', 337956836160442368, '附件_4', 1, 103, NULL, '2026-07-30 14:07:25', NULL, '0', '0', '13800004444', 'zhaoliu@test.com', '性别选项显示验证');
+INSERT INTO `lc_xyzc` VALUES (341099448606265344, '手机号格式校验', '输入非11位数字或含字母的手机号时，系统提示“请输入正确的手机号”', 337956836152053760, '附件_5', 1, 103, NULL, '2026-07-30 14:07:25', NULL, '0', '0', '1380000555', 'sunqi@test.com', '手机号位数不足');
+INSERT INTO `lc_xyzc` VALUES (341099448639819776, '手机号唯一性校验', '输入已注册过的手机号时，系统提示“该手机号已被注册”', 337956836160442368, '附件_6', 1, 103, NULL, '2026-07-30 14:07:25', NULL, '0', '0', '13800001111', 'zhouba@test.com', '重复手机号注册');
+INSERT INTO `lc_xyzc` VALUES (341099448669179904, '邮箱格式校验', '输入缺少@或域名的邮箱地址时，系统提示“请输入正确的邮箱地址”', 337956836152053760, '附件_7', 1, 103, NULL, '2026-07-30 14:07:25', NULL, '0', '0', '13800006666', 'wujiu#test.com', '邮箱格式非法');
+INSERT INTO `lc_xyzc` VALUES (341099448702734336, '附件上传格式校验', '上传非jpg/png/pdf格式的文件（如exe）时，系统提示“附件仅支持jpg、png、pdf格式”', 337956836160442368, '附件_8', 1, 103, NULL, '2026-07-30 14:07:25', NULL, '0', '0', '13800007777', 'zhengshi@test.com', '附件格式限制验证');
+INSERT INTO `lc_xyzc` VALUES (341099448732094464, '附件上传大小校验', '上传超过5MB的附件时，系统提示“附件大小不能超过5MB”', 337956836152053760, '附件_9', 1, 103, NULL, '2026-07-30 14:07:25', NULL, '0', '0', '13800008888', 'fengyi@test.com', '附件大小超限');
+INSERT INTO `lc_xyzc` VALUES (341099448765648896, '备注长度校验', '备注内容超过200字符时提交，系统提示“备注不能超过200个字符”', 337956836160442368, '附件_10', 1, 103, NULL, '2026-07-30 14:07:25', NULL, '0', '0', '13800009999', 'chener@test.com', '备注超长测试内容超过200字符的边界情况验证');
+
+-- ----------------------------
+-- Table structure for lc_zjfp
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_zjfp`;
+CREATE TABLE `lc_zjfp`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `kc_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '课程ID',
+  `zj_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '章节ID',
+  `pxb_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训班ID',
+  `fpsj` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '分配时间',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_zjfp
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for lc_zsff
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_zsff`;
+CREATE TABLE `lc_zsff`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `issue_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发放时间',
+  `issue_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发放状态',
+  `verify_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '核验码',
+  `is_download` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '已下载',
+  `download_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '下载时间',
+  `is_printed` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '已打印',
+  `print_time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '打印时间',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  `relateZsgl` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书管理',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '支持手动单条发证、批量导入发证；课程/培训班/考场考核合格后系统自动触发发证；生成电子证书推送至学员个人中心，支持下载、打印、线上核验真伪。发证操作仅平台管理员、企业管理员可执行，讲师仅能查看发证记录。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_zsff
+-- ----------------------------
+INSERT INTO `lc_zsff` VALUES (341100127236263936, '发放批次必填校验', '发放批次为空时提交，系统提示“发放批次不能为空”', 337956972504682496, '证书文件_1', 1, 103, NULL, '2026-07-30 14:10:07', NULL, '0', '0', '发放时间_1', '337966195640766464', 'BATCH2026001', '0', '下载时间_1', '1', '打印时间_1', '测试批次必填项', NULL);
+INSERT INTO `lc_zsff` VALUES (341100127278206976, '发放方式默认值校验', '新建发放记录时，发放方式默认选中“自动”，且可正常切换为“手动”', 337956972513071104, '证书文件_2', 1, 103, NULL, '2026-07-30 14:10:07', NULL, '0', '0', '发放时间_2', '337966195640766464', 'BATCH2026002', '1', '下载时间_2', '1', '打印时间_2', '默认方式验证', NULL);
+INSERT INTO `lc_zsff` VALUES (341100127315955712, '作废原因必填校验', '发放状态选择“已作废”时，作废原因为空提交，系统提示“请填写作废原因”', 337956972504682496, '证书文件_3', 1, 103, NULL, '2026-07-30 14:10:07', NULL, '0', '0', '发放时间_3', '337966195657543680', 'BATCH2026003', '1', '下载时间_3', '1', '打印时间_3', '作废原因缺失', NULL);
+INSERT INTO `lc_zsff` VALUES (341100127353704448, '发放状态与操作按钮联动校验', '发放状态为“已发放”时，作废按钮可用，编辑按钮不可用；状态为“待发放”时，编辑和作废按钮均可用', 337956972513071104, '证书文件_4', 1, 103, NULL, '2026-07-30 14:10:07', NULL, '0', '0', '发放时间_4', '337966195649155072', 'BATCH2026004', '0', '下载时间_4', '1', '打印时间_4', '状态联动操作验证', NULL);
+INSERT INTO `lc_zsff` VALUES (341100127391453184, '核验码唯一性与格式校验', '输入已存在的核验码或长度超过20位时，系统提示“核验码已存在”或“核验码不能超过20位”', 337956972504682496, '证书文件_5', 1, 103, NULL, '2026-07-30 14:10:07', NULL, '0', '0', '发放时间_5', '337966195640766464', 'BATCH2026001', '1', '下载时间_5', '1', '打印时间_5', '核验码重复校验', NULL);
+INSERT INTO `lc_zsff` VALUES (341100127429201920, '证书文件上传校验', '上传非pdf格式文件或超过20MB时，系统提示“仅支持pdf格式，大小不超过20MB”', 337956972513071104, '证书文件_6', 1, 103, NULL, '2026-07-30 14:10:07', NULL, '0', '0', '发放时间_6', '337966195649155072', 'BATCH2026006', '0', '下载时间_6', '0', '打印时间_6', '文件格式大小校验', NULL);
+INSERT INTO `lc_zsff` VALUES (341100127466950656, '自动发放与发放时间自动生成', '选择“自动”发放方式时，发放状态变为“已发放”后，发放时间自动填充为系统当前时间', 337956972504682496, '证书文件_7', 1, 103, NULL, '2026-07-30 14:10:07', NULL, '0', '0', '发放时间_7', '337966195649155072', 'BATCH2026007', '1', '下载时间_7', '0', '打印时间_7', '自动时间填充验证', NULL);
+INSERT INTO `lc_zsff` VALUES (341100127504699392, '已下载与下载时间联动校验', '点击下载证书文件后，“已下载”字段自动变为“是”，下载时间自动记录为操作时间', 337956972513071104, '证书文件_8', 1, 103, NULL, '2026-07-30 14:10:07', NULL, '0', '0', '发放时间_8', '337966195649155072', 'BATCH2026008', '1', '下载时间_8', '0', '打印时间_8', '下载记录联动验证', NULL);
+INSERT INTO `lc_zsff` VALUES (341100127546642432, '已打印与打印时间联动校验', '点击打印证书后，“已打印”字段自动变为“是”，打印时间自动记录为操作时间', 337956972504682496, '证书文件_9', 1, 103, NULL, '2026-07-30 14:10:07', NULL, '0', '0', '发放时间_9', '337966195649155072', 'BATCH2026009', '0', '下载时间_9', '1', '打印时间_9', '打印记录联动验证', NULL);
+INSERT INTO `lc_zsff` VALUES (341100127584391168, '批量发放状态一致性校验', '选择多条待发放记录进行批量发放后，所有记录的发放状态同步变为“已发放”，发放时间统一为操作时间', 337956972513071104, '证书文件_10', 1, 103, NULL, '2026-07-30 14:10:07', NULL, '0', '0', '发放时间_10', '337966195640766464', 'BATCH2026010', '0', '下载时间_10', '1', '打印时间_10', '批量发放状态同步验证', NULL);
+
+-- ----------------------------
+-- Table structure for lc_zsgl
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_zsgl`;
+CREATE TABLE `lc_zsgl`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `cert_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书编号',
+  `course` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '关联课程',
+  `issue_date` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发证日期',
+  `valid_from` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '生效日期',
+  `valid_to` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '截止日期',
+  `is_permanent` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '永久有效',
+  `cert_status` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发证状态',
+  `issue_mode` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发放方式',
+  `reprint_count` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '补打次数',
+  `verify_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '核验码',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  `cert_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书ID',
+  `template_relate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书模板',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '全平台证书台账统一管理，记录证书编号、所属企业、学员、对应课程/培训班、有效期、发证状态；支持证书查询、作废、补打、核验，留存证书变更记录。讲师可查看授课学员证书发放状态。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_zsgl
+-- ----------------------------
+INSERT INTO `lc_zsgl` VALUES (341099949137727488, '证书名称必填校验', '证书名称为空时提交，系统提示“证书名称不能为空”', 337956972156555264, '附件_1', 1, 103, NULL, '2026-07-30 14:09:25', NULL, '0', '0', 'CERT-2026-001', NULL, '发证日期_1', '生效日期_1', '截止日期_1', '1', '337966036060082176', '337966036391432192', '8749', 'V2026001', '测试课程证书必填项', NULL, NULL);
+INSERT INTO `lc_zsgl` VALUES (341099949171281920, '证书编号唯一性校验', '输入已存在的证书编号时，系统提示“证书编号已存在，请重新输入”', 337956972164943872, '附件_2', 1, 103, NULL, '2026-07-30 14:09:25', NULL, '0', '0', 'CERT-2026-001', NULL, '发证日期_2', '生效日期_2', '截止日期_2', '0', '337966036060082176', '337966036399820800', '5836', 'V2026002', '编号重复性测试', NULL, NULL);
+INSERT INTO `lc_zsgl` VALUES (341099949204836352, '作废原因必填校验', '发证状态选择“已作废”时，作废原因为空提交，系统提示“请填写作废原因”', 337956972156555264, '附件_3', 1, 103, NULL, '2026-07-30 14:09:25', NULL, '0', '0', 'CERT-2026-003', NULL, '发证日期_3', '生效日期_3', '截止日期_3', '1', '337966036072665088', '337966036391432192', '5349', 'V2026003', '作废原因缺失校验', NULL, NULL);
+INSERT INTO `lc_zsgl` VALUES (341099949234196480, '发证日期与生效日期逻辑校验', '发证日期晚于生效日期时提交，系统提示“发证日期不能晚于生效日期”', 337966032549449728, '附件_4', 1, 103, NULL, '2026-07-30 14:09:25', NULL, '0', '0', 'CERT-2026-004', NULL, '发证日期_4', '生效日期_4', '截止日期_4', '1', '337966036068470784', '337966036391432192', '5212', 'V2026004', '日期逻辑冲突验证', NULL, NULL);
+INSERT INTO `lc_zsgl` VALUES (341099949267750912, '永久有效与截止日期联动校验', '勾选“永久有效”后，截止日期字段自动置灰不可编辑，提交后截止日期为空', 337956972164943872, '附件_5', 1, 103, NULL, '2026-07-30 14:09:25', NULL, '0', '0', 'CERT-2026-005', NULL, '发证日期_5', '生效日期_5', '截止日期_5', '0', '337966036060082176', '337966036399820800', '6816', 'V2026005', '永久有效联动测试', NULL, NULL);
+INSERT INTO `lc_zsgl` VALUES (341099949297111040, '补打次数自动累加校验', '已发放证书通过“补打”操作后，补打次数自动加1，且每次补打记录可追溯', 337966032557838336, '附件_6', 1, 103, NULL, '2026-07-30 14:09:25', NULL, '0', '0', 'CERT-2026-006', NULL, '发证日期_6', '生效日期_6', '截止日期_6', '0', '337966036068470784', '337966036399820800', '8485', 'V2026006', '补打次数递增验证', NULL, NULL);
+INSERT INTO `lc_zsgl` VALUES (341099949330665472, '核验码格式校验', '输入非6位字母数字组合的核验码时，系统提示“核验码应为6位字母数字组合”', 337956972156555264, '附件_7', 1, 103, NULL, '2026-07-30 14:09:25', NULL, '0', '0', 'CERT-2026-007', NULL, '发证日期_7', '生效日期_7', '截止日期_7', '0', '337966036060082176', '337966036391432192', '6350', '12345', '核验码长度不足', NULL, NULL);
+INSERT INTO `lc_zsgl` VALUES (341099949360025600, '附件上传格式与大小校验', '上传超过10MB或非jpg/pdf/png格式文件时，系统提示“附件格式或大小不符合要求”', 337956972164943872, '附件_8', 1, 103, NULL, '2026-07-30 14:09:25', NULL, '0', '0', 'CERT-2026-008', NULL, '发证日期_8', '生效日期_8', '截止日期_8', '1', '337966036060082176', '337966036391432192', '9654', 'V2026008', '附件校验', NULL, NULL);
+INSERT INTO `lc_zsgl` VALUES (341099949393580032, '发放方式与发证状态联动校验', '发证状态为“已发放”时，发放方式不可为空；发证状态为“待发放”时，发放方式可空', 337966032549449728, '附件_9', 1, 103, NULL, '2026-07-30 14:09:25', NULL, '0', '0', 'CERT-2026-009', NULL, '发证日期_9', '生效日期_9', '截止日期_9', '1', '337966036068470784', '337966036391432192', '8299', 'V2026009', '发放方式联动验证', NULL, NULL);
+INSERT INTO `lc_zsgl` VALUES (341099949422940160, '证书作废后不可操作校验', '证书状态为“已作废”时，发放、补打、修改操作均不可用，系统提示“该证书已作废，无法操作”', 337966032557838336, '附件_10', 1, 103, NULL, '2026-07-30 14:09:25', NULL, '0', '0', 'CERT-2026-010', NULL, '发证日期_10', '生效日期_10', '截止日期_10', '0', '337966036072665088', '337966036399820800', '4971', 'V2026010', '作废后操作限制', NULL, NULL);
+
+-- ----------------------------
+-- Table structure for lc_zssj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_zssj`;
+CREATE TABLE `lc_zssj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  `template_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '模板编码',
+  `enterprise_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属企业',
+  `page_width` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '页面宽度',
+  `page_height` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '页面高度',
+  `orientation` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '页面方向',
+  `background_img` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '背景图片',
+  `cert_title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书标题',
+  `title_font_size` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题字号',
+  `title_color` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题颜色',
+  `title_position` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题位置',
+  `content_font_size` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '正文字号',
+  `content_color` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '正文颜色',
+  `content_position` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '正文位置',
+  `company_name_field` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业名称位',
+  `company_pos_x` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业名X坐标',
+  `company_pos_y` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '企业名Y坐标',
+  `training_field` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '培训工种位',
+  `training_pos_x` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '工种X坐标',
+  `training_pos_y` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '工种Y坐标',
+  `issue_date_field` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发证日期位',
+  `issue_pos_x` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发证X坐标',
+  `issue_pos_y` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发证Y坐标',
+  `validity_year` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '有效年限',
+  `seal_img` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '签章图片',
+  `seal_pos_x` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '签章X坐标',
+  `seal_pos_y` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '签章Y坐标',
+  `qr_pos_x` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '二维码X坐标',
+  `qr_pos_y` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '二维码Y坐标',
+  `qr_desc` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '核验说明',
+  `is_seal_enabled` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '启用签章',
+  `is_qr_enabled` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '启用二维码',
+  `is_default` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '默认模板',
+  `template_usage` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '使用次数',
+  `version` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '版本号',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注说明',
+  `relateZsff` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '证书发放',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '可视化证书模板制作，支持自定义证书版式、标题、企业名称、培训工种、有效期、签章、二维码核验区域；支持多套证书模板保存。权限：平台管理员全局模板设计，企业管理员可设计本企业专属模板；讲师仅可查看已成型证书模板，无编辑权限。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_zssj
+-- ----------------------------
+INSERT INTO `lc_zssj` VALUES (341099767696330752, '模板名称必填校验', '模板名称为空时保存，系统提示“模板名称不能为空”', 337956971766484992, '附件_1', 1, 103, NULL, '2026-07-30 14:08:41', NULL, '0', '0', 'TMP001', '109', '2051', '9011', '337965870825476096', '背景图片_1', '培训结业证书', '3615', '标题颜色_1', '居中', '4366', '正文颜色_1', '居中', '企业名称', '6392', '5613', '培训工种', '3547', '1490', '发证日期', '2653', '1429', '3597', '签章图片_1', '8112', '7451', '8206', '3440', '扫描二维码可核验证书真伪', '0', '0', '0', '934', '9451', '测试草稿模板', NULL);
+INSERT INTO `lc_zssj` VALUES (341099767742468096, '模板编码唯一性校验', '输入已存在的模板编码时，系统提示“模板编码已存在，请重新输入”', 337956971774873600, '附件_2', 1, 103, NULL, '2026-07-30 14:08:41', NULL, '0', '0', 'TMP001', '109', '1447', '407', '337965870833864704', '背景图片_2', '技能等级证书', '4326', '标题颜色_2', '居中', '4195', '正文颜色_2', '左对齐', '企业名称', '3734', '8539', '培训工种', '9319', '3520', '发证日期', '2038', '5660', '3079', '签章图片_2', '4856', '7002', '9127', '824', '官方核验通道', '0', '0', '1', '9560', '4805', '重复编码测试', NULL);
+INSERT INTO `lc_zssj` VALUES (341099767792799744, '模板状态切换校验', '已发布的模板切换为“停用”时，系统确认后生效，且该模板不可用于新证书发放', 337965869726568448, '附件_3', 1, 103, NULL, '2026-07-30 14:08:41', NULL, '0', '0', 'TMP003', '109', '8896', '5400', '337965870825476096', '背景图片_3', '岗位培训证书', '1979', '标题颜色_3', '居中', '5945', '正文颜色_3', '居中', '企业名称', '1255', '9366', '工种', '8135', '9657', '发证日期', '6445', '629', '9100', '签章图片_3', '5050', '1440', '5165', '2862', '核验说明', '1', '0', '1', '7600', '2255', '停用状态验证', NULL);
+INSERT INTO `lc_zssj` VALUES (341099767838937088, '页面方向与页面宽高联动校验', '选择“竖版”时，页面宽度默认600px，高度默认800px；选择“横版”时，宽度默认800px，高度默认600px', 337956971766484992, '附件_4', 1, 103, NULL, '2026-07-30 14:08:41', NULL, '0', '0', 'TMP004', '109', '3849', '5237', '337965870833864704', '背景图片_4', '结业证明', '3727', '标题颜色_4', '居中', '4665', '正文颜色_4', '居中', '企业名称', '682', '3383', '培训工种', '952', '8388', '发证日期', '2542', '2827', '2407', '签章图片_4', '9773', '3137', '3894', '5197', '扫码验真', '1', '1', '1', '8349', '1846', '横版默认尺寸验证', NULL);
+INSERT INTO `lc_zssj` VALUES (341099767889268736, '坐标字段数值范围校验', '企业名X坐标输入负数或超过页面宽度时，系统提示“坐标值应在0至页面宽度之间”', 337956971774873600, '附件_5', 1, 103, NULL, '2026-07-30 14:08:41', NULL, '0', '0', 'TMP005', '109', '6417', '9852', '337965870825476096', '背景图片_5', '专业能力证书', '7811', '标题颜色_5', '左对齐', '214', '正文颜色_5', '居中', '企业名称位', '9633', '37', '工种位', '8705', '684', '发证日期位', '845', '9401', '9864', '签章图片_5', '5700', '4602', '5295', '9151', '核验说明', '0', '0', '1', '8115', '2949', 'X坐标边界测试', NULL);
+INSERT INTO `lc_zssj` VALUES (341099767935406080, '标题字号与颜色格式校验', '标题字号输入非数字（如“abc”）或超过100时，系统提示“请输入有效字号（1-100）”', 337965869726568448, '附件_6', 1, 103, NULL, '2026-07-30 14:08:42', NULL, '0', '0', 'TMP006', '109', '2388', '4036', '337965870833864704', '背景图片_6', '培训合格证', '2155', '标题颜色_6', '居中', '7245', '正文颜色_6', '左对齐', '企业名称', '7732', '7637', '培训工种', '6183', '1229', '发证日期', '958', '3996', '7957', '签章图片_6', '9348', '9723', '8594', '1007', '核验通道', '0', '0', '0', '676', '9374', '字号格式校验', NULL);
+INSERT INTO `lc_zssj` VALUES (341099767981543424, '签章与二维码启用联动校验', '启用签章后，必须上传签章图片且签章X/Y坐标不能为空，否则系统提示“请完善签章信息”', 337956971766484992, '附件_7', 1, 103, NULL, '2026-07-30 14:08:42', NULL, '0', '0', 'TMP007', '109', '5705', '2793', '337965870825476096', '背景图片_7', '认证证书', '6753', '标题颜色_7', '居中', '5509', '正文颜色_7', '居中', '企业名称', '4350', '3568', '工种', '7356', '766', '发证日期', '4036', '6885', '6669', '签章图片_7', '1754', '4466', '437', '1850', '扫码核验', '1', '0', '1', '4941', '3809', '签章启用验证', NULL);
+INSERT INTO `lc_zssj` VALUES (341099768027680768, '默认模板唯一性校验', '将当前模板设为默认模板后，其他模板的“默认模板”标记自动取消，确保仅一个默认模板', 337956971774873600, '附件_8', 1, 103, NULL, '2026-07-30 14:08:42', NULL, '0', '0', 'TMP008', '109', '7459', '2498', '337965870833864704', '背景图片_8', '标准结业证', '7780', '标题颜色_8', '居中', '3303', '正文颜色_8', '居中', '企业名称', '3169', '2062', '培训工种', '6292', '2522', '发证日期', '2849', '5272', '6299', '签章图片_8', '158', '8164', '7279', '2817', '官方核验', '1', '0', '1', '8474', '3002', '默认模板唯一性测试', NULL);
+INSERT INTO `lc_zssj` VALUES (341099768082206720, '使用次数自动累加校验', '模板发布后，每使用该模板发放一张证书，“使用次数”字段自动加1', 337956971766484992, '附件_9', 1, 103, NULL, '2026-07-30 14:08:42', NULL, '0', '0', 'TMP009', '109', '4518', '2045', '337965870825476096', '背景图片_9', '技能培训证书', '4251', '标题颜色_9', '居中', '2007', '正文颜色_9', '左对齐', '企业名称', '7883', '9809', '工种', '1942', '9575', '发证日期', '3600', '8625', '7219', '签章图片_9', '2710', '4472', '7091', '6861', '核验二维码', '1', '1', '1', '6359', '9912', '使用次数累加验证', NULL);
+INSERT INTO `lc_zssj` VALUES (341099768128344064, '背景图片与页面方向适配校验', '上传背景图片后，切换页面方向（竖版↔横版），系统提示“切换方向将重置背景图片，是否继续？”', 337956971774873600, '附件_10', 1, 103, NULL, '2026-07-30 14:08:42', NULL, '0', '0', 'TMP010', '109', '9896', '7035', '337965870833864704', '背景图片_10', '结业证书', '6169', '标题颜色_10', '居中', '4385', '正文颜色_10', '居中', '企业名称', '3619', '7822', '培训工种', '7547', '6536', '发证日期', '2588', '1316', '1980', '签章图片_10', '5121', '5345', '255', '4271', '扫描验证真伪', '0', '1', '0', '2691', '6281', '方向切换背景重置确认', NULL);
+
+-- ----------------------------
+-- Table structure for lc_zssjtj
+-- ----------------------------
+DROP TABLE IF EXISTS `lc_zssjtj`;
+CREATE TABLE `lc_zssjtj`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '标题',
+  `summary` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '摘要',
+  `category_id` bigint NULL DEFAULT NULL COMMENT '类别',
+  `attachment` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '附件',
+  `user_id` bigint NULL DEFAULT NULL COMMENT '创建者id',
+  `dept_id` bigint NULL DEFAULT NULL COMMENT '创建者所在部门id',
+  `unit_id` bigint NULL DEFAULT NULL COMMENT '创建者所在单位id',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
+  `audit_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '数据审核状态',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '逻辑删除标识',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '统计证书发放总量、作废证书、补证数量、证书到期预警、各课程/培训班发证占比。分析证书发放周期、考核通过率与发证关联数据，以折线图展示发证趋势，饼图展示发证来源，支持导出证书统计报表。' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of lc_zssjtj
+-- ----------------------------
+INSERT INTO `lc_zssjtj` VALUES (341110894606028800, '证书发放总量统计', '统计平台全部证书的发放总量及分类汇总', 337963189062995968, '附件_1', 1, 103, NULL, '2026-07-30 14:52:54', NULL, '0', '0');
+INSERT INTO `lc_zssjtj` VALUES (341110894635388928, '分类1证书月度统计', '统计分类1证书在本月的发放数量和待领取数量', 337963189062995968, '附件_2', 1, 103, NULL, '2026-07-30 14:52:54', NULL, '0', '0');
+INSERT INTO `lc_zssjtj` VALUES (341110894660554752, '分类2证书年度统计', '统计分类2证书在本年度的累计发放情况', 337963189071384576, '附件_3', 1, 103, NULL, '2026-07-30 14:52:54', NULL, '0', '0');
+INSERT INTO `lc_zssjtj` VALUES (341110894685720576, '证书按企业统计', '按企业维度统计各企业获得的证书数量排名', 337963189062995968, '附件_4', 1, 103, NULL, '2026-07-30 14:52:54', NULL, '0', '0');
+INSERT INTO `lc_zssjtj` VALUES (341110894710886400, '证书按课程统计', '统计各课程关联的证书发放数量及通过率', 337963189071384576, '附件_5', 1, 103, NULL, '2026-07-30 14:52:54', NULL, '0', '0');
+INSERT INTO `lc_zssjtj` VALUES (341110894736052224, '证书到期提醒统计', '统计即将到期和已过期的证书数量及明细', 337963189062995968, '附件_6', 1, 103, NULL, '2026-07-30 14:52:54', NULL, '0', '0');
+INSERT INTO `lc_zssjtj` VALUES (341110894761218048, '证书领取率统计', '统计证书的总体领取率及未领取证书分布', 337963189071384576, '附件_7', 1, 103, NULL, '2026-07-30 14:52:54', NULL, '0', '0');
+INSERT INTO `lc_zssjtj` VALUES (341110894790578176, '分类2证书季度统计', '统计分类2证书本季度发放及失效情况', 337963189071384576, '附件_8', 1, 103, NULL, '2026-07-30 14:52:54', NULL, '0', '0');
+INSERT INTO `lc_zssjtj` VALUES (341110894815744000, '证书学员维度统计', '按学员维度统计获证数量最多的学员排行', 337963189062995968, '附件_9', 1, 103, NULL, '2026-07-30 14:52:54', NULL, '0', '0');
+INSERT INTO `lc_zssjtj` VALUES (341110894840909824, '证书综合数据统计报表', '生成证书数据综合统计报表含附件导出', 337963189062995968, '附件_10', 1, 103, NULL, '2026-07-30 14:52:54', NULL, '0', '0');
 
 -- ----------------------------
 -- Table structure for onl_drag_comp
@@ -5212,12 +7892,13 @@ INSERT INTO `sys_config` VALUES (6, '用户登录-黑名单列表', 'sys.login.b
 INSERT INTO `sys_config` VALUES (7, '用户管理-初始密码修改策略', 'sys.account.initPasswordModify', '1', 'Y', 'admin', '2026-02-02 10:07:39', '', NULL, '0：初始密码修改策略关闭，没有任何提示，1：提醒用户，如果未修改初始密码，则在登录时就会提醒修改密码对话框');
 INSERT INTO `sys_config` VALUES (8, '用户管理-账号密码更新周期', 'sys.account.passwordValidateDays', '0', 'Y', 'admin', '2026-02-02 10:07:39', 'admin', '2026-03-22 08:59:01', '密码更新周期（填写数字，数据初始化值为0不限制，若修改必须为大于0小于365的正整数），如果超过这个周期登录系统时，则在登录时就会提醒修改密码对话框');
 INSERT INTO `sys_config` VALUES (9, '系统名称', 'sys.index.title', '惠点点管理系统', 'Y', 'admin', '2026-03-09 15:40:36', 'admin', '2026-03-09 15:54:14', '登录页显示的系统名称');
-INSERT INTO `sys_config` VALUES (10, '系统默认布局配置', 'sys.index.layoutSet', '{\"navType\":2,\"tagsView\":true,\"tagsIcon\":false,\"fixedHeader\":true,\"sidebarLogo\":true,\"dynamicTitle\":false,\"footerVisible\":false,\"sideTheme\":\"theme-dark\",\"theme\":\"#409EFF\"}', 'N', 'admin', '2026-04-07 07:56:30', '', '2026-04-08 04:27:20', '系统首页默认布局参数，包含导航模式、主题色、页签显隐等');
+INSERT INTO `sys_config` VALUES (10, '系统默认布局配置', 'sys.index.layoutSet', '{\"navType\":1,\"tagsView\":true,\"tagsIcon\":false,\"fixedHeader\":true,\"sidebarLogo\":true,\"dynamicTitle\":false,\"footerVisible\":false,\"sideTheme\":\"theme-dark\",\"theme\":\"#409EFF\"}', 'N', 'admin', '2026-04-07 07:56:30', '', '2026-04-08 04:27:20', '系统首页默认布局参数，包含导航模式、主题色、页签显隐等');
 INSERT INTO `sys_config` VALUES (319754616894001152, '网站名称', 'sys.website.title', '慧点点智能开发平台', 'Y', 'admin', '2026-06-01 08:30:41', '', NULL, '登录页网站名称');
 INSERT INTO `sys_config` VALUES (319754879797170176, '网站首页链接', 'sys.website.url', '/portal', 'Y', 'admin', '2026-06-01 08:31:44', 'admin', '2026-06-01 08:36:54', '登录页网站首页链接');
 INSERT INTO `sys_config` VALUES (336027647727505408, '登录跳转', 'sys.login.jump', '启用', 'Y', 'admin', '2026-07-16 14:13:54', '', NULL, '根据\"登录跳转\"的配置，登录后跳转到指定网址');
 INSERT INTO `sys_config` VALUES (336027986996367360, '首页页签', 'sys.home.tab', '显示', 'Y', 'admin', '2026-07-16 14:15:15', '', NULL, '是否展示首页页签');
 INSERT INTO `sys_config` VALUES (336028500000000001, '登录跳转网址', 'sys.login.jump.url', '', 'Y', 'admin', '2026-07-16 14:20:00', '', NULL, '登录跳转启用时，跳转到此指定网址（为空则跳转默认首页）');
+INSERT INTO `sys_config` VALUES (353804023268249600, '系统自动配置-sys.index.layoutSet_4gxkbi', 'sys.index.layoutSet_4gxkbi', '{\"navType\":1,\"tagsView\":true,\"tagsIcon\":false,\"fixedHeader\":true,\"sidebarLogo\":true,\"dynamicTitle\":false,\"footerVisible\":false,\"footerContent\":\"Copyright © 2018-2026 huidiandian. All Rights Reserved.\",\"sideTheme\":\"theme-dark\",\"theme\":\"#409EFF\",\"sidebarCollapse\":true,\"showSearch\":true,\"showScreenfull\":false,\"showTheme\":true,\"showSize\":false,\"showNotice\":true,\"showMode\":true,\"maxTags\":10,\"menuTextColor\":\"#ffffff\",\"menuActiveBg\":\"\"}', 'N', '', '2026-09-03 07:30:52', '', '2026-09-03 07:36:47', NULL);
 
 -- ----------------------------
 -- Table structure for sys_dept
@@ -6871,7 +9552,7 @@ CREATE TABLE `sys_notice_read`  (
   `read_time` datetime NOT NULL COMMENT '阅读时间',
   PRIMARY KEY (`read_id`) USING BTREE,
   UNIQUE INDEX `uk_user_notice`(`user_id` ASC, `notice_id` ASC) USING BTREE COMMENT '同一用户同一公告只记录一次'
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '公告已读记录表' ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '公告已读记录表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_notice_read
@@ -6982,6 +9663,9 @@ INSERT INTO `sys_role` VALUES (2, '普通角色', 'common', 2, '2', 1, 1, '0', '
 INSERT INTO `sys_role` VALUES (100, '领导', 'leader', 3, '1', 1, 1, '0', 'N', '0', 'admin', '2024-04-01 10:51:30', '', NULL, NULL);
 INSERT INTO `sys_role` VALUES (101, '员工', 'yuangong', 4, '1', 1, 1, '0', 'N', '0', 'admin', '2024-04-01 10:52:06', '', NULL, NULL);
 INSERT INTO `sys_role` VALUES (102, '游客', 'guest', 5, '1', 0, 1, '0', 'N', '0', 'admin', '2026-03-02 12:00:55', 'admin', '2026-03-22 08:35:22', NULL);
+INSERT INTO `sys_role` VALUES (353841744795799552, '系统管理员', 'xitong', 6, '1', 1, 1, '0', 'Y', '0', 'admin', '2026-09-03 10:00:46', 'admin', '2026-09-03 10:03:11', NULL);
+INSERT INTO `sys_role` VALUES (353842247114035200, '安全管理员', 'anquan', 7, '1', 1, 1, '0', 'N', '0', 'admin', '2026-09-03 10:02:45', '', NULL, NULL);
+INSERT INTO `sys_role` VALUES (353842608553988096, '审计管理员', 'shenji', 8, '1', 1, 1, '0', 'N', '0', 'admin', '2026-09-03 10:04:11', '', NULL, NULL);
 
 -- ----------------------------
 -- Table structure for sys_role_dept
@@ -7089,6 +9773,172 @@ INSERT INTO `sys_role_menu` VALUES (2, 1052);
 INSERT INTO `sys_role_menu` VALUES (2, 1053);
 INSERT INTO `sys_role_menu` VALUES (2, 1054);
 INSERT INTO `sys_role_menu` VALUES (2, 2000);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 100);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 101);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 102);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 103);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 104);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 105);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 106);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 108);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 115);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 500);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 501);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1000);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1001);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1002);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1003);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1004);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1005);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1006);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1007);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1008);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1009);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1010);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1011);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1012);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1013);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1014);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1015);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1016);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1017);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1018);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1019);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1020);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1021);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1022);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1023);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1024);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1025);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1026);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1027);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1028);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1029);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1030);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1031);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1032);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1033);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1034);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1039);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1040);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1041);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1042);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1043);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1044);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1045);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1106);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1107);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1108);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1109);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1110);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1111);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1112);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1114);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1115);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1116);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1117);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1118);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1119);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1122);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1123);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1124);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 1125);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2006);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2044);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2045);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2046);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2047);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2048);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2049);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2086);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2087);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2088);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2089);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2090);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2091);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2092);
+INSERT INTO `sys_role_menu` VALUES (353841744795799552, 2093);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 100);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 101);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 102);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 103);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 104);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 115);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1000);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1001);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1002);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1003);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1004);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1005);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1006);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1007);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1008);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1009);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1010);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1011);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1012);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1013);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1014);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1015);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1016);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1017);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1018);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1019);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1020);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1021);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1022);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1023);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1024);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1106);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1107);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1108);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1109);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1110);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1111);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1112);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1114);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1115);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1116);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1117);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1118);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1119);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1122);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1123);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1124);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 1125);
+INSERT INTO `sys_role_menu` VALUES (353842247114035200, 2006);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 108);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 115);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 500);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 501);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1039);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1040);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1041);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1042);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1043);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1044);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1045);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1106);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1107);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1108);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1109);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1110);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1111);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1112);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1114);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1115);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1116);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1117);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1118);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1119);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1122);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1123);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1124);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 1125);
+INSERT INTO `sys_role_menu` VALUES (353842608553988096, 2006);
 
 -- ----------------------------
 -- Table structure for sys_user

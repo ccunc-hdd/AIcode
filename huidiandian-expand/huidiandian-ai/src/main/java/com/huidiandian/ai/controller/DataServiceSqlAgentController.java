@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.huidiandian.ai.domain.dto.AgentTaskFollowupRequest;
 import com.huidiandian.ai.domain.dto.AgentTaskSubmitRequest;
 import com.huidiandian.ai.domain.dto.DataServiceSqlAgentSubmitRequest;
 import com.huidiandian.ai.service.agent.AgentTaskQueueManager;
@@ -51,6 +52,16 @@ public class DataServiceSqlAgentController {
                 : (request.getPageId() != null ? request.getPageId() : 1L);
         taskRequest.setPageId(lockId);
         return AjaxResult.success("任务已提交", taskQueueManager.submitTask(taskRequest));
+    }
+
+    /**
+     * 复用首轮 sessionId 继续修改 SQL（Claude Code --resume）。
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:edit') or @ss.hasPermi('lowcode:agent:submit')")
+    @PostMapping("/sql/followup")
+    public AjaxResult followupSqlAgent(@Valid @RequestBody AgentTaskFollowupRequest request) {
+        String taskId = taskQueueManager.submitFollowup(request.getSessionId(), request.getMessage());
+        return AjaxResult.success("追问任务已开始执行", Map.of("taskId", taskId));
     }
 
     @PreAuthorize("@ss.hasPermi('lowcode:dataService:edit') or @ss.hasPermi('lowcode:agent:submit')")

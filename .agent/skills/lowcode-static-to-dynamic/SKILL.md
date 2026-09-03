@@ -47,11 +47,11 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 **G0 通过条件**（进入 G2 前必须自检）：
 
 1. 已 Read task-prompt，确认当前走的是「需求理解拆分」还是「需求分析」回退
-2. 已从需求正文提取：**页面用途** + 各 `===区块开始===` … `===区块结束===` 内的 **显示内容 / 相关数据表 / 页面链接说明 / 业务规则**
+2. 已从需求正文提取：**页面用途** + 各 `===区块开始===` … `===区块结束===` 内的 **显示内容 / 相关数据表 / 查询范围 / 页面链接说明 / 业务规则**
 3. 已 Read `metadata-injected.md`，字段白名单与 `page_id`/`page_category`/`routes`/`form_nav` 就绪
 4. **禁止**用 `pageDescription`、其它页面、或 vue_source 中的注释**覆盖**需求理解拆分已写明的内容
 
-**按区块改造（CRITICAL）**：`[[STAGE:2/6]]` 方案扫描须输出「区块序号 → Mock 数据点 → 接口/数据服务方案」对照表，**逐块**对齐需求理解拆分，不得漏块或合并区块。
+**按区块改造（CRITICAL）**：`[[STAGE:2/6]]` 方案扫描须输出「区块序号 → Mock 数据点 → 查询范围（过滤维+入参）→ 业务规则动作（只读/写入/定时更新）→ 接口/数据服务方案」对照表，**逐块**对齐需求理解拆分，不得漏块或合并区块。**任一行「查询范围」或「业务规则动作」留空 → 禁止进入 G3 写 SQL**，先回 G0 补齐。
 
 ## 快速模式（默认，不可关闭）
 
@@ -62,6 +62,8 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 - G4：`custom_sql` 须 `EXPLAIN`/`LIMIT 0` 干跑；**禁止**执行整段落库 INSERT
 - **分类树 JOIN（CRITICAL）**：`ON cat.id = t.field AND cat.category_type = '表名_字段名'`
 - **字典脏数据**：展示用 `COALESCE(cat.node_name, t.field)` 回退
+- **查询范围（CRITICAL，覆盖所有列表/明细查询）**：任何查询类 SQL **禁止**只有 `del_flag='0'` 的无限定全表；必须按需求「查询范围」落成 `WHERE` 条件 + `req_params_json` 入参。三种情形：①**个人数据**（笔记、记录、分配、进度）→ 必带当前用户；②**单业务主体数据**（某课程的讨论/章节）→ 必带主体 ID（路由参数）；③**主模块详情页子模块列表** → 必须经 `sys_lc_data_relation` 按当前主模块 `:mainId` 关联过滤后再 JOIN 子表（先核对元数据 `field_name`/`main_table`/`relate_table`，细则见 SKILL-reference §1.1 / §2.1.1）。仅字典/公告等需求明写「无（全量）」的才可不带过滤维。追问「XX列表数据不对/加载失败」时优先修该 SQL，禁止无关全面重构
+- **业务规则必须落到接口+前端（CRITICAL）**：需求「业务规则」含「没有则写入 / 先写入后查询 / 每隔 N 秒 / 更新进度 / 超过则按上限」时，**必须**同时产出：数据处理类数据服务（INSERT/UPDATE）+ 前端触发代码（写入时机 / `setInterval` / 达上限停止）。只做查询接口 = 未完成，**禁止**进入 G5。模板见 SKILL-reference §9.8
 - G5：`curl` + `X-App-Id`；新数据服务以 G4 干跑为准
 - **编写阶段零查库**；G3 字段审计对照 metadata 白名单；G4 失败或平台回灌失败才补查
 
@@ -80,7 +82,7 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 | **G1** 首步 | task-prompt 切换目标库/`app_key`；**禁止**列 `sys_app` | 未切库禁止后续 |
 | **G0** | **优先 Read `【需求理解拆分】`**（见上节）；空则 `【需求分析】`；再空则 vue_source；**禁止 pageList.md** | 未确认需求来源禁止写代码 |
 | **G2** | 白名单来自 metadata；**编写阶段禁止 mysql**；链接优先需求「页面链接说明」→ metadata `routes`/`form_nav` | 编写阶段查库 → **[STOP]** |
-| **G3** | 已有接口优先；字段审计；`type='2'`、真实 `page_id`、完整 `req_params_json` | 禁止重写已有接口 |
+| **G3** | 已有接口优先；按 `data_services` 摘要判定够用则只复用 code；不够才写 SQL；字段审计；`type='2'`、真实 `page_id`、完整 `req_params_json` | 禁止重写已有系统接口；禁止查库读 custom_sql；够用禁止再改该 code |
 | **G4** | 先 `dataServiceSql` 干跑，再改 `.vue` 落盘 | 干跑失败禁止完成 |
 | **G5** | curl 验已有接口/路由 | 404 须修复 |
 
@@ -103,13 +105,18 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 
 1. metadata + vue-one-click reference **已有接口清单**
 2. **需求理解拆分**「页面链接说明」/ 元数据 `routes` → 按给定 url 调用
-3. 跨表统计/复杂 JOIN → `POST /api/lc/data-service/${code}`
+3. 元数据 `data_services` 摘要判定**够用** → 只调已有 `code`（禁止再写/改该点 SQL）
+4. 跨表统计/复杂 JOIN/摘要判定不够 → `POST /api/lc/data-service/${code}`（新建或同 code 覆盖）
+
+**已有数据服务够用判定**：对照 `tables`/`params`/`uses_relation_middle_table`/`sql_preview`；主模块详情页子模块列表必须 `uses_relation_middle_table=yes`。禁止查库读 `custom_sql` 正文。
 
 **高频**：消息 `GET /system/message/inbox`（只读，禁写数据服务）；待办 `GET /flow/execute/toDoPage`（只读）。
 
 ## 字段与控件
 
 - 字段名 ⊆ metadata 白名单（含需求快照）；G4 Unknown column 后才补查
+- **富文本查看态（CRITICAL）**：`component_type=editor`，或需求/注释含「富文本」、静态页已用 `<Editor>` / 存 HTML 的字段，查看/只读态**必须**改为 `<div v-html="…" class="editor-content-view"></div>`；**禁止**保留或写成 `{{ form.xxx }}`（会露出 `<p>`/`<br>` 标签）。编辑态用全局 `<Editor>`（禁止 `import '@/components/*'`）。细则对齐 vue-one-click-write-online reference 控件表 `editor` 行与 `pc-element.js`
+- **上传 action（CRITICAL）**：`image-upload` / `file-upload` / `audio` / `video` 的 `:action` **只传** `/lowCode/file/upload/${tableName}`（可用 `getUploadAction`）；组件内部已拼 `VITE_APP_BASE_API`。**禁止** `${window.__HC_BASE_API__||''}/lowCode/file/upload/...` 等双重前缀。若预置 vue_source 已错误拼接，改造时必须改掉
 - **链接**：需求「页面链接说明」> metadata `routes`/`form_nav` > 系统 default_form/list；**禁止臆造**
 - 子应用前缀：沿用预置 vue_source 的 `getRoutePath` 写法
 
@@ -138,4 +145,4 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 
 ## 反模式
 
-禁止跳过/不 Read **需求理解拆分**；禁止 pageList.md；禁止用 vue_source 覆盖需求正文；禁止参考其它 Vue；禁止探路查库；禁止 Agent 自落库；禁止 inbox 写数据服务；禁止臆造链接/字段；禁止跳过 G4。
+禁止跳过/不 Read **需求理解拆分**；禁止 pageList.md；禁止用 vue_source 覆盖需求正文；禁止参考其它 Vue；禁止探路查库；禁止 Agent 自落库；禁止 inbox 写数据服务；禁止臆造链接/字段；禁止跳过 G4；**禁止富文本查看态用 `{{ }}` 文本插值**（须 `v-html`）；**禁止上传 action 再拼 `__HC_BASE_API__`**；**禁止无查询范围的全表查询**（个人数据缺当前用户、主体数据缺主体 ID、子模块列表未走 `sys_lc_data_relation`）；**禁止把「先写后查 / 定时更新」只做成查询接口**（缺写入或更新接口、缺前端定时器与停止条件）。
