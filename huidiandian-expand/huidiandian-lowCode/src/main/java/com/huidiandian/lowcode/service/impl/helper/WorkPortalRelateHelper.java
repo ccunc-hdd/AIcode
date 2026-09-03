@@ -239,37 +239,69 @@ public class WorkPortalRelateHelper {
     }
 
     /**
-     * 构建业务阶段卡片列表 SQL（含进度与角标统计）。
+     * 构建业务阶段卡片列表 SQL（含各子模块关联数量，用于进度条）。
      */
     public String buildBizStageSql(SysLcModelTable mainModel, SysLcWorkPortalBizStage stage, JSONArray subModelIds) {
         String mainTable = mainModel.getTableName();
-        List<WorkPortalRelateInfo> relates = new ArrayList<>();
-        if (subModelIds != null) {
-            for (int i = 0; i < subModelIds.size(); i++) {
-                Long subId = subModelIds.getLong(i);
-                SysLcModelTable subModel = modelService.getModelTableById(subId);
-                WorkPortalRelateInfo relate = resolveRelate(mainModel, subModel);
-                if (relate != null) {
-                    relates.add(relate);
-                }
-            }
-        }
-
+        JSONArray subModels = enrichSubModels(mainModel, subModelIds);
         StringBuilder sql = new StringBuilder("SELECT t.*");
-        if (!relates.isEmpty() && "1".equals(stage.getShowProgressBar())) {
-            sql.append(buildFilledCountExpr(mainTable, relates));
-        }
-        for (WorkPortalRelateInfo relate : relates) {
-            if ("1".equals(stage.getShowSubBadge())) {
-                sql.append(buildBadgeExpr(mainTable, relate));
-            }
-        }
+        appendSubModelCountColumns(sql, mainModel, subModels);
         sql.append(" FROM `").append(mainTable).append("` t WHERE t.del_flag = '0'");
+        appendCustomQueryCondition(sql, stage.getMainQueryCondition());
         if ("1".equals(stage.getShowMainQuery())) {
             appendQueryConditions(sql, mainModel);
         }
         sql.append(" ORDER BY t.id DESC");
         return sql.toString();
+    }
+
+    private void appendSubModelCountColumns(StringBuilder sql, SysLcModelTable mainModel, JSONArray subModels) {
+        if (subModels == null || subModels.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < subModels.size(); i++) {
+            JSONObject sm = subModels.getJSONObject(i);
+            String countField = sm.getString("countField");
+            if (StringUtils.isEmpty(countField)) {
+                continue;
+            }
+            sql.append(", ");
+            appendSubModelCountExpr(sql, mainModel, sm);
+            sql.append(" AS `").append(countField).append('`');
+        }
+    }
+
+    private void appendSubModelCountExpr(StringBuilder sql, SysLcModelTable mainModel, JSONObject sm) {
+        String linkMode = sm.getString("linkMode");
+        String subTable = sm.getString("tableName");
+        if ("fk".equals(linkMode) && StringUtils.isNotEmpty(sm.getString("fkColumnName"))
+                && StringUtils.isNotEmpty(subTable)) {
+            sql.append("(SELECT COUNT(1) FROM `").append(subTable).append("` s WHERE s.`")
+                    .append(sm.getString("fkColumnName")).append("` = t.`id` AND s.del_flag = '0')");
+            return;
+        }
+        if (StringUtils.isNotEmpty(sm.getString("relateFieldName"))) {
+            sql.append("(SELECT COUNT(1) FROM `sys_lc_data_relation` r WHERE r.main_table = '")
+                    .append(mainModel.getTableName()).append("' AND r.main_id = t.id AND r.field_name = '")
+                    .append(sm.getString("relateFieldName")).append("')");
+            return;
+        }
+        sql.append('0');
+    }
+
+    private void appendCustomQueryCondition(StringBuilder sql, String mainQueryCondition) {
+        if (StringUtils.isEmpty(mainQueryCondition)) {
+            return;
+        }
+        String trimmed = mainQueryCondition.trim();
+        if (trimmed.isEmpty()) {
+            return;
+        }
+        if (trimmed.toUpperCase().startsWith("AND ")) {
+            sql.append(' ').append(trimmed);
+        } else {
+            sql.append(" AND (").append(trimmed).append(')');
+        }
     }
 
     private void appendQueryConditions(StringBuilder sql, SysLcModelTable mainModel) {
@@ -293,39 +325,10 @@ public class WorkPortalRelateHelper {
         }
     }
 
-    private String buildFilledCountExpr(String mainTable, List<WorkPortalRelateInfo> relates) {
-        List<String> parts = new ArrayList<>();
-        for (WorkPortalRelateInfo relate : relates) {
-            parts.add(buildHasDataCase(mainTable, relate));
-        }
-        return ", (" + String.join(" + ", parts) + ") AS _filledCount";
-    }
-
-    private String buildHasDataCase(String mainTable, WorkPortalRelateInfo relate) {
-        if ("fk".equals(relate.getLinkMode())) {
-            return "CASE WHEN (SELECT COUNT(*) FROM `" + relate.getSubTableName() + "` st "
-                    + "WHERE st.`" + relate.getFkColumnName() + "` = t.id AND st.del_flag = '0') > 0 THEN 1 ELSE 0 END";
-        }
-        return "CASE WHEN (SELECT COUNT(*) FROM sys_lc_data_relation r "
-                + "WHERE r.main_table = '" + mainTable + "' AND r.main_id = t.id "
-                + "AND r.field_name = '" + relate.getRelateFieldName() + "') > 0 THEN 1 ELSE 0 END";
-    }
-
-    private String buildBadgeExpr(String mainTable, WorkPortalRelateInfo relate) {
-        String alias = "badge_" + relate.getSubModelId();
-        if ("fk".equals(relate.getLinkMode())) {
-            return ", (SELECT COUNT(*) FROM `" + relate.getSubTableName() + "` st "
-                    + "WHERE st.`" + relate.getFkColumnName() + "` = t.id AND st.del_flag = '0') AS `" + alias + "`";
-        }
-        return ", (SELECT COUNT(*) FROM sys_lc_data_relation r "
-                + "WHERE r.main_table = '" + mainTable + "' AND r.main_id = t.id "
-                + "AND r.field_name = '" + relate.getRelateFieldName() + "') AS `" + alias + "`";
-    }
-
     /**
-     *  enrich 子模块元数据（含关联字段、角标别名）。
+     * enrich 子模块元数据（含关联字段）。
      */
-    public JSONArray enrichSubModels(SysLcModelTable mainModel, JSONArray subModelIds, boolean showSubBadge) {
+    public JSONArray enrichSubModels(SysLcModelTable mainModel, JSONArray subModelIds) {
         JSONArray arr = new JSONArray();
         if (subModelIds == null) {
             return arr;
@@ -340,14 +343,12 @@ public class WorkPortalRelateHelper {
             m.put("id", model.getId());
             m.put("tableName", model.getTableName());
             m.put("moduleName", model.getModuleName());
+            m.put("countField", "wp_cnt_" + model.getId());
             WorkPortalRelateInfo relate = resolveRelate(mainModel, model);
             if (relate != null) {
                 m.put("linkMode", relate.getLinkMode());
                 m.put("relateFieldName", relate.getRelateFieldName());
                 m.put("fkColumnName", relate.getFkColumnName());
-            }
-            if (showSubBadge) {
-                m.put("badgeKey", "badge_" + model.getId());
             }
             arr.add(m);
         }

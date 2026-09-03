@@ -48,6 +48,8 @@
    - 禁止 `req_params_json = '[]'` 或 `NULL`，而 `custom_sql` 中仍存在 `:参数名`。
    - 禁止只写 DELETE/占位 INSERT、把关键字段留空指望默认值。
 
+5. **❌ 禁止上传 action 双重前缀**：`image-upload` / `file-upload` / `audio-upload` / `video-upload` 的 `getUploadAction` **只返回** `/lowCode/file/upload/${tName}`；**禁止** `${window.__HC_BASE_API__||''}/lowCode/file/upload/...`（组件内已拼 base，再拼会 404）。
+
 ---
 
 ## 核心固定约定（Hard Constraints）
@@ -59,11 +61,13 @@
    * **决策顺序（每个数据点独立判定，缺一不可）**：
      1. 需求能被下方「已有接口清单」覆盖 → **只调用该 url**，禁止再写 `SysLcDataService` 重实现；
      2. 提示词已给出明确 url/method → 按提示词调用；
-     3. 以上都没有（跨表统计、图表聚合、复杂 JOIN、无现成 Controller）→ 才编写自定义 SQL 数据服务。
+     3. 元数据 `data_services` 摘要（`tables`/`params`/`uses_relation_middle_table`/`sql_preview`）判定**够用** → **只调已有 code**，禁止再为该点写/改 SQL；**禁止查库读 custom_sql 正文**；
+     4. 以上都没有或摘要判定不够（跨表统计、图表聚合、复杂 JOIN、子模块列表缺中间表、无现成 Controller）→ 才编写自定义 SQL 数据服务（新建 code 或同 code 幂等覆盖）。
    * **调用写法**：一律 `import request from '@/utils/request'` + `request({ url, method, params|data })`。**禁止** `import` 自 `@/api/*`（联邦编译会注释掉，见约束 18）。
-   * **数据服务路径**：仅在步骤 3 才使用，前端固定 `POST /api/lc/data-service/${code}`（**不是** `/lowCode/dataApi/`）。编码如 `api_stats_*` / `api_chart_*` / `api_native_*`。
-   * **支持多 SQL 搭配**：仅对「清单覆盖不到」的区块写多个数据服务；已被已有接口覆盖的功能点 **不得** 再 INSERT 对应数据服务。
-   * **[FORBIDDEN]** 用数据服务重写清单内能力（例如用 `api_native_todo` 代替 `/flow/execute/toDoPage`，用自定义 SQL 查 `sys_user` 代替 `/system/user/list`）。找不到清单项且提示词未给 url 时，询问一次或中断，禁止默默造数据服务。
+   * **数据服务路径**：仅在步骤 4 才使用，前端固定 `POST /api/lc/data-service/${code}`（**不是** `/lowCode/dataApi/`）。编码如 `api_stats_*` / `api_chart_*` / `api_native_*`。
+   * **支持多 SQL 搭配**：仅对「清单与摘要覆盖不到」的区块写多个数据服务；已被已有接口或够用 code 覆盖的功能点 **不得** 再 INSERT/UPDATE 对应数据服务。
+   * **[FORBIDDEN]** 用数据服务重写清单内能力（例如用 `api_native_todo` 代替 `/flow/execute/toDoPage`，用自定义 SQL 查 `sys_user` 代替 `/system/user/list`）。找不到清单项且提示词未给 url、摘要也不够时，询问一次或中断，禁止默默造数据服务。
+   * **够用判定清单**：所需业务表 ∈ `tables`；前端入参 ⊆ `params`；主模块详情页子模块列表须 `uses_relation_middle_table=yes`；`sql_preview` 可见字段能覆盖展示列。任一项不满足即不够。
 
    **已有接口清单（按场景；`${tableName}` 必须来自 `sys_lc_model_table.table_name`）**：
 
@@ -88,7 +92,7 @@
    | **关联字段 — 批量已绑关系** | GET | `/lowCode/data/${tableName}/{id}/relations/batch` | `fieldNames` |
    | **关联字段 — 绑定** | POST | `/lowCode/data/relations/bind` | `mainTable/mainId/fieldName/relateTable/relateIds` |
    | **关联字段 — 解绑** | POST | `/lowCode/data/relations/unbind` | 同上结构 |
-   | **附件上传** | POST | `/lowCode/file/upload/${tableName}` | 组件 `:action="getUploadAction(tableName)"`；原生 el-upload 须加 `__HC_BASE_API__` |
+   | **附件上传** | POST | `/lowCode/file/upload/${tableName}` | **CRITICAL**：`image-upload`/`file-upload`/`audio-upload`/`video-upload` 的 `getUploadAction` **只返回相对路径**（组件内已拼 `VITE_APP_BASE_API`）；**禁止**再拼 `__HC_BASE_API__`。仅裸 `el-upload` 才加 `__HC_BASE_API__` |
    | **附件预览** | GET | `/lowCode/file/preview?id=` | |
    | **附件下载** | GET | `/lowCode/file/download?id=` | |
    | **通用上传（非模型附件）** | POST | `/common/upload` | 富文本插图等 |
@@ -295,6 +299,7 @@ WHERE code = 'api_stats_xxx';
 
 13. **表单字段控件映射与组件选择规范（CRITICAL — 参考 pc-element.js）**：
     * 编写表单项 (`el-form-item`) 时，AI 必须查阅 `sys_lc_model_column` 表中字段的 `component_type` (控件类型) 或字段物理类型，严格按照 `huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js` 中的策略规则匹配相应的 Element Plus 组件或项目自定义组件（如 `input`, `textarea`, `input-number`, `select`, `cascader`, `tree-select`, `radio`, `checkbox`, `checkbox-group`, `switch`, `date-picker`, `time-picker`, `time-select`, `rate`, `slider`, `color-picker`, `transfer`, `editor`, `code-editor`, `input-relate`, `image-upload`, `audio`, `video`, `upload`, `city-select`, `relate-dept`, `relate-user`, `map`, `remark` 等）。
+    * **[CRITICAL — 富文本查看态]** `editor` / 富文本字段在查看/只读态**必须** `<div v-html="form.colName" class="editor-content-view"></div>`，**禁止** `{{ form.colName }}`（会原样显示 HTML 标签）。编辑态用全局 `<Editor>`（禁止 `import '@/components/*'`）。完整模板见 §3.4。
 
 14. **待办事项与消息提醒特别说明（CRITICAL）**：
     * 当页面需求涉及「待办事项」或「消息提醒」时，**必须调用已有接口做只读列表**，**禁止**再写 `SysLcDataService` 查 `sys_message` / 流程表：
@@ -882,7 +887,7 @@ const getLabel = (options, value) => {
 | `slider` | `<el-slider v-model="form.colName" :disabled="isReadOnly" />` | 滑块组件 |
 | `color-picker` | `<el-color-picker v-model="form.colName" :disabled="isReadOnly" />` | 颜色选择器 |
 | `transfer` | `<el-transfer v-model="form.colName" :data="colNameOptions" :props="{ label: 'label', key: 'id' }" />` | 穿梭框 |
-| `editor` | `<Editor v-model="form.colName" :min-height="500" />` | 富文本编辑器 (只读态：`<div v-html="form.colName" class="editor-content-view"></div>`) |
+| `editor` | 见下方 **富文本强制模板** | 富文本；查看态必须 `v-html`，禁止文本插值 |
 | `code-editor` | `<MonacoEditor v-model="form.colName" language="javascript" height="500px" :read-only="isReadOnly" />` | Monaco代码编辑器 |
 | `input-relate` | `<RelatedField v-model="form.colName" table-name="tableName" column-name="colName" dialog-type="select" show-type="title" placeholder="请选择..." :disabled="isReadOnly" />` | 关联字段弹窗选择 |
 | `image-upload` | `<image-upload v-model="form.colName" :action="getUploadAction('tableName')" :disabled="isReadOnly" />` | 图片上传组件 |
@@ -894,6 +899,33 @@ const getLabel = (options, value) => {
 | `relate-user` | `<RelatedField v-model="form.colName" table-name="tableName" column-name="colName" dialog-type="select" show-type="title" placeholder="请选择用户" :disabled="isReadOnly" />` | 用户关联选择器 |
 | `map` | `<map-select v-model="form.colName" placeholder="请选择位置" :disabled="isReadOnly" />` | 地图选择组件 |
 | `remark` | `<div class="remark-field" style="border-left: 3px solid #409eff; padding: 6px 0 6px 12px; margin-bottom: 4px;"><p style="margin: 0; color: #606266; font-size: 14px; line-height: 1.6;">{{ form.colName || '暂无说明' }}</p></div>` | 静态说明展示块 |
+
+> **[CRITICAL — 富文本查看态必须 HTML 解析]**
+>
+> 识别：`component_type=editor`；或需求/字段注释含「富文本」；或编辑态已写 `<Editor>`；或库中值为带标签的 HTML（如 `<p>`、`<br>`、`<strong>`）。
+>
+> **正确（对齐 `pc-element.js`）**：
+>
+> ```vue
+> <el-form-item label="正文" prop="content" class="is-vertical">
+>   <div v-if="isReadOnly" v-html="form.content" class="editor-content-view"></div>
+>   <Editor v-else v-model="form.content" :min-height="500" />
+> </el-form-item>
+> ```
+>
+> **错误（禁止）**：查看态 `{{ form.content }}` / `<span>{{ form.content }}</span>` / `<el-input … disabled>` —— 会把 `<p>`、`<br>` 当纯文本显示。
+>
+> - `<Editor>` 为平台全局组件（`main.js` 已注册），**禁止** `import '@/components/Editor'`。
+> - 建议附带样式（可与系统 form 对齐）：
+>
+> ```css
+> .editor-content-view {
+>   padding: 10px 15px;
+>   min-height: 100px;
+>   width: 100%;
+>   box-sizing: border-box;
+> }
+> ```
 
 #### 3.5 数据服务 SQL 开发五步法（优先级低于约束 2 已有接口清单）
 
@@ -919,12 +951,17 @@ const getLabel = (options, value) => {
   SELECT cat.node_name AS status_idName
   ```
 
-**第四步：设置关联条件**
+**第四步：设置关联条件与查询范围**
 - 明确表间关联字段（外键、`relate_id`、`main_id`、字典 id 等）与关联类型（`LEFT JOIN / INNER JOIN`）。
 - 中间表关联条件固定写法：
   ```sql
   WHERE r.main_table = 'lc_xxx' AND r.main_id = :mainId AND r.field_name = 'yyy'
   ```
+- **[CRITICAL — 查询范围]**：每条查询类 SQL 都要能回答「限定到谁 / 限定到哪条业务主体」。个人数据（笔记、记录、分配、进度）必带 `user_id = :userId`；单主体数据（某课程的讨论/章节）必带主体 ID（如 `kc_id = :kcId`）；两者都无、只剩 `del_flag='0'` 的**全表查询一律视为错误**，除非需求明写「无（全量）」。入参须同步进 `req_params_json`，前端参数缺失时不发请求。
+- **[CRITICAL — 主模块详情页子模块列表]**：页签内子模块数据列表**禁止** `SELECT ... FROM lc_子模块 WHERE del_flag='0'` 全表查询。**必须**先核对元数据相关字段方向，再经 `sys_lc_data_relation` 过滤：
+  - 相关字段在主表 → `r.main_table='主表' AND r.main_id=:mainId AND r.field_name='字段' AND r.relate_table='子表'`，再 `JOIN 子表 s ON r.relate_id=s.id`
+  - 相关字段在子表 → `r.relate_table='主表' AND r.relate_id=:mainId AND r.field_name='子表字段'`，再 `JOIN 子表 s ON r.main_id=s.id`
+  - 追问「XX列表加载失败」时优先修该 SQL，禁止无关全面分析
 
 **第五步：编写 SQL（规范红线）**
 - **主键 ID 规范**：新增 `sys_lc_data_service` 记录的 `INSERT` 语句中，主键 `id` 必须生成为 18-19 位数字雪花 ID（Snowflake ID），例如 `317975196424343552`，禁止使用 1、2 等自增小整数值。
@@ -959,6 +996,56 @@ const getLabel = (options, value) => {
   ```json
   [{"name":"deptId","type":"Long","required":false,"description":"部门ID过滤，可空"}]
   ```
+
+#### 3.5.1 查询范围与业务规则模板（照抄，勿自创）
+
+治两类高频错误：查询漏过滤维（列表串数据）、业务规则只做查询不做写入。字段名以白名单为准，下列为占位。
+
+**① 个人 / 单主体列表**
+
+```sql
+SELECT t.id, t.title, t.content
+FROM lc_xxbj t
+WHERE t.del_flag = '0'
+  AND t.user_id = :userId
+  AND t.kc_id = :kcId
+ORDER BY t.create_time DESC
+```
+
+`userId` 取 `/getInfo` 的 `res.user.userId`，`kcId` 取 `route.query.id`；两者缺一不发请求。只限主体不限人时去掉 `user_id`，但不得两个都去掉。
+
+**② 先写后查（「没有则写入」）**：写入类数据服务用 `INSERT ... SELECT ... WHERE NOT EXISTS` 保证幂等，前端顺序为「先调写入、成功后再调列表」。
+
+```sql
+INSERT INTO lc_zjfp (id, kc_id, zj_id, user_id, jd, del_flag, create_time)
+SELECT UUID_SHORT(), z.kc_id, z.id, :userId, 0, '0', NOW()
+FROM lc_kczj z
+WHERE z.kc_id = :kcId AND z.del_flag = '0'
+  AND NOT EXISTS (SELECT 1 FROM lc_zjfp f WHERE f.zj_id = z.id AND f.user_id = :userId AND f.del_flag = '0')
+```
+
+**③ 定时更新 + 封顶**：SQL 用 `LEAST` 兜底，前端定时器达上限即停。
+
+```sql
+UPDATE lc_zjfp SET jd = LEAST(100, IFNULL(jd, 0) + :step), update_time = NOW()
+WHERE id = :id AND user_id = :userId AND del_flag = '0'
+```
+
+```javascript
+let timer = null;
+function startProgressTimer() {
+  if (progress.value >= 100) { return; }
+  timer = setInterval(async () => {
+    const step = 0.5 / Number(chapterDuration.value || 1);
+    await request({ url: '/api/lc/data-service/zjfp_progress_update', method: 'post', data: { id: fpId.value, userId, step } });
+    progress.value = Math.min(100, progress.value + step);
+    if (progress.value >= 100) { clearInterval(timer); timer = null; }
+  }, 30000);
+}
+onUnmounted(() => { if (timer) { clearInterval(timer); } });
+```
+
+间隔、公式、上限、停止条件四项缺一不可。
 
 #### 3.6 通用接口代码参考（前端调用模板）
 
@@ -1053,10 +1140,16 @@ const inboxRes = await request({ url: '/system/message/inbox', method: 'get', pa
 const todoRes = await request({ url: '/flow/execute/toDoPage', method: 'get', params: { pageNum: 1, pageSize: 10 } })
 ```
 
-**附件上传 action**
+**附件上传 action（CRITICAL — 禁止双重前缀）**
 ```javascript
+// 正确：相对路径。image-upload / file-upload / audio-upload / video-upload 内部会拼 VITE_APP_BASE_API
 const getUploadAction = (tName) => `/lowCode/file/upload/${tName}`
+
+// 错误：再拼 __HC_BASE_API__ / VITE_APP_BASE_API → 实际请求变成 /dev-api/dev-api/lowCode/file/upload/...，上传失败
+// const getUploadAction = (tName) => `${window.__HC_BASE_API__ || ''}/lowCode/file/upload/${tName}`
 ```
+
+> 仅当**不**走上述上传组件、直接写裸 `<el-upload :action="...">` 时，才需要 `` `${window.__HC_BASE_API__ || ''}/lowCode/file/upload/${tName}` ``。
 
 * Props 强解构与声明：`defineProps({ id, mode })`。
 
@@ -1139,6 +1232,8 @@ echo "$RESP"
 - [ ] **[分类树取值格式]** 调用 `/system/categoryTree/tree` 后，选项是否按 `res.data?.[0]?.children || res.data || []` 取值？展示字段是否为 `item.label`、绑定值是否为 `item.id`（未误用 `name`/`node_name`/`value`）？
 - [ ] **[列表选项列 id→文本]** 列表中 select / radio / checkbox-group / cascader / tree-select 列是否均通过 `getLabel(options, row.field)`（或 SQL `字段名Name`）展示文本，**未直接显示原始 id**？
 - [ ] **[表单组件精准映射]** 编写表单项时，是否已严格根据 `sys_lc_model_column.component_type` 参照 `pc-element.js` 策略映射表选取对应的 Element Plus 或自定义组件？
+- [ ] **[富文本查看态 — v-html]** 凡 `editor` / 富文本字段，查看/只读态是否使用 `<div v-html="…" class="editor-content-view">`？是否**未**用 `{{ form.xxx }}` 导致 HTML 标签原样显示？编辑态是否用全局 `<Editor>`（未 import `@/components/*`）？
+- [ ] **[上传 action — 禁止双重前缀]** `getUploadAction` / 上传组件 `:action` 是否仅为 `/lowCode/file/upload/${tableName}`？是否**未**再拼 `__HC_BASE_API__` / `VITE_APP_BASE_API` / `__HC_API_URL__`？
 - [ ] **[禁止臆想 — 最高优先]** 代码中所有 `el-form-item prop`、`el-table-column prop`、SQL 物理列名是否**全部来自白名单**（`sys_lc_model_column` / 已注入元数据）？有无任何凭猜测拼写的字段名？写 SQL 前是否完成 G3 字段审计清单？
 - [ ] **[禁止臆想 — 最高优先]** SQL 中的表名是否**全部来自 `sys_lc_model_table.table_name`**？有无自行推测的表名？
 - [ ] 若某字段在白名单中不存在，是否已暂停该字段编写并向用户发出提示（而非臆造）？
@@ -1153,3 +1248,5 @@ echo "$RESP"
 - [ ] **[快速模式 — 禁样式重写]** 是否未对新建页做样式优化重写？
 - [ ] **[curl G5]** 是否已用 curl 带 `X-App-Id` 验证列表/已有接口，并检查**响应体**业务成功、无 Unknown column？失败项是否已修复并重测？是否**未**用未落库新数据服务 curl 代替 G4 干跑？
 - [ ] **[G4 干跑]** 每条 `custom_sql` 是否已 `EXPLAIN`/`LIMIT 0` 通过（含 `:参数` 占位替换）？
+- [ ] **[查询范围 — 禁止无限定全表]** 每条查询类 SQL 是否都带了需求「查询范围」对应的过滤维（个人数据带 `user_id`、单主体数据带主体 ID、子模块列表走 `sys_lc_data_relation`）？只剩 `del_flag='0'` 的全表查询是否都已改掉（需求明写「无（全量）」除外）？入参是否已进 `req_params_json`、前端参数缺失时不发请求？
+- [ ] **[业务规则 — 接口与前端都要落]** 需求中的「没有则写入 / 先写入后查询 / 每隔 N 秒 / 更新进度 / 超过则按上限」是否都产出了数据处理类接口（INSERT/UPDATE）**并且**有前端触发代码（写入时机 / `setInterval` / 达上限停止）？有无只做查询接口就宣告完成？

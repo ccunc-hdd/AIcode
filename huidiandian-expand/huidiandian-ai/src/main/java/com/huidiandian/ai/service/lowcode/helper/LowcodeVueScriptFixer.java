@@ -69,6 +69,7 @@ public class LowcodeVueScriptFixer {
         }
 
         String normalized = LowcodeVueTextUtil.stripTypeScriptAssertions(cleanScript);
+        normalized = LowcodeVueTextUtil.repairMultilineStringLiterals(normalized);
         normalized = normalized.replaceAll("res\\.code\\s*===\\s*0\\b", "res.code === 200");
         normalized = normalized.replaceAll("res\\.code\\s*==\\s*0\\b", "res.code === 200");
 

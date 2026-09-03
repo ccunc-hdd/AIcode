@@ -775,7 +775,6 @@ public class PromptVarsUtil {
         if (isWorkPortal) {
             // 如果是工作门户，查询该分类下的所有动态页面
             SysLcPageSource portalQuery = new SysLcPageSource();
-            portalQuery.setPageCategory(nodeId);
             portalQuery.setPageType("dynamic");
             List<SysLcPageSource> allPages = dynamicPageService.selectSourceList(portalQuery);
             if (allPages != null) {
@@ -787,8 +786,6 @@ public class PromptVarsUtil {
             SysCategoryTree typeQuery = new SysCategoryTree();
             typeQuery.setCategoryType(LowCodeConstants.CATEGORY_TYPE_PAGE_FUNC);
             List<SysCategoryTree> types = categoryTreeService.selectSysCategoryTreeList(typeQuery);
-            Long detailTypeId = com.huidiandian.lowcode.util.PageFunctionTypeUtil.resolveTypeId(types,
-                    LowCodeConstants.PAGE_FUNC_NODE_DATA_DETAIL, LowCodeConstants.PAGE_FUNC_ID_DATA_DETAIL);
 
             // 2. 获取该子系统下的所有模块
             List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
@@ -798,7 +795,6 @@ public class PromptVarsUtil {
                 SysLcPageSource query = new SysLcPageSource();
                 query.setModelId(table.getId());
                 query.setPageType("dynamic");
-                query.setPageFunctionType(detailTypeId);
                 List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
                 if (pages != null) {
                     for (SysLcPageSource p : pages) {
@@ -816,7 +812,6 @@ public class PromptVarsUtil {
             SysLcPageSource nodeQuery = new SysLcPageSource();
             nodeQuery.setPageCategory(nodeId);
             nodeQuery.setPageType("dynamic");
-            nodeQuery.setPageFunctionType(detailTypeId);
             List<SysLcPageSource> nodePages = dynamicPageService.selectSourceList(nodeQuery);
             if (nodePages != null) {
                 List<Long> existingModelIds = tables.stream().map(SysLcModelTable::getId).collect(Collectors.toList());

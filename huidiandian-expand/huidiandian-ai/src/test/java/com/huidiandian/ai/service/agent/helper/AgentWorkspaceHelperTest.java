@@ -104,18 +104,25 @@ class AgentWorkspaceHelperTest {
 
     @Test
     void staticToDynamicCopiesSkillAndUsesSlimWorkspace() throws Exception {
-        writeFile(sourcePath.resolve(".claude/skills/lowcode-static-to-dynamic/SKILL.md"), "# std");
-        writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md"), "# ref");
+        writeFile(sourcePath.resolve(".agent/skills/lowcode-static-to-dynamic/SKILL.md"), "# std");
+        writeFile(sourcePath.resolve(".agent/skills/lowcode-static-to-dynamic/SKILL-reference.md"), "# ref");
+        writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md"), "# shared-ref");
         writeFile(sourcePath.resolve("huidiandian-ui/src/api/foo.js"), "export {}");
         writeFile(sourcePath.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue"), "<template></template>");
         writeFile(sourcePath.resolve("pom.xml"), "<project/>");
 
-        helper.prepare(TASK_ID, AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC, "123", "demo_0");
+        helper.prepare(TASK_ID, AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC, "123", "demo_0",
+                "<template><div class=\"demo\"/></template>");
 
         Path target = workspaceRoot.resolve(TASK_ID);
-        assertTrue(Files.exists(target.resolve(".claude/skills/lowcode-static-to-dynamic/SKILL.md")));
+        assertTrue(Files.exists(target.resolve(".agent/skills/lowcode-static-to-dynamic/SKILL.md")));
+        assertTrue(Files.exists(target.resolve(".agent/skills/lowcode-static-to-dynamic/SKILL-reference.md")));
+        assertTrue(Files.exists(target.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md")));
         assertTrue(Files.exists(target.resolve("huidiandian-ui/src/api/foo.js")));
-        assertTrue(Files.exists(target.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue")));
+        Path seededVue = target.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue");
+        assertTrue(Files.exists(seededVue));
+        assertEquals("<template><div class=\"demo\"/></template>",
+                Files.readString(seededVue, StandardCharsets.UTF_8));
         assertTrue(Files.isDirectory(target.resolve("dataServiceSql")));
         assertFalse(Files.exists(target.resolve("pom.xml")));
     }
@@ -134,6 +141,28 @@ class AgentWorkspaceHelperTest {
         assertTrue(Files.exists(vue));
         assertEquals("<template><div class=\"tzgggl-page\"/></template>",
                 Files.readString(vue, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void staticToDynamicPrepareRequiresVueSource() {
+        assertThrows(ServiceException.class, () -> helper.prepare(
+                TASK_ID, AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC, "lc_demo", "demo_0", null));
+    }
+
+    @Test
+    void writeTaskPromptFilesSplitsMetadata() throws Exception {
+        helper.prepare(TASK_ID);
+        helper.writeTaskPromptFiles(TASK_ID, "门禁与需求", "【元数据已注入】tables:\n- demo");
+        Path taskPrompt = workspaceRoot.resolve(TASK_ID).resolve(".agent/task-prompt.md");
+        Path metadata = workspaceRoot.resolve(TASK_ID).resolve(".agent/metadata-injected.md");
+        assertTrue(Files.exists(taskPrompt));
+        assertTrue(Files.exists(metadata));
+        String taskText = Files.readString(taskPrompt, StandardCharsets.UTF_8);
+        assertTrue(taskText.contains("门禁与需求"));
+        assertTrue(taskText.contains("metadata-injected.md"));
+        assertFalse(taskText.contains("tables:"));
+        assertEquals("【元数据已注入】tables:\n- demo",
+                Files.readString(metadata, StandardCharsets.UTF_8));
     }
 
     @Test

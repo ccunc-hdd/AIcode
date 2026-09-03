@@ -51,9 +51,9 @@
           @selection-change="handleSelectionChange" @row-click="handleTableRowClick">
           <el-table-column type="selection" width="55" align="center" />
           <el-table-column type="index" label="序号" width="70" align="center" />
-          <el-table-column label="应用名称" align="center" prop="appName" :show-overflow-tooltip="true">
+          <el-table-column label="应用名称" align="left" prop="appName" :show-overflow-tooltip="true">
             <template #default="scope">
-              <el-button link type="primary" @click="handleUpdate(scope.row)">{{ scope.row.appName }}</el-button>
+              <el-button link type="primary" :disabled="scope.row.status !== '1'" @click.stop="handleEnter(scope.row)">{{ scope.row.appName }}</el-button>
             </template>
           </el-table-column>
           <el-table-column label="应用标识" align="center" prop="appKey" width="180" :show-overflow-tooltip="true" />

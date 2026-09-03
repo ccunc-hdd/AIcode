@@ -49,6 +49,10 @@ public class AgentWorkspaceHelper {
      */
     public static final int MAX_CLI_PROMPT_CHARS = 8000;
 
+    public static final String TASK_PROMPT_RELATIVE = ".agent/task-prompt.md";
+
+    public static final String METADATA_INJECTED_RELATIVE = ".agent/metadata-injected.md";
+
     /** 在线页面类任务共用的精简路径 */
     private static final List<String> SLIM_COMMON = List.of(
             "CLAUDE.md",
@@ -66,9 +70,12 @@ public class AgentWorkspaceHelper {
             ".agent/skills/vue-one-click-write-online/SKILL-reference.md");
 
     private static final List<String> SLIM_STATIC_TO_DYNAMIC_EXTRA = List.of(
-            ".claude/skills/lowcode-static-to-dynamic",
+            ".agent/skills/lowcode-static-to-dynamic",
             ".agent/skills/vue-one-click-write-online/SKILL-reference.md",
             "huidiandian-ui/src/api");
+
+    private static final List<String> SLIM_DATA_SERVICE_SQL_EXTRA = List.of(
+            ".agent/skills/data-service-sql-write");
 
     @Value("${agent.claude.host-source-path:/data/projects/base-ry}")
     private String sourcePath;
@@ -99,6 +106,9 @@ public class AgentWorkspaceHelper {
      */
     public void prepare(String taskId, String skillCode, String pageCategory, String pageCode, String vueSource) {
         validateTaskId(taskId);
+        if (AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC.equals(skillCode)) {
+            AgentPromptMetadataHelper.validateVueSourceForStaticToDynamic(skillCode, vueSource);
+        }
         Path source = Path.of(sourcePath).toAbsolutePath().normalize();
         Path root = Path.of(workspaceRoot).toAbsolutePath().normalize();
         Path target = taskPath(taskId);
@@ -109,6 +119,11 @@ public class AgentWorkspaceHelper {
             if (AgentPromptMetadataHelper.isOnlinePageSkill(skillCode)) {
                 copySlim(source, root, target, skillCode, pageCategory, pageCode);
                 writeSeededVue(target, pageCategory, pageCode, vueSource);
+                if (AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC.equals(skillCode)) {
+                    assertSeededVueExists(target, pageCategory, pageCode);
+                }
+            } else if (AgentPromptMetadataHelper.isDataServiceSqlWriteSkill(skillCode)) {
+                copyDataServiceSqlSlim(source, root, target, pageCode);
             } else {
                 copyFull(source, root, target);
             }
@@ -120,6 +135,18 @@ public class AgentWorkspaceHelper {
             }
             throw new ServiceException("创建任务独立工作区失败: " + e.getMessage());
         }
+    }
+
+    private void copyDataServiceSqlSlim(Path source, Path workspaceRootDir, Path target, String serviceCode)
+            throws IOException {
+        List<String> paths = new ArrayList<>(SLIM_COMMON);
+        paths.addAll(SLIM_DATA_SERVICE_SQL_EXTRA);
+        for (String relative : paths) {
+            copyRelative(source, workspaceRootDir, target, Path.of(relative));
+        }
+        Path dataSql = target.resolve("dataServiceSql");
+        Files.createDirectories(dataSql);
+        grantContainerWrite(dataSql);
     }
 
     private void copySlim(Path source, Path workspaceRootDir, Path target, String skillCode,
@@ -135,7 +162,8 @@ public class AgentWorkspaceHelper {
                 .resolve("pc").resolve("dynamic").resolve(folder);
         Files.createDirectories(pageDir);
         grantContainerWrite(pageDir);
-        if (StringUtils.isNotEmpty(pageCode)) {
+        if (StringUtils.isNotEmpty(pageCode)
+                && !AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC.equals(skillCode)) {
             copyRelative(source, workspaceRootDir, target,
                     Path.of("huidiandian-ui", "src", "views", "pc", "dynamic", folder, pageCode + ".vue"));
         }
@@ -154,23 +182,61 @@ public class AgentWorkspaceHelper {
         grantContainerWrite(vueFile);
     }
 
+    /** 静态转动态：源码仅来自库 vue_source 种子，工作区须已生成对应 .vue */
+    private void assertSeededVueExists(Path target, String pageCategory, String pageCode) {
+        String folder = StringUtils.isEmpty(pageCategory) ? pageCode : pageCategory;
+        Path vueFile = target.resolve("huidiandian-ui").resolve("src").resolve("views")
+                .resolve("pc").resolve("dynamic").resolve(folder).resolve(pageCode + ".vue");
+        if (!Files.exists(vueFile)) {
+            throw new ServiceException(
+                    "静态转动态未能将 vue_source 写入工作区，请确认库中页面源码完整后重试");
+        }
+    }
+
     /**
      * 完整提示词一律写入工作区文件；CLI -p 只传短指令，避免 Windows 命令行把后续参数吞进 -p。
      */
     public void writeTaskPrompt(String taskId, String prompt) {
-        if (StringUtils.isEmpty(prompt)) {
+        writeTaskPromptFiles(taskId, prompt, null);
+    }
+
+    /**
+     * 门禁/需求与【元数据已注入】分文件写入，避免单文件过长被 Agent 误读为截断。
+     */
+    public void writeTaskPromptFiles(String taskId, String basePrompt, String metadataBlock) {
+        if (StringUtils.isEmpty(basePrompt) && StringUtils.isEmpty(metadataBlock)) {
             return;
         }
         validateTaskId(taskId);
-        Path file = taskPath(taskId).resolve(".agent").resolve("task-prompt.md");
+        Path agentDir = taskPath(taskId).resolve(".agent");
         try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, prompt, StandardCharsets.UTF_8);
-            grantContainerWrite(file.getParent());
+            Files.createDirectories(agentDir);
+            grantContainerWrite(agentDir);
+            if (StringUtils.isNotEmpty(metadataBlock)) {
+                Path metadataFile = agentDir.resolve("metadata-injected.md");
+                Files.writeString(metadataFile, metadataBlock, StandardCharsets.UTF_8);
+                grantContainerWrite(metadataFile);
+            }
+            String taskPrompt = StringUtils.isEmpty(basePrompt) ? "" : basePrompt;
+            if (StringUtils.isNotEmpty(metadataBlock)) {
+                taskPrompt = appendMetadataFileHint(taskPrompt);
+            }
+            Path file = agentDir.resolve("task-prompt.md");
+            Files.writeString(file, taskPrompt, StandardCharsets.UTF_8);
             grantContainerWrite(file);
         } catch (IOException e) {
             throw new ServiceException("写入任务提示词文件失败: " + e.getMessage());
         }
+    }
+
+    static String appendMetadataFileHint(String basePrompt) {
+        String marker = METADATA_INJECTED_RELATIVE;
+        if (basePrompt != null && basePrompt.contains(marker)) {
+            return basePrompt;
+        }
+        String hint = "\n\n【元数据文件】完整【元数据已注入】清单见 `" + marker
+                + "`，必须与本文一并 Read；禁止因 task-prompt 未含白名单而 mysql 查库。\n";
+        return StringUtils.isEmpty(basePrompt) ? hint.trim() : basePrompt + hint;
     }
 
     private static List<String> slimPaths(String skillCode) {
@@ -182,6 +248,11 @@ public class AgentWorkspaceHelper {
         if (AgentPromptMetadataHelper.SKILL_STATIC_TO_DYNAMIC.equals(skillCode)) {
             List<String> paths = new ArrayList<>(SLIM_COMMON);
             paths.addAll(SLIM_STATIC_TO_DYNAMIC_EXTRA);
+            return paths;
+        }
+        if (AgentPromptMetadataHelper.SKILL_DATA_SERVICE_SQL_WRITE.equals(skillCode)) {
+            List<String> paths = new ArrayList<>(SLIM_COMMON);
+            paths.addAll(SLIM_DATA_SERVICE_SQL_EXTRA);
             return paths;
         }
         List<String> paths = new ArrayList<>(SLIM_COMMON);
@@ -240,6 +311,14 @@ public class AgentWorkspaceHelper {
         } catch (IOException e) {
             throw new ServiceException("清理任务工作区失败: " + e.getMessage());
         }
+    }
+
+    /**
+     * 解析任务工作区绝对路径（供落库/读产物使用）。
+     */
+    public Path resolveTaskWorkspace(String taskId) {
+        validateTaskId(taskId);
+        return taskPath(taskId);
     }
 
     /**

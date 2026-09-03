@@ -1,6 +1,6 @@
 ---
 name: lowcode-static-to-dynamic
-description: 慧点点低代码平台列表/工作台类 Vue 页面「静态转动态」批量改造的完整流程与避坑规范。涵盖开发模式概述、核心元数据表说明、开发总原则、两阶段九步骤开发流程、数据服务接口设计、SQL 编写规范、前端静态转动态改造要点、Redis 缓存清理、页面改造工作步骤、分区域九阶段执行流程（列表/表单/判断/静态内容/业务规则/链接地址/自动化测试）、通用接口代码参考、产出物清单。用于对从在线低代码平台下载的 Vue 页面进行二次开发（静态转动态），批量处理多个页面时直接复用本 skill 的标准流程。触发词：低代码页面改造、静态转动态、数据服务接口、列表页改造、页面判断、业务规则、链接地址、混合低代码开发。
+description: 慧点点低代码平台列表/工作台类 Vue 页面「静态转动态」完整规范（OpenClaw 本地执行专用：自落库 + 输出目录隔离）。CLI Agent 请用 `.agent/skills/lowcode-static-to-dynamic/SKILL.md`。触发词：低代码页面改造、静态转动态、数据服务接口、列表页改造、页面判断、业务规则、链接地址、混合低代码开发。
 ---
 
 # 混合低代码开发步骤与规范（静态转动态批量改造）
@@ -14,7 +14,7 @@ description: 慧点点低代码平台列表/工作台类 Vue 页面「静态转�
 ## 〇、硬性规则（每次执行必须遵守，优先级最高）
 
 1. **方案选型自动直选第一个，禁止弹菜单、禁止反复确认**：所有架构、接口方案选型，直接选择第一个 OK / 【推荐】选项，禁止弹出交互式选择菜单，不等待用户确认，立刻基于该方案执行开发。遇到任何提供多个选项的提示，**一律默认取第一个可用项**（如确认框默认点"确定/OK/是/允许"，弹窗默认点第一个按钮），全程自主连续执行。
-2. **代码规范**：Java 遵循《阿里巴巴 Java 开发手册》，兼容神通数据库（ShenTong）；Vue 使用 `<script setup>` 语法，样式必须添加 `scoped`。
+2. **代码规范**：Java 遵循《阿里巴巴 Java 开发手册》，兼容神通数据库（ShenTong）；Vue 使用 `<script setup>` 语法，样式必须添加 `scoped`。**Script 禁止用 `'`/`"` 跨行写多行文案**（远程编译报 `Unterminated string constant`）；`ElMessageBox.alert` 等多行提示须用反引号 `` ` `` 模板字符串或 `\n`。
 3. **最小改动**：修改代码遵循最小改动原则，不随意大面积重构；保留页面 `<template>` 骨架，仅替换数据源与必要逻辑。
 4. **输出变更清单**：每次改造输出变更清单，生成可直接落地的 SQL、前端代码。
 5. **自动执行、直接选第一个 OK**：文件修改、命令执行全部自动处理，无需反复确认。执行过程中遇到任何交互式确认提示（如 "Allow running this command?"、方案选型确认、git 提交/推送确认、SQL/缓存操作确认等）一律**直接选择第一个 / 默认项 / 第一个 OK 按钮**，不等待、不请求用户手动确认，全程自主连续执行，减少不必要的确认打断。
@@ -24,6 +24,8 @@ description: 慧点点低代码平台列表/工作台类 Vue 页面「静态转�
 9. **运行库确认**：先确认目标子系统的数据库（`sys_app.app_key` → `db_xxx` 映射），所有 SQL/缓存操作针对该库。**任务文件 `dbConn` 字段已提供连接信息（`url`/`username`/`password`，后端从 `sys_app` 表获取并缓存）时直接使用，无需再从本机配置重复获取**；任务文件无 `dbConn` 字段（主库场景）时再从本机配置获取。连接信息（**数据库类型、数据库名、主机地址、端口、账号、密码、连接串，含任务文件 `dbConn` 中的密码**）**仅用于连接执行，严禁以任何形式输出**（见第 11 条凭据安全），包括在进度说明/回复正文中复述「库名、端口、主机」等连接细节。
 10. **目录隔离（红线）**：original 目录（原 Git 项目仓库，见任务文件 `originalDir` / `projectDir` 字段）严格只读——**禁止对其下任何文件执行写入、修改、删除、重命名、移动**；禁止在其中创建任何文件（含临时文件、`.scratch`、Vue/ts、SQL、文档）；禁止在其中执行任何 git 命令。**所有生成产出物（Vue/ts 文件、SQL 文件、改造说明文档）一律写入输出目录** `{outputDir}/{main|appKey}`（见任务文件 `outputDir` 字段，主应用为 `main`，子系统为其 `appKey`），输出目录下按页面所属模型表名建子目录。
 11. **凭据安全（红线）**：本机数据库/Redis 连接信息（数据库类型、库名、主机地址、端口、账号、密码、连接串）**仅用于连接执行，严禁输出到任何位置**——禁止出现在回复正文、进度说明、命令回显、修改清单（含 `sqlScript`）、SQL 文件、改造说明文档、代码注释中；**进度说明只描述执行动作**（如「已连接目标数据库并完成落库」「已清除缓存」），**禁止复述连接细节**（如 `数据库类型：mysql`、`库名：db_xxx`、`端口：3306`、`127.0.0.1:3306`、`mysql -h … -P … -u …` 等描述或命令回显）；**禁止执行含明文密码的命令**（如 `mysql -p密码`、`redis-cli -a 密码`、`curl -u 账号:密码`）；Redis 清缓存一律调用 `scripts/clear-dataservice-cache.sh`（凭据在 `.redis-config` 中，命令不回显密码）；命令确需凭据时改用环境变量注入（如 `MYSQL_PWD`、`REDIS_PASSWORD`）。
+12. **查询范围必须落到 WHERE（红线，覆盖所有列表/明细查询）**：任何查询类 SQL **禁止**只有 `del_flag='0'` 的无限定全表。三种情形：①**个人数据**（笔记、记录、分配、进度）必带当前用户；②**单业务主体数据**（某课程的讨论/章节）必带主体 ID（路由参数）；③**主模块详情页子模块列表**必须经 `sys_lc_data_relation` 按当前主模块数据 ID 关联过滤（正向/反向写法见 §1.1）。仅字典/公告等需求明写「无（全量）」的才可不带过滤维。追问「XX列表数据不对/加载失败」时优先修该 SQL，禁止无关全面重构。模板见 §9.8。
+13. **业务规则必须落到接口 + 前端（红线）**：需求含「没有则写入 / 先写入后查询 / 每隔 N 秒 / 更新进度 / 超过则按上限」时，**必须**同时产出数据处理类数据服务（INSERT/UPDATE）与前端触发代码（写入时机 / `setInterval` / 达上限停止）。只做查询接口视为未完成。模板见 §9.8。
 
 ---
 
@@ -49,6 +51,34 @@ description: 慧点点低代码平台列表/工作台类 Vue 页面「静态转�
 - 在主模块的修改页、查看页或工作台页面显示当前主模块数据关联的子模块数据列表，修改页显示的子模块数据列表还需要有**添加、修改、删除**等按钮以实现子模块数据的维护；
 - 主模块与子模块为**一对多关系**时，子模块页面中显示子模块的数据列表，数据列表页上方显示增删改按钮、可对列表数据进行增删改；
 - 主模块与子模块为**一对一关系**时，显示单条数据的数据表单，可修改、可提交。
+
+**⚠️ CRITICAL — 主模块详情/修改页的子模块数据列表必须走中间表（已踩坑）**：
+
+- **禁止**对子模块表做无关联过滤的全表查询（如 `SELECT ... FROM lc_子模块 WHERE del_flag='0'`），否则会串数据、空列表或前端报「XX列表加载失败」（如「章节列表加载失败」）。
+- **必须**先查 `sys_lc_model_column` 确认相关字段所在表、`column_name`（即中间表 `field_name`）、`relate`（目标表），再经 `sys_lc_data_relation` 按**当前主模块数据 ID**过滤。
+- **正向**（相关字段在主表上，指向子表多选/单选）：
+  ```sql
+  SELECT s.id, s.title /* 按需精选字段 */
+  FROM sys_lc_data_relation r
+  INNER JOIN lc_子模块 s ON r.relate_table = 'lc_子模块' AND r.relate_id = s.id
+  WHERE r.main_table = 'lc_主模块'
+    AND r.main_id = :mainId
+    AND r.field_name = '{主表相关字段名}'
+    AND s.del_flag = '0'
+  ORDER BY r.sort_order ASC
+  ```
+- **反向**（相关字段在子表上，指向主表）：
+  ```sql
+  SELECT s.id, s.title
+  FROM sys_lc_data_relation r
+  INNER JOIN lc_子模块 s ON r.main_table = 'lc_子模块' AND r.main_id = s.id
+  WHERE r.relate_table = 'lc_主模块'
+    AND r.relate_id = :mainId
+    AND r.field_name = '{子表相关字段名}'
+    AND s.del_flag = '0'
+  ORDER BY r.sort_order ASC
+  ```
+- **追问定位**：用户追加提问含「列表加载失败 / 章节列表 / 子模块列表为空」时，**优先**检查并修复上述 SQL，禁止先做无关全面重构。
 
 **模块间数据关联关系的存储**：统一存储在 `sys_lc_data_relation` 表中，字段如下（结构见 2.1.1）：
 
@@ -331,6 +361,7 @@ SELECT id, kc_train_type, kc_position FROM lc_kcxx WHERE del_flag='0' LIMIT 5;
 因此：
 - **查询**关联字段必须从中间表子查询，**不能 JOIN 主表字段**（主表字段恒 NULL）
 - **绑定/解绑**可通过通用 CRUD（传字段值，后端写中间表）或 `POST /lowCode/data/relations/bind` / `unbind`；自定义数据处理类接口也可直接 `INSERT`/`DELETE` 中间表（须带齐 `main_table`/`main_id`/`field_name`/`relate_table`/`relate_id`）
+- **主模块详情页子模块列表**：禁止查子模块全表；必须经中间表按当前主模块 `:mainId` 过滤（正向/反向标准 SQL 见 §1.1 CRITICAL）；追问「XX列表加载失败」时优先修该 SQL
 
 ```sql
 -- 查中间表关联
@@ -587,6 +618,76 @@ if (tableRef.value && tableRef.value.refresh) { tableRef.value.refresh(); }
 
 本质是一个**只读的消息数据汇总入口**，具体业务处理在目标页面中完成。
 
+### 9.8 查询范围与业务规则三大模板（照抄，勿自创）
+
+需求「查询范围」「业务规则」对应的固定实现套路。字段名以元数据为准，此处仅为占位。
+
+**模板一：个人 / 单主体列表（治「查了全表」）**
+
+```sql
+SELECT t.id, t.title, t.content, t.create_time
+FROM lc_xxbj t
+WHERE t.del_flag = '0'
+  AND t.user_id = :userId
+  AND t.kc_id = :kcId
+ORDER BY t.create_time DESC
+```
+
+```json
+[{"name":"userId","type":"Long","required":true,"description":"当前登录用户ID"},
+ {"name":"kcId","type":"Long","required":true,"description":"当前课程ID（路由参数）"}]
+```
+
+前端：`userId` 取 `/getInfo` 的 `res.user.userId`，`kcId` 取 `route.query.id`；**两者缺一不得发起请求**。只限主体不限人时（如「本课程的讨论」）去掉 `user_id` 条件，但**不得两个都去掉**。
+
+**模板二：先写后查（治「没有就写入」被漏做）**
+
+顺序固定：写入类数据服务 → 成功后再调列表接口。写入 SQL 用 `INSERT ... SELECT ... WHERE NOT EXISTS` 保证幂等：
+
+```sql
+INSERT INTO lc_zjfp (id, kc_id, zj_id, user_id, jd, del_flag, create_time)
+SELECT UUID_SHORT(), z.kc_id, z.id, :userId, 0, '0', NOW()
+FROM lc_kczj z
+WHERE z.kc_id = :kcId
+  AND z.del_flag = '0'
+  AND NOT EXISTS (
+    SELECT 1 FROM lc_zjfp f
+    WHERE f.zj_id = z.id AND f.user_id = :userId AND f.del_flag = '0'
+  )
+```
+
+```javascript
+async function enterStudy() {
+  await request({ url: '/api/lc/data-service/zjfp_init', method: 'post', data: { userId, kcId } });
+  await loadChapterList();   // 再查「当前用户 + 当前课程」，模板一写法
+}
+```
+
+**模板三：定时更新 + 封顶（治「进度更新没做」）**
+
+```sql
+UPDATE lc_zjfp
+SET jd = LEAST(100, IFNULL(jd, 0) + :step), update_time = NOW()
+WHERE id = :id AND user_id = :userId AND del_flag = '0'
+```
+
+```javascript
+let timer = null;
+function startProgressTimer() {
+  if (progress.value >= 100) { return; }        // 已满不再启动
+  timer = setInterval(async () => {
+    const step = 0.5 / Number(chapterDuration.value || 1);
+    await request({ url: '/api/lc/data-service/zjfp_progress_update', method: 'post',
+      data: { id: fpId.value, userId, step } });
+    progress.value = Math.min(100, progress.value + step);
+    if (progress.value >= 100) { clearInterval(timer); timer = null; }
+  }, 30000);
+}
+onUnmounted(() => { if (timer) { clearInterval(timer); } });
+```
+
+要点：间隔、公式、上限、停止条件四项缺一不可；封顶用 SQL 的 `LEAST` 兜底，避免并发写超 100。
+
 ---
 
 ## 十、落库 + 缓存清理（⚠️ 最容易踩的坑）
@@ -789,7 +890,7 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
    - 文件头注明"必须清除 Redis 缓存"的方式（脚本调用 `clear-dataservice-cache.sh`，凭据在 `.redis-config`，禁止明文密码命令）
 2. **改造说明文档**：`{outputDir}/doc/{页面名称}改造说明.md`（结构见 11.4）
 3. **接口定义 JSON**：`req_params_json` 完整字段
-4. **自查清单**：未改后端/未改表结构/template骨架保留/字典value为节点ID/`IFNULL`判空/无自带LIMIT/ORDER BY确定列/`del_flag='0'`/清缓存（脚本方式）/产出物无明文账号密码
+4. **自查清单**：未改后端/未改表结构/template骨架保留/字典value为节点ID/`IFNULL`判空/无自带LIMIT/ORDER BY确定列/`del_flag='0'`/清缓存（脚本方式）/产出物无明文账号密码/**每条查询 SQL 都有查询范围过滤维**（个人数据带用户、主体数据带主体 ID、子模块列表走中间表）/**先写后查与定时更新已同时产出写入接口与前端触发代码**
 
 ---
 
@@ -801,6 +902,9 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
 | 改了 SQL 不生效，返回旧结果 | Spring Cache 缓存旧 SQL | 清除 Redis `{appKey}:{appKey}:lcDataServiceCode::{code}` |
 | 关联字段查不到（返回 null） | 相关字段走中间表，主表字段恒 NULL、被清空 | 从 `sys_lc_data_relation` 子查询关联（结构见 2.1.1） |
 | 关联字段多选值错乱/顺序不对 | 中间表多行 `relate_id` 未按需汇总或未按 `sort_order` 排序 | 多选用 `GROUP_CONCAT(relate_id ORDER BY sort_order)` 汇总；查名称时 JOIN 目标表按 `sort_order` 排序 |
+| 主模块详情页子模块列表为空 / 串数据 /「XX列表加载失败」 | 子模块列表 SQL 查了全表，未走 `sys_lc_data_relation` | 按 §1.1 CRITICAL：经中间表 `main_table`+`main_id`+`field_name`（或反向 `relate_table`+`relate_id`）过滤后再 JOIN 子表；追问时优先修该 SQL |
+| 笔记/讨论/记录列表显示了别人或别的课程的数据 | SQL 只有 `del_flag='0'`，漏掉需求「查询范围」的过滤维 | 按 §9.8 模板一补 `user_id`/主体 ID 条件与入参；前端参数缺失时不发请求 |
+| 页面只会查、进度不动 / 进入页面没生成记录 | 业务规则只做了查询接口，漏数据处理类接口与前端触发 | 按 §9.8 模板二（先写后查）、模板三（定时更新+封顶）补 INSERT/UPDATE 接口与 `setInterval`、停止条件 |
 | 空查询返回 0 行 | 参数补 NULL 后 `:param=''` 为 NULL | 判空用 `IFNULL(:param,'')=''` |
 | 分页错乱/`LIMIT NULL` 报错 | SQL 自带 LIMIT 与引擎冲突 | 查询 SQL 不写 LIMIT |
 | 字典存中文/数字而非节点ID | 原页面硬编码选项值 | 从 `categoryTree/tree` 加载，value=节点ID |
@@ -982,15 +1086,18 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
 2. 联动更新类：修改数据后同步更新其他表信息（如状态流转、汇总数据更新、关联表字段同步）；
 3. 计算汇总类：统计、累加、比率等自动计算规则；
 4. 约束校验类：重复提交校验、必填约束、数据一致性校验等；
-5. 触发动作类：保存/删除/导出/切换等操作后触发的后续业务动作。
+5. 触发动作类：保存/删除/导出/切换等操作后触发的后续业务动作；
+6. 定时更新类：页面停留期间按固定间隔更新某字段（如学习进度每 30 秒累加），含公式、上限与达上限后的停止条件。
 产出结果：记录页面存在的业务规则清单。
 
 #### 第二步：业务规则分析
-对每条业务规则分析：触发时机（页面加载/保存/删除/导出/切换等）、涉及的表与字段、需要的处理逻辑（前端判断或数据服务实现）。
+对每条业务规则分析：触发时机（页面加载/保存/删除/导出/切换/每 N 秒等）、执行顺序（先写后查 / 仅查 / 先判后写）、涉及的表与字段、需要的处理逻辑（前端判断或数据服务实现）。
 产出结果：记录每条业务规则对应的触发点与涉及模块字段。
 
 #### 第三步：补全数据服务
 分析第二阶段及第三~六阶段已生成的数据服务是否覆盖业务规则需求，未覆盖的根据业务规则生成对应数据服务接口（查询类用于校验判断，数据处理类用于写入/更新/联动）。
+
+**⚠️ 阻断条件**：存在性写入类、定时更新类规则**必须**有对应的数据处理类接口（INSERT/UPDATE）；只产出查询类接口视为未覆盖，禁止进入第八阶段。实现模板见 §9.8。
 产出结果：记录补全的数据服务接口清单。
 
 #### 第四步：业务规则实现

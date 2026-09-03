@@ -1016,6 +1016,12 @@ public class OpenClawSkillService {
         task.put("pageCode", page.getPageCode());
         task.put("pageName", page.getPageName());
         task.put("pageDescription", page.getPageDescription());
+        task.put("requirementUnderstanding", page.getRequirementUnderstanding());
+        // 传给 AI 的需求正文：优先需求理解拆分，为空则回退需求分析
+        String reqForAi = StringUtils.isNotEmpty(page.getRequirementUnderstanding())
+                ? page.getRequirementUnderstanding()
+                : page.getPageDescription();
+        task.put("requirementForAi", reqForAi);
         task.put("modelId", page.getModelId());
         task.put("pageCategory", page.getPageCategory());
         task.put("terminalType", page.getTerminalType());
@@ -1072,7 +1078,8 @@ public class OpenClawSkillService {
                 + "2. 任务详情与页面 Vue 源码见任务 JSON 文件（路径见 user 消息），页面源码在 vueSource 字段，"
                 + "目标数据库名在 dbName 字段（子系统标识 dbAppKey 字段，主库为 master），"
                 + "目标数据库连接信息在 dbConn 字段（url/username/password，后端从 sys_app 表获取；主库场景无该字段）；"
-                + "页面「需求分析·页面详细设计说明」在 pageDescription 字段，必须据此理解页面代码结构与各区域/数据点"
+                + "页面需求优先读任务文件 requirementUnderstanding（需求理解拆分）；为空时回退 pageDescription（需求分析），"
+                + "也可读 requirementForAi（已按上述规则合并），必须据此理解页面代码结构与各区域/数据点"
                 + "的对应关系（user 消息中也会给出）；\n"
                 + "3. 【任务边界】本次会话只处理本任务文件（taskId 字段）对应的页面，禁止读取、修改或参考"
                 + " 任务文件 taskDir 字段目录（" + taskDir + "）下其他任务文件与其他页面的内容；\n"
@@ -1145,9 +1152,14 @@ public class OpenClawSkillService {
                 .append("，页面名称：").append(page.getPageName())
                 .append("，主表：").append(page.getModelTableName() != null ? page.getModelTableName() : "-")
                 .append("\n");
-        // 需求分析（页面详细设计说明）：帮助 OpenClaw 理解页面代码结构与各区域/数据点的对应关系
-        if (StringUtils.isNotEmpty(page.getPageDescription())) {
-            sb.append("【需求分析·页面详细设计说明】").append(page.getPageDescription()).append("\n");
+        // 需求说明：优先「需求理解拆分」，为空则回退「需求分析」
+        String understanding = page.getRequirementUnderstanding();
+        String analysis = page.getPageDescription();
+        if (StringUtils.isNotEmpty(understanding)) {
+            sb.append("【需求理解拆分】").append(understanding).append("\n");
+        } else if (StringUtils.isNotEmpty(analysis)) {
+            sb.append("【需求分析·页面详细设计说明】").append(analysis)
+                    .append("（需求理解拆分为空，已回退）\n");
         } else {
             sb.append("【需求分析】该页面暂无详细设计说明，请结合 Vue 源码自行梳理页面功能与数据点。\n");
         }

@@ -44,10 +44,14 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.ai.domain.dto.AgentTaskSubmitRequest;
+import com.huidiandian.ai.service.agent.helper.AgentDataServiceSqlResultHelper;
 import com.huidiandian.ai.service.agent.helper.AgentPromptMetadataHelper;
 import com.huidiandian.ai.service.agent.helper.AgentSnapshotHelper;
 import com.huidiandian.ai.service.agent.helper.AgentSqlApplyHelper;
 import com.huidiandian.ai.service.agent.helper.AgentWorkspaceHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
@@ -76,7 +80,9 @@ public class AgentTaskQueueManager {
      */
     static final int MAX_CLI_PROMPT_CHARS = AgentWorkspaceHelper.MAX_CLI_PROMPT_CHARS;
 
-    static final String TASK_PROMPT_FILE = ".agent/task-prompt.md";
+    static final String TASK_PROMPT_FILE = AgentWorkspaceHelper.TASK_PROMPT_RELATIVE;
+
+    static final String METADATA_INJECTED_FILE = AgentWorkspaceHelper.METADATA_INJECTED_RELATIVE;
     private static final long CLI_PERMIT_POLL_SECONDS = 1L;
     private static final Pattern UUID_PATTERN = Pattern.compile(
             "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
@@ -120,6 +126,12 @@ public class AgentTaskQueueManager {
 
     @Autowired
     private AgentPromptMetadataHelper promptMetadataHelper;
+
+    @Autowired
+    private AgentDataServiceSqlResultHelper dataServiceSqlResultHelper;
+
+    @Autowired
+    private LowcodeSqlHelper lowcodeSqlHelper;
 
     @Value("${agent.claude.image:claude-code-worker:latest}")
     private String claudeImage;
@@ -170,6 +182,8 @@ public class AgentTaskQueueManager {
     private final ConcurrentHashMap<String, String> stageTextTails = new ConcurrentHashMap<>();
     /** taskId → (toolUseId → 工具名)，用于 tool_result 日志回显工具类型 */
     private final ConcurrentHashMap<String, Map<String, String>> taskToolNames = new ConcurrentHashMap<>();
+    /** taskId → Claude/API 基础设施错误摘要（余额不足、鉴权失败等，不可回灌修复） */
+    private final ConcurrentHashMap<String, String> taskClaudeInfraErrors = new ConcurrentHashMap<>();
     private static final int MAX_TOOL_LOG_LENGTH = 500;
     private final AtomicLong rejectedTasks = new AtomicLong();
     private final AtomicLong completedTasks = new AtomicLong();
@@ -207,6 +221,8 @@ public class AgentTaskQueueManager {
             List<String> componentCodes = normalizeComponentCodes(request.getComponentCodes());
             AgentPromptMetadataHelper.Enrichment enrichment = promptMetadataHelper.enrich(
                     request.getSkillCode(), appKey, pageId, request.getPageCode(), request.getPrompt());
+            AgentPromptMetadataHelper.validateVueSourceForStaticToDynamic(
+                    request.getSkillCode(), enrichment.vueSource());
             saveSessionMeta(sessionId, appKey, pageId, request.getPageCode(), request.getSkillCode(),
                     componentCodes, enrichment.pageCategory());
             recordTaskStatus(taskId, sessionId, appKey, request.getPageCode(), request.getSkillCode(),
@@ -221,8 +237,9 @@ public class AgentTaskQueueManager {
                     "当前排队位置约为 " + queuePosition);
 
             TaskContext context = new TaskContext(taskId, sessionId, appKey, pageId, request.getPageCode(),
-                    request.getSkillCode(), enrichment.prompt(), componentCodes,
-                    lockKey, false, System.nanoTime(), enrichment.pageCategory(), enrichment.vueSource());
+                    request.getSkillCode(), enrichment.basePrompt(), enrichment.metadataBlock(),
+                    componentCodes, lockKey, false, System.nanoTime(), enrichment.pageCategory(),
+                    enrichment.vueSource());
             submitLifecycle(context);
             return Map.of("taskId", taskId, "sessionId", sessionId);
         } catch (RuntimeException e) {
@@ -255,13 +272,14 @@ public class AgentTaskQueueManager {
         try {
             AgentPromptMetadataHelper.Enrichment enrichment = promptMetadataHelper.enrich(
                     skillCode, appKey, pageId, pageCode, message);
+            AgentPromptMetadataHelper.validateVueSourceForStaticToDynamic(skillCode, enrichment.vueSource());
             String folder = enrichment.pageCategory() != null ? enrichment.pageCategory() : pageCategory;
             recordTaskStatus(taskId, sessionId, appKey, pageCode, skillCode, "PENDING", null, null);
             updateTaskFields(taskId, Map.of("queuedAt", Instant.now().toString()));
             sseManager.pushLog(taskId, "[用户追问] " + maskSensitive(message));
             TaskContext context = new TaskContext(taskId, sessionId, appKey, pageId, pageCode,
-                    skillCode, enrichment.prompt(), componentCodes, lockKey, true, System.nanoTime(),
-                    folder, enrichment.vueSource());
+                    skillCode, enrichment.basePrompt(), enrichment.metadataBlock(), componentCodes,
+                    lockKey, true, System.nanoTime(), folder, enrichment.vueSource());
             submitLifecycle(context);
             return taskId;
         } catch (RuntimeException e) {
@@ -272,6 +290,7 @@ public class AgentTaskQueueManager {
 
     public Map<Object, Object> getTaskStatus(String taskId) {
         validateUuid(taskId, "taskId");
+        reconcileOrphanTaskIfNeeded(taskId);
         return redisTemplate.opsForHash().entries(KEY_TASK_STATUS_PREFIX + taskId);
     }
 
@@ -293,6 +312,9 @@ public class AgentTaskQueueManager {
         Process process = runningProcesses.get(taskId);
         if (process != null) {
             killTaskContainer(taskId, process);
+        }
+        if (!isTaskOwnedLocally(taskId)) {
+            reconcileOrphanTaskIfNeeded(taskId);
         }
     }
 
@@ -439,17 +461,32 @@ public class AgentTaskQueueManager {
                     context.skillCode(), "RUNNING", null, null);
             workspaceHelper.prepare(taskId, context.skillCode(), context.pageCategory(), context.pageCode(),
                     context.vueSource());
-            workspaceHelper.writeTaskPrompt(taskId, context.prompt());
-            sseManager.pushProgress(taskId, 1, 6, "变更前快照", 10,
-                    "正在快照页面源码与关联数据服务...");
-            snapshotHelper.capture(context.appKey(), context.pageId(), context.pageCode(),
-                    context.componentCodes(), taskId);
-            snapshotTaken = true;
+            workspaceHelper.writeTaskPromptFiles(taskId, context.prompt(), context.metadataBlock());
+            boolean dataServiceSqlSkill = AgentPromptMetadataHelper.isDataServiceSqlWriteSkill(context.skillCode());
+            if (!dataServiceSqlSkill) {
+                sseManager.pushProgress(taskId, 1, 6, "变更前快照", 10,
+                        "正在快照页面源码与关联数据服务...");
+                snapshotHelper.capture(context.appKey(), context.pageId(), context.pageCode(),
+                        context.componentCodes(), taskId);
+                snapshotTaken = true;
+            } else {
+                sseManager.pushProgress(taskId, 1, 4, "准备任务", 10,
+                        "正在准备数据服务 SQL 编写工作区...");
+            }
 
-            sseManager.pushProgress(taskId, 2, 6, "CLI 执行中", 20,
-                    "正在启动 Claude Code 编写页面...");
-            sseManager.pushLog(taskId, "[系统] 快照完成，开始执行 Claude Code");
-            if (AgentPromptMetadataHelper.isOnlinePageSkill(context.skillCode())) {
+            sseManager.pushProgress(taskId, dataServiceSqlSkill ? 2 : 2, dataServiceSqlSkill ? 4 : 6,
+                    "CLI 执行中", 20,
+                    dataServiceSqlSkill ? "正在启动 Claude Code 编写 SQL..." : "正在启动 Claude Code 编写页面...");
+            sseManager.pushLog(taskId, dataServiceSqlSkill
+                    ? "[系统] 工作区就绪，开始执行 Claude Code（数据服务 SQL）"
+                    : "[系统] 快照完成，开始执行 Claude Code");
+            if (dataServiceSqlSkill) {
+                executeDataServiceSqlWithRepair(context);
+                sseManager.pushProgress(taskId, 4, 4, "提取 SQL 产物", 90,
+                        "正在读取并校验 Agent 生成的 SQL...");
+                String customSql = extractAndStoreDataServiceSqlResult(context);
+                sseManager.pushLog(taskId, "[系统] SQL 编写完成，长度 " + customSql.length() + " 字符");
+            } else if (AgentPromptMetadataHelper.isOnlinePageSkill(context.skillCode())) {
                 executeClaudeWithAiRepair(context);
                 sseManager.pushProgress(taskId, 5, 6, "落库与验证", 88,
                         "正在统一执行工作区 dataServiceSql 落库脚本...");
@@ -460,11 +497,16 @@ public class AgentTaskQueueManager {
             }
             sseManager.pushProgress(taskId, 6, 6, "缓存清理与收尾", 95,
                     "正在清理数据服务缓存...");
-            snapshotHelper.evictPageDataServiceCache(context.appKey(), context.pageId());
+            if (!dataServiceSqlSkill) {
+                snapshotHelper.evictPageDataServiceCache(context.appKey(), context.pageId());
+            }
             recordTaskStatus(taskId, context.sessionId(), context.appKey(), context.pageCode(),
                     context.skillCode(), "SUCCESS", null, 0);
-            sseManager.pushProgress(taskId, 6, 6, "任务已完成", 100,
-                    context.followup() ? "微调修改已生效！" : "页面生成与落库完成！");
+            sseManager.pushProgress(taskId, dataServiceSqlSkill ? 4 : 6, dataServiceSqlSkill ? 4 : 6,
+                    "任务已完成", 100,
+                    dataServiceSqlSkill
+                            ? "SQL 编写完成，请在对话框中确认应用"
+                            : (context.followup() ? "微调修改已生效！" : "页面生成与落库完成！"));
             finalStatus = "SUCCESS";
         } catch (InterruptedException e) {
             // 中断只来自取消：先完成补偿与释放，最后再恢复中断标志
@@ -499,6 +541,7 @@ public class AgentTaskQueueManager {
             taskStages.remove(taskId);
             stageTextTails.remove(taskId);
             taskToolNames.remove(taskId);
+            taskClaudeInfraErrors.remove(taskId);
             releaseExecutionSlot(taskId);
             cleanupWorkspace(taskId);
             releasePageLock(context.lockKey(), taskId);
@@ -535,6 +578,7 @@ public class AgentTaskQueueManager {
                         buildClaudeExitRepairPrompt(context.pageCode(),
                                 lastFailure == null ? null : lastFailure.getMessage(),
                                 attempt, maxRepair),
+                        null,
                         context.componentCodes(), context.lockKey(), true,
                         context.submittedNanos(), context.pageCategory(), context.vueSource());
                 if (attempt > 0) {
@@ -593,14 +637,172 @@ public class AgentTaskQueueManager {
                 workspaceHelper.writeTaskPrompt(context.taskId(), repairPrompt);
                 TaskContext repairContext = new TaskContext(
                         context.taskId(), context.sessionId(), context.appKey(), context.pageId(),
-                        context.pageCode(), context.skillCode(), repairPrompt, context.componentCodes(),
-                        context.lockKey(), true, context.submittedNanos(), context.pageCategory(),
-                        context.vueSource());
+                        context.pageCode(), context.skillCode(), repairPrompt, null,
+                        context.componentCodes(), context.lockKey(), true, context.submittedNanos(),
+                        context.pageCategory(), context.vueSource());
                 executeClaudeProcess(repairContext);
             }
         }
         throw lastFailure != null ? lastFailure
                 : new ServiceException("数据服务 SQL 落库失败且无法重试");
+    }
+
+    /**
+     * 数据服务 SQL 编写：Claude 异常时回灌修复。
+     */
+    void executeDataServiceSqlWithRepair(TaskContext context) throws Exception {
+        int maxRepair = Math.max(0, sqlApplyRepairMax);
+        Exception lastFailure = null;
+        for (int attempt = 0; attempt <= maxRepair; attempt++) {
+            try {
+                TaskContext runCtx = attempt == 0 ? context
+                        : new TaskContext(
+                        context.taskId(), context.sessionId(), context.appKey(), context.pageId(),
+                        context.pageCode(), context.skillCode(),
+                        buildDataServiceSqlClaudeRepairPrompt(context.pageCode(),
+                                lastFailure == null ? null : lastFailure.getMessage(),
+                                attempt, maxRepair),
+                        null,
+                        context.componentCodes(), context.lockKey(), true,
+                        context.submittedNanos(), context.pageCategory(), context.vueSource());
+                if (attempt > 0) {
+                    workspaceHelper.writeTaskPrompt(context.taskId(), runCtx.prompt());
+                    sseManager.pushLog(context.taskId(),
+                            "[系统] Claude 异常退出，正在回灌 AI 继续修复 SQL（第 " + attempt
+                                    + "/" + maxRepair + " 次）…");
+                }
+                executeClaudeProcess(runCtx);
+                return;
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (TimeoutException e) {
+                throw e;
+            } catch (Exception e) {
+                lastFailure = e;
+                if (isTaskFlagSet(context.taskId(), "cancelRequested")
+                        || isTaskFlagSet(context.taskId(), "timeoutRequested")
+                        || attempt >= maxRepair
+                        || !isRepairableClaudeFailure(e)) {
+                    throw e;
+                }
+            }
+        }
+        throw lastFailure != null ? lastFailure
+                : new ServiceException("Claude 执行失败且无法重试");
+    }
+
+    /**
+     * 读取工作区 SQL 产物、校验并写入任务状态，供前端拉取。
+     */
+    String extractAndStoreDataServiceSqlResult(TaskContext context) {
+        int maxRepair = Math.max(0, sqlApplyRepairMax);
+        ServiceException lastFailure = null;
+        for (int attempt = 0; attempt <= maxRepair; attempt++) {
+            try {
+                String customSql = dataServiceSqlResultHelper.readCustomSql(
+                        workspaceHelper.resolveTaskWorkspace(context.taskId()), context.pageCode());
+                String check = validateDataServiceSqlInAppContext(context.appKey(), customSql);
+                if (!LowcodeAgentConstants.SQL_VALIDATE_SUCCESS.equals(check)) {
+                    throw new ServiceException("SQL 校验失败: " + check);
+                }
+                updateTaskFields(context.taskId(), Map.of(
+                        "resultSql", customSql,
+                        "resultSqlLength", String.valueOf(customSql.length())));
+                return customSql;
+            } catch (ServiceException e) {
+                lastFailure = e;
+                if (attempt >= maxRepair || !isRepairableApplyFailure(e)) {
+                    throw e;
+                }
+                String repairPrompt = buildDataServiceSqlApplyRepairPrompt(
+                        context.pageCode(), e.getMessage(), attempt + 1, maxRepair);
+                sseManager.pushLog(context.taskId(),
+                        "[系统] SQL 校验失败，正在回灌 AI 修复（第 " + (attempt + 1)
+                                + "/" + maxRepair + " 次）…");
+                workspaceHelper.writeTaskPrompt(context.taskId(), repairPrompt);
+                try {
+                    executeClaudeProcess(new TaskContext(
+                            context.taskId(), context.sessionId(), context.appKey(), context.pageId(),
+                            context.pageCode(), context.skillCode(), repairPrompt, null,
+                            context.componentCodes(), context.lockKey(), true,
+                            context.submittedNanos(), context.pageCategory(), context.vueSource()));
+                } catch (Exception ex) {
+                    throw new ServiceException("SQL 修复执行失败: " + ex.getMessage());
+                }
+            }
+        }
+        throw lastFailure != null ? lastFailure
+                : new ServiceException("未能读取有效的 SQL 产物");
+    }
+
+    /**
+     * 数据服务 SQL 校验须在子应用库执行（sys_lc_model_table / EXPLAIN 与 Agent 工作区同库）。
+     * 未切换数据源时会误查主库 base-ry，导致合法表名被判定为「未注册」并触发无效回灌。
+     */
+    String validateDataServiceSqlInAppContext(String appKey, String customSql) {
+        if (StringUtils.isEmpty(appKey)) {
+            return lowcodeSqlHelper.validateSql(customSql);
+        }
+        String dsKey = AgentSnapshotHelper.resolveDataSourceKey(appKey);
+        DynamicDataSourceContextHolder.push(dsKey);
+        try {
+            return lowcodeSqlHelper.validateSql(customSql);
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
+    }
+
+    /**
+     * 供前端在任务成功后拉取 custom_sql 结果。
+     */
+    public Map<String, Object> getDataServiceSqlResult(String taskId) {
+        validateUuid(taskId, "taskId");
+        Map<Object, Object> status = getTaskStatus(taskId);
+        if (status == null || status.isEmpty()) {
+            throw new ServiceException("任务不存在或已过期");
+        }
+        String taskStatus = String.valueOf(status.get("status"));
+        if (!"SUCCESS".equals(taskStatus)) {
+            throw new ServiceException("任务未成功完成，当前状态: " + taskStatus);
+        }
+        Object sql = status.get("resultSql");
+        if (sql == null || StringUtils.isEmpty(String.valueOf(sql))) {
+            throw new ServiceException("任务成功但未找到 SQL 结果，请查看日志");
+        }
+        Map<String, Object> result = new HashMap<>();
+        result.put("customSql", String.valueOf(sql));
+        result.put("serviceCode", status.get("pageCode"));
+        return result;
+    }
+
+    static String buildDataServiceSqlClaudeRepairPrompt(String serviceCode, String errorMessage,
+                                                        int attempt, int maxRepair) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【Claude 异常退出 — 继续完成数据服务 SQL 编写】\n");
+        sb.append("service_code=").append(serviceCode).append('\n');
+        sb.append("第 ").append(attempt).append('/').append(maxRepair).append(" 次修复。\n");
+        if (StringUtils.isNotEmpty(errorMessage)) {
+            sb.append("错误：").append(errorMessage).append('\n');
+        }
+        sb.append("请 Read `.agent/skills/data-service-sql-write/SKILL.md` 与 task-prompt，")
+                .append("将 custom_sql 写入 dataServiceSql/").append(serviceCode).append(".sql 后结束。\n");
+        return sb.toString();
+    }
+
+    static String buildDataServiceSqlApplyRepairPrompt(String serviceCode, String errorMessage,
+                                                       int attempt, int maxRepair) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【SQL 校验/干跑失败 — 请最小修改 custom_sql】\n");
+        sb.append("service_code=").append(serviceCode).append('\n');
+        sb.append("第 ").append(attempt).append('/').append(maxRepair).append(" 次修复。\n");
+        sb.append("错误：").append(errorMessage).append('\n');
+        if (errorMessage != null && errorMessage.contains("物理表校验失败")) {
+            sb.append("【提示】物理表名须与 metadata-injected.md 白名单一致；")
+                    .append("禁止查询 base-ry 主库 sys_lc_model_table，目标库见 metadata 中 target_db。\n");
+        }
+        sb.append("只修改 dataServiceSql/").append(serviceCode)
+                .append(".sql；禁止写 Vue、禁止落库 sys_lc_data_service。\n");
+        return sb.toString();
     }
 
     static boolean isRepairableClaudeFailure(Exception e) {
@@ -614,12 +816,73 @@ public class AgentTaskQueueManager {
         if (StringUtils.isEmpty(msg)) {
             return true;
         }
-        // 取消不回灌；docker 拉不起等环境问题回灌也修不好
+        return !isNonRepairableInfraFailure(msg);
+    }
+
+    /**
+     * Claude / 模型 API 基础设施类错误：回灌无法修复，应立即失败并提示用户处理配置或余额。
+     */
+    static boolean isNonRepairableInfraFailure(String msg) {
+        if (StringUtils.isEmpty(msg)) {
+            return false;
+        }
         String lower = msg.toLowerCase();
-        return !msg.contains("任务已被取消")
-                && !lower.contains("cannot connect to the docker")
-                && !lower.contains("docker daemon")
-                && !lower.contains("permission denied");
+        if (msg.contains("任务已被取消")) {
+            return true;
+        }
+        if (lower.contains("insufficient balance")
+                || msg.contains("402")
+                || lower.contains("余额不足")
+                || lower.contains("out of credits")
+                || lower.contains("payment required")) {
+            return true;
+        }
+        if (lower.contains("invalid api key")
+                || lower.contains("incorrect api key")
+                || lower.contains("authentication")
+                || msg.contains("401")
+                || msg.contains("403")) {
+            return true;
+        }
+        if (lower.contains("cannot connect to the docker")
+                || lower.contains("docker daemon")
+                || lower.contains("permission denied")) {
+            return true;
+        }
+        return lower.contains("api error")
+                && (msg.contains("402") || msg.contains("401") || msg.contains("403") || msg.contains("429"));
+    }
+
+    static String buildClaudeExitFailureMessage(int exitCode, String infraDetail) {
+        if (StringUtils.isNotEmpty(infraDetail)) {
+            String lower = infraDetail.toLowerCase();
+            if (lower.contains("insufficient balance") || infraDetail.contains("402")
+                    || lower.contains("余额不足")) {
+                return "模型 API 余额不足（请充值 DeepSeek 账户或联系管理员更换 API Key）";
+            }
+            if (lower.contains("invalid api key") || lower.contains("incorrect api key")
+                    || infraDetail.contains("401")) {
+                return "模型 API 认证失败，请检查 ai.deepseek.apiKey 配置";
+            }
+            if (infraDetail.contains("429") || lower.contains("rate limit")) {
+                return "模型 API 请求频率超限，请稍后重试";
+            }
+        }
+        String msg = "Claude Code 异常退出 (exitCode=" + exitCode + ")";
+        if (StringUtils.isNotEmpty(infraDetail)) {
+            msg += ": " + truncateForLog(infraDetail, 300);
+        }
+        return msg;
+    }
+
+    private void recordClaudeInfraError(String taskId, String detail) {
+        if (StringUtils.isEmpty(taskId) || StringUtils.isEmpty(detail)) {
+            return;
+        }
+        if (!detail.contains("API Error") && !isNonRepairableInfraFailure(detail)) {
+            return;
+        }
+        taskClaudeInfraErrors.put(taskId, truncateForLog(detail, 500));
     }
 
     /** @deprecated 兼容旧测试名，等同 {@link #isRepairableApplyFailure} */
@@ -638,6 +901,7 @@ public class AgentTaskQueueManager {
         }
         // 平台能定位到工作区产物或 SQL 的问题，一律交 AI 修
         return msg.contains("数据服务 SQL 校验失败")
+                || msg.contains("Vue 引用了未落库的数据服务编码")
                 || msg.contains("无法解析数据服务落库语句中的 custom_sql")
                 || msg.contains("custom_sql 为空")
                 || msg.contains("缺少 custom_sql")
@@ -671,7 +935,8 @@ public class AgentTaskQueueManager {
                 + "2. 补齐未完成的 Vue / dataServiceSql；有 custom_sql 须做 G4 干跑（EXPLAIN / LIMIT 0）。\n"
                 + "3. JOIN sys_category_tree 时 ON 必须带 `category_type = '表名_字段名'`。\n"
                 + "4. 禁止自行执行落库 INSERT/UPDATE；平台会在本轮结束后统一落库。\n"
-                + "5. 修完即可结束本轮。\n";
+                + "5. 本轮允许针对报错涉及的表/字段补查 sys_lc_model_column，禁止全库探查。\n"
+                + "6. 修完即可结束本轮。\n";
     }
 
     static String buildApplyRepairPrompt(String pageCode, String errorMessage,
@@ -692,7 +957,8 @@ public class AgentTaskQueueManager {
                 + "   正确示例：`LEFT JOIN sys_category_tree cat ON cat.id = t.urgency AND cat.category_type = 'lc_表名_字段名'`\n"
                 + "3. 若报缺 Vue / SQL 文件：补齐落盘后再结束本轮。\n"
                 + "4. 修好后对每条 custom_sql 再做 G4 干跑（EXPLAIN / LIMIT 0）；禁止自行执行落库 INSERT/UPDATE。\n"
-                + "5. 修完即可结束本轮，平台会再次校验并落库。\n";
+                + "5. 本轮允许针对报错涉及的表/字段补查 sys_lc_model_column 或 information_schema.columns，禁止 SHOW DATABASES / 全库探查。\n"
+                + "6. 修完即可结束本轮，平台会再次校验并落库。\n";
     }
 
     /** @deprecated 兼容旧测试，等同 {@link #buildApplyRepairPrompt} */
@@ -733,7 +999,8 @@ public class AgentTaskQueueManager {
         logThread.join(5000);
         int exitCode = process.exitValue();
         if (exitCode != 0) {
-            throw new ServiceException("Claude Code 异常退出 (exitCode=" + exitCode + ")");
+            String infra = taskClaudeInfraErrors.get(context.taskId());
+            throw new ServiceException(buildClaudeExitFailureMessage(exitCode, infra));
         }
     }
 
@@ -767,14 +1034,19 @@ public class AgentTaskQueueManager {
                 "--allow-dangerously-skip-permissions",
                 "--dangerously-skip-permissions",
                 "--permission-mode", "bypassPermissions",
-                "-p", toCliPrompt(context.prompt())));
+                "-p", toCliPrompt(context.metadataBlock())));
         return command;
     }
 
     /**
-     * 一律返回短 -p：完整提示词已由 {@link AgentWorkspaceHelper#writeTaskPrompt} 写入工作区。
+     * 一律返回短 -p：完整提示词已由 {@link AgentWorkspaceHelper#writeTaskPromptFiles} 写入工作区。
      */
-    static String toCliPrompt(String prompt) {
+    static String toCliPrompt(String metadataBlock) {
+        if (StringUtils.isNotEmpty(metadataBlock)) {
+            return "请读取并严格执行工作区 `" + TASK_PROMPT_FILE + "` 与 `" + METADATA_INJECTED_FILE
+                    + "`（前者为门禁与需求，后者为完整【元数据已注入】白名单）。"
+                    + "有 metadata 文件时禁止 mysql 核对白名单。禁止 find/grep 全仓。";
+        }
         return "请读取并严格执行工作区文件 `" + TASK_PROMPT_FILE
                 + "`（平台已写入完整提示词，含页面源码与修改需求）。禁止 find/grep 全仓。";
     }
@@ -803,10 +1075,14 @@ public class AgentTaskQueueManager {
             } else if ("result".equals(type)) {
                 markFirstTurnDone(object.getString("session_id"));
                 if (object.getBooleanValue("is_error")) {
-                    sseManager.pushLog(taskId, "[错误] " + maskSensitive(object.getString("result")));
+                    String result = object.getString("result");
+                    recordClaudeInfraError(taskId, result);
+                    sseManager.pushLog(taskId, "[错误] " + maskSensitive(result));
                 }
             } else if ("error".equals(type)) {
-                sseManager.pushLog(taskId, "[错误] " + maskSensitive(object.getString("error")));
+                String err = object.getString("error");
+                recordClaudeInfraError(taskId, err);
+                sseManager.pushLog(taskId, "[错误] " + maskSensitive(err));
             }
         } catch (Exception e) {
             log.debug("忽略无法解析的 stream-json 行: taskId={}", taskId);
@@ -828,6 +1104,7 @@ public class AgentTaskQueueManager {
             if ("text".equals(blockType)) {
                 String text = block.getString("text");
                 if (StringUtils.isNotEmpty(text)) {
+                    recordClaudeInfraError(taskId, text);
                     String visible = parseStage ? parseStageProgress(taskId, text) : text;
                     if (StringUtils.isNotEmpty(visible)) {
                         sseManager.pushLog(taskId,
@@ -868,7 +1145,8 @@ public class AgentTaskQueueManager {
         }
         return switch (toolName) {
             case "Bash" -> summarizeBashInput(input);
-            case "Read", "Write" -> truncateForLog(input.getString("file_path"));
+            case "Read" -> summarizeReadInput(input);
+            case "Write" -> "写入 " + basename(input.getString("file_path"));
             case "Edit" -> summarizeEditInput(input);
             case "Glob" -> summarizePatternInput(input.getString("pattern"), input.getString("path"));
             case "Grep" -> summarizeGrepInput(input);
@@ -879,17 +1157,47 @@ public class AgentTaskQueueManager {
         };
     }
 
+    private String summarizeReadInput(JSONObject input) {
+        String description = input.getString("description");
+        if (StringUtils.isNotEmpty(description)) {
+            return truncateForLog(description);
+        }
+        return basename(input.getString("file_path"));
+    }
+
     private String summarizeBashInput(JSONObject input) {
         String command = input.getString("command");
         String description = input.getString("description");
+        if (shouldOmitBashCommand(command)) {
+            return StringUtils.defaultIfEmpty(description, "执行 shell 命令");
+        }
         if (StringUtils.isNotEmpty(description) && StringUtils.isNotEmpty(command)) {
             return description + " → " + truncateForLog(command);
         }
         return truncateForLog(StringUtils.defaultIfEmpty(command, compactJson(input)));
     }
 
+    private static boolean shouldOmitBashCommand(String command) {
+        if (StringUtils.isEmpty(command)) {
+            return false;
+        }
+        String lower = command.toLowerCase();
+        return lower.contains("mysql")
+                || lower.contains("information_schema")
+                || lower.contains("show databases")
+                || lower.contains("db_host")
+                || lower.contains("$db_")
+                || lower.contains("jdbc:mysql")
+                || command.contains("/workspace")
+                || command.contains("/base-ry")
+                || command.contains("huidiandian-ui")
+                || command.contains("dataServiceSql")
+                || command.contains(".agent/")
+                || command.matches("(?i).*[/\\\\][\\w.-]+[/\\\\].*");
+    }
+
     private String summarizeEditInput(JSONObject input) {
-        String filePath = input.getString("file_path");
+        String filePath = basename(input.getString("file_path"));
         if (StringUtils.isEmpty(filePath)) {
             return truncateForLog(compactJson(input));
         }
@@ -902,7 +1210,7 @@ public class AgentTaskQueueManager {
 
     private String summarizeGrepInput(JSONObject input) {
         String pattern = input.getString("pattern");
-        String path = input.getString("path");
+        String path = basename(input.getString("path"));
         String glob = input.getString("glob");
         StringBuilder builder = new StringBuilder();
         if (StringUtils.isNotEmpty(pattern)) {
@@ -921,13 +1229,22 @@ public class AgentTaskQueueManager {
     }
 
     private String summarizePatternInput(String pattern, String path) {
+        String shortPath = basename(path);
         if (StringUtils.isEmpty(pattern)) {
-            return truncateForLog(path);
+            return truncateForLog(shortPath);
         }
-        if (StringUtils.isEmpty(path)) {
+        if (StringUtils.isEmpty(shortPath)) {
             return pattern;
         }
-        return pattern + " @ " + path;
+        return pattern + " @ " + shortPath;
+    }
+
+    static String basename(String path) {
+        if (StringUtils.isEmpty(path)) {
+            return "";
+        }
+        int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+        return slash >= 0 ? path.substring(slash + 1) : path;
     }
 
     private String formatToolResultLog(String taskId, JSONObject block, JSONObject parentObject) {
@@ -1124,8 +1441,7 @@ public class AgentTaskQueueManager {
     /**
      * 僵尸任务只打超时标记并精确 kill 容器；页面锁、快照补偿和 done 事件统一由生命周期 finally 收口。
      * <p>
-     * 若本实例没有对应生命周期（例如进程重启后遗留的孤儿任务），则由本方法补发 done TIMEOUT，
-     * 避免前端 SSE 静默挂死；此时页面锁交由 TTL 自然过期，不在这里抢先释放。
+     * 若本实例没有对应生命周期（例如进程重启后遗留的孤儿任务），则由本方法补发 done TIMEOUT 并释放页面锁。
      */
     private void markZombieTaskTimeout(String taskId) {
         updateTaskFields(taskId, Map.of(
@@ -1141,8 +1457,79 @@ public class AgentTaskQueueManager {
             log.warn("标记本实例僵尸任务超时并终止容器，收尾交由任务生命周期: taskId={}", taskId);
             return;
         }
+        String lockKey = findPageLockKeyByTaskId(taskId);
+        if (lockKey != null) {
+            releasePageLock(lockKey, taskId);
+        }
         sseManager.complete(taskId, "TIMEOUT", "任务心跳超时");
         log.error("清理孤儿僵尸任务并补发 done TIMEOUT: taskId={}", taskId);
+    }
+
+    /**
+     * 服务重启/实例切换后，Redis 中仍为 RUNNING/PENDING 但本机无生命周期线程的任务。
+     */
+    void reconcileOrphanTaskIfNeeded(String taskId) {
+        if (StringUtils.isEmpty(taskId) || isTaskOwnedLocally(taskId)) {
+            return;
+        }
+        Map<Object, Object> fields = redisTemplate.opsForHash().entries(KEY_TASK_STATUS_PREFIX + taskId);
+        if (fields == null || fields.isEmpty()) {
+            return;
+        }
+        String status = String.valueOf(fields.getOrDefault("status", ""));
+        if (isTerminalTaskStatus(status)) {
+            return;
+        }
+        if (Boolean.parseBoolean(String.valueOf(fields.get("cancelRequested")))) {
+            forceFinalizeOrphanTask(taskId, "CANCELLED", "任务已取消");
+            return;
+        }
+        Object updatedAt = fields.get("updatedAt");
+        if (("RUNNING".equals(status) || "PENDING".equals(status))
+                && isStale(updatedAt, Duration.ofMinutes(2))) {
+            forceFinalizeOrphanTask(taskId, "TIMEOUT", "任务执行实例已丢失（可能服务重启），请重新提交");
+        }
+    }
+
+    boolean isTaskOwnedLocally(String taskId) {
+        return runningProcesses.containsKey(taskId)
+                || holdingCliPermit.contains(taskId)
+                || taskLockKeys.containsKey(taskId)
+                || permitWaiters.containsKey(taskId);
+    }
+
+    void forceFinalizeOrphanTask(String taskId, String finalStatus, String errorMessage) {
+        String lockKey = findPageLockKeyByTaskId(taskId);
+        if (lockKey != null) {
+            releasePageLock(lockKey, taskId);
+        }
+        Map<String, String> fields = new HashMap<>();
+        fields.put("status", finalStatus);
+        fields.put("errorMessage", errorMessage.length() > 500
+                ? errorMessage.substring(0, 500) : errorMessage);
+        fields.put("updatedAt", Instant.now().toString());
+        updateTaskFields(taskId, fields);
+        sseManager.complete(taskId, finalStatus, errorMessage);
+        log.warn("已强制收口孤儿 Agent 任务: taskId={}, status={}", taskId, finalStatus);
+    }
+
+    String findPageLockKeyByTaskId(String taskId) {
+        if (StringUtils.isEmpty(taskId)) {
+            return null;
+        }
+        try (Cursor<String> cursor = stringRedisTemplate.scan(
+                ScanOptions.scanOptions().match(KEY_PAGE_LOCK_PREFIX + "*").count(200).build())) {
+            while (cursor.hasNext()) {
+                String key = cursor.next();
+                String holder = stringRedisTemplate.opsForValue().get(key);
+                if (taskId.equals(holder)) {
+                    return key;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("扫描页面锁失败: taskId={}", taskId, e);
+        }
+        return null;
     }
 
     @Scheduled(fixedDelay = 300000)
@@ -1218,7 +1605,9 @@ public class AgentTaskQueueManager {
             throw new ServiceException("请求体不能为空");
         }
         if (request.getPageId() == null || request.getPageId() <= 0L) {
-            throw new ServiceException("pageId 不能为空");
+            if (!AgentPromptMetadataHelper.isDataServiceSqlWriteSkill(request.getSkillCode())) {
+                throw new ServiceException("pageId 不能为空");
+            }
         }
         if (StringUtils.isEmpty(request.getPageCode())
                 || !request.getPageCode().matches("[A-Za-z0-9_-]+")) {
@@ -1242,11 +1631,63 @@ public class AgentTaskQueueManager {
 
     private void acquirePageLock(String lockKey, String taskId) {
         int effectiveLockTtl = Math.max(pageLockTtlSeconds, claudeTimeoutSeconds + 120);
-        Long acquired = stringRedisTemplate.execute(acquireLockScript, Collections.singletonList(lockKey),
-                taskId, String.valueOf(effectiveLockTtl));
-        if (acquired == null || acquired != 1L) {
-            throw new ServiceException("当前页面正在执行 Agent 任务，请稍候！");
+        if (tryAcquirePageLock(lockKey, taskId, effectiveLockTtl)) {
+            return;
         }
+        String holder = stringRedisTemplate.opsForValue().get(lockKey);
+        if (StringUtils.isNotEmpty(holder)) {
+            reconcileOrphanTaskIfNeeded(holder);
+            if (releaseStalePageLockIfTerminal(lockKey, holder)
+                    && tryAcquirePageLock(lockKey, taskId, effectiveLockTtl)) {
+                return;
+            }
+            if (tryAcquirePageLock(lockKey, taskId, effectiveLockTtl)) {
+                return;
+            }
+        }
+        holder = stringRedisTemplate.opsForValue().get(lockKey);
+        if (StringUtils.isNotEmpty(holder)) {
+            throw new ServiceException("当前页面正在执行 Agent 任务，请稍候！blockingTaskId=" + holder);
+        }
+        throw new ServiceException("当前页面正在执行 Agent 任务，请稍候！");
+    }
+
+    private boolean tryAcquirePageLock(String lockKey, String taskId, int ttlSeconds) {
+        Long acquired = stringRedisTemplate.execute(acquireLockScript, Collections.singletonList(lockKey),
+                taskId, String.valueOf(ttlSeconds));
+        return acquired != null && acquired == 1L;
+    }
+
+    /**
+     * 任务已终态但页面锁未释放时（异常收尾/客户端断线后重提），允许新任务接管。
+     */
+    boolean releaseStalePageLockIfTerminal(String lockKey, String holderTaskId) {
+        if (StringUtils.isEmpty(holderTaskId) || !isTerminalTask(holderTaskId)) {
+            return false;
+        }
+        releasePageLock(lockKey, holderTaskId);
+        log.warn("已清理终态任务残留页面锁: lockKey={}, holderTaskId={}", lockKey, holderTaskId);
+        return true;
+    }
+
+    boolean isTerminalTask(String taskId) {
+        Map<Object, Object> statusFields = getTaskStatus(taskId);
+        if (statusFields == null || statusFields.isEmpty()) {
+            return false;
+        }
+        Object status = statusFields.get("status");
+        return isTerminalTaskStatus(status == null ? null : String.valueOf(status));
+    }
+
+    static boolean isTerminalTaskStatus(String status) {
+        if (StringUtils.isEmpty(status)) {
+            return false;
+        }
+        String normalized = status.toUpperCase();
+        return "SUCCESS".equals(normalized)
+                || "FAILED".equals(normalized)
+                || "CANCELLED".equals(normalized)
+                || "TIMEOUT".equals(normalized);
     }
 
     private void releasePageLock(String lockKey, String taskId) {
@@ -1359,10 +1800,53 @@ public class AgentTaskQueueManager {
         if (text == null) {
             return null;
         }
-        return text.replaceAll(
+        String sanitized = text
+                .replaceAll(
                         "(?i)(password|pwd|token|secret|key)[=:\\s]+['\"]?([^'\"\\s]+)['\"]?",
                         "$1=******")
-                .replaceAll("mysql\\s+-p\\S+", "mysql -p******");
+                .replaceAll(
+                        "(?i)(DB_HOST|DB_PORT|DB_USER|DB_PASSWORD|DB_NAME|DATABASE_URL|"
+                                + "REDIS_PASSWORD|AGENT_REDIS_PASSWORD|MYSQL_[A-Z_]+|JAVA_BACKEND_URL)\\s*=\\s*\\S+",
+                        "$1=******")
+                .replaceAll("(?i)mysql\\s+-p\\S+", "mysql -p******");
+        sanitized = sanitizeDatabaseCli(sanitized);
+        sanitized = sanitizeFilePaths(sanitized);
+        return sanitized;
+    }
+
+    static String sanitizeDatabaseCli(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return text;
+        }
+        return text
+                .replaceAll("(?is)mysql\\b[^\\n;]*", "mysql <已省略>")
+                .replaceAll("(?i)jdbc:mysql://[^\\s'\"]+", "jdbc:mysql://******")
+                .replaceAll("(?i)\\bSHOW\\s+DATABASES\\b[^\\n;]*", "SHOW DATABASES <已省略>")
+                .replaceAll("(?i)\\b(information_schema|performance_schema)\\.[a-z_]+", "<系统表>")
+                .replaceAll("(?i)-h\\s*[\"']?[^\\s\"']+[\"']?", "-h******")
+                .replaceAll("(?i)-P\\s*[\"']?\\d+[\"']?", "-P******")
+                .replaceAll("(?i)-u\\s*[\"']?[^\\s\"']+[\"']?", "-u******")
+                .replaceAll("(?i)(--host|--port|--user)\\s*=\\s*\\S+", "$1=******");
+    }
+
+    static String sanitizeFilePaths(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return text;
+        }
+        String sanitized = text;
+        sanitized = sanitized.replaceAll(
+                "(?i)[A-Za-z]:\\\\projects\\\\base-ry(?:\\\\[^\\s:'\",\\]\\)]+)+", "<工作区文件>");
+        sanitized = sanitized.replaceAll(
+                "(?i)/workspace/base-ry(?:/[^\\s:'\",\\]\\)]+)+", "<工作区文件>");
+        sanitized = sanitized.replaceAll(
+                "(?i)huidiandian-ui/src/[^\\s:'\",\\]\\)]+", "<页面文件>");
+        sanitized = sanitized.replaceAll(
+                "(?i)dataServiceSql/[^\\s:'\",\\]\\)]+", "<数据服务SQL>");
+        sanitized = sanitized.replaceAll(
+                "(?i)\\.agent/[^\\s:'\",\\]\\)]+", "<任务文件>");
+        sanitized = sanitized.replaceAll(
+                "(?:[A-Za-z]:)?[/\\\\](?:[\\w.-]+[/\\\\])+([\\w.-]+(?:\\.[\\w]+)?)", "<文件:$1>");
+        return sanitized;
     }
 
     private boolean isStale(Object updatedAt, Duration threshold) {
@@ -1450,7 +1934,7 @@ public class AgentTaskQueueManager {
     }
 
     record TaskContext(String taskId, String sessionId, String appKey, Long pageId, String pageCode,
-                       String skillCode, String prompt, List<String> componentCodes,
+                       String skillCode, String prompt, String metadataBlock, List<String> componentCodes,
                        String lockKey, boolean followup, long submittedNanos, String pageCategory,
                        String vueSource) {
     }

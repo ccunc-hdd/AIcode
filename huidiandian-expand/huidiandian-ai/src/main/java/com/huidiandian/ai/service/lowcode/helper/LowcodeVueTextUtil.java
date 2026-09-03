@@ -190,6 +190,151 @@ public final class LowcodeVueTextUtil {
         return matcher.find() ? matcher.group(1).trim() : "";
     }
 
+    /**
+     * 检测 script 中单/双引号字符串跨行（远程 build 常见 Unterminated string constant）。
+     */
+    public static String detectUnterminatedStringLiterals(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        int line = 1;
+        int stringStartLine = 1;
+        for (int i = 0; i < script.length(); i++) {
+            char c = script.charAt(i);
+            if (c == '\n') {
+                if (inSingle || inDouble) {
+                    return "Script 存在未闭合的字符串字面量（约第 " + stringStartLine + " 行起）："
+                            + "禁止用 ' 或 \" 跨行写多行文案；请改用反引号 ` 模板字符串，或在同一行内用 \\n 换行";
+                }
+                line++;
+                continue;
+            }
+            if (inSingle) {
+                if (c == '\\' && i + 1 < script.length()) {
+                    i++;
+                } else if (c == '\'') {
+                    inSingle = false;
+                }
+                continue;
+            }
+            if (inDouble) {
+                if (c == '\\' && i + 1 < script.length()) {
+                    i++;
+                } else if (c == '"') {
+                    inDouble = false;
+                }
+                continue;
+            }
+            if (inTemplate) {
+                if (c == '\\' && i + 1 < script.length()) {
+                    i++;
+                } else if (c == '`') {
+                    inTemplate = false;
+                }
+                continue;
+            }
+            if (c == '\'') {
+                inSingle = true;
+                stringStartLine = line;
+            } else if (c == '"') {
+                inDouble = true;
+                stringStartLine = line;
+            } else if (c == '`') {
+                inTemplate = true;
+                stringStartLine = line;
+            }
+        }
+        if (inSingle || inDouble) {
+            return "Script 末尾存在未闭合的字符串字面量（约第 " + stringStartLine + " 行起）："
+                    + "禁止用 ' 或 \" 跨行写多行文案；请改用反引号 ` 模板字符串，或在同一行内用 \\n 换行";
+        }
+        return null;
+    }
+
+    /**
+     * 将 script 中单/双引号跨行字符串合并为单行（换行转为 {@code \\n}），避免 Vite {@code Unterminated string constant}。
+     * 模板字符串 {@code `} 保持不变。
+     */
+    public static String repairMultilineStringLiterals(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        StringBuilder out = new StringBuilder(script.length() + 16);
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        for (int i = 0; i < script.length(); i++) {
+            char c = script.charAt(i);
+            if (inSingle || inDouble) {
+                if (c == '\r') {
+                    out.append("\\n");
+                    if (i + 1 < script.length() && script.charAt(i + 1) == '\n') {
+                        i++;
+                    }
+                    continue;
+                }
+                if (c == '\n') {
+                    out.append("\\n");
+                    continue;
+                }
+                if (c == '\\' && i + 1 < script.length()) {
+                    out.append(c);
+                    out.append(script.charAt(++i));
+                    continue;
+                }
+                if (inSingle && c == '\'') {
+                    inSingle = false;
+                } else if (inDouble && c == '"') {
+                    inDouble = false;
+                }
+                out.append(c);
+                continue;
+            }
+            if (inTemplate) {
+                if (c == '\\' && i + 1 < script.length()) {
+                    out.append(c);
+                    out.append(script.charAt(++i));
+                    continue;
+                }
+                if (c == '`') {
+                    inTemplate = false;
+                }
+                out.append(c);
+                continue;
+            }
+            if (c == '\'') {
+                inSingle = true;
+            } else if (c == '"') {
+                inDouble = true;
+            } else if (c == '`') {
+                inTemplate = true;
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
+
+    /**
+     * 修复 SFC script 中单/双引号跨行字符串，并回写 script 块。
+     */
+    public static String repairVueSourceMultilineStringLiterals(String vueSource) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return vueSource;
+        }
+        String script = extractVueBlock(vueSource, "script");
+        if (StringUtils.isEmpty(script)) {
+            return vueSource;
+        }
+        String repaired = repairMultilineStringLiterals(script);
+        if (repaired.equals(script)) {
+            return vueSource;
+        }
+        return replaceVueBlockInner(vueSource, "script", repaired);
+    }
+
     private static final Pattern TEMPLATE_TAG_PATTERN = Pattern.compile(
             "</?template\\b[^>]*>", Pattern.CASE_INSENSITIVE);
 
@@ -322,7 +467,8 @@ public final class LowcodeVueTextUtil {
         if (StringUtils.isEmpty(script)) {
             return script;
         }
-        String normalized = hoistImportStatements(script);
+        String normalized = repairMultilineStringLiterals(script);
+        normalized = hoistImportStatements(normalized);
         normalized = hoistRouteAndRouterSetup(normalized);
         normalized = hoistPropsAndEmits(normalized);
         normalized = hoistUnpackedPropsBeforeBody(normalized);

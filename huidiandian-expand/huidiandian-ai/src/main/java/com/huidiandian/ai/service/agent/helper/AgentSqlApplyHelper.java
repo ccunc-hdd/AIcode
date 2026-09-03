@@ -4,10 +4,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -23,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
@@ -64,6 +67,18 @@ public class AgentSqlApplyHelper {
     private static final Pattern DATA_SERVICE_UPDATE_PATTERN = Pattern.compile(
             "^update\\s+`?sys_lc_data_service`?\\s+set\\s+(.+)\\s+where\\s+(.+)$",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+    private static final Pattern VUE_GET_LC_DATA_CODE = Pattern.compile(
+            "\\b(?:getLcData|useDataService)\\s*\\(\\s*['\"](api_[a-zA-Z0-9_]+)['\"]");
+
+    private static final Pattern VUE_SERVICE_CODE_ATTR = Pattern.compile(
+            "service-code\\s*=\\s*[\"'](api_[a-zA-Z0-9_]+)[\"']", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern VUE_DATA_SERVICE_URL = Pattern.compile(
+            "/api/lc/data-service/(api_[a-zA-Z0-9_]+)");
+
+    private static final Pattern SQL_DATA_SERVICE_CODE_LITERAL = Pattern.compile(
+            "(?i)\\bcode\\s*=\\s*'([^']*(?:''[^']*)*)'");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -176,6 +191,21 @@ public class AgentSqlApplyHelper {
         if (StringUtils.isEmpty(vueSource) || !vueSource.contains("<template")) {
             throw new ServiceException("Vue 源码不完整，缺少 template");
         }
+        String repairedVueSource = LowcodeVueTextUtil.repairVueSourceMultilineStringLiterals(vueSource);
+        if (!repairedVueSource.equals(vueSource)) {
+            try {
+                Files.writeString(vueFile, repairedVueSource, StandardCharsets.UTF_8);
+                log.info("已自动修复 Vue script 跨行字符串字面量: {}", vueFile.getFileName());
+            } catch (Exception e) {
+                throw new ServiceException("回写修复后的 Vue 源码失败: " + e.getMessage());
+            }
+            vueSource = repairedVueSource;
+        }
+        String scriptBlock = LowcodeVueTextUtil.extractVueBlock(vueSource, "script");
+        String stringLiteralError = LowcodeVueTextUtil.detectUnterminatedStringLiterals(scriptBlock);
+        if (StringUtils.isNotEmpty(stringLiteralError)) {
+            throw new ServiceException("Vue 源码语法校验失败: " + stringLiteralError);
+        }
         if (pageId == null || pageId <= 0L) {
             throw new ServiceException("pageId 不能为空，无法回写 vue_source");
         }
@@ -190,9 +220,116 @@ public class AgentSqlApplyHelper {
         }
         int workspaceStatementCount = statements.size();
         int dataServiceCount = countDataServiceInserts(statements);
+        assertVueDataServicesCovered(appKey, pageCode, vueSource, statements);
         statements.add(buildVueSourceUpdate(pageId, vueSource));
         return executeStatements(appKey, pageCode, taskId, "vue_source+" + pageCode, statements,
                 dataServiceCount, workspaceStatementCount, true, pageId);
+    }
+
+    /**
+     * 落库前门禁：Vue 已引用 {@code api_*} 数据服务时，必须在 dataServiceSql 中 upsert 或库中已存在，
+     * 禁止只回写 vue_source 导致运行时「未找到编码」。
+     */
+    void assertVueDataServicesCovered(String appKey, String pageCode, String vueSource,
+                                      List<String> statements) {
+        List<String> missing = findUnresolvedVueServiceCodes(appKey, vueSource, statements);
+        if (missing.isEmpty()) {
+            return;
+        }
+        throw new ServiceException("Vue 引用了未落库的数据服务编码: " + String.join(", ", missing)
+                + "。请在 dataServiceSql/" + pageCode + ".sql 中为每个 code 补充 "
+                + "INSERT ... WHERE NOT EXISTS(code) + UPDATE ... WHERE code，且 code 与 Vue 完全一致。");
+    }
+
+    /**
+     * 从 Vue 源码提取自定义数据服务编码（getLcData / service-code / 数据服务 URL）。
+     */
+    static Set<String> extractVueReferencedServiceCodes(String vueSource) {
+        Set<String> codes = new LinkedHashSet<>();
+        if (StringUtils.isEmpty(vueSource)) {
+            return codes;
+        }
+        collectPatternMatches(VUE_GET_LC_DATA_CODE, vueSource, codes);
+        collectPatternMatches(VUE_SERVICE_CODE_ATTR, vueSource, codes);
+        collectPatternMatches(VUE_DATA_SERVICE_URL, vueSource, codes);
+        return codes;
+    }
+
+    private static void collectPatternMatches(Pattern pattern, String text, Set<String> target) {
+        Matcher matcher = pattern.matcher(text);
+        while (matcher.find()) {
+            target.add(matcher.group(1));
+        }
+    }
+
+    /**
+     * 从落库语句中提取拟写入/更新的数据服务 code。
+     */
+    static Set<String> extractStatementServiceCodes(List<String> statements) {
+        Set<String> codes = new LinkedHashSet<>();
+        if (statements == null) {
+            return codes;
+        }
+        for (String statement : statements) {
+            String code = extractCodeFromDataServiceStatement(statement);
+            if (StringUtils.isNotEmpty(code)) {
+                codes.add(code);
+            }
+        }
+        return codes;
+    }
+
+    static String extractCodeFromDataServiceStatement(String statement) {
+        if (StringUtils.isEmpty(statement)) {
+            return null;
+        }
+        Map<String, String> valueByColumn = parseDataServiceWriteValues(statement);
+        if (valueByColumn != null && valueByColumn.containsKey("code")) {
+            return unquoteSqlLiteral(valueByColumn.get("code"));
+        }
+        Matcher matcher = SQL_DATA_SERVICE_CODE_LITERAL.matcher(statement);
+        if (matcher.find()) {
+            return matcher.group(1).replace("''", "'");
+        }
+        return null;
+    }
+
+    List<String> findUnresolvedVueServiceCodes(String appKey, String vueSource, List<String> statements) {
+        Set<String> referenced = extractVueReferencedServiceCodes(vueSource);
+        if (referenced.isEmpty()) {
+            return List.of();
+        }
+        Set<String> coveredBySql = extractStatementServiceCodes(statements);
+        List<String> missing = new ArrayList<>();
+        String dsKey = AgentSnapshotHelper.resolveDataSourceKey(appKey);
+        DynamicDataSourceContextHolder.push(dsKey);
+        try {
+            for (String code : referenced) {
+                if (coveredBySql.contains(code) || dataServiceExistsInDb(code)) {
+                    continue;
+                }
+                missing.add(code);
+            }
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
+        return missing;
+    }
+
+    private boolean dataServiceExistsInDb(String code) {
+        if (jdbcTemplate == null || StringUtils.isEmpty(code)) {
+            return false;
+        }
+        try {
+            Integer count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(1) FROM sys_lc_data_service WHERE code = ? "
+                            + "AND (del_flag = '0' OR del_flag IS NULL)",
+                    Integer.class, code);
+            return count != null && count > 0;
+        } catch (Exception e) {
+            log.warn("查询数据服务是否存在失败: code={}", code, e);
+            return false;
+        }
     }
 
     private SqlApplyResult applySqlFileRequired(String appKey, String pageCode, String taskId) {

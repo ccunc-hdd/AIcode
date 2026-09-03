@@ -12,8 +12,6 @@ public class SysLcWorkPortalConfig extends BaseEntity {
     private String portalName;
     private Long categoryId;
     private Long mainModelId;
-    /** 待办消息：0不显示 1显示 */
-    private String showTodoMsg;
     private Long pageId;
     /** 发布状态：0未生成 1已生成 */
     private String publishStatus;
@@ -54,14 +52,6 @@ public class SysLcWorkPortalConfig extends BaseEntity {
 
     public void setMainModelId(Long mainModelId) {
         this.mainModelId = mainModelId;
-    }
-
-    public String getShowTodoMsg() {
-        return showTodoMsg;
-    }
-
-    public void setShowTodoMsg(String showTodoMsg) {
-        this.showTodoMsg = showTodoMsg;
     }
 
     public Long getPageId() {

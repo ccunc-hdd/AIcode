@@ -95,6 +95,9 @@
           <el-button v-if="currentStep === 1" type="warning" plain icon="MagicStick" @click="handleOptimizeRequirement">
             优化需求
           </el-button>
+          <el-button v-if="currentStep === 1 && form.terminalType === 'pc'" type="primary" plain icon="Reading" @click="handleRequirementUnderstanding">
+            需求理解拆分
+          </el-button>
           <el-tooltip v-if="currentStep === 2" effect="dark" placement="top">
             <template #content>
               <div>根据需求分析和系统设计，调用智能体和 AI 大模型对当前页面进行前端开发。</div>
@@ -104,7 +107,12 @@
             </el-button>
           </el-tooltip>
           <!-- CLI Agent（服务器 Claude Code：submit + SSE 日志） -->
-          <CliAgentTask v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
+          <CliAgentTask
+            v-if="currentStep === 2"
+            :page="form"
+            :ensure-vue-source="ensureVueSourceLoaded"
+            @success="handleSkillSuccess"
+          />
           <!-- AI 静态转动态（本机 OpenClaw） -->
           <OpenClawSkillStaticToDynamic v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
           <!-- 自动演示 -->
@@ -133,10 +141,30 @@
               class="content-textarea" />
           </div>
 
-          <!-- 步骤 1: 需求分析 -->
+          <!-- 步骤 1: 需求分析 / 需求理解拆分 -->
           <div v-if="currentStep === 1" class="step-content">
-            <el-input v-model="form.pageDescription" type="textarea" :rows="18" placeholder="请输入需求分析结果..."
-              class="content-textarea" />
+            <div class="requirement-view-switch">
+              <el-radio-group v-model="requirementViewMode" size="small">
+                <el-radio-button value="analysis">需求分析</el-radio-button>
+                <el-radio-button value="understanding">需求理解拆分</el-radio-button>
+              </el-radio-group>
+            </div>
+            <el-input
+              v-if="requirementViewMode === 'analysis'"
+              v-model="form.pageDescription"
+              type="textarea"
+              :rows="18"
+              placeholder="请输入需求分析结果..."
+              class="content-textarea"
+            />
+            <el-input
+              v-else
+              v-model="form.requirementUnderstanding"
+              type="textarea"
+              :rows="18"
+              placeholder="点击「需求理解拆分」生成，或在此手工编辑。按区块整理：显示内容、关联表、页面链接、业务规则。保存后平台会自动在文末追加「字段白名单快照」（请勿手改）。"
+              class="content-textarea"
+            />
           </div>
 
           <!-- 步骤 2: 代码编写 -->
@@ -336,7 +364,7 @@
 
     <!-- 数据服务编辑/详情对话框（v-if 推迟异步组件加载） -->
     <DataServiceDialog v-if="dataServiceOpen" v-model="dataServiceOpen" :title="dataServiceTitle" :data="serviceData" :readonly="isView"
-      :nodeId="form.pageCategory" :moduleId="form.modelId" :templateId="form.id" @success="getAssociatedServices" />
+      :nodeId="form.pageCategory" :moduleId="form.modelId" :templateId="form.id" :pageId="form.id" @success="getAssociatedServices" />
 
     <SmartWriteDataServiceDialog v-if="smartWriteOpen" v-model="smartWriteOpen" :nodeId="form.pageCategory" :moduleId="form.modelId"
       :templateId="form.id" :pageId="form.id" @progress="handleSmartWriteProgress" @success="handleSmartWriteSuccess" />
@@ -367,7 +395,7 @@ import {
   ArrowLeft, Setting, View, FolderChecked, Cellphone, Monitor,
   DocumentChecked, FullScreen, Position, Document,
   ArrowDown, MagicStick, EditPen, Connection, CircleCheckFilled,
-  CircleCloseFilled, WarningFilled, CopyDocument, Delete, Download
+  CircleCloseFilled, WarningFilled, CopyDocument, Delete, Download, Reading
 } from '@element-plus/icons-vue';
 import {
   getPageSource, savePageSource, listPageSource,
@@ -396,6 +424,8 @@ const steps = ['需求概要', '需求分析', '代码编写', '组件开发', '
 const currentVersion = ref('');
 /** 自动演示子面板：requirement | code */
 const demoMode = ref('requirement');
+/** 步骤1：需求分析 / 需求理解拆分 切换 */
+const requirementViewMode = ref('analysis');
 /** 是否已拉取自动演示 Vue 源码 */
 const autoDemoVueSourceLoaded = ref(false);
 /** @type {Promise<void>|null} */
@@ -467,6 +497,7 @@ const form = ref({
   terminalType: 'pc',
   modelId: undefined,
   pageDescription: '',
+  requirementUnderstanding: '',
   autoDemoRequirement: '',
   autoDemoVueSource: '',
   requirementAnalysis: '',
@@ -607,6 +638,7 @@ async function loadData(id) {
     if (res.data) {
       form.value = { ...res.data };
       form.value.remark = res.data.remark || res.data.pageDescription;
+      form.value.requirementUnderstanding = res.data.requirementUnderstanding || '';
       form.value.autoDemoRequirement = res.data.autoDemoRequirement || '';
       if (res.data.vueSource) {
         vueSourceLoaded.value = true;
@@ -777,9 +809,14 @@ async function handleSave() {
     const res = await savePageSource(payload);
     if (res.code === 200) {
       proxy.$modal.msgSuccess("保存成功");
-      // 更新表单，获取可能产生的 ID
-      if (res.data && res.data.id) {
-        form.value.id = res.data.id;
+      // 更新表单，获取可能产生的 ID 与字段白名单快照
+      if (res.data) {
+        if (res.data.id) {
+          form.value.id = res.data.id;
+        }
+        if (res.data.requirementUnderstanding != null) {
+          form.value.requirementUnderstanding = res.data.requirementUnderstanding;
+        }
       }
     }
   } catch (e) {
@@ -924,7 +961,33 @@ function handleOptimizeRequirement() {
   }, (resultText) => {
     if (resultText) {
       form.value.pageDescription = resultText;
+      requirementViewMode.value = 'analysis';
       proxy.$modal.msgSuccess("需求方案已优化");
+    }
+  });
+}
+
+/** 需求理解拆分：按区块输出显示内容/关联表/页面链接/业务规则，写入 requirementUnderstanding */
+function handleRequirementUnderstanding() {
+  if (!openAiDialog) return;
+  if (!String(form.value.pageDescription || '').trim()) {
+    proxy.$modal.msgWarning("请先填写或优化「需求分析」后再进行需求理解拆分");
+    return;
+  }
+  // 提示词正文见 doc/form.vue，库表 ai_prompt.id=351886214099505152
+  const promptId = '351886214099505152';
+  openAiDialog('需求理解拆分', {
+    id: promptId,
+    nodeId: form.value.pageCategory,
+    moduleId: form.value.modelId,
+    templateId: form.value.id,
+    columnId: '',
+    dataId: '',
+  }, (resultText) => {
+    if (resultText) {
+      form.value.requirementUnderstanding = resultText;
+      requirementViewMode.value = 'understanding';
+      proxy.$modal.msgSuccess("需求理解拆分已生成，请核对后保存");
     }
   });
 }
@@ -1683,6 +1746,10 @@ async function handleExportVue() {
     flex: 1;
     padding: 0 30px 30px;
     overflow-y: auto;
+
+    .requirement-view-switch {
+      margin-bottom: 12px;
+    }
 
     .content-textarea {
       :deep(.el-textarea__inner) {

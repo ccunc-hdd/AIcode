@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -131,6 +132,62 @@ class AgentSqlApplyHelperTest {
         assertEquals("[系统] 已回写 vue_source", result.toUserLogMessage());
         assertFalse(result.toUserLogMessage().contains("0 个"));
         assertFalse(result.toUserLogMessage().contains("JDBC"));
+    }
+
+    @Test
+    void onlineWriteFailsWhenVueReferencesMissingDataService() throws Exception {
+        Path vueFile = tempDir.resolve(TASK_ID).resolve("huidiandian-ui").resolve("src")
+                .resolve("views").resolve("pc").resolve("dynamic").resolve("123")
+                .resolve(PAGE_CODE + ".vue");
+        Files.createDirectories(vueFile.getParent());
+        Files.writeString(vueFile, ""
+                + "<template><lc-stats service-code=\"api_xygzmh_stats\" /></template>\n"
+                + "<script setup>\n"
+                + "import { getLcData } from '@/api/lc/dataService'\n"
+                + "await getLcData('api_xygzmh_list')\n"
+                + "</script>",
+                StandardCharsets.UTF_8);
+
+        ServiceException ex = assertThrows(ServiceException.class, () -> helper.applyRequired(
+                "train", PAGE_CODE, TASK_ID, AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, 88L));
+        assertTrue(ex.getMessage().contains("api_xygzmh_stats"));
+        assertTrue(ex.getMessage().contains("api_xygzmh_list"));
+        assertTrue(jdbcTemplate.executed.isEmpty());
+    }
+
+    @Test
+    void onlineWritePassesWhenSqlCoversVueReferences() throws Exception {
+        Path vueFile = tempDir.resolve(TASK_ID).resolve("huidiandian-ui").resolve("src")
+                .resolve("views").resolve("pc").resolve("dynamic").resolve("123")
+                .resolve(PAGE_CODE + ".vue");
+        Files.createDirectories(vueFile.getParent());
+        Files.writeString(vueFile, ""
+                + "<template><lc-stats service-code=\"api_xygzmh_stats\" /></template>",
+                StandardCharsets.UTF_8);
+        Path sqlFile = tempDir.resolve(TASK_ID).resolve("dataServiceSql").resolve(PAGE_CODE + ".sql");
+        Files.createDirectories(sqlFile.getParent());
+        Files.writeString(sqlFile, ""
+                + "INSERT INTO sys_lc_data_service (id, name, code, type, page_id, custom_sql, "
+                + "req_params_json, res_params_json, status, del_flag, create_by, create_time) VALUES ("
+                + "3412000000000000001, '统计', 'api_xygzmh_stats', '2', 1, 'SELECT 1 AS cnt', "
+                + "'[]', '[]', '0', '0', 'admin', NOW());\n",
+                StandardCharsets.UTF_8);
+
+        AgentSqlApplyHelper.SqlApplyResult result = helper.applyRequired("train", PAGE_CODE, TASK_ID,
+                AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, 88L);
+
+        assertEquals(1, result.getDataServiceCount());
+        assertFalse(jdbcTemplate.executed.isEmpty());
+    }
+
+    @Test
+    void extractVueReferencedServiceCodes_collectsTemplateAndScript() {
+        String vue = "<template><lc-stats service-code=\"api_a\" /></template>"
+                + "<script>getLcData('api_b'); request({url:'/api/lc/data-service/api_c'})</script>";
+        Set<String> codes = AgentSqlApplyHelper.extractVueReferencedServiceCodes(vue);
+        assertTrue(codes.contains("api_a"));
+        assertTrue(codes.contains("api_b"));
+        assertTrue(codes.contains("api_c"));
     }
 
     @Test
@@ -478,6 +535,14 @@ class AgentSqlApplyHelperTest {
         public void execute(String sql) {
             executed.add(sql);
             dataSources.add(DynamicDataSourceContextHolder.getDataSourceType());
+        }
+
+        @Override
+        public <T> T queryForObject(String sql, Class<T> requiredType, Object... args) {
+            if (sql != null && sql.contains("sys_lc_data_service")) {
+                return requiredType.cast(0);
+            }
+            throw new UnsupportedOperationException("unexpected query: " + sql);
         }
     }
 

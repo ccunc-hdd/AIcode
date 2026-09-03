@@ -11,6 +11,8 @@ public class SysLcWorkPortalBizStage extends BaseEntity {
     private Long id;
     private Long portalConfigId;
     private String stageName;
+    /** 主模块数据查询条件（手写 SQL 片段，如 status = '1'） */
+    private String mainQueryCondition;
     /** 主模块分页：0不显示 1显示 */
     private String showMainPagination;
     /** 主模块查询：0不显示 1显示 */
@@ -21,10 +23,6 @@ public class SysLcWorkPortalBizStage extends BaseEntity {
     private String subLinkType;
     /** 其他模块ID列表(JSON数组) */
     private String otherModelIds;
-    /** 子模块角标：0不显示 1显示 */
-    private String showSubBadge;
-    /** 主模块进度条：0不显示 1显示 */
-    private String showProgressBar;
     private Long workbenchPageId;
     private Integer orderNum;
 
@@ -53,6 +51,14 @@ public class SysLcWorkPortalBizStage extends BaseEntity {
 
     public void setStageName(String stageName) {
         this.stageName = stageName;
+    }
+
+    public String getMainQueryCondition() {
+        return mainQueryCondition;
+    }
+
+    public void setMainQueryCondition(String mainQueryCondition) {
+        this.mainQueryCondition = mainQueryCondition;
     }
 
     public String getShowMainPagination() {
@@ -93,22 +99,6 @@ public class SysLcWorkPortalBizStage extends BaseEntity {
 
     public void setOtherModelIds(String otherModelIds) {
         this.otherModelIds = otherModelIds;
-    }
-
-    public String getShowSubBadge() {
-        return showSubBadge;
-    }
-
-    public void setShowSubBadge(String showSubBadge) {
-        this.showSubBadge = showSubBadge;
-    }
-
-    public String getShowProgressBar() {
-        return showProgressBar;
-    }
-
-    public void setShowProgressBar(String showProgressBar) {
-        this.showProgressBar = showProgressBar;
     }
 
     public Long getWorkbenchPageId() {

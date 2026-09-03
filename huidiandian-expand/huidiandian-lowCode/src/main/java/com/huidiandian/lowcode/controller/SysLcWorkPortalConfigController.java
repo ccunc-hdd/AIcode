@@ -103,10 +103,4 @@ public class SysLcWorkPortalConfigController extends BaseController {
                                 @RequestParam(required = false) String type) {
         return AjaxResult.success(workPortalConfigService.listPages(categoryId, mainModelId, type));
     }
-
-    @PreAuthorize("@ss.hasPermi('lowcode:workPortal:query')")
-    @GetMapping("/selectFields")
-    public AjaxResult listSelectFields(@RequestParam Long modelId) {
-        return AjaxResult.success(workPortalConfigService.listSelectFields(modelId));
-    }
 }

@@ -379,7 +379,7 @@ public class AgentSnapshotHelper {
      * @param appKey 调度侧 appKey（null、空、main、master、_MAIN_ 均代表主库）
      * @return 数据源与缓存上下文使用的 appKey
      */
-    static String resolveDataSourceKey(String appKey) {
+    public static String resolveDataSourceKey(String appKey) {
         if (StringUtils.isEmpty(appKey)
                 || "main".equalsIgnoreCase(appKey)
                 || "master".equalsIgnoreCase(appKey)
