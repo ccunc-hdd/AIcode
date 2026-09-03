@@ -1112,7 +1112,24 @@ public class OpenClawSkillService {
                 + "禁止出现在回复正文、进度说明、命令回显、修改清单（含 sqlScript）、SQL 文件、改造说明文档中；"
                 + "禁止执行含明文密码的命令（如 mysql -p密码、redis-cli -a 密码、curl -u 账号:密码）；"
                 + "Redis 清缓存一律调用脚本 .claude/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh"
-                + "（凭据在 .redis-config，命令不回显密码）；命令确需凭据时改用环境变量注入（如 MYSQL_PWD / REDIS_PASSWORD）。";
+                + "（凭据在 .redis-config，命令不回显密码）；命令确需凭据时改用环境变量注入（如 MYSQL_PWD / REDIS_PASSWORD）。\n"
+                + "13. 【链接地址·硬性规则】页面内所有跳转链接（按钮跳转、行点击跳详情、消息跳转等）必须指向真实存在的页面："
+                + "左侧菜单各模块下均有 AI 推荐/编写的动态页面，跳转地址必须优先选择目标模块下的 AI 动态页面"
+                + "（sys_lc_page_source 中 page_type='dynamic' 且 page_code NOT IN ('list','form') 的真实页面编码，"
+                + "路由 /dynamic/{模型表名}/{page_code}，拼接前先查库确认存在；禁止臆造 list/form 编码拼接地址，如 /dynamic/{表名}/list）；"
+                + "仅当目标模块查询不到 AI 动态页面时，才允许跳转系统生成的页面（page_type='list'/'form' 的 list/form 页"
+                + "或通用数据管理页 /lowCode/data/{模型表名}）；跳转地址确定后与 sys_lc_page_registry.route_path 核对，"
+                + "匹配不到真实页面须中断提示用户（详见 SKILL.md 第八阶段第三步）；\n"
+                + "【列表页增/改/查入口】列表/工作台页的「新增」「修改/编辑」「查看/详情」按钮与行链接一律跳本模块（当前页面所属模型表）"
+                + "的表单/详情类页面：优先本模块 AI 推荐/编写的数据详情页（page_type='dynamic' 且名称含“详情”等详情/表单类页面，"
+                + "禁止跳本模块管理列表页（如 kcglgl_6926_0）造成列表跳列表），无则跳本模块系统生成表单页（page_type='form'、"
+                + "page_code='form'，路由 /dynamic/{模型表名}/form），以 id/mode 区分新增/编辑/查看；跨模块跳转（消息跳业务表单等）"
+                + "在目标模块内按同样顺序查找（详见 SKILL.md 第八阶段第三步专项规则）；\n"
+                + "14. 【静态内容零残留·硬性规则】「静态转动态」改造完成、输出最终 Vue 源码前，必须逐段通读改造后的 <template> 与 <script> 全量复查"
+                + "（方法见 SKILL.md 第九阶段第五步）：页面所有业务数据展示区域——表格/卡片/树形列表、统计数字与汇总卡、下拉与级联选项、"
+                + "图表数据、tab/步骤条/公告/待办等非表格数据区、详情弹窗/抽屉与描述列表中的字段值——一律来自数据服务/通用接口动态获取，"
+                + "禁止任何写死业务数据残留（Mock 数组、静态常量数组、v-for 遍历脚本常量、模板插值与静态文本中写死的人名/单位/日期/数量/状态等）；"
+                + "发现残留立即补做动态化并复查，直至零残留；仅页面标题、按钮文字、表头、表单 label、提示文案等 UI 固定文案允许保留静态；";
     }
 
     private String buildUserPrompt(SysLcPageSource page, String taskFilePath, String dbName,
@@ -1144,6 +1161,18 @@ public class OpenClawSkillService {
         sb.append("请开始执行：\n");
         sb.append("1) 读取 SKILL.md 与任务文件，确认页面信息与元数据；\n");
         sb.append("2) 按 SKILL.md 流程完成静态转动态（静态数据点分析 → 数据服务设计 → SQL 编写与校验 → 前端改造）；\n");
+        sb.append("   【链接地址】页面内所有跳转链接必须指向真实存在的页面，优先跳转目标模块下 AI 推荐/编写的动态页面")
+                .append("（sys_lc_page_source.page_type='dynamic' 且 page_code 非 list/form 的真实编码，路由 /dynamic/{模型表名}/{page_code}，")
+                .append("先查库确认；禁止臆造 /dynamic/{表名}/list 等 list/form 编码），查不到 AI 页面时才允许跳系统生成页面")
+                .append("（list/form 页或 /lowCode/data/{模型表名}），详见 SKILL.md 第八阶段第三步；\n")
+                .append("   【列表页增/改/查入口】「新增」「修改/编辑」「查看/详情」按钮与行链接一律跳本模块（当前页面所属模型表）的表单/详情类页面：")
+                .append("优先本模块 AI 数据详情页（page_type='dynamic' 且名称含“详情”，禁止跳本模块管理列表页），")
+                .append("无则跳本模块系统生成表单页（page_type='form'、page_code='form'，路由 /dynamic/{模型表名}/form），以 id/mode 区分操作；\n");
+        sb.append("   【静态内容零残留】完成前端改造、输出最终源码前，逐段通读改造后 <template> 与 <script> 全量复查：")
+                .append("所有业务数据展示区域（表格/卡片/树形、统计数字、下拉选项、图表数据、tab/步骤条/公告/待办、详情弹窗/描述列表字段值等）")
+                .append("一律来自数据服务/通用接口动态获取，禁止 Mock 数组、静态常量、v-for 遍历脚本常量、写死业务值等静态残留，")
+                .append("发现残留立即按 SKILL.md 第六阶段补做替换并复查，直至零残留；仅页面标题/按钮/表头/label/提示文案等 UI 固定文案允许保留静态")
+                .append("（判定标准与复查方法详见 SKILL.md 9.0 与第九阶段第五步）；\n");
         sb.append("3) 【数据服务归属】所有生成的数据服务必须绑定当前页面：sys_lc_data_service 落库脚本的 page_id")
                 .append(" 必须使用上方页面 ID（").append(page.getId()).append("），修改清单 services 每项的 pageId 也必须是该值，")
                 .append("不得使用占位符或绑定其他页面；\n");
