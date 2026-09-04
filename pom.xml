@@ -14,6 +14,8 @@
 
     <properties>
         <huidiandian.version>1.0.0</huidiandian.version>
+        <!-- 报送子系统（bxjg-report 独立仓库）版本，与平台分开演进 -->
+        <bxjg-report.version>1.0.0</bxjg-report.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <java.version>17</java.version>
@@ -233,11 +235,11 @@
                 <version>${huidiandian.version}</version>
             </dependency>
 
-            <!-- 保险机构报送报表模块-->
+            <!-- 报送子系统模块（独立仓库 bxjg-report，从 nexus 拉取，版本用 bxjg-report.version 管理）-->
             <dependency>
                 <groupId>com.huidiandian</groupId>
                 <artifactId>huidiandian-bxjg-report</artifactId>
-                <version>${huidiandian.version}</version>
+                <version>${bxjg-report.version}</version>
             </dependency>
 
             <!--积木报表-->
