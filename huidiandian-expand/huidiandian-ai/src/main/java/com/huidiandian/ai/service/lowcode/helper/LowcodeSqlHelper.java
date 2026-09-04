@@ -449,12 +449,15 @@ public class LowcodeSqlHelper {
 
         // 安全校验：先剥离注释和字符串字面量，再做关键字扫描，
         // 避免注释/字段值中含 delete 等词被误拦截。
-        // 允许 SELECT / WITH…SELECT（CTE 查询）与 INSERT（条件写入）；禁止 DELETE/DDL 等。
+        // 允许 SELECT / WITH…SELECT（CTE）/ INSERT（条件写入）/ UPDATE（须带 WHERE）。
         String sqlForCheck = stripCommentsAndStrings(sql);
         String firstToken = getFirstSqlToken(sqlForCheck);
         if (!isAllowedSqlStartToken(firstToken)) {
-            return "安全拦截：数据服务只允许 SELECT 查询或 INSERT 条件写入，检测到非允许操作: "
+            return "安全拦截：数据服务只允许 SELECT 查询、INSERT 条件写入或带 WHERE 的 UPDATE，检测到非允许操作: "
                     + firstToken.toUpperCase();
+        }
+        if ("update".equalsIgnoreCase(firstToken) && !hasWhereClauseOutsideQuotes(sqlForCheck)) {
+            return "安全拦截：UPDATE 必须带 WHERE 条件，禁止无条件全表更新";
         }
         // 双重防护：对净 SQL token 再做关键字黑名单扫描
         String lowerSql = sqlForCheck.toLowerCase();
@@ -959,14 +962,25 @@ public class LowcodeSqlHelper {
     }
 
     /**
-     * 数据服务允许的语句首词：SELECT / WITH（CTE 查询）/ INSERT（条件写入）。
+     * 数据服务允许的语句首词：SELECT / WITH（CTE 查询）/ INSERT（条件写入）/ UPDATE（须另校验 WHERE）。
      */
     static boolean isAllowedSqlStartToken(String firstToken) {
         if (firstToken == null || firstToken.isEmpty()) {
             return false;
         }
         String lower = firstToken.toLowerCase();
-        return "select".equals(lower) || "with".equals(lower) || "insert".equals(lower);
+        return "select".equals(lower) || "with".equals(lower)
+                || "insert".equals(lower) || "update".equals(lower);
+    }
+
+    /**
+     * 在已剥离字符串/注释的 SQL 上判断是否存在 WHERE 子句（词边界）。
+     */
+    static boolean hasWhereClauseOutsideQuotes(String sqlForCheck) {
+        if (sqlForCheck == null || sqlForCheck.isEmpty()) {
+            return false;
+        }
+        return Pattern.compile("(?is)\\bwhere\\b").matcher(sqlForCheck).find();
     }
 
     private String validatePortalStageCountColumns(String sql) {
@@ -2238,7 +2252,7 @@ public class LowcodeSqlHelper {
 
     /**
      * Extract the first letter-only token from the stripped SQL.
-     * Used to confirm the statement starts with SELECT、WITH 或 INSERT.
+     * Used to confirm the statement starts with SELECT、WITH、INSERT 或 UPDATE.
      */
     private String getFirstSqlToken(String cleanSql) {
         if (cleanSql == null) {

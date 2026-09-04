@@ -14,6 +14,7 @@ description: 用于「在线一键编写原生 Vue 页面」。触发词：@vue-
 - **禁止**生成 `lowCodeComponents/<page_code>_components_plan.md`
 - **禁止**新建页「样式优化重写」（原约束 11）
 - **禁止**在 SQL 中写 `UPDATE ... vue_source`；只写 `.vue`，由 Java 后处理入库
+- **按行拆分（CRITICAL）**：禁止写 `text.split(/\r?\n/)` / `/\n/`（管道二次转义会把 `\r`/`\n` 解成真实换行，Vite 报 `Unterminated regular expression`）。改用 `text.split(/\u000d?\u000a/)` 或先 `replace(/\u000d/g,'')` 再 `split(/\u000a/)`
 - G4：有 `custom_sql` 时，落盘后必须在目标库 `EXPLAIN`/`LIMIT 0` 干跑（`:参数` 换占位；不看行数据；禁止执行整段落库 INSERT）；失败改 SQL 再测
 - **分类树 JOIN（CRITICAL）**：`LEFT JOIN sys_category_tree` 的 ON **必须**同时匹配联接键与 `category_type`（格式 `表名_字段名`，如 `lc_tzgg_urgency`）。例：`ON cat.id = t.urgency AND cat.category_type = 'lc_tzgg_urgency'`。缺 `category_type` 会跨分类串数据；平台落库校验失败时会回灌本错误，须改 SQL 后再干跑
 - **查询范围（CRITICAL，覆盖所有列表/明细查询）**：任何查询类 SQL **禁止**只有 `del_flag='0'` 的无限定全表；必须按需求「查询范围」落成 `WHERE` 条件 + `req_params_json` 入参。三种情形：①**个人数据**（笔记、记录、分配、进度）→ 必带当前用户（`/getInfo` 取 userId）；②**单业务主体数据**（某课程的讨论/章节）→ 必带主体 ID（路由参数）；③**主模块详情页子模块列表**（章节、成员等）→ **必须**经 `sys_lc_data_relation` 按当前主模块数据 ID 关联过滤后再 JOIN 子表（先从元数据确认相关字段在哪张表、`field_name`、目标表）。仅字典/公告等需求明写「无（全量）」的才可不带过滤维。追问「XX列表数据不对/加载失败」时优先修该 SQL，禁止无关全面分析。标准写法见 [SKILL-reference.md](SKILL-reference.md) 数据服务 SQL 五步法第四步与「查询范围与业务规则模板」

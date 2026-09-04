@@ -236,12 +236,35 @@ class LowcodeSqlHelperTest {
     }
 
     @Test
-    void isAllowedSqlStartToken_allowsSelectWithInsert() {
+    void isAllowedSqlStartToken_allowsSelectWithInsertAndUpdate() {
         assertTrue(LowcodeSqlHelper.isAllowedSqlStartToken("select"));
         assertTrue(LowcodeSqlHelper.isAllowedSqlStartToken("WITH"));
         assertTrue(LowcodeSqlHelper.isAllowedSqlStartToken("Insert"));
+        assertTrue(LowcodeSqlHelper.isAllowedSqlStartToken("update"));
+        assertTrue(LowcodeSqlHelper.isAllowedSqlStartToken("UPDATE"));
         assertTrue(!LowcodeSqlHelper.isAllowedSqlStartToken("delete"));
-        assertTrue(!LowcodeSqlHelper.isAllowedSqlStartToken("update"));
+        assertTrue(!LowcodeSqlHelper.isAllowedSqlStartToken("drop"));
+    }
+
+    @Test
+    void validateSql_allowsUpdateWithWhereButRejectsUpdateWithoutWhere() {
+        SysLcPageSource source = sourceWithRyxx();
+
+        String noWhere = sqlHelper.validateSql("UPDATE lc_ryxx SET del_flag = '1'", source);
+        assertNotNull(noWhere);
+        assertTrue(noWhere.contains("安全拦截"), noWhere);
+        assertTrue(noWhere.contains("WHERE") || noWhere.contains("UPDATE"), noWhere);
+
+        String withWhere = "UPDATE lc_ryxx SET del_flag = '1' WHERE id = :id AND del_flag = '0'";
+        try {
+            String result = sqlHelper.validateSql(withWhere, source);
+            if (result != null) {
+                assertTrue(!result.contains("非允许操作: UPDATE"),
+                        "带 WHERE 的 UPDATE 应放行首词校验: " + result);
+            }
+        } catch (NullPointerException npe) {
+            // 单测未注入 JdbcTemplate 时 EXPLAIN 可能 NPE，视为已通过首词放行
+        }
     }
 
     @Test

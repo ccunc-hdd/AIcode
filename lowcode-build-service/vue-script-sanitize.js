@@ -1,4 +1,24 @@
 /**
+ * 修复被二次转义打穿的换行正则字面量。
+ * <p>
+ * Agent/管道偶发把 {@code /\r?\n/} 中的 {@code \r}/{@code \n} 解成真实 CR/LF，
+ * 源码变成跨行 {@code /␤?␤/}，Vite 报 {@code Unterminated regular expression}。
+ * 改写为 Unicode 转义，语义等价且不易再被 {@code \r}/{@code \n} 打穿。
+ */
+function repairBrokenNewlineRegexLiterals(script) {
+  if (!script || typeof script !== 'string') {
+    return script;
+  }
+  return script
+    // /\r?\n/ → 真实 CR + '?' + LF
+    .replace(/\/\r\?\n\//g, '/\\u000d?\\u000a/')
+    // /\r\n/
+    .replace(/\/\r\n\//g, '/\\u000d\\u000a/')
+    // /\n/（单独 LF 夹在两斜杠之间，几乎必为损坏）
+    .replace(/\/\n\//g, '/\\u000a/');
+}
+
+/**
  * 修复 script 中单/双引号跨行字符串（换行 → \n），避免 Vite Unterminated string constant。
  * 模板字符串 ` 保持不变。
  */
@@ -85,7 +105,9 @@ function repairVueSourceMultilineStringLiterals(vueSource) {
   let result = vueSource;
   for (let i = blocks.length - 1; i >= 0; i--) {
     const block = blocks[i];
-    const repairedInner = repairMultilineStringLiterals(block.inner);
+    const repairedInner = repairBrokenNewlineRegexLiterals(
+      repairMultilineStringLiterals(block.inner)
+    );
     if (repairedInner === block.inner) {
       continue;
     }
@@ -100,6 +122,7 @@ function repairVueSourceMultilineStringLiterals(vueSource) {
 }
 
 module.exports = {
+  repairBrokenNewlineRegexLiterals,
   repairMultilineStringLiterals,
   repairVueSourceMultilineStringLiterals,
 };

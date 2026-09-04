@@ -328,11 +328,25 @@ public final class LowcodeVueTextUtil {
         if (StringUtils.isEmpty(script)) {
             return vueSource;
         }
-        String repaired = repairMultilineStringLiterals(script);
+        String repaired = repairBrokenNewlineRegexLiterals(repairMultilineStringLiterals(script));
         if (repaired.equals(script)) {
             return vueSource;
         }
         return replaceVueBlockInner(vueSource, "script", repaired);
+    }
+
+    /**
+     * 修复被二次转义打穿的换行正则字面量（{@code /\r?\n/} → 真实 CR/LF 跨行）。
+     * 改写为 {@code /\u000d?\u000a/}，语义等价且不易再被 {@code \r}/{@code \n} 打穿。
+     */
+    public static String repairBrokenNewlineRegexLiterals(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String out = script.replaceAll("/\\r\\?\\n/", "/\\\\u000d?\\\\u000a/");
+        out = out.replaceAll("/\\r\\n/", "/\\\\u000d\\\\u000a/");
+        out = out.replaceAll("/\\n/", "/\\\\u000a/");
+        return out;
     }
 
     private static final Pattern TEMPLATE_TAG_PATTERN = Pattern.compile(

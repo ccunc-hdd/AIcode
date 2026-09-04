@@ -31,6 +31,7 @@
 <script setup>
 import { ref, onMounted, onActivated, onDeactivated, watch, useAttrs, shallowRef, defineExpose, nextTick } from 'vue'
 import { getPageRegistry } from '@/api/lowCode/dynamicPage'
+import { ensureLowcodeRuntimeGlobals } from '@/utils/ensureLowcodeRuntimeGlobals'
 
 const props = defineProps({
   path: {
@@ -146,6 +147,8 @@ const loadDynamicComponent = async () => {
       const baseUrl = remoteUrl.substring(0, remoteUrl.lastIndexOf('/') + 1);
       const finalRemoteUrl = remoteUrl + '?t=' + Date.now();
       const cssUrl = baseUrl + 'page.css?t=' + Date.now();
+      // get('./Page') 会 import page.js，其顶层会解构 useRouter；必须先就绪
+      await ensureLowcodeRuntimeGlobals()
       const remoteModule = await import(/* @vite-ignore */ finalRemoteUrl)
       if (!remoteModule || !remoteModule.get) {
         errorMsg.value = '无效的远程模块入口'

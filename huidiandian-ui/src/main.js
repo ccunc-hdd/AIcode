@@ -33,6 +33,7 @@ window.__HC_VUE_ECHARTS__ = VChart;
 import App from './App'
 import store from './store'
 import router from './router'
+import * as VueRouter from 'vue-router'
 import directive from './directive' // directive
 
 // 注册指令
@@ -222,6 +223,9 @@ window.__HC_API_URL__ = (path) => {
 window.__HC_APP__ = app
 window.__HC_VUE__ = Vue
 window.__HC_ROUTER__ = router
+// 远程 page.js 求值时解构 useRouter/useRoute；必须同步挂载。
+// 不可放入 requestIdleCallback：CLI 一键编写后立刻预览会抢跑，出现 TypeError: useRouter is not a function。
+window.__HC_VUE_ROUTER__ = VueRouter
 // 解包页在模块求值时解构 ElMessage/ElMessageBox；必须同步挂载，不可放到 idle 延迟
 window.ElementPlus = ElementPlusAll
 window.axios = request
@@ -300,9 +304,7 @@ window.VChart = VChart
 // 仅低代码运行时需要的重依赖改为空闲时动态 import，避免登录进首页时主线程被大包解析打满。
 const loadDeferredGlobals = async () => {
   try {
-    const VueRouter = await import('vue-router')
-    window.__HC_VUE_ROUTER__ = VueRouter
-
+    // vue-router 已在上方同步挂到 window.__HC_VUE_ROUTER__，勿再延迟
     const echartsMod = await import('echarts')
     window.__HC_ECHART__ = echartsMod
     window.echarts = echartsMod
