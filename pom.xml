@@ -325,6 +325,19 @@
                 <enabled>true</enabled>
             </releases>
         </repository>
+
+        <!-- 公司 Nexus 私服（存放 bxjg-report 等私有构件；只读账号 maven-guest 见仓库根 maven-settings.xml，安装见 mvn-setup.ps1/.sh） -->
+        <repository>
+            <id>hdd-nexus</id>
+            <name>huidiandian nexus public</name>
+            <url>http://43.143.231.142:8081/repository/maven-public/</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+            <snapshots>
+                <enabled>true</enabled>
+            </snapshots>
+        </repository>
     </repositories>
 
     <pluginRepositories>
