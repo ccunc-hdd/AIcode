@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.sysintro.mapper.SysIntroFlowMapper">
+
+    <!-- 查询全部已发布且未删除的流程定义（按更新时间倒序） -->
+    <select id="selectPublishedFlows" resultType="com.huidiandian.sysintro.domain.vo.PublishedFlowVO">
+        SELECT flow_code    AS flowCode,
+               flow_name    AS flowName,
+               version      AS flowVersion
+        FROM flow_definition
+        WHERE del_flag = '0'
+          AND is_publish = 1
+        ORDER BY update_time DESC
+    </select>
+
+</mapper>

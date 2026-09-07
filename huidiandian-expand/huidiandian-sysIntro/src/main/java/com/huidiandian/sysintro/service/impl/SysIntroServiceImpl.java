@@ -9,11 +9,29 @@ import com.huidiandian.lowcode.service.ISysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.utils.DateUtils;
+import com.huidiandian.common.utils.PinyinUtils;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysCategoryTreeService;
+import com.huidiandian.system.service.ISysConfigService;
+import com.huidiandian.sysintro.domain.dto.FieldGroupSaveDTO;
 import com.huidiandian.sysintro.domain.dto.GenerateTestDataDTO;
+import com.huidiandian.sysintro.domain.dto.WorkflowSaveDTO;
+import com.huidiandian.sysintro.domain.vo.AutoConfigTabModuleVO;
+import com.huidiandian.sysintro.domain.vo.AutoConfigTabResultVO;
+import com.huidiandian.sysintro.domain.vo.FieldGroupSaveResultVO;
+import com.huidiandian.sysintro.domain.vo.LeftTreeCheckVO;
+import com.huidiandian.sysintro.domain.vo.LeftTreeConfigResultVO;
+import com.huidiandian.sysintro.domain.vo.ModuleFieldBriefVO;
+import com.huidiandian.sysintro.domain.vo.ModuleFieldGroupCheckVO;
 import com.huidiandian.sysintro.domain.vo.ModuleInfoVO;
+import com.huidiandian.sysintro.domain.vo.ModuleRelateCheckVO;
+import com.huidiandian.sysintro.domain.vo.ModuleRelateFieldVO;
+import com.huidiandian.sysintro.domain.vo.ModuleWorkflowCheckVO;
+import com.huidiandian.sysintro.domain.vo.WorkflowCheckResultVO;
+import com.huidiandian.sysintro.domain.vo.WorkflowSaveResultVO;
+import com.huidiandian.sysintro.mapper.SysIntroFlowMapper;
 import com.huidiandian.sysintro.service.ISysIntroService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,12 +56,52 @@ public class SysIntroServiceImpl implements ISysIntroService {
     private ISysCategoryTreeService categoryTreeService;
 
     @Autowired
+    private ISysConfigService configService;
+
+    @Autowired
     private ISysLcModelService modelService;
 
     @Autowired
     private ISysLcDataService dataService;
 
+    @Autowired
+    private SysIntroFlowMapper flowMapper;
+
     private static final String CATEGORY_TYPE_NODE = "module_type";
+
+    /** 关联到业务模块字段的组件类型 */
+    private static final String RELATE_COMPONENT_TYPE = "input-relate";
+
+    /** 选项卡显示开启标记 */
+    private static final String TAB_DISPLAY_ON = "1";
+
+    /** 业务字段类别 */
+    private static final String COLUMN_CATEGORY_BUSINESS = "business";
+
+    /** AI 测试助手步骤进度记录的系统参数 Key（存 JSON：步骤ID -> 进度百分比） */
+    private static final String STEP_PROGRESS_CONFIG_KEY = "sys.assist.stepProgress";
+
+    /** 分组说明字段（remark）组件类型 */
+    private static final String REMARK_COMPONENT_TYPE = "remark";
+
+    /** AI 自动分组的字段数量下限（字段数小于该值时跳过） */
+    private static final int GROUP_FIELD_MIN = 9;
+
+    /** 分组说明字段的物理列类型 */
+    private static final String REMARK_COLUMN_TYPE = "text";
+
+    /** 工作流启用标记（1启用 0禁用） */
+    private static final String WORKFLOW_ENABLED_ON = "1";
+
+    /** 支持左树显示的选择类组件类型（与字段设计页 TREE_DISPLAY_COMPONENTS 一致） */
+    private static final Set<String> TREE_DISPLAY_COMPONENTS =
+            Set.of("select", "radio", "cascader", "tree-select");
+
+    /** 左树字段的选项数量下限：须超过 2 个选项 */
+    private static final int TREE_OPTION_MIN = 2;
+
+    /** 远程数据源类型：选项来自分类树（字段设计页「左树显示」开关仅对 remote 字段可见） */
+    private static final String REMOTE_OPTION_TYPE = "remote";
 
     @Override
     public List<ModuleInfoVO> getModuleList() {
@@ -67,6 +125,10 @@ public class SysIntroServiceImpl implements ISysIntroService {
         // 4. 构建模块信息列表
         List<ModuleInfoVO> moduleList = new ArrayList<>();
         for (SysLcModelTable table : allTables) {
+            // 过滤内置系统分类（用户信息、部门等系统模块），与字段分组/工作流检查口径一致
+            if (Long.valueOf(343400000000000001L).equals(table.getCategoryId())) {
+                continue;
+            }
             ModuleInfoVO vo = new ModuleInfoVO();
             vo.setModuleId(table.getId());
             vo.setModuleName(table.getModuleName());
@@ -422,5 +484,608 @@ public class SysIntroServiceImpl implements ISysIntroService {
             }
         }
         return totalDeleted;
+    }
+
+    @Override
+    public List<ModuleRelateCheckVO> getRelateCheckList() {
+        Map<String, SysLcModelTable> moduleMap = loadModuleTableMap();
+        Map<Long, List<SysLcModelColumn>> columnsByTable = loadColumnsGroupByTable();
+        Map<Long, String> categoryNameMap = loadCategoryNameMap();
+
+        List<ModuleRelateCheckVO> result = new ArrayList<>();
+        for (RelateCheckInfo info : scanRelateInfo(moduleMap, columnsByTable, categoryNameMap)) {
+            result.add(buildRelateCheckVO(info, moduleMap));
+        }
+        // 按模块排序号排序
+        result.sort(Comparator.comparing(ModuleRelateCheckVO::getOrderNum,
+                Comparator.nullsLast(Integer::compareTo)));
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public AutoConfigTabResultVO autoConfigRelateTab() {
+        Map<String, SysLcModelTable> moduleMap = loadModuleTableMap();
+        Map<Long, List<SysLcModelColumn>> columnsByTable = loadColumnsGroupByTable();
+        Map<Long, String> categoryNameMap = loadCategoryNameMap();
+
+        AutoConfigTabResultVO result = new AutoConfigTabResultVO();
+        List<SysLcModelColumn> toUpdateColumns = new ArrayList<>();
+        for (RelateCheckInfo info : scanRelateInfo(moduleMap, columnsByTable, categoryNameMap)) {
+            // 仅处理满足自动配置条件的模块：相关字段>=2 且全部未设置选项卡显示
+            if (!info.needAutoConfig()) {
+                continue;
+            }
+            AutoConfigTabModuleVO moduleResult = new AutoConfigTabModuleVO();
+            moduleResult.setModuleId(info.table.getId());
+            moduleResult.setModuleName(info.table.getModuleName());
+            moduleResult.setFieldCount(info.relateColumns.size());
+            result.getModules().add(moduleResult);
+            // 将该模块的全部相关字段设置为选项卡显示
+            for (SysLcModelColumn column : info.relateColumns) {
+                column.setTabDisplay(TAB_DISPLAY_ON);
+                toUpdateColumns.add(column);
+            }
+        }
+        if (!toUpdateColumns.isEmpty()) {
+            modelService.batchSaveModelColumn(toUpdateColumns);
+        }
+        result.setModuleCount(result.getModules().size());
+        result.setFieldCount(toUpdateColumns.size());
+        return result;
+    }
+
+    @Override
+    public List<LeftTreeCheckVO> getLeftTreeCheckList() {
+        List<LeftTreeCheckVO> result = scanLeftTreeCandidates();
+        // 按模块排序号排序
+        result.sort(Comparator.comparing(LeftTreeCheckVO::getOrderNum,
+                Comparator.nullsLast(Integer::compareTo)));
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LeftTreeConfigResultVO configLeftTree(List<Long> columnIds) {
+        if (columnIds == null || columnIds.isEmpty()) {
+            throw new IllegalArgumentException("请至少选择一个模块");
+        }
+        Set<Long> selectedIds = new HashSet<>(columnIds);
+        // 与当前扫描结果取交集：仅配置「仍在弹窗清单中且当前仍满足左树配置条件」的模块
+        List<LeftTreeCheckVO> configured = scanLeftTreeCandidates().stream()
+                .filter(vo -> selectedIds.contains(vo.getColumnId()))
+                .toList();
+        for (LeftTreeCheckVO vo : configured) {
+            // 仅更新 id/isTree，复用模型服务的「同模块仅一个左树字段」约束
+            SysLcModelColumn update = new SysLcModelColumn();
+            update.setId(vo.getColumnId());
+            update.setTableId(vo.getModuleId());
+            update.setIsTree(1);
+            modelService.updateModelColumn(update);
+            log.info("模块 [{}] 的字段 [{}] 已设置为左树显示", vo.getModuleName(), vo.getColumnComment());
+        }
+        LeftTreeConfigResultVO result = new LeftTreeConfigResultVO();
+        result.setModuleCount(configured.size());
+        result.setItems(configured);
+        return result;
+    }
+
+    @Override
+    public Map<String, Integer> getStepProgress() {
+        Map<String, Integer> progress = new HashMap<>();
+        String value = configService.selectConfigByKey(STEP_PROGRESS_CONFIG_KEY);
+        if (StringUtils.isNotEmpty(value)) {
+            JSONObject json = JSON.parseObject(value);
+            if (json != null) {
+                json.forEach((key, val) -> {
+                    if (val != null) {
+                        progress.put(key, Integer.valueOf(val.toString()));
+                    }
+                });
+            }
+        }
+        return progress;
+    }
+
+    @Override
+    public void markStepFinished(int stepId) {
+        Map<String, Integer> progress = getStepProgress();
+        progress.put(String.valueOf(stepId), 100);
+        configService.updateConfigValueByKey(STEP_PROGRESS_CONFIG_KEY, JSON.toJSONString(progress));
+    }
+
+    @Override
+    public WorkflowCheckResultVO getModuleWorkflowCheckList() {
+        // 1. 模块清单（与字段分组检查口径一致：过滤内置系统分类）
+        List<ModuleWorkflowCheckVO> modules = new ArrayList<>();
+        Map<String, SysLcModelTable> moduleMap = loadModuleTableMap();
+        Map<Long, String> categoryNameMap = loadCategoryNameMap();
+        for (SysLcModelTable table : moduleMap.values()) {
+            if (Long.valueOf(343400000000000001L).equals(table.getCategoryId())) {
+                continue;
+            }
+            ModuleWorkflowCheckVO vo = new ModuleWorkflowCheckVO();
+            vo.setModuleId(table.getId());
+            vo.setModuleName(table.getModuleName());
+            vo.setTableName(table.getTableName());
+            vo.setModuleComment(table.getTableComment());
+            vo.setSubsystemName(categoryNameMap.getOrDefault(table.getCategoryId(), "未分类"));
+            vo.setOrderNum(table.getOrderNum());
+            vo.setFlowCode(table.getFlowCode());
+            vo.setIsWorkflowEnabled(table.getIsWorkflowEnabled());
+            modules.add(vo);
+        }
+        modules.sort(Comparator.comparing(ModuleWorkflowCheckVO::getOrderNum,
+                Comparator.nullsLast(Integer::compareTo)));
+
+        // 2. 已发布的工作流定义列表
+        WorkflowCheckResultVO result = new WorkflowCheckResultVO();
+        result.setModules(modules);
+        result.setFlows(flowMapper.selectPublishedFlows());
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public WorkflowSaveResultVO saveModuleWorkflow(WorkflowSaveDTO dto) {
+        if (dto == null || dto.getItems() == null || dto.getItems().isEmpty()) {
+            throw new IllegalArgumentException("工作流配置列表不能为空");
+        }
+        int enabledCount = 0;
+        for (WorkflowSaveDTO.WorkflowItem item : dto.getItems()) {
+            if (item.getModuleId() == null) {
+                throw new IllegalArgumentException("模块ID不能为空");
+            }
+            if (WORKFLOW_ENABLED_ON.equals(item.getEnabled())
+                    && StringUtils.isEmpty(item.getFlowCode())) {
+                throw new IllegalArgumentException("模块ID【" + item.getModuleId()
+                        + "】启用工作流时必须绑定流程编码");
+            }
+            SysLcModelTable update = new SysLcModelTable();
+            update.setId(item.getModuleId());
+            update.setFlowCode(item.getFlowCode());
+            update.setIsWorkflowEnabled(item.getEnabled());
+            modelService.updateModelTable(update);
+            if (WORKFLOW_ENABLED_ON.equals(item.getEnabled())) {
+                enabledCount++;
+            }
+        }
+        WorkflowSaveResultVO result = new WorkflowSaveResultVO();
+        result.setModuleCount(dto.getItems().size());
+        result.setEnabledCount(enabledCount);
+        return result;
+    }
+
+    @Override
+    public List<ModuleFieldGroupCheckVO> getFieldGroupCheckList() {
+        Map<String, SysLcModelTable> moduleMap = loadModuleTableMap();
+        Map<Long, List<SysLcModelColumn>> columnsByTable = loadColumnsGroupByTable();
+        Map<Long, String> categoryNameMap = loadCategoryNameMap();
+
+        List<ModuleFieldGroupCheckVO> result = new ArrayList<>();
+        for (SysLcModelTable table : moduleMap.values()) {
+            // 与模块列表保持一致：过滤内置系统分类
+            if (Long.valueOf(343400000000000001L).equals(table.getCategoryId())) {
+                continue;
+            }
+            List<SysLcModelColumn> columns = columnsByTable.getOrDefault(table.getId(), Collections.emptyList())
+                    .stream()
+                    .filter(c -> COLUMN_CATEGORY_BUSINESS.equals(c.getColumnCategory()))
+                    // 按表单渲染顺序排列（与 pc-form.js 一致：sort_order 升序）
+                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder,
+                            Comparator.nullsLast(Integer::compareTo)))
+                    .toList();
+
+            ModuleFieldGroupCheckVO vo = new ModuleFieldGroupCheckVO();
+            vo.setModuleId(table.getId());
+            vo.setModuleName(table.getModuleName());
+            vo.setTableName(table.getTableName());
+            vo.setSubsystemName(categoryNameMap.getOrDefault(table.getCategoryId(), "未分类"));
+            vo.setOrderNum(table.getOrderNum());
+
+            // 分组说明字段（remark）计入分组数量；其余业务字段计入字段数量并提供简要信息
+            List<ModuleFieldBriefVO> fields = new ArrayList<>();
+            List<String> groupNames = new ArrayList<>();
+            for (SysLcModelColumn column : columns) {
+                if (REMARK_COMPONENT_TYPE.equals(column.getComponentType())) {
+                    groupNames.add(StringUtils.isNotEmpty(column.getColumnComment())
+                            ? column.getColumnComment() : column.getColumnName());
+                    continue;
+                }
+                ModuleFieldBriefVO brief = new ModuleFieldBriefVO();
+                brief.setColumnName(column.getColumnName());
+                brief.setColumnComment(StringUtils.isNotEmpty(column.getColumnComment())
+                        ? column.getColumnComment() : column.getColumnName());
+                brief.setComponentType(column.getComponentType());
+                fields.add(brief);
+            }
+            vo.setFieldCount(fields.size());
+            vo.setGroupCount(groupNames.size());
+            vo.setGroupNames(groupNames);
+            vo.setFields(fields);
+            // 满足 AI 自动分组条件：字段数 >= 9 且尚未配置任何分组
+            vo.setAutoGroup(fields.size() >= GROUP_FIELD_MIN && groupNames.isEmpty());
+            result.add(vo);
+        }
+        // 按模块排序号排序
+        result.sort(Comparator.comparing(ModuleFieldGroupCheckVO::getOrderNum,
+                Comparator.nullsLast(Integer::compareTo)));
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public FieldGroupSaveResultVO saveFieldGroup(FieldGroupSaveDTO dto) {
+        if (dto == null || dto.getModuleId() == null) {
+            throw new IllegalArgumentException("模块ID不能为空");
+        }
+        List<FieldGroupSaveDTO.FieldGroupItem> groups = dto.getGroups();
+        if (groups == null || groups.isEmpty()) {
+            throw new IllegalArgumentException("分组列表不能为空");
+        }
+
+        // 1. 获取模块信息与全部字段
+        SysLcModelTable table = modelService.getModelTableById(dto.getModuleId());
+        if (table == null) {
+            throw new IllegalArgumentException("模块不存在");
+        }
+        List<SysLcModelColumn> columns = modelService.selectModelColumnList(dto.getModuleId());
+        if (columns == null || columns.isEmpty()) {
+            throw new IllegalArgumentException("模块没有配置字段");
+        }
+
+        // 2. 防御：已存在分组说明字段（remark）时不允许重复分组
+        boolean hasRemark = columns.stream()
+                .anyMatch(c -> REMARK_COMPONENT_TYPE.equals(c.getComponentType()));
+        if (hasRemark) {
+            throw new IllegalArgumentException("模块【" + table.getModuleName()
+                    + "】已存在分组说明字段，请先清理后再执行");
+        }
+
+        // 3. 校验分组内容：组名非空且不重复、字段必须属于本模块业务字段且不重复
+        Map<String, SysLcModelColumn> columnMap = new HashMap<>();
+        Set<String> allColumnNames = new HashSet<>();
+        for (SysLcModelColumn column : columns) {
+            if (COLUMN_CATEGORY_BUSINESS.equals(column.getColumnCategory())
+                    && StringUtils.isNotEmpty(column.getColumnName())) {
+                columnMap.put(column.getColumnName(), column);
+                allColumnNames.add(column.getColumnName());
+            }
+        }
+        Set<String> usedGroupNames = new HashSet<>();
+        Set<String> usedColumns = new HashSet<>();
+        for (FieldGroupSaveDTO.FieldGroupItem group : groups) {
+            String name = group.getName() == null ? "" : group.getName().trim();
+            if (name.isEmpty()) {
+                throw new IllegalArgumentException("分组名称不能为空");
+            }
+            if (!usedGroupNames.add(name)) {
+                throw new IllegalArgumentException("分组名称重复：" + name);
+            }
+            if (group.getColumns() == null || group.getColumns().isEmpty()) {
+                throw new IllegalArgumentException("分组【" + name + "】没有选择字段");
+            }
+            for (String columnName : group.getColumns()) {
+                if (!columnMap.containsKey(columnName)) {
+                    throw new IllegalArgumentException("分组【" + name + "】包含不属于本模块的字段：" + columnName);
+                }
+                if (!usedColumns.add(columnName)) {
+                    throw new IllegalArgumentException("分组【" + name + "】字段重复：" + columnName);
+                }
+            }
+        }
+
+        // 4. 为每个分组插入 remark 说明字段（全宽分组标题行，与 pc-form.js 分组渲染一致）
+        List<SysLcModelColumn> insertedRemarks = new ArrayList<>();
+        for (FieldGroupSaveDTO.FieldGroupItem group : groups) {
+            String name = group.getName().trim();
+            String remarkColumnName = generateRemarkColumnName(name, allColumnNames);
+            allColumnNames.add(remarkColumnName);
+
+            SysLcModelColumn remark = new SysLcModelColumn();
+            remark.setTableId(table.getId());
+            remark.setColumnName(remarkColumnName);
+            remark.setColumnComment(name);
+            remark.setColumnType(REMARK_COLUMN_TYPE);
+            remark.setComponentType(REMARK_COMPONENT_TYPE);
+            remark.setColumnCategory(COLUMN_CATEGORY_BUSINESS);
+            // 说明字段不参与增删改查/查询/列表/导入导出
+            remark.setIsRequired(0);
+            remark.setIsQuery(0);
+            remark.setIsList(0);
+            remark.setIsInsert(0);
+            remark.setIsEdit(0);
+            remark.setIsDetail(0);
+            remark.setIsExport(0);
+            remark.setIsImport(0);
+            remark.setIsUnique(0);
+            remark.setSpan(24);
+            remark.setTabDisplay("0");
+            modelService.insertModelColumn(remark);
+            insertedRemarks.add(remark);
+        }
+
+        // 5. 重新查询全部字段，按「组标题行 + 组内字段（原顺序）」重排，剩余字段追加末尾
+        List<SysLcModelColumn> allColumns = modelService.selectModelColumnList(table.getId());
+        Map<String, SysLcModelColumn> columnByName = new HashMap<>();
+        for (SysLcModelColumn column : allColumns) {
+            columnByName.put(column.getColumnName(), column);
+        }
+        List<SysLcModelColumn> reordered = new ArrayList<>();
+        Set<String> placed = new HashSet<>();
+        for (int i = 0; i < groups.size(); i++) {
+            FieldGroupSaveDTO.FieldGroupItem group = groups.get(i);
+            // 分组标题行
+            reordered.add(insertedRemarks.get(i));
+            // 组内字段按原相对顺序放入
+            for (SysLcModelColumn member : group.getColumns().stream()
+                    .map(columnByName::get)
+                    .filter(Objects::nonNull)
+                    .toList()) {
+                if (placed.add(member.getColumnName())) {
+                    reordered.add(member);
+                }
+            }
+        }
+        // 未被任何分组收录的字段按原顺序追加到末尾
+        for (SysLcModelColumn column : allColumns) {
+            if (!REMARK_COMPONENT_TYPE.equals(column.getComponentType())
+                    && placed.add(column.getColumnName())) {
+                reordered.add(column);
+            }
+        }
+
+        // 6. 全量重排 sortOrder（自 1 递增）
+        for (int i = 0; i < reordered.size(); i++) {
+            reordered.get(i).setSortOrder(i + 1);
+        }
+        modelService.updateModelColumnSort(reordered);
+
+        FieldGroupSaveResultVO result = new FieldGroupSaveResultVO();
+        result.setModuleName(table.getModuleName());
+        result.setGroupCount(groups.size());
+        result.setFieldCount(usedColumns.size());
+        return result;
+    }
+
+    /**
+     * 生成分组说明字段的物理字段名：组名拼音首字母，同模块已存在时追加序号（_2、_3...）
+     */
+    private String generateRemarkColumnName(String groupName, Set<String> existingNames) {
+        String cleaned = groupName.replaceAll("[\\s\\p{C}]", "");
+        String base = StringUtils.isNotEmpty(cleaned) ? PinyinUtils.getStrFirstSpell(cleaned) : "";
+        if (StringUtils.isEmpty(base) || !Character.isLetter(base.charAt(0))) {
+            base = "remark";
+        }
+        String candidate = base;
+        int index = 2;
+        while (existingNames.contains(candidate)) {
+            candidate = base + "_" + index++;
+        }
+        return candidate;
+    }
+
+    /** 加载全部模型表并按物理表名建立映射 */
+    private Map<String, SysLcModelTable> loadModuleTableMap() {
+        List<SysLcModelTable> allTables = modelService.selectModelTableListWithParam(new SysLcModelTable());
+        Map<String, SysLcModelTable> tableMap = new HashMap<>();
+        for (SysLcModelTable table : allTables) {
+            if (StringUtils.isNotEmpty(table.getTableName())) {
+                tableMap.put(table.getTableName(), table);
+            }
+        }
+        return tableMap;
+    }
+
+    /** 加载全部模型字段配置并按模块ID分组 */
+    private Map<Long, List<SysLcModelColumn>> loadColumnsGroupByTable() {
+        List<SysLcModelColumn> allColumns = modelService.selectModelColumnListWithParam(new SysLcModelColumn());
+        Map<Long, List<SysLcModelColumn>> grouped = new HashMap<>();
+        for (SysLcModelColumn column : allColumns) {
+            if (column.getTableId() != null) {
+                grouped.computeIfAbsent(column.getTableId(), key -> new ArrayList<>()).add(column);
+            }
+        }
+        return grouped;
+    }
+
+    /** 加载模块类型分类名称映射（与模块列表口径一致，过滤内置系统分类） */
+    private Map<Long, String> loadCategoryNameMap() {
+        SysCategoryTree categoryQuery = new SysCategoryTree();
+        categoryQuery.setCategoryType(CATEGORY_TYPE_NODE);
+        return categoryTreeService.selectSysCategoryTreeList(categoryQuery)
+                .stream()
+                .filter(c -> !Long.valueOf(343400000000000001L).equals(c.getId()))
+                .collect(Collectors.toMap(SysCategoryTree::getId, SysCategoryTree::getNodeName, (v1, v2) -> v1));
+    }
+
+    /**
+     * 扫描业务模块：为每个未设置左树显示字段的模块，挑选第一个满足以下条件的字段：
+     * 数据源为远程分类树（optionType=remote，与字段设计页「左树显示」开关可见条件一致）、
+     * 分类树选项数量超过两个的选择类业务字段
+     */
+    private List<LeftTreeCheckVO> scanLeftTreeCandidates() {
+        Map<String, SysLcModelTable> moduleMap = loadModuleTableMap();
+        Map<Long, List<SysLcModelColumn>> columnsByTable = loadColumnsGroupByTable();
+        Map<Long, String> categoryNameMap = loadCategoryNameMap();
+        Map<String, Integer> treeNodeCountMap = loadCategoryTreeNodeCountMap();
+
+        List<LeftTreeCheckVO> result = new ArrayList<>();
+        for (SysLcModelTable table : moduleMap.values()) {
+            // 与模块列表口径一致：过滤内置系统分类
+            if (Long.valueOf(343400000000000001L).equals(table.getCategoryId())) {
+                continue;
+            }
+            List<SysLcModelColumn> columns = columnsByTable.getOrDefault(table.getId(), Collections.emptyList());
+            // 模块已设置左树显示字段时跳过
+            if (columns.stream().anyMatch(c -> Integer.valueOf(1).equals(c.getIsTree()))) {
+                continue;
+            }
+            // 按表单渲染顺序（sort_order 升序）筛选选择类业务字段；仅限远程分类树数据源（同字段设计页）
+            List<SysLcModelColumn> candidates = columns.stream()
+                    .filter(c -> COLUMN_CATEGORY_BUSINESS.equals(c.getColumnCategory()))
+                    .filter(c -> TREE_DISPLAY_COMPONENTS.contains(c.getComponentType()))
+                    .filter(c -> REMOTE_OPTION_TYPE.equals(c.getOptionType()))
+                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder,
+                            Comparator.nullsLast(Integer::compareTo)))
+                    .toList();
+            for (SysLcModelColumn column : candidates) {
+                int optionCount = countCategoryTreeOptions(table.getTableName(), column.getColumnName(), treeNodeCountMap);
+                if (optionCount <= TREE_OPTION_MIN) {
+                    continue;
+                }
+                LeftTreeCheckVO vo = new LeftTreeCheckVO();
+                vo.setModuleId(table.getId());
+                vo.setModuleName(table.getModuleName());
+                vo.setTableName(table.getTableName());
+                vo.setSubsystemName(categoryNameMap.getOrDefault(table.getCategoryId(), "未分类"));
+                vo.setOrderNum(table.getOrderNum());
+                vo.setColumnId(column.getId());
+                vo.setColumnName(column.getColumnName());
+                vo.setColumnComment(StringUtils.isNotEmpty(column.getColumnComment())
+                        ? column.getColumnComment() : column.getColumnName());
+                vo.setComponentType(column.getComponentType());
+                vo.setOptionCount(optionCount);
+                result.add(vo);
+                break;
+            }
+        }
+        return result;
+    }
+
+    /** 统计分类树选项数量：选项来自 categoryType=表名_字段名的分类树，每棵含 1 个根节点，其余为选项；无树视为 0 */
+    private int countCategoryTreeOptions(String tableName, String columnName,
+            Map<String, Integer> treeNodeCountMap) {
+        String categoryType = tableName + "_" + columnName;
+        int treeCount = treeNodeCountMap.getOrDefault(categoryType, 0);
+        return treeCount > 0 ? treeCount - 1 : 0;
+    }
+
+    /** 加载全部字段分类树的节点数（按 categoryType 统计，一次查询供扫描复用） */
+    private Map<String, Integer> loadCategoryTreeNodeCountMap() {
+        Map<String, Integer> nodeCountMap = new HashMap<>();
+        List<SysCategoryTree> allNodes = categoryTreeService.selectSysCategoryTreeList(new SysCategoryTree());
+        if (allNodes == null) {
+            return nodeCountMap;
+        }
+        for (SysCategoryTree node : allNodes) {
+            if (StringUtils.isNotEmpty(node.getCategoryType())) {
+                nodeCountMap.merge(node.getCategoryType(), 1, Integer::sum);
+            }
+        }
+        return nodeCountMap;
+    }
+
+    /** 扫描全部业务模块的字段，统计关联字段与页签字段 */
+    private List<RelateCheckInfo> scanRelateInfo(Map<String, SysLcModelTable> moduleMap,
+            Map<Long, List<SysLcModelColumn>> columnsByTable, Map<Long, String> categoryNameMap) {
+        List<RelateCheckInfo> infoList = new ArrayList<>();
+        for (SysLcModelTable table : moduleMap.values()) {
+            // 与模块列表保持一致：过滤内置系统分类
+            if (Long.valueOf(343400000000000001L).equals(table.getCategoryId())) {
+                continue;
+            }
+            RelateCheckInfo info = new RelateCheckInfo(table,
+                    categoryNameMap.getOrDefault(table.getCategoryId(), "未分类"));
+            List<SysLcModelColumn> columns = columnsByTable.getOrDefault(table.getId(), Collections.emptyList());
+            for (SysLcModelColumn column : columns) {
+                if (!COLUMN_CATEGORY_BUSINESS.equals(column.getColumnCategory())) {
+                    continue;
+                }
+                // 关联到业务模块的字段：input-relate 且关联目标为模型模块
+                if (RELATE_COMPONENT_TYPE.equals(column.getComponentType())
+                        && StringUtils.isNotEmpty(column.getRelate())
+                        && moduleMap.containsKey(column.getRelate())) {
+                    info.relateColumns.add(column);
+                }
+                // 配置为选项卡显示的字段
+                if (TAB_DISPLAY_ON.equals(column.getTabDisplay())) {
+                    info.tabColumns.add(column);
+                }
+            }
+            infoList.add(info);
+        }
+        return infoList;
+    }
+
+    /** 构建单模块关联检查信息 */
+    private ModuleRelateCheckVO buildRelateCheckVO(RelateCheckInfo info, Map<String, SysLcModelTable> moduleMap) {
+        ModuleRelateCheckVO vo = new ModuleRelateCheckVO();
+        SysLcModelTable table = info.table;
+        vo.setModuleId(table.getId());
+        vo.setModuleName(table.getModuleName());
+        vo.setTableName(table.getTableName());
+        vo.setSubsystemName(info.subsystemName);
+        vo.setSubsystemId(table.getCategoryId());
+        vo.setModuleComment(table.getTableComment());
+        vo.setOrderNum(table.getOrderNum());
+
+        // 关联模块信息（字段名 -> 目标模块）
+        Set<String> relateModuleSet = new LinkedHashSet<>();
+        List<ModuleRelateFieldVO> relateFields = new ArrayList<>();
+        for (SysLcModelColumn column : info.relateColumns) {
+            ModuleRelateFieldVO fieldVO = new ModuleRelateFieldVO();
+            fieldVO.setColumnName(column.getColumnName());
+            fieldVO.setColumnComment(StringUtils.isNotEmpty(column.getColumnComment())
+                    ? column.getColumnComment() : column.getColumnName());
+            fieldVO.setRelateTableName(column.getRelate());
+            SysLcModelTable target = moduleMap.get(column.getRelate());
+            String targetModuleName = target != null && StringUtils.isNotEmpty(target.getModuleName())
+                    ? target.getModuleName() : column.getRelate();
+            fieldVO.setRelateModuleName(targetModuleName);
+            fieldVO.setTabDisplay(column.getTabDisplay());
+            relateFields.add(fieldVO);
+            relateModuleSet.add(targetModuleName);
+        }
+        vo.setRelateFieldCount(relateFields.size());
+        vo.setRelateModuleCount(relateModuleSet.size());
+        vo.setRelateFields(relateFields);
+
+        // 页签信息（配置为选项卡显示的字段名称）
+        List<String> tabFieldNames = new ArrayList<>();
+        for (SysLcModelColumn column : info.tabColumns) {
+            tabFieldNames.add(StringUtils.isNotEmpty(column.getColumnComment())
+                    ? column.getColumnComment() : column.getColumnName());
+        }
+        vo.setTabFieldCount(tabFieldNames.size());
+        vo.setTabFieldNames(tabFieldNames);
+
+        vo.setAutoConfig(info.needAutoConfig());
+        return vo;
+    }
+
+    /**
+     * 单模块关联检查统计结果
+     */
+    private static class RelateCheckInfo {
+        /** 模块信息 */
+        private final SysLcModelTable table;
+
+        /** 所属子系统名称 */
+        private final String subsystemName;
+
+        /** 关联到业务模块的字段 */
+        private final List<SysLcModelColumn> relateColumns = new ArrayList<>();
+
+        /** 配置为选项卡显示的字段 */
+        private final List<SysLcModelColumn> tabColumns = new ArrayList<>();
+
+        private RelateCheckInfo(SysLcModelTable table, String subsystemName) {
+            this.table = table;
+            this.subsystemName = subsystemName;
+        }
+
+        /** 是否满足自动配置条件：相关字段>=2 且全部未设置选项卡显示 */
+        private boolean needAutoConfig() {
+            if (relateColumns.size() < 2) {
+                return false;
+            }
+            for (SysLcModelColumn column : relateColumns) {
+                if (TAB_DISPLAY_ON.equals(column.getTabDisplay())) {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 }
