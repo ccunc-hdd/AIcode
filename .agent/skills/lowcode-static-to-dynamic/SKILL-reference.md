@@ -7,6 +7,7 @@ description: CLI 在线静态转动态细则索引（按需 Read 单个分节文
 
 > **执行顺序、G0 需求来源、快速模式以 [SKILL.md](SKILL.md) 为准。**
 > **共用在线约定**（接口全表、import、G3/G4/G5、SQL 模板、链接规则）→ [vue-one-click-write-online/SKILL-reference.md](../vue-one-click-write-online/SKILL-reference.md)（同为索引，按需取其分节文件）。
+> **本地 AI IDE** 请用 [../vue-static-to-dynamic/SKILL.md](../vue-static-to-dynamic/SKILL.md)；OpenClaw 请用 `.claude/skills/lowcode-static-to-dynamic/SKILL.md`。
 > **本文件**只是索引：细则已按章节拆到 `reference/`，**只 Read 你当前需要的那一个文件**，禁止逐个通读。
 
 > **适用场景**：基于苏柏亚低代码平台（慧点点低代码平台）实施开发，对下载的 Vue 页面进行二次开发。下载页面以 AI 生成的静态页面为主（硬编码/Mock 数据），核心任务是设计并落地自定义数据服务接口（`sys_lc_data_service`），将静态数据替换为接口动态获取与处理。

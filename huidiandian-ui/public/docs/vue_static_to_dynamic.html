@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>vue-static-to-dynamic 使用说明</title>
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --card-border: #334155;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-cyan: #06b6d4;
+            --accent-emerald: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-rose: #f43f5e;
+            --code-bg: #090d16;
+            --table-header-bg: #1e293b;
+            --table-row-alt: #162032;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            line-height: 1.7;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 40px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+        }
+
+        h1 {
+            font-size: 2.25rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 50%, #06b6d4 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 2px solid var(--card-border);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            color: #38bdf8;
+            margin-top: 36px;
+            margin-bottom: 16px;
+            padding-bottom: 8px;
+            border-bottom: 1px dashed var(--card-border);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        h3 {
+            font-size: 1.2rem;
+            color: #818cf8;
+            margin-top: 24px;
+            margin-bottom: 12px;
+        }
+
+        h4 {
+            font-size: 1.05rem;
+            color: #a7f3d0;
+            margin-top: 18px;
+            margin-bottom: 8px;
+        }
+
+        h5 {
+            font-size: 0.95rem;
+            color: #fde68a;
+            margin-top: 14px;
+            margin-bottom: 6px;
+        }
+
+        p {
+            margin-bottom: 14px;
+            color: var(--text-main);
+        }
+
+        ul, ol {
+            margin-bottom: 16px;
+            padding-left: 24px;
+        }
+
+        li {
+            margin-bottom: 6px;
+            color: var(--text-main);
+        }
+
+        li strong {
+            color: #38bdf8;
+        }
+
+        hr {
+            border: 0;
+            height: 1px;
+            background: var(--card-border);
+            margin: 32px 0;
+        }
+
+        blockquote {
+            background: rgba(6, 182, 212, 0.1);
+            border-left: 4px solid var(--accent-cyan);
+            padding: 12px 18px;
+            margin: 16px 0;
+            border-radius: 0 8px 8px 0;
+            color: #e0f2fe;
+        }
+
+        .alert-warning {
+            background: rgba(245, 158, 11, 0.1);
+            border-left: 4px solid var(--accent-amber);
+            padding: 12px 18px;
+            margin: 16px 0;
+            border-radius: 0 8px 8px 0;
+            color: #fef3c7;
+        }
+
+        .alert-success {
+            background: rgba(16, 185, 129, 0.1);
+            border-left: 4px solid var(--accent-emerald);
+            padding: 12px 18px;
+            margin: 16px 0;
+            border-radius: 0 8px 8px 0;
+            color: #d1fae5;
+        }
+
+        .alert-danger {
+            background: rgba(244, 63, 94, 0.1);
+            border-left: 4px solid var(--accent-rose);
+            padding: 12px 18px;
+            margin: 16px 0;
+            border-radius: 0 8px 8px 0;
+            color: #ffe4e6;
+        }
+
+        code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            background: rgba(15, 23, 42, 0.8);
+            color: #38bdf8;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            border: 1px solid rgba(56, 189, 248, 0.2);
+        }
+
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 16px;
+            overflow-x: auto;
+            margin: 16px 0;
+        }
+
+        pre code {
+            background: transparent;
+            color: #e2e8f0;
+            padding: 0;
+            border: none;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            font-size: 0.95rem;
+            background: var(--card-bg);
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--card-border);
+        }
+
+        th, td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        th {
+            background: var(--table-header-bg);
+            color: #38bdf8;
+            font-weight: 600;
+        }
+
+        tr:nth-child(even) {
+            background: var(--table-row-alt);
+        }
+
+        tr:hover {
+            background: rgba(56, 189, 248, 0.05);
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            font-weight: 600;
+        }
+
+        .tag-primary { background: rgba(37, 99, 235, 0.2); color: #60a5fa; border: 1px solid #2563eb; }
+        .tag-success { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; }
+        .tag-warning { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; }
+
+        .faq-q {
+            font-weight: 700;
+            color: #f472b6;
+            margin-top: 16px;
+        }
+
+        .faq-a {
+            margin-bottom: 16px;
+            padding-left: 12px;
+            border-left: 2px solid #ec4899;
+        }
+
+        .toc {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 20px 24px;
+            margin: 24px 0;
+        }
+        .toc-title {
+            font-weight: 700;
+            color: #38bdf8;
+            margin-bottom: 10px;
+            font-size: 1.05rem;
+        }
+        .toc ol {
+            margin: 0;
+            padding-left: 22px;
+        }
+        .toc li {
+            margin-bottom: 4px;
+            font-size: 0.93rem;
+        }
+        .toc a {
+            color: #94a3b8;
+            text-decoration: none;
+        }
+        .toc a:hover {
+            color: #38bdf8;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🔁 vue-static-to-dynamic 使用说明</h1>
+
+    <blockquote>
+        本地 AI IDE（Cursor / Trae）「静态转动态」技能：对<strong>已有静态/Mock Vue 页</strong>做增量改造。与 <code>vue-one-click-write</code>（一键编写）<strong>共用门禁、校验与产出</strong>；差别只在改造策略——<strong>布局与样式保持不变</strong>，把 Mock 换成系统接口或数据服务 SQL。
+    </blockquote>
+
+    <div class="toc">
+        <div class="toc-title">目录</div>
+        <ol>
+            <li><a href="#overview">一、概述与对比</a></li>
+            <li><a href="#prepare">二、开发前准备</a></li>
+            <li><a href="#dev">三、AI 静态转动态</a></li>
+            <li><a href="#sync">四、系统更新</a></li>
+            <li><a href="#rules">五、核心约定速查</a></li>
+            <li><a href="#files">六、输出目录</a></li>
+            <li><a href="#faq">七、常见问题</a></li>
+        </ol>
+    </div>
+
+    <hr>
+
+    <h2 id="overview">一、概述与对比</h2>
+    <p><code>vue-static-to-dynamic</code> 固定链路：</p>
+    <ol>
+        <li>从 <strong><code>pageList.md</code></strong> 读取「功能需求说明」</li>
+        <li>先做区块化 <strong>需求拆解</strong></li>
+        <li>再按拆解逐块把 Mock 改成接口 / <code>SysLcDataService</code></li>
+        <li>SQL 自动落库、清 Redis、浏览器验证</li>
+    </ol>
+
+    <table>
+        <thead>
+            <tr>
+                <th>维度</th>
+                <th>一键编写 <code>vue-one-click-write</code></th>
+                <th>静态转动态（本 skill）</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>做什么</td>
+                <td>按 pageList <strong>从零开发</strong>整页</td>
+                <td>对<strong>已有静态页</strong>把 Mock 改成数据服务/接口</td>
+            </tr>
+            <tr>
+                <td>布局 / 样式</td>
+                <td>按需求新设计</td>
+                <td><strong>保持不变</strong></td>
+            </tr>
+            <tr>
+                <td>目标文件</td>
+                <td>不存在可自动创建</td>
+                <td><strong>必须已存在</strong>，否则中断</td>
+            </tr>
+            <tr>
+                <td>需求处理</td>
+                <td>pageList 直接指导编写</td>
+                <td>pageList → <strong>需求拆解</strong> → 按块改造</td>
+            </tr>
+            <tr>
+                <td>门禁 / 校验 / 产出</td>
+                <td>G1～G5、SQL 完整、浏览器 T1～T5</td>
+                <td><strong>完全相同</strong>（多一步 G0b；落库后清 Redis）</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="alert-success">
+        从零写页请用 <code>@vue-one-click-write</code>；已有静态页改动态请用本 skill。CLI 在线请用 <code>lowcode-static-to-dynamic</code>。
+    </div>
+
+    <hr>
+
+    <h2 id="prepare">二、第一阶段：开发前准备</h2>
+
+    <h3>2.1 拉取源码</h3>
+    <p><strong>本机环境要求</strong>：JDK 1.7、MySQL 8.0。</p>
+    <p>从 Git 拉取目标分支源码（确认源码地址、分支、账号、Token）。</p>
+
+    <h3>2.2 导出</h3>
+    <ul>
+        <li><strong>导出应用系统数据库</strong>：从在线平台导出完整应用库。</li>
+        <li><strong>导出 <code>pageList.md</code></strong>：含目标页「功能需求说明」（需求拆解的唯一输入）。</li>
+        <li><strong>导出静态 Vue</strong>：从在线平台下载目标页面源码（含 Mock 的静态页）。</li>
+    </ul>
+
+    <h3>2.3 导入</h3>
+    <ul>
+        <li>导入数据库到本地 MySQL。</li>
+        <li>将 <code>pageList.md</code> 放到<strong>项目根目录</strong>。</li>
+        <li>将静态 Vue 放到：</li>
+    </ul>
+    <pre><code>huidiandian-ui/src/views/pc/dynamic/&lt;folder_name&gt;/&lt;page_code&gt;.vue</code></pre>
+
+    <h3>2.4 运行项目</h3>
+    <ol>
+        <li>配置数据库连接并启动后端、前端。</li>
+        <li>浏览器登录，确认可访问。</li>
+        <li>（可选）配置 Redis 清缓存：复制
+            <code>.agent/skills/lowcode-static-to-dynamic/scripts/.redis-config.example</code>
+            为同目录 <code>.redis-config</code>。</li>
+    </ol>
+
+    <hr>
+
+    <h2 id="dev">三、第二阶段：AI 静态转动态</h2>
+    <p>每个页面：「自动改造 → 人工验证」闭环。</p>
+
+    <h3>3.1 触发方式</h3>
+    <pre><code>@vue-static-to-dynamic，静态转动态 XXX 页面</code></pre>
+    <p>也可打开目标 <code>.vue</code> 后直接说「静态转动态」。其中 <code>XXX</code> 为 <code>page_code</code>（URL 最后一段）。</p>
+    <p><strong>示例</strong>：URL 为 <code>http://localhost/app/cfuqr1/dynamic/337954541469306880/kcsjzzgzt_6412_0</code> 时：</p>
+    <pre><code>@vue-static-to-dynamic，静态转动态 kcsjzzgzt_6412_0 页面</code></pre>
+
+    <h4>3.1.1 前置条件</h4>
+    <table>
+        <thead>
+            <tr>
+                <th>条件</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong><code>pageList.md</code> 必须存在</strong></td>
+                <td>且含该页「功能需求说明」，否则 G0 中断</td>
+            </tr>
+            <tr>
+                <td><strong>目标 <code>.vue</code> 已存在</strong></td>
+                <td>无文件则中断；从零写页改用一键编写</td>
+            </tr>
+            <tr>
+                <td><strong>路径合规</strong></td>
+                <td>必须在 <code>huidiandian-ui/src/views/pc/dynamic/</code> 下</td>
+            </tr>
+            <tr>
+                <td><strong>数据库可连接</strong></td>
+                <td>第一步 G1：检测 <code>sys_app</code>，多库时等你确认目标库</td>
+            </tr>
+            <tr>
+                <td><strong>模型表已注册</strong></td>
+                <td>涉及物理表须在 <code>sys_lc_model_table</code> 中存在</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h4>3.1.2 门禁流程</h4>
+    <table>
+        <thead>
+            <tr>
+                <th>门禁</th>
+                <th>动作</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><span class="tag tag-primary">G1</span></td>
+                <td>检测 <code>sys_app</code>；多库列出选项，<strong>等你选库</strong>后才继续</td>
+            </tr>
+            <tr>
+                <td><span class="tag tag-primary">G0</span></td>
+                <td>确认 <code>.vue</code> 存在；读取 pageList「功能需求说明」</td>
+            </tr>
+            <tr>
+                <td><span class="tag tag-warning">G0b</span></td>
+                <td><strong>需求拆解</strong>（本步不写代码）：按区块输出显示内容 / 相关数据表 / 查询范围 / 页面链接说明 / 业务规则</td>
+            </tr>
+            <tr>
+                <td><span class="tag tag-success">G2～G3</span></td>
+                <td>查元数据；按拆解逐块把 Mock 换成接口/SQL（<strong>不改布局样式</strong>）</td>
+            </tr>
+            <tr>
+                <td><span class="tag tag-success">G4</span></td>
+                <td>写回 Vue + <code>dataServiceSql</code> 自动执行 + 清 Redis + <code>lowCodeComponents/</code></td>
+            </tr>
+            <tr>
+                <td><span class="tag tag-success">G5</span></td>
+                <td>浏览器 T1～T5（子应用 URL 带 <code>/app/{appKey}</code>）</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="alert-danger">
+        <strong>禁止跳过 G0b</strong>：没有完整需求拆解，不得开始改 Vue / 写 SQL。
+    </div>
+
+    <h4>3.1.3 需求拆解长什么样</h4>
+    <p>每个区块固定 6 项（无内容写「无」）：</p>
+    <pre><code>页面：kcsjzzgzt_6412_0
+用途：……
+
+===区块开始===
+区块序号：1
+区块名称：消息提醒
+显示内容：……
+相关数据表：sys_message
+查询范围：当前登录用户=/getInfo 的 userId
+页面链接说明：点击消息→待确认：对应业务详情
+业务规则：门户仅展示列表，不办理业务（只读）
+===区块结束===
+
+===跨区块说明开始===
+区块间联动：无
+全局业务规则：无
+===跨区块说明结束===</code></pre>
+    <p>推荐落盘：<code>requirementSplit/&lt;page_code&gt;_understanding.md</code>。</p>
+
+    <h4>3.1.4 产出物（与一键编写相同）</h4>
+    <table>
+        <thead>
+            <tr>
+                <th>产出物</th>
+                <th>路径</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>需求拆解（推荐）</td>
+                <td><code>requirementSplit/&lt;page_code&gt;_understanding.md</code></td>
+                <td>G0b 区块化清单</td>
+            </tr>
+            <tr>
+                <td>Vue 页面</td>
+                <td><code>huidiandian-ui/src/views/pc/dynamic/&lt;folder&gt;/&lt;page_code&gt;.vue</code></td>
+                <td>布局样式保留，仅换数据源</td>
+            </tr>
+            <tr>
+                <td>数据服务 SQL</td>
+                <td><code>dataServiceSql/&lt;page_code&gt;.sql</code></td>
+                <td>完整 vue_source UPDATE + 数据服务 INSERT，<strong>自动执行</strong></td>
+            </tr>
+            <tr>
+                <td>组件抽离思路</td>
+                <td><code>lowCodeComponents/&lt;page_code&gt;_components_plan.md</code></td>
+                <td>仅记录思路，不实现</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h4>3.1.5 浏览器测试（G5）</h4>
+    <table>
+        <thead>
+            <tr>
+                <th>测试项</th>
+                <th>内容</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>T1 可访问性</td><td>无白屏、无致命控制台错误</td></tr>
+            <tr><td>T2 列表/卡片</td><td>数据来自接口，分页/空态正常</td></tr>
+            <tr><td>T3 表单</td><td>新增/编辑回显与提交（若有）</td></tr>
+            <tr><td>T4 删除</td><td>确认框与刷新（若有）</td></tr>
+            <tr><td>T5 数据服务</td><td>自定义 SQL / 关键接口 200</td></tr>
+        </tbody>
+    </table>
+
+    <h3>3.2 人工复验</h3>
+    <ul>
+        <li>需求拆解是否覆盖 pageList 全部功能点、有无漏块</li>
+        <li><strong>页面观感/布局是否与改造前一致</strong></li>
+        <li>Mock 是否已按拆解各块清零</li>
+        <li>查询范围、子模块中间表、先写后查/定时更新是否落地</li>
+        <li>链接、权限、业务规则是否符合预期</li>
+    </ul>
+
+    <hr>
+
+    <h2 id="sync">四、第三阶段：系统更新</h2>
+
+    <h3>4.1 SQL 更新</h3>
+    <p>将 <code>dataServiceSql/&lt;page_code&gt;.sql</code> 在目标/生产库执行；执行后清除对应 <code>appKey</code> 的数据服务 Redis 缓存。</p>
+
+    <h3>4.2 编译发布</h3>
+    <ol>
+        <li>测试环境编译验证。</li>
+        <li>通过后正式发布上线。</li>
+    </ol>
+
+    <hr>
+
+    <h2 id="rules">五、核心约定速查</h2>
+
+    <h3>5.1 pageList → 拆解 → 改造</h3>
+    <p>功能权威是<strong>需求拆解</strong>，不是直接扫 vue 猜 Mock。禁止跳过 G0b。</p>
+
+    <h3>5.2 布局样式不变</h3>
+    <p>保留 <code>&lt;template&gt;</code> 与 <code>&lt;style scoped&gt;</code>，只换数据源与必要请求逻辑。禁止整页重写、禁止「样式优化美化」。</p>
+
+    <h3>5.3 字段零容差</h3>
+    <p>表名/字段名必须来自元数据查询，禁止臆造。</p>
+
+    <h3>5.4 查询必有范围</h3>
+    <p>对齐拆解「查询范围」；禁止只有 <code>del_flag='0'</code> 的无过滤全表查（明写全量除外）。主模块详情子列表必须走 <code>sys_lc_data_relation</code>。</p>
+
+    <h3>5.5 业务规则成套</h3>
+    <p>拆解含「先写后查 / 定时更新」时，必须同时有写接口 + 前端触发代码。</p>
+
+    <h3>5.6 SQL 与一键编写相同</h3>
+    <ul>
+        <li><code>type='2'</code>、<code>page_id</code> 必填、雪花 ID、幂等 DELETE</li>
+        <li>完整 <code>custom_sql</code> + <code>req_params_json</code></li>
+        <li>完整可执行 <code>UPDATE vue_source</code>（禁止注释掉）</li>
+        <li>别名禁止以字母 <code>t</code> 结尾</li>
+    </ul>
+
+    <h3>5.7 落库必清缓存</h3>
+    <pre><code>bash .agent/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh {appKey} {code1} {code2}</code></pre>
+    <p>禁止命令行明文密码。</p>
+
+    <h3>5.8 其它</h3>
+    <ul>
+        <li>禁止新增 <code>lc-*</code> 组件</li>
+        <li>分类树展示 <code>label</code>、值 <code>id</code>；列表选项列须转文本</li>
+        <li>跳转查库，禁止臆造路径</li>
+        <li>消息/待办只读展示</li>
+    </ul>
+
+    <hr>
+
+    <h2 id="files">六、输出文件目录结构</h2>
+    <pre><code>项目根目录/
+├── pageList.md
+├── requirementSplit/
+│   └── &lt;page_code&gt;_understanding.md          # 需求拆解（推荐）
+├── huidiandian-ui/src/views/pc/dynamic/
+│   └── &lt;folder_name&gt;/
+│       └── &lt;page_code&gt;.vue                   # 增量改造后的 Vue
+├── dataServiceSql/
+│   └── &lt;page_code&gt;.sql                       # 数据服务 + vue_source
+└── lowCodeComponents/
+    └── &lt;page_code&gt;_components_plan.md</code></pre>
+
+    <hr>
+
+    <h2 id="faq">七、常见问题</h2>
+
+    <div class="faq-q">Q1: 提示「未检测到 pageList.md」</div>
+    <div class="faq-a">在项目根目录准备 <code>pageList.md</code>，并填写该页「功能需求说明」。</div>
+
+    <div class="faq-q">Q2: 提示「静态转动态要求页面已存在」</div>
+    <div class="faq-a">先从在线平台下载静态 Vue 放到 <code>dynamic/</code> 路径；若要从零写页，改用 <code>@vue-one-click-write</code>。</div>
+
+    <div class="faq-q">Q3: AI 改了我的页面布局/样式？</div>
+    <div class="faq-a">不符合本 skill。应保留 template 与 scoped 样式，仅换 Mock 数据源；请在对话中要求回退样式并按增量原则重做。</div>
+
+    <div class="faq-q">Q4: 跳过需求拆解直接改代码可以吗？</div>
+    <div class="faq-a">不可以。必须先完成 G0b 区块化拆解，再按块改造。</div>
+
+    <div class="faq-q">Q5: 改了 SQL 页面仍返回旧数据？</div>
+    <div class="faq-a">执行落库后须清 Redis <code>lcDataServiceCode</code> 缓存（见 5.7）。</div>
+
+    <div class="faq-q">Q6: 和 lowcode-static-to-dynamic / OpenClaw 有何区别？</div>
+    <div class="faq-a">本页描述的是<strong>本地 AI IDE</strong> skill（自落库 + 浏览器验证）。CLI 在线用 <code>lowcode-static-to-dynamic</code>（平台代落库）；OpenClaw 用 <code>.claude/skills/lowcode-static-to-dynamic</code>（输出目录隔离）。</div>
+
+    <p style="color:#94a3b8;font-size:0.9rem;text-align:center;margin-top:32px;">
+        vue-static-to-dynamic · 本地 AI IDE 静态转动态　|　与 vue-one-click-write 共用校验与产出
+    </p>
+</div>
+
+</body>
+</html>

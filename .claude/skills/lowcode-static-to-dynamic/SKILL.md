@@ -1,6 +1,6 @@
 ---
 name: lowcode-static-to-dynamic
-description: 慧点点低代码平台列表/工作台类 Vue 页面「静态转动态」完整规范（OpenClaw 本地执行专用：自落库 + 输出目录隔离）。CLI Agent 请用 `.agent/skills/lowcode-static-to-dynamic/SKILL.md`。触发词：低代码页面改造、静态转动态、数据服务接口、列表页改造、页面判断、业务规则、链接地址、混合低代码开发。
+description: 慧点点低代码平台列表/工作台类 Vue 页面「静态转动态」完整规范（OpenClaw 本地执行专用：自落库 + 输出目录隔离）。CLI Agent 请用 `.agent/skills/lowcode-static-to-dynamic/SKILL.md`；本地 AI IDE（Cursor/Trae）请用 `.agent/skills/vue-static-to-dynamic/SKILL.md`。触发词：低代码页面改造、静态转动态、数据服务接口、列表页改造、页面判断、业务规则、链接地址、混合低代码开发。
 ---
 
 # 混合低代码开发步骤与规范（静态转动态批量改造）

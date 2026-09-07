@@ -1,6 +1,6 @@
 ---
 name: lowcode-static-to-dynamic
-description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量改造。G0 优先 task-prompt「需求理解拆分」（空则回退需求分析）；禁止 pageList.md。Mock→数据服务/已有接口；平台代落库。G1→G0→G2→G3→G4→G5。细则见 SKILL-reference.md 与 vue-one-click-write-online/SKILL-reference.md。
+description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量改造。G0 优先 task-prompt「需求理解拆分」（空则回退需求分析）；禁止 pageList.md。Mock→数据服务/已有接口；平台代落库。G1→G0→G2→G3→G4→G5。本地 AI IDE 请用 vue-static-to-dynamic。细则见 SKILL-reference.md 与 vue-one-click-write-online/SKILL-reference.md。
 ---
 
 # CLI 在线静态转动态（core / 快速模式）
@@ -9,7 +9,13 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 
 **共用**在线约定见 [vue-one-click-write-online/SKILL-reference.md](../vue-one-click-write-online/SKILL-reference.md)；静态转动态专有细则已按章节拆到 `reference/`，导航见 [SKILL-reference.md](SKILL-reference.md)（索引，约 60 行）。**只 Read 当前需要的那一个分节文件**，禁止通读。
 
-**与 OpenClaw 版差异**：OpenClaw 用 `.claude/skills/lowcode-static-to-dynamic/SKILL.md`；**本 skill 仅供 CLI Agent**（平台落库 + vue_source 回灌）。
+**与其它变体差异**：
+
+| 变体 | 路径 | 适用 |
+|---|---|---|
+| **本 skill（CLI 在线）** | `.agent/skills/lowcode-static-to-dynamic/` | 平台落库 + vue_source 回灌 |
+| **本地 AI IDE** | [../vue-static-to-dynamic/SKILL.md](../vue-static-to-dynamic/SKILL.md) | Cursor/Trae：自落库 + 清缓存 + 浏览器验证 |
+| **OpenClaw** | `.claude/skills/lowcode-static-to-dynamic/SKILL.md` | 输出目录隔离 + 自落库 |
 
 **与 CLI 一键编写（`vue-one-click-write-online`）的边界（禁止混淆）**：
 
