@@ -176,6 +176,11 @@ export default defineConfig(({ mode, command }) => {
           changeOrigin: true,
           rewrite: (p) => p.replace(/^\/api/, '')
         },
+        // 本地上传静态资源（布局 Logo 等）；避免 /profile 被 SPA 回退成 index.html
+        '/profile': {
+          target: proxyTarget,
+          changeOrigin: true
+        },
         // 增加低代码资源文件的直接代理规则 (支持预览、上传等)
         '/lowCode/file': {
           target: proxyTarget,

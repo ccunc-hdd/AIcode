@@ -1,6 +1,7 @@
 package com.huidiandian.common.filter;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
 import jakarta.servlet.Filter;
@@ -14,7 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * 防盗链过滤器
- * 
+ *
  * @author huidiandian
  */
 public class RefererFilter implements Filter
@@ -40,33 +41,93 @@ public class RefererFilter implements Filter
 
         String referer = req.getHeader("Referer");
 
-        // 如果Referer为空，拒绝访问
+        // 无 Referer 时放行：本站 <img>（布局 Logo 等）经前端代理访问时经常不带 Referer
         if (referer == null || referer.isEmpty())
         {
-            resp.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied: Referer header is required");
+            chain.doFilter(request, response);
             return;
         }
 
-        // 检查Referer是否在允许的域名列表中
-        boolean allowed = false;
+        if (isAllowedReferer(req, referer))
+        {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        resp.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied: Referer '" + referer + "' is not allowed");
+    }
+
+    private boolean isAllowedReferer(HttpServletRequest req, String referer)
+    {
         for (String domain : allowedDomains)
         {
-            if (referer.contains(domain))
+            if (domain != null && !domain.isBlank() && referer.contains(domain.trim()))
             {
-                allowed = true;
-                break;
+                return true;
             }
         }
 
-        // 根据检查结果决定是否放行
-        if (allowed)
+        try
         {
-            chain.doFilter(request, response);
+            String refHost = URI.create(referer).getHost();
+            if (refHost == null || refHost.isBlank())
+            {
+                return false;
+            }
+            // 本机 / 私网入口（如 http://192.168.x.x 打开前端，经 Vite 代理到后端）
+            if (isLocalOrPrivateHost(refHost))
+            {
+                return true;
+            }
+            if (refHost.equalsIgnoreCase(req.getServerName()))
+            {
+                return true;
+            }
+            String forwardedHost = req.getHeader("X-Forwarded-Host");
+            if (forwardedHost != null && !forwardedHost.isBlank())
+            {
+                String first = forwardedHost.split(",")[0].trim();
+                if (first.equalsIgnoreCase(refHost) || first.startsWith(refHost + ":"))
+                {
+                    return true;
+                }
+            }
         }
-        else
+        catch (Exception ignored)
         {
-            resp.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied: Referer '" + referer + "' is not allowed");
+            return false;
         }
+        return false;
+    }
+
+    private boolean isLocalOrPrivateHost(String host)
+    {
+        String h = host.toLowerCase();
+        if ("localhost".equals(h) || "127.0.0.1".equals(h) || "::1".equals(h) || "0:0:0:0:0:0:0:1".equals(h))
+        {
+            return true;
+        }
+        if (h.startsWith("10.") || h.startsWith("192.168.") || h.startsWith("169.254."))
+        {
+            return true;
+        }
+        if (h.startsWith("172."))
+        {
+            String[] parts = h.split("\\.");
+            if (parts.length > 1)
+            {
+                try
+                {
+                    int second = Integer.parseInt(parts[1]);
+                    return second >= 16 && second <= 31;
+                }
+                catch (NumberFormatException ignored)
+                {
+                    return false;
+                }
+            }
+        }
+        return false;
     }
 
     @Override

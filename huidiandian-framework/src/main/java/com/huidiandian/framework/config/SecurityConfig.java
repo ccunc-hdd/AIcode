@@ -14,6 +14,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.LogoutFilter;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.filter.CorsFilter;
 import com.huidiandian.framework.config.properties.PermitAllUrlProperties;
 import com.huidiandian.framework.security.filter.JwtAuthenticationTokenFilter;
@@ -104,9 +105,12 @@ public class SecurityConfig {
                     // 对于登录login 注册register 验证码captchaImage 允许匿名访问
                     requests.requestMatchers("/login", "/register", "/captchaImage", "/auth/refresh").permitAll()
                             .requestMatchers("/system/config/configKey/sys.index.title").permitAll()
+                            // 本地上传目录：必须用 Ant 匹配。Spring Security 6 默认 MvcRequestMatcher
+                            // 对 ResourceHandlerRegistry 的 /profile/** 经常匹配失败，会落到 authenticated → 403，
+                            // 导致布局 Logo 等 <img src="/common/profile/..."> 刷新后无法加载。
+                            .requestMatchers(AntPathRequestMatcher.antMatcher("/profile/**")).permitAll()
                             // 静态资源，可匿名访问
-                            .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js",
-                                    "/profile/**")
+                            .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js")
                             .permitAll()
                             .requestMatchers("/swagger-ui.html", "/v3/api-docs/**", "/swagger-ui/**", "/druid/**")
                             .permitAll()

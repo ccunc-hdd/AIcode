@@ -117,17 +117,35 @@ const previewOpen = ref(false);
 const previewSrc = ref("");
 const previewTitle = ref("");
 
-// 获取完整显示路径 (保留原始，用于新开窗口预览)
+// 获取完整显示路径（相对路径必须经 VITE_APP_BASE_API，否则 /profile 会被前端 SPA 当成页面返回 HTML）
 function getPreviewUrl(url) {
   if (!url) return "";
-  if (url.indexOf("http") === 0 || url.indexOf("https") === 0 || url.indexOf("blob:") === 0) return url;
-  
-  // 处理多应用预览路径
-  const appId = sessionStorage.getItem('App-Id');
-  if (appId && url.startsWith('/') && !url.includes('appId=')) {
-     return url + (url.includes('?') ? '&' : '?') + 'appId=' + appId;
+  if (url.indexOf("blob:") === 0) return url;
+
+  // 后端常返回 http://host:8080/profile/...，统一改走前端 baseApi 代理，避免直连端口或落到 SPA
+  if (url.indexOf("http://") === 0 || url.indexOf("https://") === 0) {
+    try {
+      const u = new URL(url);
+      if (u.pathname.startsWith("/profile/") || u.pathname.startsWith("/system/file/")) {
+        url = u.pathname + u.search;
+      } else {
+        return url;
+      }
+    } catch (e) {
+      return url;
+    }
   }
-  return url;
+
+  let path = url;
+  if (!(baseUrl && path.startsWith(baseUrl + "/"))) {
+    path = path.startsWith("/") ? baseUrl + path : baseUrl + "/" + path;
+  }
+
+  const appId = sessionStorage.getItem('App-Id');
+  if (appId && !path.includes('appId=')) {
+    path += (path.includes('?') ? '&' : '?') + 'appId=' + appId;
+  }
+  return path;
 }
 
 watch(() => props.modelValue, val => {
