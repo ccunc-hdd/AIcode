@@ -55,18 +55,23 @@ public class AgentSqlApplyHelper {
             "^delete\\s+from\\s+`?sys_lc_data_service`?\\b.*$",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
-    private static final Pattern DATA_SERVICE_INSERT_PATTERN = Pattern.compile(
-            "^insert\\s+into\\s+`?sys_lc_data_service`?\\s*\\((.*)\\)\\s*values\\s*\\((.*)\\)\\s*$",
+    /** INSERT INTO sys_lc_data_service 前缀。 */
+    private static final Pattern DATA_SERVICE_INSERT_TABLE_PATTERN = Pattern.compile(
+            "^insert\\s+into\\s+`?sys_lc_data_service`?\\s*",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
-    /** 在线 Skill 幂等写法：INSERT ... SELECT ... WHERE NOT EXISTS */
-    private static final Pattern DATA_SERVICE_INSERT_SELECT_PATTERN = Pattern.compile(
-            "^insert\\s+into\\s+`?sys_lc_data_service`?\\s*\\((.*)\\)\\s*select\\s+(.+)\\s+where\\s+not\\s+exists\\b.*$",
+    private static final Pattern DATA_SERVICE_UPDATE_HEAD_PATTERN = Pattern.compile(
+            "^update\\s+`?sys_lc_data_service`?\\s+set\\s+",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
-    private static final Pattern DATA_SERVICE_UPDATE_PATTERN = Pattern.compile(
-            "^update\\s+`?sys_lc_data_service`?\\s+set\\s+(.+)\\s+where\\s+(.+)$",
-            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern WHERE_NOT_EXISTS_TOKEN = Pattern.compile(
+            "(?i)\\bwhere\\s+not\\s+exists\\b");
+
+    private static final Pattern WHERE_TOKEN = Pattern.compile("(?i)\\bwhere\\b");
+
+    private static final Pattern SELECT_TOKEN = Pattern.compile("(?i)\\bselect\\b");
+
+    private static final Pattern VALUES_TOKEN = Pattern.compile("(?i)\\bvalues\\b");
 
     private static final Pattern VUE_GET_LC_DATA_CODE = Pattern.compile(
             "\\b(?:getLcData|useDataService)\\s*\\(\\s*['\"](api_[a-zA-Z0-9_]+)['\"]");
@@ -462,8 +467,10 @@ public class AgentSqlApplyHelper {
             Map<String, String> valueByColumn = parseDataServiceWriteValues(statement);
             if (valueByColumn == null) {
                 if (looksLikeInsert || body.toLowerCase(Locale.ROOT).contains("custom_sql")) {
+                    String preview = body.length() > 180 ? body.substring(0, 180) + "…" : body;
                     throw new ServiceException("无法解析数据服务落库语句中的 custom_sql，禁止落库"
-                            + "（支持 INSERT VALUES / INSERT SELECT WHERE NOT EXISTS / UPDATE SET）");
+                            + "（支持 INSERT VALUES / INSERT SELECT [WHERE NOT EXISTS] / UPDATE SET WHERE）"
+                            + "；语句预览: " + preview.replace('\n', ' '));
                 }
                 continue;
             }
@@ -525,36 +532,115 @@ public class AgentSqlApplyHelper {
 
     /**
      * 解析 INSERT INTO sys_lc_data_service (...) VALUES (...) 的列值映射；解析失败返回 null。
+     * 列清单与 VALUES 括号均按引号/括号深度扫描，避免 custom_sql 内嵌套 {@code ) SELECT}/{@code ) VALUES} 误伤。
      */
     static Map<String, String> parseDataServiceInsertValues(String statement) {
-        Matcher matcher = DATA_SERVICE_INSERT_PATTERN.matcher(stripLeadingSqlNoise(statement));
-        if (!matcher.matches()) {
+        String body = stripLeadingSqlNoise(statement);
+        Matcher table = DATA_SERVICE_INSERT_TABLE_PATTERN.matcher(body);
+        if (!table.find() || table.start() != 0) {
             return null;
         }
-        return zipColumnsAndValues(matcher.group(1), matcher.group(2));
+        int colsOpen = indexOfCharOutsideQuotes(body, '(', table.end());
+        if (colsOpen < 0) {
+            return null;
+        }
+        int colsClose = findMatchingParen(body, colsOpen);
+        if (colsClose < 0) {
+            return null;
+        }
+        int valuesKw = indexOfKeywordOutsideQuotes(body.substring(colsClose + 1), VALUES_TOKEN);
+        if (valuesKw < 0) {
+            return null;
+        }
+        int valuesKwAbs = colsClose + 1 + valuesKw;
+        Matcher valuesMatcher = VALUES_TOKEN.matcher(body);
+        valuesMatcher.region(valuesKwAbs, body.length());
+        if (!valuesMatcher.lookingAt()) {
+            return null;
+        }
+        int valsOpen = indexOfCharOutsideQuotes(body, '(', valuesMatcher.end());
+        if (valsOpen < 0) {
+            return null;
+        }
+        int valsClose = findMatchingParen(body, valsOpen);
+        if (valsClose < 0) {
+            return null;
+        }
+        String trailing = body.substring(valsClose + 1).trim();
+        if (!trailing.isEmpty() && !trailing.equals(";")) {
+            return null;
+        }
+        return zipColumnsAndValues(
+                body.substring(colsOpen + 1, colsClose),
+                body.substring(valsOpen + 1, valsClose));
     }
 
     /**
-     * 解析 INSERT INTO sys_lc_data_service (...) SELECT ... WHERE NOT EXISTS 的列值映射。
+     * 解析 INSERT INTO sys_lc_data_service (...) SELECT ... [WHERE NOT EXISTS ...] 的列值映射。
+     * <p>
+     * {@code custom_sql} 常含业务侧 {@code WHERE NOT EXISTS} 与嵌套 {@code (...) SELECT}，
+     * 必须按引号外层 + 括号深度截取，禁止非引号感知正则贪婪匹配。
      */
     static Map<String, String> parseDataServiceInsertSelect(String statement) {
-        Matcher matcher = DATA_SERVICE_INSERT_SELECT_PATTERN.matcher(stripLeadingSqlNoise(statement));
-        if (!matcher.matches()) {
+        String body = stripLeadingSqlNoise(statement);
+        Matcher table = DATA_SERVICE_INSERT_TABLE_PATTERN.matcher(body);
+        if (!table.find() || table.start() != 0) {
             return null;
         }
-        return zipColumnsAndValues(matcher.group(1), matcher.group(2));
+        int colsOpen = indexOfCharOutsideQuotes(body, '(', table.end());
+        if (colsOpen < 0) {
+            return null;
+        }
+        int colsClose = findMatchingParen(body, colsOpen);
+        if (colsClose < 0) {
+            return null;
+        }
+        String afterCols = body.substring(colsClose + 1);
+        int selectKw = indexOfKeywordOutsideQuotes(afterCols, SELECT_TOKEN);
+        if (selectKw < 0) {
+            return null;
+        }
+        Matcher selectMatcher = SELECT_TOKEN.matcher(afterCols);
+        selectMatcher.region(selectKw, afterCols.length());
+        if (!selectMatcher.lookingAt()) {
+            return null;
+        }
+        String afterSelect = afterCols.substring(selectMatcher.end());
+        int cut = indexOfKeywordOutsideQuotes(afterSelect, WHERE_NOT_EXISTS_TOKEN);
+        String valuesCsv = cut < 0 ? afterSelect.trim() : afterSelect.substring(0, cut).trim();
+        if (valuesCsv.isEmpty()) {
+            return null;
+        }
+        return zipColumnsAndValues(body.substring(colsOpen + 1, colsClose), valuesCsv);
     }
 
     /**
      * 解析 UPDATE sys_lc_data_service SET ... WHERE ...；至少能取出 custom_sql / code。
+     * SET 与 WHERE 的分界按引号外层 {@code WHERE} 截取，避免 custom_sql 内 WHERE 误伤。
      */
     static Map<String, String> parseDataServiceUpdateSet(String statement) {
-        Matcher matcher = DATA_SERVICE_UPDATE_PATTERN.matcher(stripLeadingSqlNoise(statement));
-        if (!matcher.matches()) {
+        String body = stripLeadingSqlNoise(statement);
+        Matcher head = DATA_SERVICE_UPDATE_HEAD_PATTERN.matcher(body);
+        if (!head.find() || head.start() != 0) {
+            return null;
+        }
+        String afterSet = body.substring(head.end());
+        int whereAt = indexOfKeywordOutsideQuotes(afterSet, WHERE_TOKEN);
+        if (whereAt < 0) {
+            return null;
+        }
+        Matcher whereMatcher = WHERE_TOKEN.matcher(afterSet);
+        whereMatcher.region(whereAt, afterSet.length());
+        if (!whereMatcher.lookingAt()) {
+            return null;
+        }
+        String setClause = afterSet.substring(0, whereAt).trim();
+        String whereClause = afterSet.substring(whereMatcher.end()).trim();
+        if (setClause.isEmpty()) {
             return null;
         }
         Map<String, String> valueByColumn = new LinkedHashMap<>();
-        for (String assignment : splitSqlCsv(matcher.group(1))) {
+        for (String assignment : splitSqlCsv(setClause)) {
             int eq = indexOfAssignmentEquals(assignment);
             if (eq <= 0) {
                 continue;
@@ -565,7 +651,6 @@ public class AgentSqlApplyHelper {
                 valueByColumn.put(column, value);
             }
         }
-        String whereClause = matcher.group(2);
         Matcher codeMatcher = Pattern.compile(
                 "(?i)\\bcode\\s*=\\s*('[^']*(?:''[^']*)*'|\"[^\"]*\"|`[^`]*`|[A-Za-z0-9_]+)")
                 .matcher(whereClause);
@@ -573,6 +658,95 @@ public class AgentSqlApplyHelper {
             valueByColumn.put("code", codeMatcher.group(1).trim());
         }
         return valueByColumn.isEmpty() ? null : valueByColumn;
+    }
+
+    /**
+     * 从 {@code openParenIndex} 指向的 {@code '('} 起，找到与之匹配的右括号（跳过字符串）。
+     */
+    static int findMatchingParen(String sql, int openParenIndex) {
+        if (sql == null || openParenIndex < 0 || openParenIndex >= sql.length()
+                || sql.charAt(openParenIndex) != '(') {
+            return -1;
+        }
+        boolean inQuote = false;
+        int depth = 0;
+        for (int i = openParenIndex; i < sql.length(); i++) {
+            char ch = sql.charAt(i);
+            if (ch == '\'') {
+                if (inQuote && i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
+                    i++;
+                    continue;
+                }
+                inQuote = !inQuote;
+                continue;
+            }
+            if (inQuote) {
+                continue;
+            }
+            if (ch == '(') {
+                depth++;
+            } else if (ch == ')') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** 从 {@code from} 起找第一个不在单引号内的目标字符。 */
+    static int indexOfCharOutsideQuotes(String sql, char target, int from) {
+        if (sql == null || from >= sql.length()) {
+            return -1;
+        }
+        boolean inQuote = false;
+        for (int i = Math.max(0, from); i < sql.length(); i++) {
+            char ch = sql.charAt(i);
+            if (ch == '\'') {
+                if (inQuote && i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
+                    i++;
+                    continue;
+                }
+                inQuote = !inQuote;
+                continue;
+            }
+            if (!inQuote && ch == target) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 在 SQL 片段中查找关键字首次出现位置（跳过单引号字符串，支持 {@code ''} 转义）。
+     * 找不到返回 -1。
+     */
+    static int indexOfKeywordOutsideQuotes(String sql, Pattern keyword) {
+        if (sql == null || sql.isEmpty() || keyword == null) {
+            return -1;
+        }
+        boolean inQuote = false;
+        for (int i = 0; i < sql.length(); i++) {
+            char ch = sql.charAt(i);
+            if (ch == '\'') {
+                if (inQuote && i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
+                    i++;
+                    continue;
+                }
+                inQuote = !inQuote;
+                continue;
+            }
+            if (inQuote) {
+                continue;
+            }
+            Matcher m = keyword.matcher(sql);
+            m.region(i, sql.length());
+            if (m.lookingAt()) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static Map<String, String> zipColumnsAndValues(String columnsCsv, String valuesCsv) {
@@ -662,23 +836,33 @@ public class AgentSqlApplyHelper {
     }
 
     private boolean isDataServiceInsert(String statement) {
-        return statement != null
-                && DATA_SERVICE_INSERT_PATTERN.matcher(stripLeadingSqlNoise(statement)).matches();
+        return statement != null && parseDataServiceInsertValues(statement) != null;
     }
 
     List<String> rewriteDataServiceInsert(String statement) {
         String body = stripLeadingSqlNoise(statement);
-        Matcher matcher = DATA_SERVICE_INSERT_PATTERN.matcher(body);
-        if (!matcher.matches()) {
-            return List.of(statement);
-        }
-        List<String> columns = splitSqlCsv(matcher.group(1));
-        List<String> values = splitSqlCsv(matcher.group(2));
         Map<String, String> valueByColumn = parseDataServiceInsertValues(body);
         if (valueByColumn == null) {
             log.warn("sys_lc_data_service INSERT 解析失败，保留原语句执行");
             return List.of(statement);
         }
+        Matcher table = DATA_SERVICE_INSERT_TABLE_PATTERN.matcher(body);
+        if (!table.find() || table.start() != 0) {
+            return List.of(statement);
+        }
+        int colsOpen = indexOfCharOutsideQuotes(body, '(', table.end());
+        int colsClose = findMatchingParen(body, colsOpen);
+        int valuesKw = indexOfKeywordOutsideQuotes(body.substring(colsClose + 1), VALUES_TOKEN);
+        int valuesKwAbs = colsClose + 1 + valuesKw;
+        Matcher valuesMatcher = VALUES_TOKEN.matcher(body);
+        valuesMatcher.region(valuesKwAbs, body.length());
+        if (!valuesMatcher.lookingAt()) {
+            return List.of(statement);
+        }
+        int valsOpen = indexOfCharOutsideQuotes(body, '(', valuesMatcher.end());
+        int valsClose = findMatchingParen(body, valsOpen);
+        List<String> columns = splitSqlCsv(body.substring(colsOpen + 1, colsClose));
+        List<String> values = splitSqlCsv(body.substring(valsOpen + 1, valsClose));
         String codeValue = valueByColumn.get("code");
         if (StringUtils.isEmpty(codeValue)) {
             log.warn("sys_lc_data_service INSERT 缺少 code 列，保留原语句执行");

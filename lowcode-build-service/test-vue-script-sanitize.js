@@ -1,6 +1,7 @@
 const assert = require('assert');
 const { parse: parseSfc } = require('@vue/compiler-sfc');
 const {
+  repairBrokenNewlineRegexLiterals,
   repairMultilineStringLiterals,
   repairVueSourceMultilineStringLiterals,
 } = require('./vue-script-sanitize');
@@ -32,4 +33,21 @@ assertParses(repaired);
 const scriptOnly = repairMultilineStringLiterals("const x = 'a\nb';");
 assert.strictEqual(scriptOnly, "const x = 'a\\nb';");
 
+// /\r?\n/ 被解成真实 CR + '?' + LF
+const cr = String.fromCharCode(13);
+const lf = String.fromCharCode(10);
+const brokenRegexVue =
+  '<template><div/></template>\n'
+  + '<script setup>\n'
+  + `const lines = text.split(/${cr}?${lf}/).map((s) => s.trim()).filter(Boolean)\n`
+  + '</script>';
+
+const fixedViaSanitize = repairVueSourceMultilineStringLiterals(brokenRegexVue);
+assert.ok(fixedViaSanitize.includes('/\\u000d?\\u000a/'), `got: ${fixedViaSanitize}`);
+assertParses(brokenRegexVue);
+
+const direct = repairBrokenNewlineRegexLiterals(`split(/${cr}?${lf}/)`);
+assert.strictEqual(direct, 'split(/\\u000d?\\u000a/)');
+
 console.log('[OK] vue-script-sanitize tests passed');
+

@@ -50,6 +50,8 @@
 
 5. **❌ 禁止上传 action 双重前缀**：`image-upload` / `file-upload` / `audio-upload` / `video-upload` 的 `getUploadAction` **只返回** `/lowCode/file/upload/${tName}`；**禁止** `${window.__HC_BASE_API__||''}/lowCode/file/upload/...`（组件内已拼 base，再拼会 404）。
 
+6. **❌ 禁止换行正则 `/\r?\n/` / `/\n/`**：管道二次转义会把 `\r`/`\n` 解成真实换行，Vite 报 `Unterminated regular expression`。按行拆分请写 `text.split(/\u000d?\u000a/)`。
+
 ---
 
 ## 核心固定约定（Hard Constraints）

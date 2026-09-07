@@ -101,6 +101,15 @@ class LowcodeVueCompileGateTest {
   }
 
   @Test
+  void repairBrokenNewlineRegexLiterals_rewritesCrLfSlashPair() {
+    String broken = "const lines = text.split(/" + "\r?\n" + "/).map(s => s)";
+    // 上面 Java 字符串 "\r?\n" 是 CR + '?' + LF
+    String repaired = LowcodeVueTextUtil.repairBrokenNewlineRegexLiterals(broken);
+    assertTrue(repaired.contains("/\\u000d?\\u000a/"), () -> repaired);
+    assertFalse(repaired.contains("/\r"), () -> repaired);
+  }
+
+  @Test
   void mergeImportLines_mergesDuplicateModules() {
     List<String> merged = LowcodeVueTextUtil.mergeImportLines(Arrays.asList(DUPLICATE_IMPORTS.split("\n")));
     String joined = String.join("\n", merged);
