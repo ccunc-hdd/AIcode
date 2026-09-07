@@ -23,9 +23,6 @@ import com.huidiandian.sysintro.domain.vo.AutoConfigTabResultVO;
 import com.huidiandian.sysintro.domain.vo.FieldGroupSaveResultVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeCheckVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeConfigResultVO;
-import com.huidiandian.sysintro.domain.vo.ListTrimCheckVO;
-import com.huidiandian.sysintro.domain.vo.ListTrimFieldVO;
-import com.huidiandian.sysintro.domain.vo.ListTrimResultVO;
 import com.huidiandian.sysintro.domain.vo.ModuleFieldBriefVO;
 import com.huidiandian.sysintro.domain.vo.ModuleFieldGroupCheckVO;
 import com.huidiandian.sysintro.domain.vo.ModuleInfoVO;
@@ -105,14 +102,6 @@ public class SysIntroServiceImpl implements ISysIntroService {
 
     /** 远程数据源类型：选项来自分类树（字段设计页「左树显示」开关仅对 remote 字段可见） */
     private static final String REMOTE_OPTION_TYPE = "remote";
-
-    /** 列表字段精简：可保留列表页显示的基础字段（文本、数字、日期、评分、滑块、进度条、城市级联、选择类） */
-    private static final Set<String> LIST_KEEP_COMPONENTS =
-            Set.of("input", "input-number", "date-picker", "rate", "slider", "progress",
-                    "city-select", "select", "radio", "cascader", "tree-select");
-
-    /** 列表字段精简：每个模块最多保留列表页显示的字段数 */
-    private static final int LIST_KEEP_LIMIT = 6;
 
     @Override
     public List<ModuleInfoVO> getModuleList() {
@@ -582,42 +571,6 @@ public class SysIntroServiceImpl implements ISysIntroService {
     }
 
     @Override
-    public List<ListTrimCheckVO> getListTrimCheckList() {
-        return scanListTrimPlans().stream()
-                .map(SysIntroServiceImpl::toListTrimCheckVO)
-                .toList();
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public ListTrimResultVO configListTrim() {
-        List<ModuleTrimPlan> plans = scanListTrimPlans();
-        int closeCount = 0;
-        int enableCount = 0;
-        for (ModuleTrimPlan plan : plans) {
-            for (SysLcModelColumn column : plan.toDisableColumns) {
-                applyListDisplay(column, 0);
-                closeCount++;
-            }
-            for (SysLcModelColumn column : plan.toEnableColumns) {
-                applyListDisplay(column, 1);
-                enableCount++;
-            }
-            log.info("模块 [{}] 列表字段精简：保留 {} 个、关闭 {} 个、新开启 {} 个",
-                    plan.table.getModuleName(), plan.keepColumns.size(),
-                    plan.toDisableColumns.size(), plan.toEnableColumns.size());
-        }
-        ListTrimResultVO result = new ListTrimResultVO();
-        result.setModuleCount(plans.size());
-        result.setCloseCount(closeCount);
-        result.setEnableCount(enableCount);
-        result.setItems(plans.stream()
-                .map(SysIntroServiceImpl::toListTrimCheckVO)
-                .toList());
-        return result;
-    }
-
-    @Override
     public Map<String, Integer> getStepProgress() {
         Map<String, Integer> progress = new HashMap<>();
         String value = configService.selectConfigByKey(STEP_PROGRESS_CONFIG_KEY);
@@ -947,92 +900,6 @@ public class SysIntroServiceImpl implements ISysIntroService {
     }
 
     /**
-     * 扫描业务模块并计算列表字段精简计划：目标口径 = 按字段排序号（sort_order 升序）
-     * 取前至多 6 个基础类型业务字段开启列表显示，其余业务字段一律关闭；
-     * 仅返回现状与目标不一致（需要调整）的模块
-     */
-    private List<ModuleTrimPlan> scanListTrimPlans() {
-        Map<String, SysLcModelTable> moduleMap = loadModuleTableMap();
-        Map<Long, List<SysLcModelColumn>> columnsByTable = loadColumnsGroupByTable();
-        Map<Long, String> categoryNameMap = loadCategoryNameMap();
-
-        List<ModuleTrimPlan> plans = new ArrayList<>();
-        for (SysLcModelTable table : moduleMap.values()) {
-            // 与模块列表口径一致：过滤内置系统分类
-            if (Long.valueOf(343400000000000001L).equals(table.getCategoryId())) {
-                continue;
-            }
-            List<SysLcModelColumn> businessColumns = columnsByTable.getOrDefault(table.getId(),
-                    Collections.emptyList()).stream()
-                    .filter(c -> COLUMN_CATEGORY_BUSINESS.equals(c.getColumnCategory()))
-                    .toList();
-            // 基础字段按表单渲染顺序取前 N 个为保留显示
-            List<SysLcModelColumn> keepColumns = businessColumns.stream()
-                    .filter(c -> LIST_KEEP_COMPONENTS.contains(c.getComponentType()))
-                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder,
-                            Comparator.nullsLast(Integer::compareTo)))
-                    .limit(LIST_KEEP_LIMIT)
-                    .toList();
-            Set<Long> keepIds = keepColumns.stream()
-                    .map(SysLcModelColumn::getId)
-                    .collect(Collectors.toSet());
-            // 当前显示的业务字段中，不在保留名单内的需要关闭
-            List<SysLcModelColumn> curListOn = businessColumns.stream()
-                    .filter(c -> Integer.valueOf(1).equals(c.getIsList()))
-                    .toList();
-            List<SysLcModelColumn> toDisableColumns = curListOn.stream()
-                    .filter(c -> !keepIds.contains(c.getId()))
-                    .toList();
-            // 保留字段中当前未显示的（基础字段不足 6 个时补齐）需要开启
-            List<SysLcModelColumn> toEnableColumns = keepColumns.stream()
-                    .filter(c -> !Integer.valueOf(1).equals(c.getIsList()))
-                    .toList();
-            if (toDisableColumns.isEmpty() && toEnableColumns.isEmpty()) {
-                continue;
-            }
-            String subsystemName = categoryNameMap.getOrDefault(table.getCategoryId(), "未分类");
-            plans.add(new ModuleTrimPlan(table, subsystemName, keepColumns,
-                    curListOn.size(), toDisableColumns, toEnableColumns));
-        }
-        // 按模块排序号排序
-        plans.sort(Comparator.comparing(p -> p.table.getOrderNum(),
-                Comparator.nullsLast(Integer::compareTo)));
-        return plans;
-    }
-
-    /** 精简计划 -> 检查视图对象 */
-    private static ListTrimCheckVO toListTrimCheckVO(ModuleTrimPlan plan) {
-        ListTrimCheckVO vo = new ListTrimCheckVO();
-        vo.setModuleId(plan.table.getId());
-        vo.setModuleName(plan.table.getModuleName());
-        vo.setTableName(plan.table.getTableName());
-        vo.setSubsystemName(plan.subsystemName);
-        vo.setOrderNum(plan.table.getOrderNum());
-        vo.setCurListCount(plan.curListCount);
-        vo.setKeepCount(plan.keepColumns.size());
-        vo.setCloseCount(plan.toDisableColumns.size());
-        vo.setKeepFields(plan.keepColumns.stream().map(column -> {
-            ListTrimFieldVO field = new ListTrimFieldVO();
-            field.setColumnId(column.getId());
-            field.setColumnName(column.getColumnName());
-            field.setColumnComment(StringUtils.isNotEmpty(column.getColumnComment())
-                    ? column.getColumnComment() : column.getColumnName());
-            field.setComponentType(column.getComponentType());
-            return field;
-        }).toList());
-        return vo;
-    }
-
-    /** 更新单个字段的列表显示开关（仅传 id/isList 做部分更新，不影响其它配置） */
-    private void applyListDisplay(SysLcModelColumn column, int isList) {
-        SysLcModelColumn update = new SysLcModelColumn();
-        update.setId(column.getId());
-        update.setTableId(column.getTableId());
-        update.setIsList(isList);
-        modelService.updateModelColumn(update);
-    }
-
-    /**
      * 扫描业务模块：为每个未设置左树显示字段的模块，挑选第一个满足以下条件的字段：
      * 数据源为远程分类树（optionType=remote，与字段设计页「左树显示」开关可见条件一致）、
      * 分类树选项数量超过两个的选择类业务字段
@@ -1219,40 +1086,6 @@ public class SysIntroServiceImpl implements ISysIntroService {
                 }
             }
             return true;
-        }
-    }
-
-    /**
-     * 单模块列表字段精简计划（目标：基础类型字段按排序取前 6 个显示，其余业务字段关闭）
-     */
-    private static class ModuleTrimPlan {
-        /** 模块信息 */
-        private final SysLcModelTable table;
-
-        /** 所属子系统名称 */
-        private final String subsystemName;
-
-        /** 保留列表页显示的基础字段（不超过 6 个） */
-        private final List<SysLcModelColumn> keepColumns;
-
-        /** 当前列表显示的业务字段数 */
-        private final int curListCount;
-
-        /** 需关闭列表显示的字段 */
-        private final List<SysLcModelColumn> toDisableColumns;
-
-        /** 需新开启列表显示的字段 */
-        private final List<SysLcModelColumn> toEnableColumns;
-
-        private ModuleTrimPlan(SysLcModelTable table, String subsystemName,
-                List<SysLcModelColumn> keepColumns, int curListCount,
-                List<SysLcModelColumn> toDisableColumns, List<SysLcModelColumn> toEnableColumns) {
-            this.table = table;
-            this.subsystemName = subsystemName;
-            this.keepColumns = keepColumns;
-            this.curListCount = curListCount;
-            this.toDisableColumns = toDisableColumns;
-            this.toEnableColumns = toEnableColumns;
         }
     }
 }

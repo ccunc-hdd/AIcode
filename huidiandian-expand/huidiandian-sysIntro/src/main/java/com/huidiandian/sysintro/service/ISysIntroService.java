@@ -7,8 +7,6 @@ import com.huidiandian.sysintro.domain.vo.AutoConfigTabResultVO;
 import com.huidiandian.sysintro.domain.vo.FieldGroupSaveResultVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeCheckVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeConfigResultVO;
-import com.huidiandian.sysintro.domain.vo.ListTrimCheckVO;
-import com.huidiandian.sysintro.domain.vo.ListTrimResultVO;
 import com.huidiandian.sysintro.domain.vo.ModuleFieldGroupCheckVO;
 import com.huidiandian.sysintro.domain.vo.ModuleInfoVO;
 import com.huidiandian.sysintro.domain.vo.ModuleRelateCheckVO;
@@ -118,23 +116,6 @@ public interface ISysIntroService {
      * @return 配置结果
      */
     LeftTreeConfigResultVO configLeftTree(List<Long> columnIds);
-
-    /**
-     * 获取列表字段精简检查列表：对需要调整的业务模块（列表显示字段与目标口径不一致），
-     * 返回其精简计划（保留显示的前 6 个基础字段、当前列表字段数、将关闭数），供弹窗确认
-     *
-     * @return 待精简的业务模块清单
-     */
-    List<ListTrimCheckVO> getListTrimCheckList();
-
-    /**
-     * 执行列表字段精简：对全部业务模块，将按字段排序号靠前的基础字段（文本、数字、日期、
-     * 评分、滑块、进度条、城市级联、选择类）至多 6 个设置为列表页显示，其余业务字段一律
-     * 关闭列表页显示
-     *
-     * @return 精简结果
-     */
-    ListTrimResultVO configListTrim();
 
     /**
      * 获取向导各步骤的完成进度（来自系统参数表 sys_config）

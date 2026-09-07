@@ -8,8 +8,6 @@ import com.huidiandian.sysintro.domain.dto.WorkflowSaveDTO;
 import com.huidiandian.sysintro.domain.vo.FieldGroupSaveResultVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeCheckVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeConfigResultVO;
-import com.huidiandian.sysintro.domain.vo.ListTrimCheckVO;
-import com.huidiandian.sysintro.domain.vo.ListTrimResultVO;
 import com.huidiandian.sysintro.domain.vo.ModuleFieldGroupCheckVO;
 import com.huidiandian.sysintro.domain.vo.ModuleInfoVO;
 import com.huidiandian.sysintro.domain.vo.WorkflowCheckResultVO;
@@ -139,32 +137,6 @@ public class SysIntroController extends BaseController {
             return success(result);
         } catch (Exception e) {
             return error("配置左树字段失败: " + e.getMessage());
-        }
-    }
-
-    /**
-     * 获取列表字段精简检查列表：列表显示字段与目标口径不一致的模块及精简计划（供弹窗确认）
-     */
-    @GetMapping("/trim/check/list")
-    public AjaxResult listTrimCheckList() {
-        try {
-            List<ListTrimCheckVO> list = sysIntroService.getListTrimCheckList();
-            return success(list);
-        } catch (Exception e) {
-            return error("获取列表字段精简检查列表失败: " + e.getMessage());
-        }
-    }
-
-    /**
-     * 执行列表字段精简：业务模块仅保留前 6 个基础字段的列表页显示，其余业务字段一律关闭
-     */
-    @PostMapping("/trim/config")
-    public AjaxResult configListTrim() {
-        try {
-            ListTrimResultVO result = sysIntroService.configListTrim();
-            return success(result);
-        } catch (Exception e) {
-            return error("精简列表字段失败: " + e.getMessage());
         }
     }
 
