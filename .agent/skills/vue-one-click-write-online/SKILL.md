@@ -5,7 +5,7 @@ description: 用于「在线一键编写原生 Vue 页面」。触发词：@vue-
 
 # 在线一键编写（core / 快速模式）
 
-本文件是执行入口（约 150 行）。控件映射、接口全表、SQL 模板见 [SKILL-reference.md](SKILL-reference.md)，**按需 Read**，不要一上来通读。
+本文件是执行入口（约 150 行）。控件映射、接口全表、SQL 模板等细则已按章节拆到 `reference/`，导航见 [SKILL-reference.md](SKILL-reference.md)（索引，约 50 行）。**只 Read 当前需要的那一个分节文件**，不要一上来通读。
 
 **与本地版差异**：① 目标库由提示词声明，禁止列 `sys_app` 等人选；② 禁止读取 `pageList.md`。
 
@@ -14,10 +14,10 @@ description: 用于「在线一键编写原生 Vue 页面」。触发词：@vue-
 - **禁止**生成 `lowCodeComponents/<page_code>_components_plan.md`
 - **禁止**新建页「样式优化重写」（原约束 11）
 - **禁止**在 SQL 中写 `UPDATE ... vue_source`；只写 `.vue`，由 Java 后处理入库
-- **按行拆分（CRITICAL）**：禁止写 `text.split(/\r?\n/)` / `/\n/`（管道二次转义会把 `\r`/`\n` 解成真实换行，Vite 报 `Unterminated regular expression`）。改用 `text.split(/\u000d?\u000a/)` 或先 `replace(/\u000d/g,'')` 再 `split(/\u000a/)`
+- **按行拆分**：推荐直接写 `text.split(/\u000d?\u000a/)`。若管道二次转义把 `\r`/`\n` 打穿成真实换行，**平台落库前会自动改写为 `\u000d`/`\u000a` 等价形式**（`LowcodeVueTextUtil`，覆盖裸 LF / CRLF / 单独 CR）。**禁止**为此做字节级自检（`cat -A`、`repr`、逐字节替换）或反复重写整个 `.vue`——落盘一次即可，交给平台兜底
 - G4：有 `custom_sql` 时，落盘后必须在目标库 `EXPLAIN`/`LIMIT 0` 干跑（`:参数` 换占位；不看行数据；禁止执行整段落库 INSERT）；失败改 SQL 再测
 - **分类树 JOIN（CRITICAL）**：`LEFT JOIN sys_category_tree` 的 ON **必须**同时匹配联接键与 `category_type`（格式 `表名_字段名`，如 `lc_tzgg_urgency`）。例：`ON cat.id = t.urgency AND cat.category_type = 'lc_tzgg_urgency'`。缺 `category_type` 会跨分类串数据；平台落库校验失败时会回灌本错误，须改 SQL 后再干跑
-- **查询范围（CRITICAL，覆盖所有列表/明细查询）**：任何查询类 SQL **禁止**只有 `del_flag='0'` 的无限定全表；必须按需求「查询范围」落成 `WHERE` 条件 + `req_params_json` 入参。三种情形：①**个人数据**（笔记、记录、分配、进度）→ 必带当前用户（`/getInfo` 取 userId）；②**单业务主体数据**（某课程的讨论/章节）→ 必带主体 ID（路由参数）；③**主模块详情页子模块列表**（章节、成员等）→ **必须**经 `sys_lc_data_relation` 按当前主模块数据 ID 关联过滤后再 JOIN 子表（先从元数据确认相关字段在哪张表、`field_name`、目标表）。仅字典/公告等需求明写「无（全量）」的才可不带过滤维。追问「XX列表数据不对/加载失败」时优先修该 SQL，禁止无关全面分析。标准写法见 [SKILL-reference.md](SKILL-reference.md) 数据服务 SQL 五步法第四步与「查询范围与业务规则模板」
+- **查询范围（CRITICAL，覆盖所有列表/明细查询）**：任何查询类 SQL **禁止**只有 `del_flag='0'` 的无限定全表；必须按需求「查询范围」落成 `WHERE` 条件 + `req_params_json` 入参。三种情形：①**个人数据**（笔记、记录、分配、进度）→ 必带当前用户（`/getInfo` 取 userId）；②**单业务主体数据**（某课程的讨论/章节）→ 必带主体 ID（路由参数）；③**主模块详情页子模块列表**（章节、成员等）→ **必须**经 `sys_lc_data_relation` 按当前主模块数据 ID 关联过滤后再 JOIN 子表（先从元数据确认相关字段在哪张表、`field_name`、目标表）。仅字典/公告等需求明写「无（全量）」的才可不带过滤维。追问「XX列表数据不对/加载失败」时优先修该 SQL，禁止无关全面分析。标准写法见 [reference/10-dataservice-sql.md](reference/10-dataservice-sql.md)（SQL 五步法第四步与「查询范围与业务规则模板」）
 - **业务规则必须落到接口+前端（CRITICAL）**：需求含「没有则写入 / 先写入后查询 / 每隔 N 秒 / 更新进度 / 超过则按上限」时，**必须**同时产出数据处理类数据服务（INSERT/UPDATE）与前端触发代码（写入时机 / `setInterval` / 达上限停止）。只做查询接口 = 未完成，禁止宣告完成
 - G5：容器内无浏览器时，用 `curl` 带 `X-App-Id` 验证列表/已有接口；须同时看 **HTTP 状态与响应体**；**新写数据服务以 G4 干跑为准**，不得用未落库 curl 代替
 - 提示词含 `.agent/metadata-injected.md` 或【元数据已注入】时，**编写阶段零查库**；写 Vue/`custom_sql` 前仍须做 **G3 字段审计**（拟用列名 ⊆ 白名单）。**仅当 G4 custom_sql 干跑失败或平台回灌校验失败**时，才允许针对失败项补查字段，禁止编写前探路查库
@@ -39,7 +39,7 @@ description: 用于「在线一键编写原生 Vue 页面」。触发词：@vue-
 | **G1** 首步 | 从提示词解析并切换目标库/`app_key`；未声明则只问一次 | 未切库禁止一切后续 |
 | **G0** | 从提示词提取需求与 `page_code`/路径；需求为区块化「需求理解拆分」时，逐块提取 **显示内容 / 相关数据表 / 查询范围 / 页面链接说明 / 业务规则**；**不读 pageList.md** | 无需求则停；区块「查询范围」「业务规则」未提取 → 禁止写 SQL |
 | **G2** | 字段白名单来自提示词【元数据已注入】（含 `【环境已就绪】`/`data_services`/`routes`/`form_nav`）；**编写阶段禁止一切 mysql**（含 SHOW DATABASES、枚举表、读 custom_sql）；import 自检无 `@/api` `@/store` | 编写阶段查库 → **[STOP]**；无白名单禁止写 Vue；禁止参考已有 Vue；跳转用 form_nav/default_* 与需求中的 `/dynamic/` 链接 |
-| **G3** | 仅清单与已有 data_services 摘要覆盖不到的能力才写数据服务；写 `custom_sql` 前做 **字段审计**：列出拟用表名/列名，逐一对照白名单；通过后才写：`type='2'`、雪花 id、完整 `custom_sql`+`req_params_json`、真实 `page_id` | 禁止用数据服务重写已有系统接口；摘要判定够用禁止再改该 code；**拟用列不在白名单 → 禁止落盘 SQL**（禁止猜字段；G4 失败后再补查） |
+| **G3** | 仅清单与已有 data_services 摘要覆盖不到的能力才写数据服务；写 `custom_sql` 前做 **字段审计**：列出拟用表名/列名，逐一对照白名单；通过后才写：`type='2'`、`id` 占位（平台覆盖）、完整 `custom_sql`+`req_params_json`、真实 `page_id` | 禁止用数据服务重写已有系统接口；摘要判定够用禁止再改该 code；**拟用列不在白名单 → 禁止落盘 SQL**（禁止猜字段；G4 失败后再补查） |
 | **G4** | 落盘 `.vue`；有自定义 SQL 才写 `dataServiceSql/<page_code>.sql`（**不含 vue_source**）；**每条 `custom_sql` 须在目标库 mysql 干跑通过**（`EXPLAIN` 或 `SELECT … LIMIT 0`） | 无 `.vue` 禁止宣告完成；干跑失败 → **仅针对失败项补查字段** → 改 SQL 再测 |
 | **G5** | curl 验证列表/已有接口：HTTP 成功且响应体业务成功、无「字段不存在」类错误；失败先修再测。**新写的数据服务尚未平台落库，不得以 curl 数据服务代替 G4 干跑** | 未通过禁止宣告完成 |
 
@@ -76,7 +76,7 @@ AI托管处理完成，简单指令、无限精彩`,
 
 ## 接口优先级
 
-1. 提示词【元数据已注入】与 [SKILL-reference.md](SKILL-reference.md) **已有接口清单**能覆盖 → **只调用**，禁止写数据服务
+1. 提示词【元数据已注入】与 [reference/01-hard-constraints.md](reference/01-hard-constraints.md) **已有接口清单**能覆盖 → **只调用**，禁止写数据服务
 2. 提示词给出的 url → 按 url 调用
 3. 都没有（跨表统计/图表/复杂 JOIN）→ `POST /api/lc/data-service/${code}`，`type='2'`
 
@@ -99,7 +99,7 @@ AI托管处理完成，简单指令、无限精彩`,
 
 **判定**：提示词【元数据已注入】中 `module_comment` 含「是否已启用工作流：已启用」，或 `sys_lc_model_table.is_workflow_enabled = '1'` → 本模块**必须**接入审批流 UI。
 
-**权威参考**：`huidiandian-ui/src/utils/sfc-generator/builder/pc-form.js`（详情页）、`pc-list.js`（列表页）。细则见 [SKILL-reference.md § 工作流](SKILL-reference.md#工作流warm-flow-审批流)。
+**权威参考**：`huidiandian-ui/src/utils/sfc-generator/builder/pc-form.js`（详情页）、`pc-list.js`（列表页）。细则见 [reference/03-warmflow.md](reference/03-warmflow.md)。
 
 **要点（CRITICAL）**：
 
@@ -112,7 +112,8 @@ AI托管处理完成，简单指令、无限精彩`,
 ## 数据服务 SQL（仅需要时）
 
 幂等：按 `code` 落库，先 `INSERT ... SELECT 雪花ID ... WHERE NOT EXISTS (SELECT 1 FROM sys_lc_data_service WHERE code=?)`，再 `UPDATE sys_lc_data_service ... WHERE code=?`；**禁止** `DELETE + 固定 id INSERT`。  
-必填：`id`(雪花/唯一 18-19 位数字)、`name`、`code`、`type='2'`、`page_id`、完整 `custom_sql`、覆盖全部 `:参数` 的 `req_params_json`。  
+必填：`id`、`name`、`code`、`type='2'`、`page_id`、完整 `custom_sql`、覆盖全部 `:参数` 的 `req_params_json`。  
+**`id` 由平台接管**：落库前平台会把每条数据服务 INSERT 的 `id` 统一覆盖为服务端雪花 id。写任意 18-19 位数字占位即可（直接用 `page_id` 最省事），**禁止**为「避免主键冲突」查库看已占用 id、禁止 `SELECT UUID_SHORT()` 取号。  
 别名禁止以 `t` 结尾（勿用 `latest`/`result`/`list`）。业务表加 `del_flag='0'`（**仅当白名单含 `del_flag` 时**），查询不写分页。完整模板见 reference。  
 **落盘前**：G3 字段审计已通过（拟用列 ⊆ `sys_lc_model_column` / 已注入白名单）。  
 **落盘后、宣告完成前（G4 干跑，CRITICAL）**：对每条 `custom_sql` 在**目标库**执行一次干跑——优先 `EXPLAIN <sql>`，查询类也可用把正文包成子查询再 `LIMIT 0`；`:paramName` **必须**先替换为占位字面量（时间类用 `'2000-01-01 00:00:00'`，其余用 `0` / `''`）；**只要能执行、无 `Unknown column`/语法错即通过，不看返回行**。失败 → 改 `custom_sql` → 重跑干跑，禁止跳过。细则与示例见 reference。
@@ -123,7 +124,7 @@ AI托管处理完成，简单指令、无限精彩`,
 2. **G1 通过后锁定目标库**：补查时 mysql **只连 `target_db`**，禁止 `for db in base-ry db_xxx` 双库探查。
 3. **后端地址直接取环境变量**：`JAVA_BACKEND_URL` 已注入，禁止探测端口、扫描配置文件。G5 curl 直接用 `$JAVA_BACKEND_URL` 与提示词 `X-App-Id`。
 4. **元数据收集完毕后立即写代码**：禁止环境探针、禁止 TaskCreate/TaskUpdate、禁止「复验别名」等中间步骤。**例外（不可跳过）**：G3 字段审计（对照已注入白名单，不查库）；G4 每条 custom_sql 干跑。
-5. **Vue 和 dataServiceSql 连续落盘**：构思完毕后先写 `dataServiceSql`（若有）并 G4 干跑，再写 `.vue`；禁止先通读 SKILL-reference.md。
+5. **Vue 和 dataServiceSql 连续落盘**：构思完毕后先写 `dataServiceSql`（若有）并 G4 干跑，再写 `.vue`；禁止先通读 `reference/` 下的分节文件。
 6. **G5 精简**：新数据服务以 G4 为准；curl 只验 **1 个** `/lowCode/data/{表}/list` 代表接口 + 本次 `dataServiceSql` 涉及的 code（平台落库前 curl 数据服务可能 404，属正常）。
 
 ## 反模式

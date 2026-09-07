@@ -68,6 +68,14 @@ public class AgentPromptMetadataHelper {
     /** 单条已有数据服务注入的 custom_sql 预览上限，避免撑爆元数据 */
     static final int MAX_SQL_PREVIEW_CHARS = 280;
 
+    /**
+     * 单个分类树注入的选项节点上限。
+     * <p>
+     * 字段白名单（tables/columns）宁可超长也不截断——缺列会让 Agent 臆造字段、G4 干跑失败后回灌重跑；
+     * 而选项节点截断是安全的：Agent 可按 category_type 自行查树。
+     */
+    static final int MAX_CATEGORY_NODES = 50;
+
     private static final Pattern SQL_TABLE_PATTERN = Pattern.compile(
             "(?i)\\b(?:from|join)\\s+`?([a-zA-Z_][\\w]*)`?");
 
@@ -218,6 +226,11 @@ public class AgentPromptMetadataHelper {
                         .append("才允许针对失败项补查字段，禁止探路查库。\n");
             }
             String text = block.toString();
+            if (text.length() > MAX_METADATA_CHARS) {
+                // 不截断：缺表/缺列会让 Agent 臆造字段。仅告警，便于据实际分布再决定降级策略
+                log.warn("注入元数据超出建议上限，Agent 每轮上下文将显著增大: pageId={}, pageCode={}, chars={}, limit={}",
+                        pageId, pageCode, text.length(), MAX_METADATA_CHARS);
+            }
             return new Enrichment(prompt, text, folder, vueSourceForSkill(skillCode, page.getVueSource()));
         } finally {
             DynamicDataSourceContextHolder.poll();
@@ -687,6 +700,8 @@ public class AgentPromptMetadataHelper {
             }
             block.append("- ").append(catType).append(": ");
             boolean first = true;
+            int written = 0;
+            boolean truncated = false;
             for (SysCategoryTree node : nodes) {
                 if (node.getId() == null || StringUtils.isEmpty(node.getNodeName())) {
                     continue;
@@ -695,11 +710,21 @@ public class AgentPromptMetadataHelper {
                 if (node.getParentId() != null && node.getParentId() == 0L) {
                     continue;
                 }
+                // 省市区等超大分类树会撑爆元数据；截断后由 Agent 按 category_type 查树
+                if (written >= MAX_CATEGORY_NODES) {
+                    truncated = true;
+                    break;
+                }
                 if (!first) {
                     block.append(", ");
                 }
                 first = false;
+                written++;
                 block.append(node.getNodeName()).append('=').append(node.getId());
+            }
+            if (truncated) {
+                block.append(", …选项已截断，需完整列表时按 category_type='")
+                        .append(catType).append("' 查 sys_category_tree");
             }
             block.append('\n');
         }

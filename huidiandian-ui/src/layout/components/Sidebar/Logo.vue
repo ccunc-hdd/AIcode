@@ -14,11 +14,11 @@
 </template>
 
 <script setup>
-import logo from '@/assets/logo/logo.svg'
+import defaultLogo from '@/assets/logo/logo.svg'
 import { getAppPath } from '@/utils/huidiandian'
 import useSettingsStore from '@/store/modules/settings'
 import variables from '@/assets/styles/variables.module.scss'
-import { getConfigKey } from "@/api/system/config"
+import { isHttp } from '@/utils/validate'
 
 defineProps({
   collapse: {
@@ -28,6 +28,7 @@ defineProps({
 })
 
 const title = ref(import.meta.env.VITE_APP_TITLE)
+const settingsStore = useSettingsStore()
 
 onMounted(() => {
   getSystemName()
@@ -38,7 +39,17 @@ function getSystemName() {
     title.value = name
   })
 }
-const settingsStore = useSettingsStore()
+
+function resolveLogoUrl(url) {
+  if (!url) return defaultLogo
+  if (isHttp(url) || url.startsWith('data:') || url.startsWith('blob:')) return url
+  if (/^\d+$/.test(url)) {
+    return import.meta.env.VITE_APP_BASE_API + `/system/file/preview?id=${url}`
+  }
+  return import.meta.env.VITE_APP_BASE_API + url
+}
+
+const logo = computed(() => resolveLogoUrl(settingsStore.sidebarLogoUrl))
 const sideTheme = computed(() => settingsStore.sideTheme)
 
 // 获取Logo背景色

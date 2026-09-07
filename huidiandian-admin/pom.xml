@@ -103,10 +103,10 @@
         </dependency>
 
         <!-- 保险机构报送报表模块 -->
-        <dependency>
+        <!-- <dependency>
             <groupId>com.huidiandian</groupId>
             <artifactId>huidiandian-bxjg-report</artifactId>
-        </dependency>
+        </dependency> -->
 
         <!-- 系统模块-->
         <dependency>

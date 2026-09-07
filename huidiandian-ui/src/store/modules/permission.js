@@ -24,6 +24,7 @@ const usePermissionStore = defineStore(
       dynamicRouteNames: [], // 记录动态添加的路由名称，用于清理（有名路由）
       dynamicRouteRemovers: [], // 记录 router.addRoute() 返回的移除函数（覆盖无名路由）
       generatingPromise: null, // 正在进行的路由生成请求 Promise
+      generatingTerminalId: '', // 正在生成的终端上下文 ID，避免串台复用 Promise
       isInitialized: false, // 路由是否已初始化
       lastTerminalId: '' // 记录上次初始化的终端上下文 ID
     }),
@@ -65,6 +66,8 @@ const usePermissionStore = defineStore(
         this.sidebarRouters = []
         this.isInitialized = false
         this.lastTerminalId = ''
+        this.generatingPromise = null
+        this.generatingTerminalId = ''
         this.clearDynamicRoutes()
       },
       generateRoutes(terminal) {
@@ -76,10 +79,20 @@ const usePermissionStore = defineStore(
           return Promise.resolve(this.addRoutes);
         }
 
+        // 正在生成同一终端：复用；不同终端：等当前完成后再按新终端重跑，避免管理端拿到游客端结果
         if (this.generatingPromise) {
-          return this.generatingPromise;
+          if (this.generatingTerminalId === terminalId) {
+            return this.generatingPromise;
+          }
+          return this.generatingPromise.catch(() => []).then(() => {
+            if (this.isInitialized && this.lastTerminalId === terminalId && this.addRoutes.length > 0) {
+              return this.addRoutes
+            }
+            return this.generateRoutes(terminal)
+          })
         }
 
+        this.generatingTerminalId = terminalId
         this.generatingPromise = new Promise((resolve, reject) => {
           let requestApi = getRouters;
           if (terminal === 'admin') requestApi = getAdminRouters;
@@ -285,10 +298,12 @@ const usePermissionStore = defineStore(
             this.isInitialized = true;
             this.lastTerminalId = terminalId;
             this.generatingPromise = null;
+            this.generatingTerminalId = '';
             resolve(rewriteRoutes)
           }).catch(err => {
             console.error("生成路由请求失败", err);
             this.generatingPromise = null;
+            this.generatingTerminalId = '';
             reject(err)
           })
         })

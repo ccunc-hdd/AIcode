@@ -64,7 +64,7 @@
             <router-link :to="getAppPath('/user/profile')">
               <el-dropdown-item>个人中心</el-dropdown-item>
             </router-link>
-            <el-dropdown-item command="setLayout" v-if="settingsStore.showSettings && userStore.roles.includes('admin')">
+            <el-dropdown-item command="setLayout" v-if="settingsStore.showSettings && isSuperAdmin">
               <span>布局设置</span>
             </el-dropdown-item>
             <el-dropdown-item divided command="logout">
@@ -96,7 +96,7 @@ import HeaderNotice from './HeaderNotice'
 import { useRouter, useRoute } from 'vue-router'
 import { ref, watch, nextTick } from 'vue'
 import { getAppPath } from '@/utils/huidiandian'
-import { checkPermi } from '@/utils/permission'
+import { checkRole } from '@/utils/permission'
 
 const appStore = useAppStore()
 const userStore = useUserStore()
@@ -104,6 +104,9 @@ const settingsStore = useSettingsStore()
 const permissionStore = usePermissionStore()
 const router = useRouter()
 const route = useRoute()
+
+/** 超级管理员（role_key = admin，含 userId=1 / 应用创建者） */
+const isSuperAdmin = computed(() => checkRole(['admin']))
 
 const themeGradientStart = computed(() => {
   return settingsStore.theme || '#409EFF'
@@ -177,6 +180,7 @@ function toggleSideBar() {
 function handleCommand(command) {
   switch (command) {
     case "setLayout":
+      if (!isSuperAdmin.value) return
       setLayout()
       break
     case "logout":

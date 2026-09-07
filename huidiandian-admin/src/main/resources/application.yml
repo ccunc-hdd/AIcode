@@ -349,7 +349,7 @@ ai:
   deepseek:
     apiKey: sk-1aa1aed8e4624edcb1890fdbe4829bbf
     baseUrl: https://api.deepseek.com
-    model: deepseek-v4-pro
+    model: deepseek-v4-flash
     # 页面优化等大 Prompt 场景需放宽 HTTP 超时（默认 180s 易触发 timeout）
     http-client:
       connect-timeout-seconds: 15

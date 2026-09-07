@@ -109,6 +109,20 @@
             </span>
           </div>
 
+          <div v-if="settingsStore.sidebarLogo" class="drawer-item drawer-item-block">
+            <span>系统 Logo</span>
+            <div class="logo-upload-wrap">
+              <image-upload
+                v-model="sidebarLogoUrl"
+                :limit="1"
+                :file-size="2"
+                :file-type="['png', 'jpg', 'jpeg', 'svg', 'webp', 'gif']"
+                :is-show-tip="true"
+              />
+              <el-button v-if="sidebarLogoUrl" link type="primary" @click="sidebarLogoUrl = ''">恢复默认</el-button>
+            </div>
+          </div>
+
           <div class="drawer-item">
             <span>动态标题</span>
             <span class="comp-style">
@@ -211,12 +225,14 @@ import useSettingsStore from '@/store/modules/settings'
 import usePermissionStore from '@/store/modules/permission'
 import { handleThemeStyle } from '@/utils/theme'
 import { updateConfigByKey } from "@/api/system/config";
+import { checkRole } from '@/utils/permission'
 
 const { proxy } = getCurrentInstance()
 const appStore = useAppStore()
 const settingsStore = useSettingsStore()
 const permissionStore = usePermissionStore()
 const showSettings = ref(false)
+const isSuperAdmin = computed(() => checkRole(['admin']))
 const navType = ref(settingsStore.navType)
 const theme = ref(settingsStore.theme)
 const sideTheme = ref(settingsStore.sideTheme)
@@ -239,6 +255,15 @@ const menuActiveBg = computed({
   },
   set(val) {
     settingsStore.changeSetting({ key: "menuActiveBg", value: val })
+  }
+})
+
+const sidebarLogoUrl = computed({
+  get() {
+    return settingsStore.sidebarLogoUrl || ''
+  },
+  set(val) {
+    settingsStore.changeSetting({ key: "sidebarLogoUrl", value: val || '' })
   }
 })
 
@@ -292,6 +317,10 @@ watch(() => navType, val => {
 )
 
 function saveSetting() {
+  if (!isSuperAdmin.value) {
+    proxy.$modal.msgError("仅超级管理员可保存布局配置")
+    return
+  }
   proxy.$modal.loading("正在保存配置到系统缓存，请稍候...")
   let layoutSetting = {
     "navType": storeSettings.value.navType,
@@ -299,6 +328,7 @@ function saveSetting() {
     "tagsIcon": storeSettings.value.tagsIcon,
     "fixedHeader": storeSettings.value.fixedHeader,
     "sidebarLogo": storeSettings.value.sidebarLogo,
+    "sidebarLogoUrl": storeSettings.value.sidebarLogoUrl,
     "dynamicTitle": storeSettings.value.dynamicTitle,
     "footerVisible": storeSettings.value.footerVisible,
     "footerContent": storeSettings.value.footerContent,
@@ -335,6 +365,10 @@ function saveSetting() {
 }
 
 function resetSetting() {
+  if (!isSuperAdmin.value) {
+    proxy.$modal.msgError("仅超级管理员可重置布局配置")
+    return
+  }
   proxy.$modal.loading("正在清除设置缓存并刷新，请稍候...")
   const currentAppId = sessionStorage.getItem('App-Id')
   const storageKey = currentAppId ? `layout-setting_${currentAppId}` : `layout-setting`
@@ -343,6 +377,10 @@ function resetSetting() {
 }
 
 function openSetting() {
+  if (!isSuperAdmin.value) {
+    proxy.$modal.msgError("仅超级管理员可打开布局设置")
+    return
+  }
   showSettings.value = true
 }
 
@@ -410,6 +448,18 @@ defineExpose({
     .el-textarea {
       display: block;
       margin-top: 8px;
+    }
+  }
+}
+
+.logo-upload-wrap {
+  margin-top: 8px;
+
+  :deep(.component-upload-image) {
+    .el-upload--picture-card,
+    .el-upload-list--picture-card .el-upload-list__item {
+      width: 80px;
+      height: 80px;
     }
   }
 }

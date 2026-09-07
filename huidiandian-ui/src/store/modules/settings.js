@@ -7,7 +7,7 @@ import { getConfigKey } from "@/api/system/config";
 const isDark = useDark()
 const toggleDark = useToggle(isDark)
 
-const { sideTheme, showSettings, navType, tagsView, tagsIcon, fixedHeader, sidebarLogo, dynamicTitle, footerVisible, footerContent, sidebarCollapse, showSearch, showScreenfull, showTheme, showSize, showNotice, showMode, maxTags, menuTextColor, menuActiveBg } = defaultSettings
+const { sideTheme, showSettings, navType, tagsView, tagsIcon, fixedHeader, sidebarLogo, sidebarLogoUrl, dynamicTitle, footerVisible, footerContent, sidebarCollapse, showSearch, showScreenfull, showTheme, showSize, showNotice, showMode, maxTags, menuTextColor, menuActiveBg } = defaultSettings
 
 const useSettingsStore = defineStore(
   'settings',
@@ -26,6 +26,7 @@ const useSettingsStore = defineStore(
         tagsIcon: storageSetting.tagsIcon === undefined ? tagsIcon : storageSetting.tagsIcon,
         fixedHeader: storageSetting.fixedHeader === undefined ? fixedHeader : storageSetting.fixedHeader,
         sidebarLogo: storageSetting.sidebarLogo === undefined ? sidebarLogo : storageSetting.sidebarLogo,
+        sidebarLogoUrl: storageSetting.sidebarLogoUrl === undefined ? sidebarLogoUrl : storageSetting.sidebarLogoUrl,
         dynamicTitle: storageSetting.dynamicTitle === undefined ? dynamicTitle : storageSetting.dynamicTitle,
         footerVisible: storageSetting.footerVisible === undefined ? footerVisible : storageSetting.footerVisible,
         footerContent: storageSetting.footerContent === undefined ? footerContent : storageSetting.footerContent,
@@ -122,6 +123,7 @@ const useSettingsStore = defineStore(
           this.tagsIcon = layout.tagsIcon === undefined ? this.tagsIcon : layout.tagsIcon;
           this.fixedHeader = layout.fixedHeader === undefined ? this.fixedHeader : layout.fixedHeader;
           this.sidebarLogo = layout.sidebarLogo === undefined ? this.sidebarLogo : layout.sidebarLogo;
+          this.sidebarLogoUrl = layout.sidebarLogoUrl === undefined ? this.sidebarLogoUrl : layout.sidebarLogoUrl;
           this.dynamicTitle = layout.dynamicTitle === undefined ? this.dynamicTitle : layout.dynamicTitle;
           this.footerVisible = layout.footerVisible === undefined ? this.footerVisible : layout.footerVisible;
           this.footerContent = layout.footerContent === undefined ? this.footerContent : layout.footerContent;

@@ -19,7 +19,7 @@ public class DeepSeekAiConfig {
     private String baseUrl = "https://api.deepseek.com";
 
     /** 默认模型名称 */
-    private String model = "deepseek-v4-pro";
+    private String model = "deepseek-v4-flash";
 
     /** 思考模式配置 */
     private Thinking thinking = new Thinking();

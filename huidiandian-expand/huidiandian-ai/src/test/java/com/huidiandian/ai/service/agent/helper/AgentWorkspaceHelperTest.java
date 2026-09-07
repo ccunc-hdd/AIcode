@@ -85,10 +85,34 @@ class AgentWorkspaceHelperTest {
         assertFalse(Files.exists(target.resolve("src/main/java/App.java")));
     }
 
+    /**
+     * 容器内无 yubao 二进制与 hook，工具链协议文件不得进工作区；项目约定入口仍需保留。
+     */
+    @Test
+    void slimWorkspaceKeepsProjectConventionsButDropsYubaoProtocol() throws Exception {
+        writeFile(sourcePath.resolve("CLAUDE.md"), "# 项目约定");
+        writeFile(sourcePath.resolve("AGENTS.md"), "# 项目约定");
+        writeFile(sourcePath.resolve(".claude/CLAUDE.md"), "# yubao 项目级规范入口");
+        writeFile(sourcePath.resolve(".claude/rules/yubao.md"), "# yubao 协同协议");
+        writeFile(sourcePath.resolve(".claude/rules/base.md"), "# 通用原则");
+        writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/SKILL.md"), "# skill");
+
+        helper.prepare(TASK_ID, AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, "123", "demo_0");
+
+        Path target = workspaceRoot.resolve(TASK_ID);
+        assertTrue(Files.exists(target.resolve("CLAUDE.md")));
+        assertTrue(Files.exists(target.resolve("AGENTS.md")));
+        assertFalse(Files.exists(target.resolve(".claude/CLAUDE.md")));
+        assertFalse(Files.exists(target.resolve(".claude/rules/yubao.md")));
+        assertFalse(Files.exists(target.resolve(".claude/rules/base.md")));
+    }
+
     @Test
     void optimizeCopiesOptimizeSkillAndSkipsApiTree() throws Exception {
         writeFile(sourcePath.resolve(".agent/skills/vue-page-optimize-online/SKILL.md"), "# optimize");
         writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md"), "# ref");
+        writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/reference/09-form-components.md"),
+                "# form components");
         writeFile(sourcePath.resolve("huidiandian-ui/src/api/foo.js"), "export {}");
         writeFile(sourcePath.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue"), "<template></template>");
 
@@ -97,6 +121,8 @@ class AgentWorkspaceHelperTest {
         Path target = workspaceRoot.resolve(TASK_ID);
         assertTrue(Files.exists(target.resolve(".agent/skills/vue-page-optimize-online/SKILL.md")));
         assertTrue(Files.exists(target.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md")));
+        assertTrue(Files.exists(
+                target.resolve(".agent/skills/vue-one-click-write-online/reference/09-form-components.md")));
         assertTrue(Files.exists(target.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue")));
         assertFalse(Files.exists(target.resolve("huidiandian-ui/src/api/foo.js")));
         assertFalse(Files.exists(target.resolve("pom.xml")));
@@ -106,7 +132,11 @@ class AgentWorkspaceHelperTest {
     void staticToDynamicCopiesSkillAndUsesSlimWorkspace() throws Exception {
         writeFile(sourcePath.resolve(".agent/skills/lowcode-static-to-dynamic/SKILL.md"), "# std");
         writeFile(sourcePath.resolve(".agent/skills/lowcode-static-to-dynamic/SKILL-reference.md"), "# ref");
+        writeFile(sourcePath.resolve(".agent/skills/lowcode-static-to-dynamic/reference/10-frontend.md"),
+                "# frontend");
         writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md"), "# shared-ref");
+        writeFile(sourcePath.resolve(".agent/skills/vue-one-click-write-online/reference/02-dataservice-insert.md"),
+                "# shared-section");
         writeFile(sourcePath.resolve("huidiandian-ui/src/api/foo.js"), "export {}");
         writeFile(sourcePath.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue"), "<template></template>");
         writeFile(sourcePath.resolve("pom.xml"), "<project/>");
@@ -117,7 +147,10 @@ class AgentWorkspaceHelperTest {
         Path target = workspaceRoot.resolve(TASK_ID);
         assertTrue(Files.exists(target.resolve(".agent/skills/lowcode-static-to-dynamic/SKILL.md")));
         assertTrue(Files.exists(target.resolve(".agent/skills/lowcode-static-to-dynamic/SKILL-reference.md")));
+        assertTrue(Files.exists(target.resolve(".agent/skills/lowcode-static-to-dynamic/reference/10-frontend.md")));
         assertTrue(Files.exists(target.resolve(".agent/skills/vue-one-click-write-online/SKILL-reference.md")));
+        assertTrue(Files.exists(
+                target.resolve(".agent/skills/vue-one-click-write-online/reference/02-dataservice-insert.md")));
         assertTrue(Files.exists(target.resolve("huidiandian-ui/src/api/foo.js")));
         Path seededVue = target.resolve("huidiandian-ui/src/views/pc/dynamic/123/demo_0.vue");
         assertTrue(Files.exists(seededVue));

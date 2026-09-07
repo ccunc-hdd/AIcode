@@ -72,7 +72,7 @@ function handleClickOutside() {
 
 const settingRef = ref(null)
 function setLayout() {
-  settingRef.value.openSetting()
+  settingRef.value?.openSetting()
 }
 
 import usePermissionStore from '@/store/modules/permission'

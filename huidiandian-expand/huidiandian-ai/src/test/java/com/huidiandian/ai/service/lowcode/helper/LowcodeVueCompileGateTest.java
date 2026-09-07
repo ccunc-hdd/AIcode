@@ -110,6 +110,19 @@ class LowcodeVueCompileGateTest {
   }
 
   @Test
+  void repairBrokenNewlineRegexLiterals_coversBareLfCrLfAndCrOnly() {
+    String broken = "const lines = text.replace(/" + "\r" + "/g, '').split(/" + "\n" + "/)"
+        + "\nconst crlf = raw.split(/" + "\r\n" + "/)";
+    String repaired = LowcodeVueTextUtil.repairBrokenNewlineRegexLiterals(broken);
+
+    assertTrue(repaired.contains("replace(/\\u000d/g, '')"), () -> repaired);
+    assertTrue(repaired.contains("split(/\\u000a/)"), () -> repaired);
+    assertTrue(repaired.contains("split(/\\u000d\\u000a/)"), () -> repaired);
+    // 语句间的真实换行属于正常排版，不得被改写
+    assertTrue(repaired.contains("/\\u000a/)\nconst crlf"), () -> repaired);
+  }
+
+  @Test
   void mergeImportLines_mergesDuplicateModules() {
     List<String> merged = LowcodeVueTextUtil.mergeImportLines(Arrays.asList(DUPLICATE_IMPORTS.split("\n")));
     String joined = String.join("\n", merged);

@@ -243,9 +243,9 @@ services:
       # 指向 LiteLLM 的 /anthropic 端点
       - ANTHROPIC_BASE_URL=http://litellm:4000/anthropic
       - ANTHROPIC_AUTH_TOKEN=${LITELLM_MASTER_KEY}
-      - ANTHROPIC_MODEL=deepseek-v4-pro
-      - ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4-pro
-      - ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4-pro
+      - ANTHROPIC_MODEL=deepseek-v4-flash
+      - ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4-flash
+      - ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4-flash
       - ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4-flash
       - CLAUDE_CODE_SUBAGENT_MODEL=deepseek-v4-flash
       - CLAUDE_CODE_EFFORT_LEVEL=max

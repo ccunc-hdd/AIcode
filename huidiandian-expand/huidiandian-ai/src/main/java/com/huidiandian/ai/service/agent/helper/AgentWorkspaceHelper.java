@@ -53,12 +53,17 @@ public class AgentWorkspaceHelper {
 
     public static final String METADATA_INJECTED_RELATIVE = ".agent/metadata-injected.md";
 
-    /** 在线页面类任务共用的精简路径 */
+    /**
+     * 在线页面类任务共用的精简路径。
+     * <p>
+     * 不含 {@code .claude/CLAUDE.md} 与 {@code .claude/rules}：两者是 yubao / superpowers
+     * 工具链协议（worktree、task claim、skill 触发 JSON、6 步 TDD 工作流），而任务容器内
+     * 既无 yubao 二进制也无对应 hook——复制进去只会让 Agent 去调不存在的命令，
+     * 且 {@code .claude/CLAUDE.md} 属自动加载位置，会白占每轮上下文。
+     */
     private static final List<String> SLIM_COMMON = List.of(
             "CLAUDE.md",
             "AGENTS.md",
-            ".claude/CLAUDE.md",
-            ".claude/rules",
             "huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js");
 
     private static final List<String> SLIM_WRITE_EXTRA = List.of(
@@ -67,11 +72,13 @@ public class AgentWorkspaceHelper {
 
     private static final List<String> SLIM_OPTIMIZE_EXTRA = List.of(
             ".agent/skills/vue-page-optimize-online",
-            ".agent/skills/vue-one-click-write-online/SKILL-reference.md");
+            ".agent/skills/vue-one-click-write-online/SKILL-reference.md",
+            ".agent/skills/vue-one-click-write-online/reference");
 
     private static final List<String> SLIM_STATIC_TO_DYNAMIC_EXTRA = List.of(
             ".agent/skills/lowcode-static-to-dynamic",
             ".agent/skills/vue-one-click-write-online/SKILL-reference.md",
+            ".agent/skills/vue-one-click-write-online/reference",
             "huidiandian-ui/src/api");
 
     private static final List<String> SLIM_DATA_SERVICE_SQL_EXTRA = List.of(

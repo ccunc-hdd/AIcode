@@ -261,6 +261,7 @@ import { ref, computed, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import useUserStore from '@/store/modules/user'
 import usePermissionStore from '@/store/modules/permission'
+import useAppStore from '@/store/modules/app'
 import useTagsViewStore from '@/store/modules/tagsView'
 import { getAppPath } from '@/utils/huidiandian'
 import { isExternal } from '@/utils/validate'
@@ -276,6 +277,7 @@ const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 const permissionStore = usePermissionStore()
+const appStore = useAppStore()
 
 const activeCategory = ref('')
 const isScrolled = ref(false)
@@ -308,12 +310,14 @@ const isLoggedIn = computed(() => !!userStore.token && userStore.nickName)
 
 /**
  * 计算门户菜单。
- * 直接从 sidebarRouters 提取，它已经过 permissionStore 的 ParentView 转换和层级处理。
+ * 仅在游客端路由上下文下读取 sidebarRouters，避免「进入工作台」切换管理端菜单时污染门户顶栏。
  */
 const portalMenus = computed(() => {
+  if (appStore.terminal !== 'portal') return []
+  if (!String(permissionStore.lastTerminalId || '').startsWith('portal@')) return []
   // 过滤掉静态路由（如 /portal 本身、/index、/login 等）后的动态菜单
   const constantPaths = ['/index', '/login', '/register', '/portal', '/portal/', '/404', '/:pathMatch(.*)*']
-  return permissionStore.sidebarRouters.filter(r => 
+  return permissionStore.sidebarRouters.filter(r =>
     r.path && !constantPaths.includes(r.path) && !r.hidden
   )
 })
@@ -368,6 +372,8 @@ function handlePortalLogin() {
 }
 
 function handleEnterWorkbench() {
+  // 与 Navbar.handleRoleSwitch 一致：先切终端上下文，再生成路由，避免门户顶栏读到管理端菜单
+  appStore.setContext({ appKey: appStore.appKey, terminal: 'admin' })
   permissionStore.generateRoutes('admin').then(() => {
     useTagsViewStore().delAllViews()
     router.push(getAppPath('/index'))
@@ -375,6 +381,7 @@ function handleEnterWorkbench() {
 }
 
 function handleEnterUserMode() {
+  appStore.setContext({ appKey: appStore.appKey, terminal: 'user' })
   permissionStore.generateRoutes('user').then(() => {
     useTagsViewStore().delAllViews()
     router.push(getAppPath('/user-mode'))
@@ -388,6 +395,7 @@ function handleLogout() {
     type: 'warning'
   }).then(async () => {
     await userStore.logOut()
+    appStore.setContext({ appKey: appStore.appKey, terminal: 'portal' })
     await permissionStore.generateRoutes('portal')
   }).catch(() => { })
 }

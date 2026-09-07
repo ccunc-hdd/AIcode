@@ -328,13 +328,13 @@ LITELLM_MASTER_KEY=sk-litellm-internal-key
 ANTHROPIC_BASE_URL=http://litellm:4000
 ANTHROPIC_API_KEY=sk-litellm-internal-key
 ANTHROPIC_AUTH_TOKEN=sk-litellm-internal-key
-ANTHROPIC_MODEL=deepseek-v4-pro
-ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4-pro
-ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4-pro
+ANTHROPIC_MODEL=deepseek-v4-flash
+ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4-flash
+ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4-flash
 ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4-flash
 CLAUDE_CODE_SUBAGENT_MODEL=deepseek-v4-flash
 # CLI 官方支持；经 LiteLLM 到达 DeepSeek 后是否映射到 thinking effort 需部署自检
-CLAUDE_CODE_EFFORT_LEVEL=max
+CLAUDE_CODE_EFFORT_LEVEL=medium
 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
 # Agent 专用 Redis 密码
@@ -2644,7 +2644,7 @@ curl -sS http://localhost:4000/v1/messages \
   -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
   -H "Content-Type: application/json" \
   -H "anthropic-version: 2023-06-01" \
-  -d '{"model":"deepseek-v4-pro","max_tokens":64,"messages":[{"role":"user","content":"ping"}]}'
+  -d '{"model":"deepseek-v4-flash","max_tokens":64,"messages":[{"role":"user","content":"ping"}]}'
 ```
 
 5. **Java 侧准备**：

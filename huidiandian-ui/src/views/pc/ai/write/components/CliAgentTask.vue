@@ -741,7 +741,8 @@ function buildPrompt(skillCode, componentCodes) {
     '【零查库】编写阶段（G2/G3/落盘 .vue）禁止一切 mysql 探查（含 SHOW DATABASES、枚举表、核对白名单、读取 custom_sql）；'
       + '直接按 `.agent/metadata-injected.md` 白名单写 Vue 与 dataServiceSql。'
       + '仅当 ① G4 custom_sql 干跑报 Unknown column/语法错，或 ② 平台回灌校验失败时，才允许针对失败项补查字段，禁止探路查库。',
-    '【元数据】`.agent/metadata-injected.md` 为字段/路由/环境/数据服务权威来源（与 task-prompt 一并 Read）；细则按需 Read SKILL-reference.md，不要通读。',
+    '【元数据】`.agent/metadata-injected.md` 为字段/路由/环境/数据服务权威来源（与 task-prompt 一并 Read）；'
+      + '细则已按章节拆到 skill 的 reference/ 目录，先看 SKILL-reference.md 索引再只 Read 需要的那一个分节文件，禁止通读。',
     platformPersist
       ? (skillCode === 'lowcode-static-to-dynamic'
         ? '【G4 平台落库】有自定义数据服务时生成幂等的 dataServiceSql/' + (page.pageCode || '') + '.sql（仅 INSERT/DELETE 数据服务，禁止 vue_source UPDATE）；'
@@ -813,7 +814,7 @@ function buildLightOptimizePrompt() {
     `工作区 Vue：huidiandian-ui/src/views/pc/dynamic/${folder}/${page.pageCode || ''}.vue`,
     `【G1 已通过】app_key=${appKey.value}，轻量模式禁止再切库、禁止查 sys_app / 模型表 / 数据服务。`,
     '【执行模式】无人值守；平台会注入【当前页面源码】并写入工作区 vue_path。直接按【本次优化需求】改源码后覆盖写回，禁止 find/grep 全仓。',
-    '【禁止】读 SKILL-reference.md、pageList.md、其它页面；禁止写 dataServiceSql；禁止 curl 验证接口；禁止整页重写。',
+    '【禁止】读 SKILL-reference.md 及 reference/ 分节文件、pageList.md、其它页面；禁止写 dataServiceSql；禁止 curl 验证接口；禁止整页重写。',
     '【G4 平台落库】必须落盘上述 .vue；无需自行连库，平台收尾从 .vue 回写 vue_source。',
     `【单页边界】本轮只能处理页面 ${page.pageCode || ''}。`,
     '【远程编译 import 约束】只允许 import vue/vue-router/echarts/element-plus/@element-plus/icons-vue 与 @/utils/request；禁止 @/api/*、@/store/*。',

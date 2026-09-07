@@ -29,7 +29,7 @@
       <el-table ref="rowSelectionTableRef" v-if="refreshTable" v-loading="loading" :data="menuList" row-key="id" :key="tableKey" id="menuDragTable"
          :row-class-name="getRowClassName" style="width: 100%" @selection-change="handleSelectionChange"
          @row-click="handleTableRowClick"
-         :default-expand-all="isExpandAll" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">
+         :default-expand-all="isExpandAll" :tree-props="{ children: 'children', hasChildren: 'hasChildren', checkStrictly: true }">
          <el-table-column type="selection" width="55" align="left" />
          <el-table-column type="index" label="序号" width="70" align="left" />
          <el-table-column prop="menuName" label="菜单名称" :show-overflow-tooltip="true" width="220">

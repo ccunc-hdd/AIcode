@@ -29,6 +29,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.uuid.Snowflake;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.helper.SuiteSqlHelper;
 import com.huidiandian.lowcode.mapper.SysLcPageSourceMapper;
@@ -47,6 +48,14 @@ public class AgentSqlApplyHelper {
     private static final Logger log = LoggerFactory.getLogger(AgentSqlApplyHelper.class);
 
     private static final Pattern PAGE_CODE_PATTERN = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$");
+
+    /**
+     * 单轮回灌最多告知 Agent 的校验问题数。
+     * <p>
+     * 聚合可减少回灌轮次，但 Agent 幻觉生成几十条错误语句时全量回灌会白烧上下文；
+     * 10 条足够一轮修完，剩余的下一轮再报。
+     */
+    static final int MAX_REPORTED_VALIDATION_ERRORS = 10;
 
     private static final Pattern TASK_ID_PATTERN = Pattern.compile(
             "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
@@ -72,6 +81,8 @@ public class AgentSqlApplyHelper {
     private static final Pattern SELECT_TOKEN = Pattern.compile("(?i)\\bselect\\b");
 
     private static final Pattern VALUES_TOKEN = Pattern.compile("(?i)\\bvalues\\b");
+
+    private static final Pattern FROM_TOKEN = Pattern.compile("(?i)\\bfrom\\b");
 
     private static final Pattern VUE_GET_LC_DATA_CODE = Pattern.compile(
             "\\b(?:getLcData|useDataService)\\s*\\(\\s*['\"](api_[a-zA-Z0-9_]+)['\"]");
@@ -447,12 +458,17 @@ public class AgentSqlApplyHelper {
      * 看起来像数据服务写入却解析不出 custom_sql 时拒绝落库（失败封闭，避免 Unknown column 漏到运行时）。
      * <p>
      * 校验失败不在此确定性改写 SQL；由 {@code AgentTaskQueueManager} 回灌 Agent 修复后重试落库。
+     * <p>
+     * 不做 fail-fast：一次校验完所有语句并聚合全部问题再抛出，让 Agent 一轮修完。
+     * 逐条抛出会使「3 条 SQL 各错 1 处」耗掉 3 轮回灌（每轮一次完整 CLI 调用），
+     * 而回灌上限只有 {@code agent.claude.sql-apply-repair-max} 次，极易直接判失败。
      */
     void validateDataServiceCustomSql(List<String> statements, Long pageId) {
         if (statements == null || statements.isEmpty() || sqlHelper == null) {
             return;
         }
         SysLcPageSource pageSource = loadPageSource(pageId);
+        List<String> errors = new ArrayList<>();
         for (String statement : statements) {
             String body = stripLeadingSqlNoise(statement);
             if (body.isEmpty()) {
@@ -464,11 +480,14 @@ public class AgentSqlApplyHelper {
             if (!looksLikeInsert && !looksLikeUpdate) {
                 continue;
             }
+            if (errors.size() >= MAX_REPORTED_VALIDATION_ERRORS) {
+                break;
+            }
             Map<String, String> valueByColumn = parseDataServiceWriteValues(statement);
             if (valueByColumn == null) {
                 if (looksLikeInsert || body.toLowerCase(Locale.ROOT).contains("custom_sql")) {
                     String preview = body.length() > 180 ? body.substring(0, 180) + "…" : body;
-                    throw new ServiceException("无法解析数据服务落库语句中的 custom_sql，禁止落库"
+                    errors.add("无法解析数据服务落库语句中的 custom_sql，禁止落库"
                             + "（支持 INSERT VALUES / INSERT SELECT [WHERE NOT EXISTS] / UPDATE SET WHERE）"
                             + "；语句预览: " + preview.replace('\n', ' '));
                 }
@@ -476,7 +495,7 @@ public class AgentSqlApplyHelper {
             }
             if (!valueByColumn.containsKey("custom_sql")) {
                 if (looksLikeInsert) {
-                    throw new ServiceException("数据服务 INSERT 缺少 custom_sql 列，禁止落库"
+                    errors.add("数据服务 INSERT 缺少 custom_sql 列，禁止落库"
                             + formatCodeSuffix(valueByColumn.get("code")));
                 }
                 continue;
@@ -484,17 +503,42 @@ public class AgentSqlApplyHelper {
             String customSql = unquoteSqlLiteral(valueByColumn.get("custom_sql"));
             String codeLiteral = valueByColumn.get("code");
             if (StringUtils.isEmpty(customSql)) {
-                throw new ServiceException("数据服务 custom_sql 为空，禁止落库"
-                        + formatCodeSuffix(codeLiteral));
+                errors.add("数据服务 custom_sql 为空，禁止落库" + formatCodeSuffix(codeLiteral));
+                continue;
             }
             String check = sqlHelper.validateSql(customSql, pageSource);
             if (!LowcodeAgentConstants.SQL_VALIDATE_SUCCESS.equals(check)) {
                 String code = unquoteSqlLiteral(codeLiteral);
                 log.warn("落库前 custom_sql 校验失败: code={}, detail={}", code, check);
-                throw new ServiceException("数据服务 SQL 校验失败"
-                        + formatCodeSuffix(codeLiteral) + "：" + check);
+                errors.add("数据服务 SQL 校验失败" + formatCodeSuffix(codeLiteral) + "：" + check);
             }
         }
+        if (!errors.isEmpty()) {
+            throw new ServiceException(formatValidationErrors(errors));
+        }
+    }
+
+    /**
+     * 聚合校验错误为单条消息。
+     * <p>
+     * 单条时保持原始文案不变（{@code AgentTaskQueueManager#isRepairableApplyFailure}
+     * 按关键词判定是否可回灌，逐条原文均保留，聚合后关键词仍可命中）。
+     */
+    static String formatValidationErrors(List<String> errors) {
+        if (errors.size() == 1) {
+            return errors.get(0);
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("数据服务 SQL 校验失败：共 ").append(errors.size())
+                .append(" 处问题，请一次性全部修复后再结束本轮：\n");
+        for (int i = 0; i < errors.size(); i++) {
+            sb.append(i + 1).append(") ").append(errors.get(i)).append('\n');
+        }
+        if (errors.size() >= MAX_REPORTED_VALIDATION_ERRORS) {
+            sb.append("（仅列出前 ").append(MAX_REPORTED_VALIDATION_ERRORS)
+                    .append(" 处，修完后平台会重新校验剩余语句）\n");
+        }
+        return sb.toString();
     }
 
     private static String formatCodeSuffix(String codeLiteral) {
@@ -810,11 +854,12 @@ public class AgentSqlApplyHelper {
             if (isDataServiceDelete(statement) && hasFollowingDataServiceInsert(statements, i + 1)) {
                 continue;
             }
-            if (isDataServiceInsert(statement)) {
-                normalized.addAll(rewriteDataServiceInsert(statement));
+            String prepared = assignServerSideDataServiceId(statement);
+            if (isDataServiceInsert(prepared)) {
+                normalized.addAll(rewriteDataServiceInsert(prepared));
                 continue;
             }
-            normalized.add(statement);
+            normalized.add(prepared);
         }
         return normalized;
     }
@@ -837,6 +882,95 @@ public class AgentSqlApplyHelper {
 
     private boolean isDataServiceInsert(String statement) {
         return statement != null && parseDataServiceInsertValues(statement) != null;
+    }
+
+    /**
+     * 把数据服务 INSERT 的 {@code id} 覆盖为服务端雪花 id。
+     * <p>
+     * Agent 无从得知库中已占用的主键，只能按 {@code page_id} 递推臆造 id，撞 PRIMARY 后整轮回灌重跑
+     * （一次 CLI 调用 + 一次上下文压缩）。{@code WHERE NOT EXISTS(code)} 只防 code 重复，防不住 id 重复，
+     * 故主键改由平台在落库前统一接管；同 code 已存在时 INSERT 被跳过、UPDATE 不改 id，幂等语义不变。
+     * <p>
+     * 兼容 {@code INSERT ... VALUES (...)} 与 {@code INSERT ... SELECT ... [WHERE NOT EXISTS ...]} 两种写法；
+     * 非数据服务 INSERT、无 id 列或解析失败时原样返回。
+     */
+    static String assignServerSideDataServiceId(String statement) {
+        if (StringUtils.isEmpty(statement)) {
+            return statement;
+        }
+        String body = stripLeadingSqlNoise(statement);
+        Matcher table = DATA_SERVICE_INSERT_TABLE_PATTERN.matcher(body);
+        if (!table.find() || table.start() != 0) {
+            return statement;
+        }
+        int colsOpen = indexOfCharOutsideQuotes(body, '(', table.end());
+        if (colsOpen < 0) {
+            return statement;
+        }
+        int colsClose = findMatchingParen(body, colsOpen);
+        if (colsClose < 0) {
+            return statement;
+        }
+        List<String> columns = splitSqlCsv(body.substring(colsOpen + 1, colsClose));
+        int idIndex = -1;
+        for (int i = 0; i < columns.size(); i++) {
+            if ("id".equals(normalizeColumnName(columns.get(i)))) {
+                idIndex = i;
+                break;
+            }
+        }
+        if (idIndex < 0) {
+            return statement;
+        }
+        int[] segment = locateDataServiceValueSegment(body, colsClose);
+        if (segment == null) {
+            return statement;
+        }
+        List<String> values = splitSqlCsv(body.substring(segment[0], segment[1]));
+        if (values.size() != columns.size()) {
+            return statement;
+        }
+        // id 项附着 FROM 子句（如唯一列 + FROM DUAL）时无法安全替换，交由原语句执行
+        if (indexOfKeywordOutsideQuotes(values.get(idIndex), FROM_TOKEN) >= 0) {
+            return statement;
+        }
+        values.set(idIndex, Long.toString(Snowflake.getInstance().nextId()));
+        // 值区间两侧的空白已被 splitSqlCsv 去掉，需补回，否则会拼出 SELECT1234 / 'x'WHERE
+        return body.substring(0, segment[0]) + " " + String.join(", ", values) + " "
+                + body.substring(segment[1]);
+    }
+
+    /**
+     * 定位数据服务 INSERT 的值 CSV 区间 {@code [start, end)}：VALUES 括号内层，或 SELECT 到 WHERE NOT EXISTS 之间。
+     */
+    private static int[] locateDataServiceValueSegment(String body, int colsClose) {
+        String afterCols = body.substring(colsClose + 1);
+        int valuesKw = indexOfKeywordOutsideQuotes(afterCols, VALUES_TOKEN);
+        if (valuesKw >= 0) {
+            Matcher valuesMatcher = VALUES_TOKEN.matcher(body);
+            valuesMatcher.region(colsClose + 1 + valuesKw, body.length());
+            if (!valuesMatcher.lookingAt()) {
+                return null;
+            }
+            int valsOpen = indexOfCharOutsideQuotes(body, '(', valuesMatcher.end());
+            if (valsOpen < 0) {
+                return null;
+            }
+            int valsClose = findMatchingParen(body, valsOpen);
+            return valsClose < 0 ? null : new int[]{valsOpen + 1, valsClose};
+        }
+        int selectKw = indexOfKeywordOutsideQuotes(afterCols, SELECT_TOKEN);
+        if (selectKw < 0) {
+            return null;
+        }
+        Matcher selectMatcher = SELECT_TOKEN.matcher(afterCols);
+        selectMatcher.region(selectKw, afterCols.length());
+        if (!selectMatcher.lookingAt()) {
+            return null;
+        }
+        int start = colsClose + 1 + selectMatcher.end();
+        int cut = indexOfKeywordOutsideQuotes(body.substring(start), WHERE_NOT_EXISTS_TOKEN);
+        return new int[]{start, cut < 0 ? body.length() : start + cut};
     }
 
     List<String> rewriteDataServiceInsert(String statement) {

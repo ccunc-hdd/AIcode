@@ -40,6 +40,11 @@ export default {
   sidebarLogo: true,
 
   /**
+   * 侧边栏 Logo 图片地址（空则使用默认静态资源）
+   */
+  sidebarLogoUrl: '',
+
+  /**
    * 是否显示动态标题
    */
   dynamicTitle: false,

@@ -26,7 +26,7 @@ public class LowcodeAgentLlmClient {
     @Autowired
     private LowcodeAgentProperties agentProperties;
 
-    @Value("${ai.deepseek.model:deepseek-v4-pro}")
+    @Value("${ai.deepseek.model:deepseek-v4-flash}")
     private String modelName;
 
     public String generate(String stepName, String systemPrompt, String userPrompt) {

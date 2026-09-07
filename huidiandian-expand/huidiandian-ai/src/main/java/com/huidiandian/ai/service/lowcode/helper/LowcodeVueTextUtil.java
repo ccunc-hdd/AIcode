@@ -346,6 +346,8 @@ public final class LowcodeVueTextUtil {
         String out = script.replaceAll("/\\r\\?\\n/", "/\\\\u000d?\\\\u000a/");
         out = out.replaceAll("/\\r\\n/", "/\\\\u000d\\\\u000a/");
         out = out.replaceAll("/\\n/", "/\\\\u000a/");
+        // 单独 CR（如 replace(/\r/g,'')）须在组合形态之后处理，否则会把 /\r\n/ 拆坏
+        out = out.replaceAll("/\\r/", "/\\\\u000d/");
         return out;
     }
 

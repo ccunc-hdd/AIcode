@@ -1,10 +1,24 @@
 # -*- coding: utf-8 -*-
-"""一次性脚本：从 OpenClaw 版 SKILL 生成 CLI 专用 SKILL-reference.md"""
+"""一次性脚本（已完成使命，勿再执行）：从 OpenClaw 版 SKILL 生成 CLI 专用 SKILL-reference.md。
+
+CLI 版细则此后已拆分为 `reference/*.md` 分节文件 + SKILL-reference.md 索引，
+且相对 OpenClaw 版做了大量 CLI 专属改写。重跑本脚本会把索引覆盖回单文件、
+连带丢掉分节结构与 core 中指向分节的引用，故加了守卫直接拒绝执行。
+仅保留脚本用于追溯当初的迁移改写规则。
+"""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 src = ROOT / ".claude/skills/lowcode-static-to-dynamic/SKILL.md"
 dst = ROOT / ".agent/skills/lowcode-static-to-dynamic/SKILL-reference.md"
+
+if (dst.parent / "reference").is_dir():
+    raise SystemExit(
+        "拒绝执行：CLI 细则已拆分为 "
+        f"{dst.parent.name}/reference/*.md 分节文件，SKILL-reference.md 现为索引。\n"
+        "重跑本脚本会覆盖索引并丢失分节结构。如确需从 OpenClaw 版重新生成，"
+        "请先删除 reference/ 目录并同步更新 SKILL.md 中指向分节文件的引用。"
+    )
 
 text = src.read_text(encoding="utf-8")
 text = text.replace(

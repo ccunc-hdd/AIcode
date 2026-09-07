@@ -20,7 +20,7 @@ description: 用于「在线优化已编写的原生 Vue 页面」。触发词�
 **禁止：**
 
 - 切库、列 `sys_app`、查模型表/字段、查数据服务
-- 读取 `SKILL-reference.md`、`pageList.md`、其它页面 Vue
+- 读取 `SKILL-reference.md` 及 `reference/` 下任何分节文件、`pageList.md`、其它页面 Vue
 - 新建或修改 `dataServiceSql/`
 - `curl` 验证接口
 - 整页重写、无关重构、新增自定义组件
@@ -33,7 +33,7 @@ description: 用于「在线优化已编写的原生 Vue 页面」。触发词�
 
 **判定**：提示词**不含** `【轻量优化】`。
 
-控件映射、接口全表、SQL 模板见 [../vue-one-click-write-online/SKILL-reference.md](../vue-one-click-write-online/SKILL-reference.md)，**按需 Read**。
+控件映射、接口全表、SQL 模板见 [../vue-one-click-write-online/SKILL-reference.md](../vue-one-click-write-online/SKILL-reference.md)（索引），**只 Read 其中当前需要的那一个 `reference/` 分节文件**。
 
 - 基于当前最新页面源码做增量修改，**禁止**整页重写
 - G1 已由提示词声明切库；G0 以本次优化需求为准

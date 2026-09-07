@@ -2,6 +2,7 @@ package com.huidiandian.ai.service.agent.helper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -410,6 +411,64 @@ class AgentSqlApplyHelperTest {
         assertTrue(sqlHelper.validateCalls >= 1);
     }
 
+    /**
+     * 不做 fail-fast：两条 SQL 各错一处时必须一次报全，否则每处各耗一轮回灌。
+     */
+    @Test
+    void aggregatesAllFailedCustomSqlIntoOneMessage() throws Exception {
+        Path vueFile = tempDir.resolve(TASK_ID).resolve("huidiandian-ui").resolve("src")
+                .resolve("views").resolve("pc").resolve("dynamic").resolve("123")
+                .resolve(PAGE_CODE + ".vue");
+        Files.createDirectories(vueFile.getParent());
+        Files.writeString(vueFile, "<template><div>bad</div></template>", StandardCharsets.UTF_8);
+        Path sqlFile = tempDir.resolve(TASK_ID).resolve("dataServiceSql").resolve(PAGE_CODE + ".sql");
+        Files.createDirectories(sqlFile.getParent());
+        Files.writeString(sqlFile, ""
+                + "INSERT INTO sys_lc_data_service (id, name, code, type, page_id, custom_sql, "
+                + "req_params_json, res_params_json, status, del_flag, create_by, create_time) VALUES ("
+                + "3412000000000000001, '坏SQL一', 'api_bad_first', '2', 1, "
+                + "'SELECT t.cw_status FROM lc_cgsqd t', '[]', '[]', '0', '0', 'admin', NOW());\n"
+                + "INSERT INTO sys_lc_data_service (id, name, code, type, page_id, custom_sql, "
+                + "req_params_json, res_params_json, status, del_flag, create_by, create_time) VALUES ("
+                + "3412000000000000002, '坏SQL二', 'api_bad_second', '2', 1, "
+                + "'SELECT t.cw_status FROM lc_kcgl t', '[]', '[]', '0', '0', 'admin', NOW());\n",
+                StandardCharsets.UTF_8);
+        sqlHelper.failMessage = "物理列校验失败：不存在以下列：cw_status";
+
+        ServiceException ex = assertThrows(ServiceException.class, () -> helper.applyRequired(
+                "train", PAGE_CODE, TASK_ID, AgentPromptMetadataHelper.SKILL_ONLINE_WRITE, 55L));
+
+        assertEquals(2, sqlHelper.validateCalls);
+        assertTrue(ex.getMessage().contains("共 2 处问题"));
+        assertTrue(ex.getMessage().contains("api_bad_first"));
+        assertTrue(ex.getMessage().contains("api_bad_second"));
+        assertTrue(jdbcTemplate.executed.isEmpty());
+    }
+
+    /**
+     * 单条错误须保持原始文案：AgentTaskQueueManager 按关键词判定能否回灌。
+     */
+    @Test
+    void formatValidationErrorsKeepsSingleMessageVerbatim() {
+        String single = "数据服务 SQL 校验失败（code=api_x）：物理列校验失败";
+        assertEquals(single, AgentSqlApplyHelper.formatValidationErrors(List.of(single)));
+    }
+
+    @Test
+    void formatValidationErrorsCapsReportedCount() {
+        List<String> errors = new ArrayList<>();
+        for (int i = 0; i < AgentSqlApplyHelper.MAX_REPORTED_VALIDATION_ERRORS; i++) {
+            errors.add("数据服务 SQL 校验失败（code=api_" + i + "）：物理列校验失败");
+        }
+        String message = AgentSqlApplyHelper.formatValidationErrors(errors);
+
+        assertTrue(message.contains("仅列出前 "
+                + AgentSqlApplyHelper.MAX_REPORTED_VALIDATION_ERRORS + " 处"));
+        assertTrue(message.contains("api_0"));
+        assertTrue(message.contains("api_"
+                + (AgentSqlApplyHelper.MAX_REPORTED_VALIDATION_ERRORS - 1)));
+    }
+
     @Test
     void acceptsInsertSelectWhenCustomSqlPassesValidation() throws Exception {
         Path vueFile = tempDir.resolve(TASK_ID).resolve("huidiandian-ui").resolve("src")
@@ -486,6 +545,40 @@ class AgentSqlApplyHelperTest {
         assertEquals(1, sqlHelper.validateCalls);
         assertTrue(sqlHelper.lastSql.contains("lc_cgsqd"));
         assertTrue(sqlHelper.lastSql.contains("del_flag = '0'"));
+    }
+
+    @Test
+    void assignServerSideDataServiceIdOverwritesAgentWrittenId() {
+        String insertSelect = ""
+                + "INSERT INTO sys_lc_data_service (id, name, code, type, page_id, custom_sql) SELECT "
+                + "349840425625980931, '取消分配', 'api_kcfpgzt_cancel', '2', 349840425625980928, "
+                + "'UPDATE lc_kskcfp SET del_flag = ''1'' WHERE room_id = :roomId' "
+                + "WHERE NOT EXISTS (SELECT 1 FROM sys_lc_data_service WHERE code = 'api_kcfpgzt_cancel')";
+        String rewritten = AgentSqlApplyHelper.assignServerSideDataServiceId(insertSelect);
+
+        assertFalse(rewritten.contains("349840425625980931"));
+        assertTrue(rewritten.contains("'api_kcfpgzt_cancel'"));
+        assertTrue(rewritten.contains("349840425625980928"));
+        assertTrue(rewritten.contains("WHERE NOT EXISTS (SELECT 1 FROM sys_lc_data_service"));
+        Map<String, String> columns = AgentSqlApplyHelper.parseDataServiceWriteValues(rewritten);
+        assertNotEquals("349840425625980931", columns.get("id"));
+        assertEquals("UPDATE lc_kskcfp SET del_flag = '1' WHERE room_id = :roomId",
+                AgentSqlApplyHelper.unquoteSqlLiteral(columns.get("custom_sql")));
+
+        String insertValues = "INSERT INTO sys_lc_data_service (id, code, custom_sql, type) VALUES ("
+                + "3412000000000000001, 'api_x', 'SELECT t.id FROM lc_x t', '2');";
+        String rewrittenValues = AgentSqlApplyHelper.assignServerSideDataServiceId(insertValues);
+        assertFalse(rewrittenValues.contains("3412000000000000001"));
+        assertTrue(rewrittenValues.contains("'SELECT t.id FROM lc_x t'"));
+    }
+
+    @Test
+    void assignServerSideDataServiceIdLeavesOtherStatementsUntouched() {
+        String other = "UPDATE sys_lc_page_source SET vue_source = 'x' WHERE id = 1";
+        assertEquals(other, AgentSqlApplyHelper.assignServerSideDataServiceId(other));
+
+        String noIdColumn = "INSERT INTO sys_lc_data_service (code, custom_sql) VALUES ('api_x', 'SELECT 1')";
+        assertEquals(noIdColumn, AgentSqlApplyHelper.assignServerSideDataServiceId(noIdColumn));
     }
 
     @Test

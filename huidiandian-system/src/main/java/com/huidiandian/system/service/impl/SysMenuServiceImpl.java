@@ -156,6 +156,7 @@ public class SysMenuServiceImpl implements ISysMenuService {
         }
 
         // 过滤显示范围：优化逻辑，上级节点如果选中了指定范围，那么自动包含下级节点
+        // 游客端例外：不向下继承，但匹配节点须补齐祖先目录，否则 getChildPerms 会丢弃孤儿叶子
         if (StringUtils.isNotEmpty(displayRange)) {
             Map<Long, SysMenu> menuMap = new HashMap<>();
             for (SysMenu m : menus) {
@@ -165,6 +166,9 @@ public class SysMenuServiceImpl implements ISysMenuService {
             for (SysMenu m : menus) {
                 if (checkMenuDisplayRange(m, menuMap, displayRange)) {
                     finalMatchedIds.add(m.getId());
+                    if ("3".equals(displayRange)) {
+                        appendAncestorMenuIds(m, menuMap, finalMatchedIds);
+                    }
                 }
             }
             menus = menus.stream()
@@ -173,6 +177,23 @@ public class SysMenuServiceImpl implements ISysMenuService {
         }
 
         return getChildPerms(menus, MENU_ROOT_ID);
+    }
+
+    /**
+     * 将菜单的祖先目录 ID 并入集合，保证树形组装时叶子不被丢弃。
+     */
+    private void appendAncestorMenuIds(SysMenu menu, Map<Long, SysMenu> menuMap, Set<Long> ids) {
+        Long parentId = menu.getParentId();
+        while (parentId != null && parentId.longValue() != MENU_ROOT_ID) {
+            if (!ids.add(parentId)) {
+                break;
+            }
+            SysMenu parent = menuMap.get(parentId);
+            if (parent == null) {
+                break;
+            }
+            parentId = parent.getParentId();
+        }
     }
 
     /**
@@ -565,10 +586,10 @@ public class SysMenuServiceImpl implements ISysMenuService {
     }
 
     /**
-     * 递归检查菜单是否在显示范围内（上级选中自动包含下级）
+     * 递归检查菜单是否在显示范围内（上级选中自动包含下级；游客端不向下继承）
      */
     private boolean checkMenuDisplayRange(SysMenu m, Map<Long, SysMenu> menuMap, String displayRange) {
-        // 游客端 "3" 必须自己显式配置才显示，不能继承上级目录的配置
+        // 游客端 "3" 必须自己显式配置才显示，不能因上级目录勾选而自动带出下级
         if ("3".equals(displayRange)) {
             return StringUtils.isNotEmpty(m.getDisplayRange()) &&
                     Arrays.asList(m.getDisplayRange().split(",")).contains("3");

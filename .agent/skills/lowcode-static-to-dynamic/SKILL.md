@@ -7,7 +7,7 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 
 本文件是 **CLI Agent** 执行入口。**启动后须与 `task-prompt.md`、`metadata-injected.md` 一并 Read**（二者同为权威来源，禁止只读其一）。
 
-**共用**在线约定见 [vue-one-click-write-online/SKILL-reference.md](../vue-one-click-write-online/SKILL-reference.md)；静态转动态专有见 [SKILL-reference.md](SKILL-reference.md)。**按需 Read**，不要通读。
+**共用**在线约定见 [vue-one-click-write-online/SKILL-reference.md](../vue-one-click-write-online/SKILL-reference.md)；静态转动态专有细则已按章节拆到 `reference/`，导航见 [SKILL-reference.md](SKILL-reference.md)（索引，约 60 行）。**只 Read 当前需要的那一个分节文件**，禁止通读。
 
 **与 OpenClaw 版差异**：OpenClaw 用 `.claude/skills/lowcode-static-to-dynamic/SKILL.md`；**本 skill 仅供 CLI Agent**（平台落库 + vue_source 回灌）。
 
@@ -62,8 +62,8 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 - G4：`custom_sql` 须 `EXPLAIN`/`LIMIT 0` 干跑；**禁止**执行整段落库 INSERT
 - **分类树 JOIN（CRITICAL）**：`ON cat.id = t.field AND cat.category_type = '表名_字段名'`
 - **字典脏数据**：展示用 `COALESCE(cat.node_name, t.field)` 回退
-- **查询范围（CRITICAL，覆盖所有列表/明细查询）**：任何查询类 SQL **禁止**只有 `del_flag='0'` 的无限定全表；必须按需求「查询范围」落成 `WHERE` 条件 + `req_params_json` 入参。三种情形：①**个人数据**（笔记、记录、分配、进度）→ 必带当前用户；②**单业务主体数据**（某课程的讨论/章节）→ 必带主体 ID（路由参数）；③**主模块详情页子模块列表** → 必须经 `sys_lc_data_relation` 按当前主模块 `:mainId` 关联过滤后再 JOIN 子表（先核对元数据 `field_name`/`main_table`/`relate_table`，细则见 SKILL-reference §1.1 / §2.1.1）。仅字典/公告等需求明写「无（全量）」的才可不带过滤维。追问「XX列表数据不对/加载失败」时优先修该 SQL，禁止无关全面重构
-- **业务规则必须落到接口+前端（CRITICAL）**：需求「业务规则」含「没有则写入 / 先写入后查询 / 每隔 N 秒 / 更新进度 / 超过则按上限」时，**必须**同时产出：数据处理类数据服务（INSERT/UPDATE）+ 前端触发代码（写入时机 / `setInterval` / 达上限停止）。只做查询接口 = 未完成，**禁止**进入 G5。模板见 SKILL-reference §9.8
+- **查询范围（CRITICAL，覆盖所有列表/明细查询）**：任何查询类 SQL **禁止**只有 `del_flag='0'` 的无限定全表；必须按需求「查询范围」落成 `WHERE` 条件 + `req_params_json` 入参。三种情形：①**个人数据**（笔记、记录、分配、进度）→ 必带当前用户；②**单业务主体数据**（某课程的讨论/章节）→ 必带主体 ID（路由参数）；③**主模块详情页子模块列表** → 必须经 `sys_lc_data_relation` 按当前主模块 `:mainId` 关联过滤后再 JOIN 子表（先核对元数据 `field_name`/`main_table`/`relate_table`，细则见 `reference/02-overview.md` §1.1 与 `reference/03-metadata-tables.md` §2.1.1）。仅字典/公告等需求明写「无（全量）」的才可不带过滤维。追问「XX列表数据不对/加载失败」时优先修该 SQL，禁止无关全面重构
+- **业务规则必须落到接口+前端（CRITICAL）**：需求「业务规则」含「没有则写入 / 先写入后查询 / 每隔 N 秒 / 更新进度 / 超过则按上限」时，**必须**同时产出：数据处理类数据服务（INSERT/UPDATE）+ 前端触发代码（写入时机 / `setInterval` / 达上限停止）。只做查询接口 = 未完成，**禁止**进入 G5。模板见 `reference/10-frontend.md` §9.8
 - G5：`curl` + `X-App-Id`；新数据服务以 G4 干跑为准
 - **编写阶段零查库**；G3 字段审计对照 metadata 白名单；G4 失败或平台回灌失败才补查
 
@@ -103,7 +103,7 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 
 ## 接口优先级
 
-1. metadata + vue-one-click reference **已有接口清单**
+1. metadata + `../vue-one-click-write-online/reference/01-hard-constraints.md` **已有接口清单**
 2. **需求理解拆分**「页面链接说明」/ 元数据 `routes` → 按给定 url 调用
 3. 元数据 `data_services` 摘要判定**够用** → 只调已有 `code`（禁止再写/改该点 SQL）
 4. 跨表统计/复杂 JOIN/摘要判定不够 → `POST /api/lc/data-service/${code}`（新建或同 code 覆盖）
@@ -131,11 +131,11 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 3. G3 审计 → SQL → G4 干跑 → 改 `.vue`（保留 template）
 4. 平台落库；回灌失败按错误最小修复
 
-九阶段细则见 [SKILL-reference.md](SKILL-reference.md)。
+九阶段细则见 [reference/16-nine-stages.md](reference/16-nine-stages.md)。
 
 ## 数据服务 SQL（仅需要时）
 
-幂等按 `code`；雪花 `id` **避开软删占用**；`del_flag='0'` 仅当白名单含该列。G4 干跑细则见 vue-one-click reference §6.2。
+幂等按 `code`；`id` 写 18-19 位数字占位（可直接用 `page_id`），**落库前平台统一覆盖为服务端雪花 id**，禁止查库避让已占用/软删 id；`del_flag='0'` 仅当白名单含该列。G4 干跑细则见 `../vue-one-click-write-online/reference/02-dataservice-insert.md` §6.2。
 
 ## ⚡ 执行效率
 

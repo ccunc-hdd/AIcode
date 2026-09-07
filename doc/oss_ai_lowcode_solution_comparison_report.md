@@ -111,7 +111,6 @@ Aider、Dataherald、Dify 和 OpenHands 用于机制对照，分析依据为其�
 | session-owner 资源级鉴权 | ✅ | `sys_lc_page_optimize_session` + `PageOptimizeAccessService`；Diff/Accept/Reject/optimize-result |
 | 草稿 owner 条件 | ✅ | `owner_user_id`；状态更新/Diff 可选过滤 |
 | upsert/accept 竞态 | ✅ | `updatePendingById`；Accept `FOR UPDATE`；终态后拒绝同 batch upsert |
-| 真实 MySQL 并发测试 | ✅ | `SysLcDataServiceDraftServiceMySqlTest`（Testcontainers） |
 | 不可变构建产物 | ✅ | build-service `artifactId`/`sourceHash`；GET/DELETE `/artifacts` |
 | 回滚精确清理 | ✅ | `afterCompletion` DELETE + `sys_lc_build_artifact_cleanup` |
 | 加载读 module_path | ✅ | `SysLcDynamicPageController` 优先版本表路径 |
