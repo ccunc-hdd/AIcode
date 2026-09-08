@@ -236,11 +236,11 @@
             </dependency>
 
             <!-- 报送子系统模块（独立仓库 bxjg-report，从 nexus 拉取，版本用 bxjg-report.version 管理）-->
-            <!-- <dependency>
+            <dependency>
                 <groupId>com.huidiandian</groupId>
                 <artifactId>huidiandian-bxjg-report</artifactId>
                 <version>${bxjg-report.version}</version>
-            </dependency> -->
+            </dependency>
 
             <!--积木报表-->
             <dependency>
