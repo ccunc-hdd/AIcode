@@ -1,4 +1,4 @@
-import { REMOTE_DATA_COMPONENTS } from '../config';
+import { REMOTE_DATA_COMPONENTS, isTextOptionType, buildTextOptionsAssign } from '../config';
 
 function genTemplate(table, columns, bizListCols, mainCol, labelCols, queryCol) {
   const isFlow = table.isWorkflowEnabled === '1';
@@ -89,13 +89,18 @@ function genScript(table, columns, queryCol) {
 
   const optionsLoad = columns
     .filter(col => REMOTE_DATA_COMPONENTS.includes(col.componentType))
-    .map(col => `  metadataStore.getCategoryTree(tableName + '_${col.columnName}', appId).then(data => {
+    .map(col => {
+      if (isTextOptionType(col)) {
+        return buildTextOptionsAssign(col);
+      }
+      return `  metadataStore.getCategoryTree(tableName + '_${col.columnName}', appId).then(data => {
     if (['select', 'radio', 'checkbox', 'checkbox-group'].includes('${col.componentType}')) {
       ${col.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
     } else {
       ${col.columnName}Options.value = data || [];
     }
-  });`)
+  });`;
+    })
     .join('\n');
 
   const flowFinishedCheck = isFlow

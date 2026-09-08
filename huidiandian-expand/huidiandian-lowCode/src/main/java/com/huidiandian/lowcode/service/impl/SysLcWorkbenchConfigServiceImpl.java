@@ -4,9 +4,11 @@ import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.domain.SysLcWorkbenchBizRule;
+import com.huidiandian.lowcode.domain.SysLcWorkbenchCategory;
 import com.huidiandian.lowcode.domain.SysLcWorkbenchConfig;
 import com.huidiandian.lowcode.dto.WorkbenchConfigDTO;
 import com.huidiandian.lowcode.mapper.SysLcWorkbenchBizRuleMapper;
+import com.huidiandian.lowcode.mapper.SysLcWorkbenchCategoryMapper;
 import com.huidiandian.lowcode.mapper.SysLcWorkbenchConfigMapper;
 import com.huidiandian.lowcode.service.ISysLcWorkbenchConfigService;
 import com.huidiandian.lowcode.service.impl.helper.WorkbenchPageGenerator;
@@ -30,6 +32,9 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
     private SysLcWorkbenchBizRuleMapper bizRuleMapper;
 
     @Autowired
+    private SysLcWorkbenchCategoryMapper categoryMapper;
+
+    @Autowired
     private WorkbenchPageGenerator pageGenerator;
 
     @Override
@@ -46,6 +51,7 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
         WorkbenchConfigDTO dto = new WorkbenchConfigDTO();
         BeanUtils.copyProperties(config, dto);
         dto.setBizRules(bizRuleMapper.selectByWorkbenchId(id));
+        dto.setCategories(categoryMapper.selectByWorkbenchId(id));
         return dto;
     }
 
@@ -53,33 +59,64 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
     @Transactional(rollbackFor = Exception.class)
     public int save(WorkbenchConfigDTO dto) {
         boolean isNew = dto.getId() == null;
+        if (dto.getCategoryEnabled() == null) {
+            dto.setCategoryEnabled("0");
+        }
+        dto.getParams().put("updateLeftRight", true);
         if (isNew) {
             dto.setId(IdUtils.getSnowflakeId());
             dto.setCreateTime(DateUtils.getNowDate());
             dto.setCreateBy(SecurityUtils.getUsername());
-            if (dto.getStatus() == null) { dto.setStatus("0"); }
-            if (dto.getPublishStatus() == null) { dto.setPublishStatus("0"); }
+            if (dto.getStatus() == null) {
+                dto.setStatus("0");
+            }
+            if (dto.getPublishStatus() == null) {
+                dto.setPublishStatus("0");
+            }
             configMapper.insert(dto);
         } else {
             dto.setUpdateTime(DateUtils.getNowDate());
             dto.setUpdateBy(SecurityUtils.getUsername());
             configMapper.update(dto);
             bizRuleMapper.deleteByWorkbenchId(dto.getId());
+            categoryMapper.deleteByWorkbenchId(dto.getId());
         }
         saveBizRules(dto);
+        saveCategories(dto);
         return 1;
     }
 
     private void saveBizRules(WorkbenchConfigDTO dto) {
-        if (dto.getBizRules() == null) { return; }
+        if (dto.getBizRules() == null) {
+            return;
+        }
         int order = 0;
         for (SysLcWorkbenchBizRule rule : dto.getBizRules()) {
             rule.setId(IdUtils.getSnowflakeId());
             rule.setWorkbenchId(dto.getId());
-            if (rule.getOrderNum() == null) { rule.setOrderNum(order++); }
+            if (rule.getOrderNum() == null) {
+                rule.setOrderNum(order++);
+            }
             rule.setCreateBy(SecurityUtils.getUsername());
             rule.setCreateTime(DateUtils.getNowDate());
             bizRuleMapper.insert(rule);
+        }
+    }
+
+    private void saveCategories(WorkbenchConfigDTO dto) {
+        if (!"1".equals(dto.getCategoryEnabled()) || dto.getCategories() == null) {
+            return;
+        }
+        int order = 0;
+        for (SysLcWorkbenchCategory category : dto.getCategories()) {
+            category.setId(IdUtils.getSnowflakeId());
+            category.setWorkbenchId(dto.getId());
+            if (category.getOrderNum() == null) {
+                category.setOrderNum(order++);
+            }
+            category.setCreateBy(SecurityUtils.getUsername());
+            category.setCreateTime(DateUtils.getNowDate());
+            categoryMapper.insert(category);
         }
     }
 
@@ -88,6 +125,7 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
     public int deleteByIds(Long[] ids) {
         for (Long id : ids) {
             bizRuleMapper.deleteByWorkbenchId(id);
+            categoryMapper.deleteByWorkbenchId(id);
         }
         return configMapper.deleteByIds(ids);
     }

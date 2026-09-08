@@ -15,6 +15,12 @@ public class SysLcWorkbenchConfig extends BaseEntity {
     private String subModelIds;
     /** 样式方案：top_left, top_top, left, top */
     private String layoutStyle;
+    /** 分类配置：0不启用 1启用 */
+    private String categoryEnabled;
+    /** 左侧数据列表子模块ID */
+    private Long leftModelId;
+    /** 右侧数据列表孙模块ID */
+    private Long rightModelId;
     private Long pageId;
     private Long menuId;
     /** 发布状态：0未生成 1已生成 */
@@ -34,6 +40,12 @@ public class SysLcWorkbenchConfig extends BaseEntity {
     public void setSubModelIds(String subModelIds) { this.subModelIds = subModelIds; }
     public String getLayoutStyle() { return layoutStyle; }
     public void setLayoutStyle(String layoutStyle) { this.layoutStyle = layoutStyle; }
+    public String getCategoryEnabled() { return categoryEnabled; }
+    public void setCategoryEnabled(String categoryEnabled) { this.categoryEnabled = categoryEnabled; }
+    public Long getLeftModelId() { return leftModelId; }
+    public void setLeftModelId(Long leftModelId) { this.leftModelId = leftModelId; }
+    public Long getRightModelId() { return rightModelId; }
+    public void setRightModelId(Long rightModelId) { this.rightModelId = rightModelId; }
     public Long getPageId() { return pageId; }
     public void setPageId(Long pageId) { this.pageId = pageId; }
     public Long getMenuId() { return menuId; }

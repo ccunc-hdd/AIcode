@@ -1,5 +1,6 @@
 -- 通用工作台配置表
 DROP TABLE IF EXISTS `sys_lc_workbench_biz_rule`;
+  DROP TABLE IF EXISTS `sys_lc_workbench_category`;
 DROP TABLE IF EXISTS `sys_lc_workbench_config`;
 
 CREATE TABLE `sys_lc_workbench_config` (
@@ -9,6 +10,9 @@ CREATE TABLE `sys_lc_workbench_config` (
   `main_model_id` bigint(20) NOT NULL COMMENT '主模块ID',
   `sub_model_ids` varchar(2000) DEFAULT NULL COMMENT '子模块ID列表(JSON数组)',
   `layout_style` varchar(32) NOT NULL DEFAULT 'top_left' COMMENT '样式方案：top_left顶部+左侧页签, top_top顶部+顶部页签, left左侧页签, top顶部页签',
+  `category_enabled` char(1) DEFAULT '0' COMMENT '分类配置：0不启用 1启用',
+  `left_model_id` bigint(20) DEFAULT NULL COMMENT '左侧数据列表子模块ID',
+  `right_model_id` bigint(20) DEFAULT NULL COMMENT '右侧数据列表孙模块ID',
   `page_id` bigint(20) DEFAULT NULL COMMENT '生成的动态页面ID',
   `menu_id` bigint(20) DEFAULT NULL COMMENT '生成的菜单ID',
   `publish_status` char(1) DEFAULT '0' COMMENT '发布状态：0未生成 1已生成',
@@ -19,6 +23,21 @@ CREATE TABLE `sys_lc_workbench_config` (
   `update_time` datetime DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通用工作台配置';
+
+CREATE TABLE `sys_lc_workbench_category` (
+  `id` bigint(20) NOT NULL COMMENT '主键',
+  `workbench_id` bigint(20) NOT NULL COMMENT '工作台配置ID',
+  `category_name` varchar(128) NOT NULL COMMENT '分类名称',
+  `sub_model_ids` varchar(2000) DEFAULT NULL COMMENT '分类下子模块ID列表(JSON数组)',
+  `order_num` int(11) DEFAULT 0 COMMENT '排序号',
+  `create_by` varchar(64) DEFAULT NULL COMMENT '创建者',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) DEFAULT NULL COMMENT '更新者',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`),
+  KEY `idx_workbench_id` (`workbench_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通用工作台分类配置';
 
 CREATE TABLE `sys_lc_workbench_biz_rule` (
   `id` bigint(20) NOT NULL COMMENT '主键',

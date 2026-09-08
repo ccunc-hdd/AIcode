@@ -1,124 +1,814 @@
-页面：平台管理员工作门户
-用途：为平台管理员提供统一工作入口，集成快捷入口、消息提醒、通知公告、资源统计指标及课程、培训班、考场资源浏览，支持智能化辅助处理与可视化业务引导，帮助快速掌握平台运行状态并完成日常管理工作。
+<template>
+  <div class="app-container" style="padding:20px">
+    <el-row :gutter="20">
+      <!-- 左侧树 -->
+      <el-col :span="showTree ? 4 : 0" :xs="24" v-if="showTree" class="tree-column">
+        <div class="head-container">
+          <el-input v-model="filterText" placeholder="搜索内容" clearable prefix-icon="Search" style="margin-bottom: 20px" />
+        </div>
+        <div class="head-container">
+          <el-tree :data="category_idOptions" :props="{ children: 'children' }" :expand-on-click-node="false" :filter-node-method="filterNode" ref="treeRef" node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
+        </div>
+      </el-col>
+      <el-col :span="showTree ? 20 : 24" :xs="24" style="position: relative">
+        <div class="toggle-tree" @click="showTree = !showTree" :style="{ left: showTree ? '-7px' : '0' }">
+           <el-icon><component :is="showTree ? 'ArrowLeft' : 'ArrowRight'" /></el-icon>
+        </div>
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
+          <el-form-item prop="title">
+            <el-input v-model="queryParams.title" placeholder="请输入内容标题" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+          <el-form-item prop="subtitle">
+            <el-input v-model="queryParams.subtitle" placeholder="请输入副标题" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+          <el-form-item prop="source">
+            <el-input v-model="queryParams.source" placeholder="请输入来源" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+          <el-form-item prop="author">
+            <el-input v-model="queryParams.author" placeholder="请输入作者" clearable @keyup.enter="handleQuery" />
+          </el-form-item>
+        </el-form>
 
-===区块开始===
-区块序号：1
-区块名称：左栏上方快捷入口区域
-显示内容：九宫格布局，共6个按钮分两行显示（每行3个），按钮依次为“用户信息”、“课程管理”、“培训班管理”、“在线考试考场管理”、“课程分配”、“培训班分配”；每个按钮以图标和文字组合展示；区域右下角设有“智能工作台”AI按钮。
-相关数据表：无
-页面链接说明：用户信息按钮→/dynamic/sys_user/list；课程管理按钮→/dynamic/lc_kc/list；培训班管理按钮→/dynamic/lc_pxb/list；在线考试考场管理按钮→/dynamic/lc_kcgl/list；课程分配按钮→/dynamic/lc_kcfp/list；培训班分配按钮→/dynamic/lc_pxbfp/list
-业务规则：所有按钮点击后在新页面或新页签中打开对应数据管理列表页；区域右下角“智能工作台”AI按钮点击后打开AI抽屉，自动带入提示词“请分析当前平台管理员的待办工作概况和平台运行状态，给出优先处理建议”，AI抽屉内自动滚动展示推理过程、返回内容、结果清单和建议清单；点击“确定应用”后将统计结果回填到指标卡片区域更新各卡片数值；页面加载后自动演示时依次悬停并点击6个按钮，关闭弹出页面后返回。
-===区块结束===
+        <div class="operation-toolbar mb8">
+          <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+          <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+          <el-button icon="Operation" @click="openAdvancedQuery">高级查询</el-button>
+          <el-button v-if="modelPerm.canAdd === 1" type="primary" plain icon="Plus" @click="handleAdd">添加</el-button>
+          <el-button v-if="modelPerm.canEdit === 1" type="success" plain icon="Edit" :disabled="single" @click="handleUpdate()">修改</el-button>
+          <el-button v-if="modelPerm.canDelete === 1" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button>
+          <el-button v-if="modelPerm.canAdd === 1" type="info" plain icon="CopyDocument" :disabled="single" @click="handleCopy()">复制</el-button>
 
-===区块开始===
-区块序号：2
-区块名称：左栏快捷入口下方纵向步骤引导条
-显示内容：纵向排列的步骤引导条，共6个步骤卡片，依次为“用户信息”、“课程管理”、“培训班管理”、“在线考试考场管理”、“课程分配”、“培训班分配”；每个卡片显示序号、步骤名称和功能图标；卡片样式带外边框和阴影。
-相关数据表：无
-页面链接说明：无
-业务规则：默认选中第一个步骤“用户信息”；步骤条右侧预览区域联动显示对应数据列表的第一条记录摘要；点击“课程管理”步骤时右栏下方课程资源页签自动高亮当前对应的课程记录；点击“培训班管理”步骤时右栏下方培训班资源页签自动高亮当前对应的培训班记录；点击“在线考试考场管理”步骤时右栏下方考场资源页签自动高亮当前对应的考场记录；点击“课程分配”步骤时弹出课程分配详情模态窗；点击“培训班分配”步骤时弹出培训班分配详情模态窗；自动演示时依次点击6个步骤并查看预览区域数据变化。
-===区块结束===
+          <el-button v-if="modelPerm.canImport === 1" type="info" plain icon="Upload" @click="handleImport">导入</el-button>
+          <el-dropdown v-if="modelPerm.canExport === 1" @command="handleExport">
+            <el-button type="warning" plain icon="Download">
+              导出<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="selected" :disabled="multiple">导出所选</el-dropdown-item>
+                <el-dropdown-item command="all">导出全部</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <el-button v-if="modelPerm.canEdit === 1" type="primary" plain icon="Operation" @click="showBatchDialog = true">批量操作</el-button>
+          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
+        </div>
 
-===区块开始===
-区块序号：3
-区块名称：左栏下方消息提醒页签
-显示内容：页签名称为“消息提醒”；消息列表显示每条消息的主题、消息类型、优先级、发送时间；列表上方提供按类型筛选和按优先级排序的筛选项；消息类型包括课程审核提醒、培训班审核提醒、考场申请提醒、内容发布审核提醒；区域右上角设有“智能消息处理”AI按钮。
-相关数据表：sys_message、sys_message_recipient
-页面链接说明：点击课程审核提醒消息→/dynamic/lc_kc/form；点击培训班审核提醒消息→/dynamic/lc_pxb/form；点击考场申请提醒消息→/dynamic/lc_zxkskcsq/form；点击内容发布审核提醒消息→/dynamic/lc_nrfb/form
-业务规则：消息按当前平台管理员用户ID及角色过滤；列表默认按发送时间倒序排列；点击消息根据biz_type和biz_data打开对应业务详情页；门户仅展示消息列表不提供已读标记和业务办理；区域右上角“智能消息处理”AI按钮点击后打开AI抽屉，自动带入提示词“请对当前消息提醒列表中的消息进行智能分类和优先级排序，并推荐优先处理的前3条消息”，AI抽屉内自动滚动展示推理过程、返回内容、结果清单和建议清单；点击“确定应用”后将推荐处理清单显示在消息列表顶部并高亮3条推荐消息；自动演示时自动点击消息列表第一条消息弹出详情模态窗，滚动查看后关闭。
-===区块结束===
+        <el-table ref="rowSelectionTableRef" v-loading="loading" :data="dataList" width="100%" style="width: 100%" @selection-change="handleSelectionChange" @row-click="handleTableRowClick">
+          <el-table-column type="selection" width="55" align="center" />
+          <el-table-column type="index" label="序号" width="70" align="center" />
+          <el-table-column label="内容标题" align="left" class-name="list-title-col" prop="title">
+            <template #default="scope">
+              <el-button link type="primary" @click="handleView(scope.row)">{{ scope.row.title }}</el-button>
+            </template>
+          </el-table-column>
+          <el-table-column label="所属栏目" align="center" width="160">
+            <template #default="scope">
+              <span>{{ getLabel(category_idOptions, scope.row.category_id) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="内容类型" align="center" width="160">
+            <template #default="scope">
+              <span>{{ getLabel(content_typeOptions, scope.row.content_type) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="来源" align="center" prop="source" width="160" :show-overflow-tooltip="true" />
+          <el-table-column label="作者" align="center" prop="author" width="160" :show-overflow-tooltip="true" />
+          <el-table-column label="发布日期" align="center" prop="publish_date" width="160" :show-overflow-tooltip="true" />
 
-===区块开始===
-区块序号：4
-区块名称：左栏下方通知公告页签
-显示内容：页签名称为“通知公告”；公告列表按publish_date倒序展示公告标题、紧急程度、来源部门、发布日期；列表上方提供按紧急程度筛选的筛选项；紧急程度为“紧急”的公告标题前显示红色标记；区域右上角设有“智能公告摘要”AI按钮。
-相关数据表：lc_tzgg
-页面链接说明：点击通知公告标题→/dynamic/lc_tzgg/form
-业务规则：筛选发布范围为全部或平台级可见；区域右上角“智能公告摘要”AI按钮点击后打开AI抽屉，自动带入提示词“请对当前通知公告列表中的内容进行摘要提取，生成最新重要公告摘要”，AI抽屉内自动滚动展示推理过程、返回内容、结果清单和建议清单；点击“确定应用”后将公告摘要显示在通知公告列表顶部区域；自动演示时自动点击第一条公告弹出详情模态窗，滚动查看后关闭。
-===区块结束===
 
-===区块开始===
-区块序号：5
-区块名称：左栏下方消息提醒和通知公告页签上方步骤进度条
-显示内容：横向步骤进度条，共4个步骤卡片，依次为“消息接收”、“消息分类”、“优先级排序”、“处理建议”；卡片样式带外边框和阴影。
-相关数据表：无
-页面链接说明：无
-业务规则：当前步骤为“消息接收”时消息提醒页签显示全部消息按发送时间倒序排列；当前步骤为“消息分类”时消息列表自动按课程审核提醒、培训班审核提醒、考场申请提醒、内容发布审核提醒四个分组显示；当前步骤为“优先级排序”时消息列表按优先级从高到低排列，高优先级醒目标记；当前步骤为“处理建议”时消息列表顶部显示AI推荐的前3条待处理消息并高亮；步骤条可点击切换，切换后消息列表联动更新；自动演示时依次点击4个步骤查看数据联动变化。
-===区块结束===
+        </el-table>
 
-===区块开始===
-区块序号：6
-区块名称：右栏上方指标卡片区域
-显示内容：4个指标卡片一行显示，分别为课程资源总数、培训班资源总数、考场资源总数、课程分配总数；每个卡片显示大号数字和下方指标名称，右上角显示趋势图标（上升绿色箭头/下降红色箭头），背景渐变色；区域右侧设有“智能数据分析”AI按钮。
-相关数据表：lc_kc、lc_pxb、lc_kcgl、lc_kcfp
-页面链接说明：课程资源总数卡片→/dynamic/lc_kc/list；培训班资源总数卡片→/dynamic/lc_pxb/list；考场资源总数卡片→/dynamic/lc_kcgl/list；课程分配总数卡片→/dynamic/lc_kcfp/list
-业务规则：课程资源总数统计lc_kc表记录数；培训班资源总数统计lc_pxb表记录数；考场资源总数统计lc_kcgl表记录数；课程分配总数统计lc_kcfp表记录数；区域右侧“智能数据分析”AI按钮点击后打开AI抽屉，自动带入提示词“请对当前平台各类资源数据进行智能分析，生成资源统计分析报告”，AI抽屉内自动滚动展示推理过程、返回内容、结果清单和建议清单；点击“确定应用”后将最新统计数值回填到四个指标卡片中；自动演示时依次悬停并点击4个指标卡片跳转后返回。
-===区块结束===
+        <pagination v-show="total>0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
 
-===区块开始===
-区块序号：7
-区块名称：右栏指标卡片下方横向步骤引导条
-显示内容：横向步骤引导条，共4个步骤卡片，依次为“资源概览”、“课程分析”、“培训分析”、“考场分析”；每个卡片显示序号和步骤名称，卡片样式带外边框和阴影。
-相关数据表：无
-页面链接说明：无
-业务规则：默认选中第一个步骤“资源概览”，展示四个指标卡片的汇总数据；点击“课程分析”时指标卡片区域联动展示课程资源相关统计（课程分类分布、审核状态分布、时长统计），右栏下方课程资源页签自动切换为第一条课程数据的详细信息列表；点击“培训分析”时指标卡片区域联动展示培训班资源相关统计（培训分类分布、培训方式统计、近三个月培训计划），右栏下方培训班资源页签自动切换为第一条培训班数据的详细信息列表；点击“考场分析”时指标卡片区域联动展示考场资源相关统计（考场类型分布、启用状态统计、监考人员安排），右栏下方考场资源页签自动切换为第一条考场数据的详细信息列表；每个步骤数据列表默认选中第一条，关联区域详情联动更新；自动演示时依次点击4个步骤并停留展示联动变化。
-===区块结束===
+      </el-col>
+    </el-row>
+    <el-dialog v-model="formOpen" :title="formTitle" width="80%" align-center draggable append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleDialogClose">
+       <dynamic-renderer v-if="formOpen" :path="getFormPath()" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />
+    </el-dialog>
 
-===区块开始===
-区块序号：8
-区块名称：右栏下方课程资源页签
-显示内容：页签名称为“课程资源”；数据分页列表以通栏卡片样式展示，每页10条，支持翻页；卡片显示课程名称、课程分类、课程时长、负责人、状态、审核状态；卡片主按钮为“课程详情”，卡片标题可点击；列表上方显示课程名称关键字搜索框；列表底部显示总条数和当前页码；区域右上角设有“智能课程分析”AI按钮。
-相关数据表：lc_kc、sys_category_tree
-页面链接说明：课程卡片标题或“课程详情”按钮→/dynamic/lc_kc/form；搜索框提交→/dynamic/lc_kc/list
-业务规则：列表关联lc_kc表，通过sys_category_tree获取分类名称；默认选中第一条数据；区域右上角“智能课程分析”AI按钮点击后打开AI抽屉，自动带入提示词“请对当前课程资源列表进行分析，识别需要重点关注或处理的课程”，AI抽屉内自动滚动展示推理过程、返回内容、结果清单和建议清单；点击“确定应用”后将待审核课程清单显示在课程资源列表顶部；自动演示时展开列表滚动查看，翻页后点击卡片查看详情模态窗并关闭。
-===区块结束===
+    <!-- 导入弹窗 -->
+    <el-dialog v-model="importDialogVisible" title="数据导入" width="500px" append-to-body destroy-on-close @close="handleDialogClose">
+      <div class="import-area">
+        <el-button icon="Download" @click="downloadTemplate" style="margin-bottom:15px">下载模板</el-button>
+        <el-upload
+          ref="uploadRef"
+          :action="importUploadUrl"
+          :auto-upload="false"
+          :on-change="handleImportFileChange"
+          :limit="1"
+          accept=".xlsx,.xls,.csv"
+          drag
+        >
+          <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+          <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
+          <template #tip>
+            <div class="el-upload__tip text-center">支持 .xlsx .xls .csv 格式</div>
+          </template>
+        </el-upload>
+      </div>
+      <template #footer>
+        <el-button @click="importDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleImportSubmit" :loading="importLoading">确认导入</el-button>
+      </template>
+    </el-dialog>
 
-===区块开始===
-区块序号：9
-区块名称：右栏下方培训班资源页签
-显示内容：页签名称为“培训班资源”；数据分页列表以通栏卡片样式展示，每页10条，支持翻页；卡片显示培训班名称、培训分类、培训开始日期、培训结束日期、培训方式、状态；卡片主按钮为“培训班详情”，卡片标题可点击；列表上方显示培训班名称关键字搜索框；列表底部显示总条数和当前页码；区域右上角设有“智能培训规划”AI按钮。
-相关数据表：lc_pxb、sys_category_tree
-页面链接说明：培训班卡片标题或“培训班详情”按钮→/dynamic/lc_pxb/form；搜索框提交→/dynamic/lc_pxb/list
-业务规则：列表关联lc_pxb表，通过sys_category_tree获取分类名称；默认选中第一条数据；区域右上角“智能培训规划”AI按钮点击后打开AI抽屉，自动带入提示词“请根据当前培训班资源情况，分析近三个月的培训安排和资源利用情况，给出优化建议”，AI抽屉内自动滚动展示推理过程、返回内容、结果清单和建议清单；点击“确定应用”后将培训安排分析结果显示在培训班资源列表顶部；自动演示时展开列表滚动查看，翻页后点击卡片查看详情模态窗并关闭。
-===区块结束===
+    <!-- 批量操作弹窗 -->
+    <el-dialog v-model="showBatchDialog" title="批量操作" width="500px" append-to-body destroy-on-close>
+      <el-form :model="batchForm" label-width="110px">
+        <el-form-item label="选择字段">
+          <el-select v-model="batchForm.field" placeholder="请选择要批量修改的字段" style="width:100%">
+            <el-option label="所属栏目" value="category_id" />
+            <el-option label="内容类型" value="content_type" />
+            <el-option label="审核状态" value="audit_state" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数据范围">
+          <el-radio-group v-model="batchForm.scope">
+            <el-radio value="selected">所选数据</el-radio>
+            <el-radio value="all">全部数据</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="设置值" v-if="batchForm.field">
+          <el-select v-if="batchForm.field === 'category_id'" v-model="batchForm.value" placeholder="请选择" style="width:100%">
+            <el-option v-for="opt in category_idOptions" :key="opt.id" :label="opt.name" :value="opt.id" />
+          </el-select>
+          <el-select v-if="batchForm.field === 'content_type'" v-model="batchForm.value" placeholder="请选择" style="width:100%">
+            <el-option v-for="opt in content_typeOptions" :key="opt.id" :label="opt.name" :value="opt.id" />
+          </el-select>
+          <el-select v-if="batchForm.field === 'audit_state'" v-model="batchForm.value" placeholder="请选择" style="width:100%">
+            <el-option v-for="opt in audit_stateOptions" :key="opt.id" :label="opt.name" :value="opt.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showBatchDialog = false">取消</el-button>
+        <el-button type="primary" @click="handleBatchSubmit" :loading="batchSubmitting">确认更新</el-button>
+      </template>
+    </el-dialog>
 
-===区块开始===
-区块序号：10
-区块名称：右栏下方考场资源页签
-显示内容：页签名称为“考场资源”；数据分页列表以通栏卡片样式展示，每页10条，支持翻页；卡片显示考场名称、考试类型、考试开始时间、考试结束时间、监考人员、是否启用；卡片主按钮为“考场详情”，卡片标题可点击；列表上方显示考场名称关键字搜索框；列表底部显示总条数和当前页码；区域右上角设有“智能考场调度”AI按钮。
-相关数据表：lc_kcgl、sys_category_tree
-页面链接说明：考场卡片标题或“考场详情”按钮→/dynamic/lc_kcgl/form；搜索框提交→/dynamic/lc_kcgl/list
-业务规则：列表关联lc_kcgl表，通过sys_category_tree获取分类名称；默认选中第一条数据；区域右上角“智能考场调度”AI按钮点击后打开AI抽屉，自动带入提示词“请分析当前考场资源的利用情况，检查是否存在考场时间冲突，给出考场调度优化建议”，AI抽屉内自动滚动展示推理过程、返回内容、结果清单和建议清单；点击“确定应用”后将考场调度建议显示在考场资源列表顶部；自动演示时展开列表滚动查看，翻页后点击卡片查看详情模态窗并关闭。
-===区块结束===
 
-===区块开始===
-区块序号：11
-区块名称：AI抽屉通用组件
-显示内容：右侧弹出AI抽屉，宽度480px，高度100vh；底部显示对话输入框，对话框底部显示“开始”、“停止”、“取消”、“确定应用”四个按钮；对话框上方滚动输出提示词内容、推理过程、AI思考过程、AI返回内容、任务产出的结果清单、下一步操作建议清单。
-相关数据表：无
-页面链接说明：无
-业务规则：点击页面各区域AI按钮后右侧弹出AI抽屉，底部对话框自动带入对应场景的提示词；一轮对话结束后用户可在输入框继续输入继续对话；点击“确定应用”将AI输出内容回填到页面表单或写入数据表；不同AI按钮弹出的AI返回内容可复用页面表单内容或列表数据，点击“确定应用”后进行回填或刷新对应区域；自动演示时每个AI按钮点击后抽屉自动打开，滚动展示全部内容后点击“确定应用”关闭抽屉。
-===区块结束===
+    <!-- 高级查询抽屉 -->
+    <el-drawer v-model="showAdvancedQuery" title="高级查询" direction="rtl" size="420px" destroy-on-close>
+      <el-form :model="advancedParams" label-width="100px">
+        <el-form-item label="内容标题" prop="title">
+            <el-input v-model="advancedParams.title" placeholder="请输入内容标题" clearable @keyup.enter="handleQuery" />
+        </el-form-item>
+        <el-form-item label="副标题" prop="subtitle">
+            <el-input v-model="advancedParams.subtitle" placeholder="请输入副标题" clearable @keyup.enter="handleQuery" />
+        </el-form-item>
+        <el-form-item label="来源" prop="source">
+            <el-input v-model="advancedParams.source" placeholder="请输入来源" clearable @keyup.enter="handleQuery" />
+        </el-form-item>
+        <el-form-item label="作者" prop="author">
+            <el-input v-model="advancedParams.author" placeholder="请输入作者" clearable @keyup.enter="handleQuery" />
+        </el-form-item>
+        <el-form-item label="是否置顶" prop="is_top">
+            <el-input v-model="advancedParams.is_top" placeholder="请输入是否置顶" clearable @keyup.enter="handleQuery" />
+        </el-form-item>
+        <el-form-item label="是否推荐" prop="is_recommend">
+            <el-input v-model="advancedParams.is_recommend" placeholder="请输入是否推荐" clearable @keyup.enter="handleQuery" />
+        </el-form-item>
+        <el-form-item label="外链地址" prop="link_url">
+            <el-input v-model="advancedParams.link_url" placeholder="请输入外链地址" clearable @keyup.enter="handleQuery" />
+        </el-form-item>
+        <el-form-item label="资源链接" prop="resource_url">
+            <el-input v-model="advancedParams.resource_url" placeholder="请输入资源链接" clearable @keyup.enter="handleQuery" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="handleAdvancedReset">重置</el-button>
+        <el-button type="primary" @click="handleAdvancedQuery">查询</el-button>
+      </template>
+    </el-drawer>
 
-===区块开始===
-区块序号：12
-区块名称：模态窗通用组件
-显示内容：模态窗宽度800px，高度80vh，内容区超高时上下滚动；背景显示半透明遮罩。
-相关数据表：无
-页面链接说明：无
-业务规则：点击遮罩区域或按ESC键可关闭模态窗；自动演示时在各页签中点击列表卡片主按钮或标题打开对应详情模态窗，滚动查看详情后关闭。
-===区块结束===
+    <!-- 预览对话框 -->
+    <el-dialog v-model="previewOpen" :title="previewTitle" width="90%" top="2vh" class="preview-dialog" append-to-body destroy-on-close>
+      <div class="preview-container" style="height: 85vh">
+        <iframe v-if="previewSrc" :src="previewSrc" frameborder="0" width="100%" height="100%"></iframe>
+      </div>
+    </el-dialog>
+  </div>
+</template>
 
-===区块开始===
-区块序号：13
-区块名称：自动演示功能
-显示内容：页面打开后自动启动AI托管操作流程，页面不出现“自动演示”、“模拟操作”、“演示进度”文字，使用“AI托管操作”替代；全部操作完成后弹出提示框总结工作成果。
-相关数据表：无
-页面链接说明：无
-业务规则：页面加载完成后自动启动AI托管操作；依次自动操作左栏快捷入口6个按钮（悬停→点击→关闭）、左栏下方消息提醒和通知公告页签（切换→滚动→点击第一条查看详情）、右栏指标卡片4个（悬停→点击跳转→返回）、右栏下方3个页签（切换→展开滚动查看→点击卡片详情）、全部7个AI按钮（打开抽屉→滚动查看→确定应用）、右栏横向步骤条4个步骤、左栏纵向步骤条6个步骤、左栏消息步骤进度条4个步骤、各分页列表翻页查看；全部完成后弹出提示框展示完成的工作成果统计，末尾显示“AI托管处理完成，简单指令、无限精彩”；提示框关闭后页面保持静止等待用户操作；整个自动演示不超过60秒。
-===区块结束===
+<script setup>
+import { ref, reactive, toRefs, onMounted, watch, computed } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { useRouter } from 'vue-router';
+import request from '@/utils/request';
 
-===跨区块说明开始===
-区块间联动：右栏指标卡片下方横向步骤引导条与指标卡片区域及右栏下方三个页签联动切换；左栏快捷入口下方纵向步骤引导条与右栏下方对应页签及预览区域联动；左栏消息步骤进度条与消息提醒页签消息列表联动；各列表数据默认选中第一条，选中记录驱动关联区域展示详情信息。
-全局业务规则：页面整体只读展示，不进行数据新增、编辑、删除和审核操作；所有业务操作均跳转到目标页面完成；页面采用左右两栏结构，左栏宽度420px，左栏与右栏间距12px，页面body宽高100%且overflow为hidden；左栏下方页签和右栏下方页签内容区域高度为100vh减去页签上方高度，内容滚动时页签名称固定不滚动；各页签内容区域各子区块不单独设置滚动条；AI按钮在各区域右上角显示，蓝色背景白色文字圆角4px；所有按钮和可点击卡片鼠标悬停时显示阴影和颜色变化；AI抽屉右侧滑出动画时长0.3秒；页签切换使用淡入淡出动画；列表翻页时数据刷新，滚动位置回到列表顶部；步骤条点击时内容联动更新使用平滑滚动。
-===跨区块说明结束===
+const router = useRouter();
+const rowSelectionTableRef = ref();
+const handleTableRowClick = (row, column, event) => {
+  if (event && event.target && event.target.closest && event.target.closest('button,a,input,textarea,select,.el-checkbox,.el-switch,.el-button,.el-link,.el-dropdown,.el-select,.el-table__expand-icon,.drag-handle')) {
+    return;
+  }
+  if (rowSelectionTableRef.value) rowSelectionTableRef.value.toggleRowSelection(row);
+};
+const loading = ref(true);
+const showSearch = ref(true);
+const showTree = ref(true);
+const ids = ref([]);
+const selectedRows = ref([]);
+const single = ref(true);
+const multiple = ref(true);
+const total = ref(0);
+const dataList = ref([]);
+const filterText = ref('');
+const treeRef = ref(null);
+
+// 表单对话框状态
+const formOpen = ref(false);
+const formId = ref(null);
+const formMode = ref('add');
+const formTitle = ref('');
+
+// 导入状态
+const importDialogVisible = ref(false);
+const importLoading = ref(false);
+const uploadRef = ref(null);
+const importFile = ref(null);
+
+// 批量操作状态
+const showBatchDialog = ref(false);
+const batchSubmitting = ref(false);
+const batchForm = reactive({ field: 'category_id', scope: 'selected', value: '' });
+
+// 预览状态
+const previewOpen = ref(false);
+const previewSrc = ref("");
+const previewTitle = ref("");
+
+const modelId = ref('349110370654359552');
+const tableName = ref('lc_nrfb');
+const appId = ref(sessionStorage.getItem('App-Id'));
+// 默认无权，权限接口返回后再显示对应按钮
+const modelPerm = reactive({
+  loaded: false,
+  canList: 0,
+  canView: 0,
+  canAdd: 0,
+  canEdit: 0,
+  canDelete: 0,
+  canImport: 0,
+  canExport: 0
+});
+const loadModelPermission = async () => {
+  try {
+    const res = await request({
+      url: '/lowCode/modelRole/currentUserInfo/' + modelId.value,
+      method: 'get'
+    });
+    if (res.code === 200 && res.data) {
+      Object.keys(modelPerm).forEach((key) => {
+        if (key === 'loaded') return;
+        if (res.data[key] !== undefined && res.data[key] !== null) {
+          modelPerm[key] = Number(res.data[key]) === 1 ? 1 : 0;
+        }
+      });
+      if (res.data.canList == null) {
+        modelPerm.canList = Number(res.data.canView) === 1 ? 1 : 0;
+      }
+    }
+  } catch (e) {
+    console.error('加载模块权限失败:', e);
+  } finally {
+    modelPerm.loaded = true;
+  }
+};
+
+const importUploadUrl = computed(() => {
+  const path = `/lowCode/data/${tableName.value}/import`;
+  if (typeof window.__HC_API_URL__ === 'function') return window.__HC_API_URL__(path);
+  return (import.meta.env.VITE_APP_BASE_API || '') + path;
+});
+
+const data = reactive({
+  queryParams: {
+    pageNum: 1,
+    pageSize: 10,
+    title: undefined,
+    subtitle: undefined,
+    source: undefined,
+    author: undefined,
+    is_top: undefined,
+    is_recommend: undefined,
+    link_url: undefined,
+    resource_url: undefined,
+    category_id: undefined,
+
+  }
+});
+const { queryParams } = toRefs(data);
+
+const category_idOptions = ref([]);
+const content_typeOptions = ref([]);
+const audit_stateOptions = ref([]);
+
+onMounted(async () => {
+  loadOptions();
+  await loadModelPermission();
+  getList();
+});
+
+watch(filterText, (val) => {
+  treeRef.value?.filter(val);
+});
+
+function filterNode(value, data) {
+  if (!value) return true;
+  return data.label.indexOf(value) !== -1;
+}
+
+function handleNodeClick(data) {
+  queryParams.value.category_id = data.id;
+  handleQuery();
+}
+
+const loadOptions = async () => {
+  category_idOptions.value = [{"id":"通知公告","label":"通知公告","name":"通知公告"},{"id":"政策文件","label":"政策文件","name":"政策文件"}];
+  content_typeOptions.value = [{"id":"网络课程","label":"网络课程","name":"网络课程"},{"id":"网络培训班","label":"网络培训班","name":"网络培训班"},{"id":"在线试卷","label":"在线试卷","name":"在线试卷"},{"id":"在线考场","label":"在线考场","name":"在线考场"},{"id":"图文资讯","label":"图文资讯","name":"图文资讯"},{"id":"通知公告","label":"通知公告","name":"通知公告"}];
+  audit_stateOptions.value = [{"id":"待审核","label":"待审核","name":"待审核"},{"id":"审核通过","label":"审核通过","name":"审核通过"},{"id":"审核不通过","label":"审核不通过","name":"审核不通过"}];
+};
+
+const normalizeRangeQueryParams = () => {
+  // no range query fields
+};
+
+const getList = () => {
+  normalizeRangeQueryParams();
+  loading.value = true;
+  request({
+    url: `/lowCode/data/${tableName.value}/list`,
+    method: 'get',
+    params: queryParams.value
+  }).then(res => {
+    dataList.value = res.rows;
+    total.value = res.total;
+    loading.value = false;
+  });
+};
+
+const handleQuery = () => {
+  queryParams.value.pageNum = 1;
+  getList();
+};
+
+const resetQuery = () => {
+  queryParams.value.pageNum = 1;
+  queryParams.value.pageSize = 10;
+  queryParams.value.title = undefined;
+  queryParams.value.subtitle = undefined;
+  queryParams.value.source = undefined;
+  queryParams.value.author = undefined;
+  queryParams.value.is_top = undefined;
+  queryParams.value.is_recommend = undefined;
+  queryParams.value.link_url = undefined;
+  queryParams.value.resource_url = undefined;
+  queryParams.value.category_id = undefined;
+  advancedParams.title = undefined;
+  advancedParams.subtitle = undefined;
+  advancedParams.source = undefined;
+  advancedParams.author = undefined;
+  advancedParams.is_top = undefined;
+  advancedParams.is_recommend = undefined;
+  advancedParams.link_url = undefined;
+  advancedParams.resource_url = undefined;
+  if (treeRef.value) treeRef.value.setCurrentKey(null);
+  handleQuery();
+};
+
+const showAdvancedQuery = ref(false);
+const advancedParams = reactive({
+    title: undefined,
+    subtitle: undefined,
+    source: undefined,
+    author: undefined,
+    is_top: undefined,
+    is_recommend: undefined,
+    link_url: undefined,
+    resource_url: undefined,
+
+});
+
+const openAdvancedQuery = () => {
+  advancedParams.title = queryParams.value.title;
+  advancedParams.subtitle = queryParams.value.subtitle;
+  advancedParams.source = queryParams.value.source;
+  advancedParams.author = queryParams.value.author;
+  advancedParams.is_top = queryParams.value.is_top;
+  advancedParams.is_recommend = queryParams.value.is_recommend;
+  advancedParams.link_url = queryParams.value.link_url;
+  advancedParams.resource_url = queryParams.value.resource_url;
+  showAdvancedQuery.value = true;
+};
+
+const applyAdvancedSearch = () => {
+  queryParams.value.title = advancedParams.title || undefined;
+  queryParams.value.subtitle = advancedParams.subtitle || undefined;
+  queryParams.value.source = advancedParams.source || undefined;
+  queryParams.value.author = advancedParams.author || undefined;
+  queryParams.value.is_top = advancedParams.is_top || undefined;
+  queryParams.value.is_recommend = advancedParams.is_recommend || undefined;
+  queryParams.value.link_url = advancedParams.link_url || undefined;
+  queryParams.value.resource_url = advancedParams.resource_url || undefined;
+};
+
+const handleAdvancedQuery = () => {
+  applyAdvancedSearch();
+  showAdvancedQuery.value = false;
+  queryParams.value.pageNum = 1;
+  normalizeRangeQueryParams();
+  getList();
+};
+
+const handleAdvancedReset = () => {
+  advancedParams.title = undefined;
+  advancedParams.subtitle = undefined;
+  advancedParams.source = undefined;
+  advancedParams.author = undefined;
+  advancedParams.is_top = undefined;
+  advancedParams.is_recommend = undefined;
+  advancedParams.link_url = undefined;
+  advancedParams.resource_url = undefined;
+};
+
+const handleSelectionChange = (selection) => {
+  selectedRows.value = selection;
+  ids.value = selection.map(item => item.id);
+  single.value = selection.length !== 1;
+  multiple.value = !selection.length;
+};
+
+const openForm = (mode, id, title) => {
+  formMode.value = mode;
+  formId.value = id;
+  formTitle.value = title;
+  formOpen.value = true;
+};
+
+const handleFormSuccess = () => {
+  formOpen.value = false;
+  getList();
+};
+
+const handleDialogClose = () => {
+  getList();
+};
+
+const handleSwitchMode = (mode, id) => {
+  formMode.value = mode;
+  if (id) formId.value = id;
+};
+
+const getFormPath = () => {
+  const path = `/dynamic/${tableName.value}/form`;
+  const appId = sessionStorage.getItem('App-Id');
+  if (appId) return `/app/${appId}${path}`;
+  return path;
+};
+
+const safeJsonParse = (str) => {
+  if (!str) return [];
+  try {
+    const trimmed = str.trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      const processedStr = trimmed
+        .replace(/:\s*(-?\d{15,})(?=\s*[,}\]])/g, ': "$1"')
+        .replace(/([\[,]\s*)(-?\d{15,})(?=\s*[,}\]])/g, '$1"$2"');
+      return JSON.parse(processedStr);
+    }
+    return trimmed;
+  } catch (e) {
+    try {
+      return JSON.parse(str);
+    } catch (err) {
+      return [];
+    }
+  }
+};
+
+const getLabel = (options, value) => {
+  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
+  let valArr = value;
+  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+    try { valArr = safeJsonParse(value); } catch (e) { valArr = value; }
+  }
+  const getValueLabel = (val) => {
+    const stack = [...options];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (String(node.id || node.value) === String(val)) return node.name || node.label;
+      if (node.children && node.children.length > 0) stack.push(...node.children);
+    }
+    return val;
+  };
+  if (Array.isArray(valArr)) {
+    return valArr.map(v => getValueLabel(v)).join(', ');
+  }
+  return getValueLabel(valArr);
+};
+
+const handleFilePreview = (file) => {
+  let url = file.url || '';
+  if (url && url.startsWith('/lowCode/file/preview') && !url.includes(import.meta.env.VITE_APP_BASE_API)) {
+    url = (import.meta.env.VITE_APP_BASE_API || '') + url;
+  }
+  const name = file.name || '';
+  const ext = name.split('.').pop().toLowerCase();
+  let type = 'file';
+  if (['jpg', 'jpeg', 'png', 'gif', 'bmp'].includes(ext)) type = 'image';
+  else if (['mp4', 'avi', 'mov', 'wmv'].includes(ext)) type = 'video';
+  else if (['doc', 'docx', 'pdf', 'txt', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) type = 'doc';
+  else if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) type = 'zip';
+  if (url.includes('/lowCode/preview/viewer')) {
+    if (!url.includes('type=')) url += (url.includes('?') ? '&' : '?') + 'type=' + type;
+    if (!url.includes('appId=') && appId.value) url += (url.includes('?') ? '&' : '?') + 'appId=' + appId.value;
+  }
+  previewTitle.value = name;
+  previewSrc.value = url;
+  previewOpen.value = true;
+};
+
+const handleAdd = () => {
+  if (!modelPerm.loaded || modelPerm.canAdd !== 1) {
+    ElMessage.warning('没有新增权限');
+    return;
+  }
+  openForm('add', null, '新增');
+};
+
+const handleUpdate = (row) => {
+  if (!modelPerm.loaded || modelPerm.canEdit !== 1) {
+    ElMessage.warning('没有修改权限');
+    return;
+  }
+  const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
+  if (!id) {
+    ElMessage.warning('请选择一条数据');
+    return;
+  }
+  openForm('edit', id, '修改');
+};
+
+const handleCopy = (row) => {
+  if (!modelPerm.loaded || modelPerm.canAdd !== 1) {
+    ElMessage.warning('没有新增权限');
+    return;
+  }
+  const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
+  if (!id) {
+    ElMessage.warning('请选择一条数据');
+    return;
+  }
+  openForm('copy', id, '复制');
+};
+
+const handleView = (row) => {
+  if (!modelPerm.loaded || modelPerm.canView !== 1) {
+    ElMessage.warning('没有查看详情权限');
+    return;
+  }
+  openForm('view', row?.id, '查看');
+};
+
+const handleImport = () => {
+  if (!modelPerm.loaded || modelPerm.canImport !== 1) {
+    ElMessage.warning('没有导入权限');
+    return;
+  }
+  importFile.value = null;
+  uploadRef.value?.clearFiles?.();
+  importDialogVisible.value = true;
+};
+
+const buildExportUrl = (mode) => {
+  const params = new URLSearchParams();
+  if (mode === 'selected') {
+    params.set('ids', ids.value.join(','));
+  }
+  Object.entries(queryParams.value).forEach(([key, val]) => {
+    if (['pageNum', 'pageSize'].includes(key)) return;
+    if (val !== undefined && val !== null && val !== '') {
+      params.set(key, val);
+    }
+  });
+  const qs = params.toString();
+  const path = `/lowCode/data/${tableName.value}/export${qs ? `?${qs}` : ''}`;
+  return typeof window.__HC_API_URL__ === 'function'
+    ? window.__HC_API_URL__(path)
+    : (import.meta.env.VITE_APP_BASE_API || '') + path;
+};
+
+const handleExport = (mode) => {
+  if (!modelPerm.loaded || modelPerm.canExport !== 1) {
+    ElMessage.warning('没有导出权限');
+    return;
+  }
+  if (mode === 'selected') {
+    if (ids.value.length === 0) {
+      ElMessage.warning('请先勾选要导出的数据');
+      return;
+    }
+  }
+  window.open(buildExportUrl(mode), '_blank');
+};
+
+const downloadTemplate = () => {
+  const path = `/lowCode/data/${tableName.value}/importTemplate`;
+  const url = typeof window.__HC_API_URL__ === 'function'
+    ? window.__HC_API_URL__(path)
+    : (import.meta.env.VITE_APP_BASE_API || '') + path;
+  window.open(url, '_blank');
+};
+
+const handleImportFileChange = (file) => {
+  importFile.value = file.raw;
+};
+
+const handleImportSubmit = async () => {
+  if (!importFile.value) {
+    ElMessage.warning('请选择文件');
+    return;
+  }
+  importLoading.value = true;
+  try {
+    const formData = new FormData();
+    formData.append('file', importFile.value);
+    const res = await request({
+      url: `/lowCode/data/${tableName.value}/import`,
+      method: 'post',
+      data: formData,
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    if (res.code === 200) {
+      ElMessage.success('导入成功');
+      importDialogVisible.value = false;
+      getList();
+    } else {
+      ElMessage.error(res.msg || '导入失败');
+    }
+  } catch (e) {
+    ElMessage.error('导入失败');
+  } finally {
+    importLoading.value = false;
+  }
+};
+
+const handleBatchSubmit = async () => {
+  if (!modelPerm.loaded || modelPerm.canEdit !== 1) {
+    ElMessage.warning('没有修改权限');
+    return;
+  }
+  if (!batchForm.field || batchForm.value === '' || batchForm.value === undefined) {
+    ElMessage.warning('请选择字段和值');
+    return;
+  }
+  let targetIds = [];
+  if (batchForm.scope === 'selected') {
+    targetIds = [...ids.value];
+    if (targetIds.length === 0) {
+      ElMessage.warning('请选择数据');
+      return;
+    }
+  } else {
+    targetIds = dataList.value.map(item => item.id);
+    if (targetIds.length === 0) {
+      ElMessage.warning('当前列表无数据');
+      return;
+    }
+  }
+  batchSubmitting.value = true;
+  try {
+    const payload = targetIds.map(id => ({ id, [batchForm.field]: batchForm.value }));
+    const res = await request({
+      url: `/lowCode/data/${tableName.value}/batch`,
+      method: 'put',
+      data: payload
+    });
+    if (res.code === 200) {
+      ElMessage.success('批量更新成功');
+      showBatchDialog.value = false;
+      getList();
+    } else {
+      ElMessage.error(res.msg || '批量更新失败');
+    }
+  } finally {
+    batchSubmitting.value = false;
+  }
+};
+
+
+
+const handleDelete = (row) => {
+  if (!modelPerm.loaded || modelPerm.canDelete !== 1) {
+    ElMessage.warning('没有删除权限');
+    return;
+  }
+  const delIds = row?.id || ids.value.join(',');
+  ElMessageBox.confirm('是否确认删除选中的数据项？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
+    return request({ url: `/lowCode/data/${tableName.value}/${delIds}`, method: 'delete' });
+  }).then(() => {
+    getList();
+    ElMessage.success('删除成功');
+  }).catch(() => {});
+};
+</script>
+
+<style scoped>
+.tree-column {
+  border-right: 1px solid #ebeef5;
+  transition: width 0.3s;
+}
+.head-container {
+  margin-bottom: 20px;
+}
+.toggle-tree {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 60px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 15px;
+  border: 1px solid #409eff;
+  z-index: 100;
+  box-shadow: 0 0 4px rgba(0,0,0,0.1);
+  color: #409eff;
+  opacity: 0.6;
+  transition: all 0.3s;
+}
+.toggle-tree:hover {
+  opacity: 1;
+  width: 18px;
+  background: #f0f7ff;
+}
+.query-form {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  margin-bottom: 15px;
+  background: #fff;
+  padding: 15px 15px 0 15px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.query-form :deep(.el-form-item) {
+  flex: 0 0 200px;
+  margin-right: 0;
+}
+.operation-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+}
+.operation-toolbar :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.operation-toolbar :deep(.right-toolbar) {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.app-container :deep(.el-table .list-title-col .cell) {
+  text-align: left;
+  justify-content: flex-start;
+  padding-left: 10px;
+}
+.form-dialog {
+  display: flex;
+  flex-direction: column;
+  height: 90vh;
+}
+.form-dialog :deep(.el-dialog__header) {
+  margin: 0 !important;
+  padding: 15px 20px;
+  border-bottom: 1px solid #f2f2f2;
+  cursor: move;
+}
+.form-dialog :deep(.el-dialog__body) {
+  padding: 0 !important;
+  flex: 1;
+  overflow: auto;
+}
+.form-dialog :deep(.app-container) {
+  padding: 0 !important;
+}
+.form-dialog :deep(.el-card) {
+  border: none;
+}
+.preview-dialog :deep(.el-dialog__body) {
+  padding: 0 !important;
+  overflow: hidden;
+}
+.preview-dialog :deep(.el-dialog__header) {
+  margin: 0;
+  padding: 15px 20px;
+  border-bottom: 1px solid #f2f2f2;
+}
+</style>

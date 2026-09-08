@@ -1,5 +1,6 @@
 import { buildListSfcFromParts } from './pc-list.js';
 import { buildListDisplaySfc } from './pc-list-display.js';
+import { findLeftTreeColumn } from '../config.js';
 
 // 非表格展示形式列表
 const DISPLAY_MODES = ['image-text', 'text-only', 'gallery', 'card', 'collapse', 'timeline', 'calendar', 'gantt'];
@@ -56,9 +57,6 @@ export function buildAgentListSfcTemplate(table, columns, spec = {}) {
 /**
  * 模型设计器回退：按 isQuery / isList 推导字段规格后走 Agent 生成器（与 buildListSfcTemplate 等价）。
  */
-/** 左树回退：按列顺序取第一个单选 / 下拉 / 数据类别（级联、树形下拉）查询字段 */
-const TREE_FIELD_COMPONENT_TYPES = ['radio', 'select', 'cascader', 'tree-select'];
-
 export function buildAgentListSfcFromModelColumns(table, columns) {
   // 参数验证
   if (!Array.isArray(columns)) {
@@ -67,10 +65,7 @@ export function buildAgentListSfcFromModelColumns(table, columns) {
   }
   
   console.log('[buildAgentListSfcFromModelColumns] table.listDisplayType:', table.listDisplayType);
-  // 左树：按列顺序取第一个单选 / 下拉 / 级联 / 树形下拉查询字段（与 pc-list 一致）
-  const treeCol = columns.find(
-    (c) => c.isQuery == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
-  );
+  const treeCol = findLeftTreeColumn(columns);
   const queryFields = columns
     .filter((c) => c.isQuery == 1 && c !== treeCol)
     .map((c) => c.columnName);

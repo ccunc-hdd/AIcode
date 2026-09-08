@@ -1,4 +1,4 @@
-import { isSelectType, isFullRow, UPLOAD_COMPONENTS } from '../config';
+import { isSelectType, isFullRow, UPLOAD_COMPONENTS, isTextOptionType, buildTextOptionsAssign } from '../config';
 import { mapToElementTag } from '../mapping/pc-element';
 
 /**
@@ -651,6 +651,7 @@ function genScript(table, columns, isFlow) {
     .map(col => `  ${col.columnName}: [{ required: true, message: '请输入${col.columnComment}', trigger: 'blur' }],`)
     .join('\n');
 
+  // 选项加载：仅按 optionType 分支（text→options 静态；remote/空→分类树；残留 options 在 remote 时忽略）
   const loadOptionsLogic = formCols
     .filter(col => isSelectType(col.componentType))
     .map(col => {
@@ -658,6 +659,9 @@ function genScript(table, columns, isFlow) {
         return `  request({ url: '/system/user/deptTree', method: 'get' }).then(res => {
     ${col.columnName}Options.value = res.data;
   });`;
+      }
+      if (isTextOptionType(col)) {
+        return buildTextOptionsAssign(col);
       }
       return `  metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId.value).then(data => {
     if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('${col.componentType}')) {

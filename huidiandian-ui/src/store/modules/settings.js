@@ -123,7 +123,8 @@ const useSettingsStore = defineStore(
           this.tagsIcon = layout.tagsIcon === undefined ? this.tagsIcon : layout.tagsIcon;
           this.fixedHeader = layout.fixedHeader === undefined ? this.fixedHeader : layout.fixedHeader;
           this.sidebarLogo = layout.sidebarLogo === undefined ? this.sidebarLogo : layout.sidebarLogo;
-          this.sidebarLogoUrl = layout.sidebarLogoUrl === undefined ? this.sidebarLogoUrl : layout.sidebarLogoUrl;
+          // 缺省必须清空：否则切应用时会残留上一应用的 logo，再保存还会污染当前应用配置
+          this.sidebarLogoUrl = layout.sidebarLogoUrl || '';
           this.dynamicTitle = layout.dynamicTitle === undefined ? this.dynamicTitle : layout.dynamicTitle;
           this.footerVisible = layout.footerVisible === undefined ? this.footerVisible : layout.footerVisible;
           this.footerContent = layout.footerContent === undefined ? this.footerContent : layout.footerContent;

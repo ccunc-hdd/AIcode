@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcWorkbenchCategoryMapper">
+
+    <resultMap id="BaseResultMap" type="com.huidiandian.lowcode.domain.SysLcWorkbenchCategory">
+        <id property="id" column="id"/>
+        <result property="workbenchId" column="workbench_id"/>
+        <result property="categoryName" column="category_name"/>
+        <result property="subModelIds" column="sub_model_ids"/>
+        <result property="orderNum" column="order_num"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+    </resultMap>
+
+    <select id="selectByWorkbenchId" resultMap="BaseResultMap">
+        SELECT id, workbench_id, category_name, sub_model_ids, order_num,
+               create_by, create_time, update_by, update_time, remark
+        FROM sys_lc_workbench_category
+        WHERE workbench_id = #{workbenchId}
+        ORDER BY order_num ASC, id ASC
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcWorkbenchCategory">
+        INSERT INTO sys_lc_workbench_category (
+            id, workbench_id, category_name, sub_model_ids, order_num,
+            create_by, create_time, update_by, update_time, remark
+        ) VALUES (
+            #{id}, #{workbenchId}, #{categoryName}, #{subModelIds}, #{orderNum},
+            #{createBy}, #{createTime}, #{updateBy}, #{updateTime}, #{remark}
+        )
+    </insert>
+
+    <delete id="deleteByWorkbenchId">
+        DELETE FROM sys_lc_workbench_category WHERE workbench_id = #{workbenchId}
+    </delete>
+
+</mapper>

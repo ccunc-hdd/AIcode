@@ -634,7 +634,17 @@ function handleRegenerateFormPage() {
         ]);
 
         const table = tableRes.data;
-        const columns = colRes.data?.records || colRes.data || colRes.rows;
+        let columns = colRes.data?.records || colRes.data || colRes.rows;
+        if (!Array.isArray(columns)) columns = [];
+        // 兼容 option_type 未落库：有 options 内容时按文本选项生成
+        columns = columns.map((c) => ({
+            ...c,
+            optionType: c.optionType ?? c.option_type,
+            options: c.options != null ? c.options : c.option_content
+        }));
+        console.log('[regen] option fields', columns
+            .filter((c) => ['select', 'cascader', 'checkbox', 'radio', 'tree-select', 'transfer', 'checkbox-group'].includes(c.componentType))
+            .map((c) => ({ name: c.columnName, optionType: c.optionType, options: c.options })));
 
         const tasks = [];
 
