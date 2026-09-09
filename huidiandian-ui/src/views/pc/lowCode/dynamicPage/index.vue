@@ -625,7 +625,9 @@ function handleRegenerateFormPage() {
             buildListSfcTemplate,
             buildMobileSfcTemplate,
             buildMobileListSfcTemplate,
-            buildWorkbenchDetailSfcTemplate
+            buildWorkbenchDetailSfcTemplate,
+            isTextOptionType,
+            isSelectType
         } = await import('@/utils/sfcGenerator');
         // 1. 获取模型和字段
         const [tableRes, colRes] = await Promise.all([
@@ -636,7 +638,7 @@ function handleRegenerateFormPage() {
         const table = tableRes.data;
         let columns = colRes.data?.records || colRes.data || colRes.rows;
         if (!Array.isArray(columns)) columns = [];
-        // 兼容 option_type 未落库：有 options 内容时按文本选项生成
+        // 统一 optionType / options 字段名（兼容 snake_case）
         columns = columns.map((c) => ({
             ...c,
             optionType: c.optionType ?? c.option_type,
@@ -646,6 +648,19 @@ function handleRegenerateFormPage() {
             .filter((c) => ['select', 'cascader', 'checkbox', 'radio', 'tree-select', 'transfer', 'checkbox-group'].includes(c.componentType))
             .map((c) => ({ name: c.columnName, optionType: c.optionType, options: c.options })));
 
+        /** text 选项字段生成后不应再出现 getCategoryTree(table_col) */
+        const assertTextOptionSource = (vueSource, tbl, cols, pageKind) => {
+            const textCols = (cols || []).filter((c) => isSelectType(c.componentType) && isTextOptionType(c));
+            for (const col of textCols) {
+                const treeCall = `getCategoryTree('${tbl.tableName}_${col.columnName}'`;
+                if (vueSource && vueSource.includes(treeCall)) {
+                    console.error(`[regen] ${pageKind} 异常: ${col.columnName} optionType=text 仍生成了 ${treeCall}`);
+                } else {
+                    console.log(`[regen] ${pageKind} OK: ${col.columnName} 使用静态 options`);
+                }
+            }
+        };
+
         const tasks = [];
 
         // 2. 遍历选中的终端类型
@@ -654,7 +669,9 @@ function handleRegenerateFormPage() {
             const pageRes = await listPageSource({ modelId: modelId, terminalType: terminal });
             const pageSources = pageRes.rows || pageRes.data?.records || pageRes.data || [];
 
-            const existingForm = pageSources.find(p => p.pageType === 'form' && Number(p.pageFunctionType) !== 2246);
+            // 普通表单必须优先按 pageCode=form 定位，避免误改其它 form 页导致运行态 /dynamic/{table}/form 仍是旧源码
+            const existingForm = pageSources.find(p => p.pageType === 'form' && p.pageCode === 'form')
+                || pageSources.find(p => p.pageType === 'form' && Number(p.pageFunctionType) !== 2246 && p.pageCode !== 'workbench');
             const existingWorkbench = pageSources.find(p => p.pageType === 'form' && (Number(p.pageFunctionType) === 2246 || p.pageCode === 'workbench'));
             const existingList = pageSources.find(p => p.pageType === 'list');
 
@@ -665,10 +682,12 @@ function handleRegenerateFormPage() {
                 const vueFormSource = terminal === 'pc'
                     ? buildSfcTemplate(table, columns)
                     : buildMobileSfcTemplate(table, columns);
+                assertTextOptionSource(vueFormSource, table, columns, 'form');
                 const pageName = table.moduleName + " - 表单页面" + terminalSuffix;
                 if (existingForm) {
                     existingForm.vueSource = vueFormSource;
                     existingForm.pageName = pageName;
+                    existingForm.pageCode = 'form';
                     existingForm.pageFunctionType = null;
                     tasks.push(savePageSource(existingForm));
                 } else {
@@ -718,6 +737,7 @@ function handleRegenerateFormPage() {
                 const vueListSource = terminal === 'pc'
                     ? buildListSfcTemplate(table, columns)
                     : buildMobileListSfcTemplate(table, columns);
+                assertTextOptionSource(vueListSource, table, columns, 'list');
                 const pageName = table.moduleName + "管理" + terminalSuffix;
                 if (existingList) {
                     existingList.vueSource = vueListSource;
@@ -740,7 +760,7 @@ function handleRegenerateFormPage() {
 
         return Promise.all(tasks);
     }).then(() => {
-        proxy.$modal.alertSuccess("页面已重新生成，请及时编译发布以使更改生效");
+        proxy.$modal.alertSuccess("页面源码已重新生成。请分别对 list / form 执行编译发布后才会在运行页生效");
         getList();
     }).catch((err) => {
         console.error("生成页面失败:", err);

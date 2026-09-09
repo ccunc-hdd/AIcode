@@ -21,7 +21,7 @@ export const isFullRow = (componentType) => FULL_ROW_COMPONENTS.includes(compone
 export function isTextOptionType(col) {
   if (!col) return false;
   const t = col.optionType ?? col.option_type;
-  return t === "text";
+  return String(t ?? "").trim().toLowerCase() === "text";
 }
 
 /**
