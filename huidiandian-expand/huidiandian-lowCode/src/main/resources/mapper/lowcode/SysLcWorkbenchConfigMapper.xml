@@ -6,7 +6,6 @@
         <id property="id" column="id"/>
         <result property="workbenchName" column="workbench_name"/>
         <result property="mainModelId" column="main_model_id"/>
-        <result property="subModelIds" column="sub_model_ids"/>
         <result property="layoutStyle" column="layout_style"/>
         <result property="categoryEnabled" column="category_enabled"/>
         <result property="leftModelId" column="left_model_id"/>
@@ -24,7 +23,7 @@
     </resultMap>
 
     <sql id="selectColumns">
-        c.id, c.workbench_name, c.main_model_id, c.sub_model_ids, c.layout_style,
+        c.id, c.workbench_name, c.main_model_id, c.layout_style,
         c.category_enabled, c.left_model_id, c.right_model_id,
         c.page_id, c.menu_id, c.publish_status, c.status, c.remark,
         c.create_by, c.create_time, c.update_by, c.update_time
@@ -58,10 +57,10 @@
     </select>
 
     <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcWorkbenchConfig">
-        INSERT INTO sys_lc_workbench_config (id, workbench_name, main_model_id, sub_model_ids,
+        INSERT INTO sys_lc_workbench_config (id, workbench_name, main_model_id,
             layout_style, category_enabled, left_model_id, right_model_id,
             page_id, menu_id, publish_status, status, remark, create_by, create_time)
-        VALUES (#{id}, #{workbenchName}, #{mainModelId}, #{subModelIds},
+        VALUES (#{id}, #{workbenchName}, #{mainModelId},
             #{layoutStyle}, #{categoryEnabled}, #{leftModelId}, #{rightModelId},
             #{pageId}, #{menuId}, #{publishStatus}, #{status}, #{remark}, #{createBy}, #{createTime})
     </insert>
@@ -71,7 +70,6 @@
         <set>
             <if test="workbenchName != null">workbench_name = #{workbenchName},</if>
             <if test="mainModelId != null">main_model_id = #{mainModelId},</if>
-            <if test="subModelIds != null">sub_model_ids = #{subModelIds},</if>
             <if test="layoutStyle != null">layout_style = #{layoutStyle},</if>
             <if test="categoryEnabled != null">category_enabled = #{categoryEnabled},</if>
             <if test="params != null and params.updateLeftRight != null">

@@ -11,8 +11,6 @@ public class SysLcWorkbenchConfig extends BaseEntity {
     private Long id;
     private String workbenchName;
     private Long mainModelId;
-    /** 子模块ID列表(JSON数组) */
-    private String subModelIds;
     /** 样式方案：top_left, top_top, left, top */
     private String layoutStyle;
     /** 分类配置：0不启用 1启用 */
@@ -36,8 +34,6 @@ public class SysLcWorkbenchConfig extends BaseEntity {
     public void setWorkbenchName(String workbenchName) { this.workbenchName = workbenchName; }
     public Long getMainModelId() { return mainModelId; }
     public void setMainModelId(Long mainModelId) { this.mainModelId = mainModelId; }
-    public String getSubModelIds() { return subModelIds; }
-    public void setSubModelIds(String subModelIds) { this.subModelIds = subModelIds; }
     public String getLayoutStyle() { return layoutStyle; }
     public void setLayoutStyle(String layoutStyle) { this.layoutStyle = layoutStyle; }
     public String getCategoryEnabled() { return categoryEnabled; }

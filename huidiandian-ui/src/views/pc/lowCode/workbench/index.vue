@@ -90,20 +90,6 @@
                             </el-input>
                         </el-form-item>
                     </el-col>
-                    <el-col :span="12">
-                        <el-form-item label="子模块">
-                            <div class="wb-model-select-row">
-                                <div class="wb-selected-model-tags">
-                                    <el-tag v-for="m in selectedSubModels" :key="modelIdKey(m.id)" size="small" closable
-                                        @close="removeSubModel(m.id)">
-                                        {{ m.moduleName }}
-                                    </el-tag>
-                                    <span v-if="!form.subModelIdArr?.length" class="wb-model-placeholder">请选择子模块</span>
-                                </div>
-                                <el-button icon="Search" @click="openSubModelDialog" />
-                            </div>
-                        </el-form-item>
-                    </el-col>
                 </el-row>
                 <el-form-item label="备注">
                     <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="请输入备注" />
@@ -113,10 +99,15 @@
                 <el-row :gutter="16">
                     <el-col :span="12">
                         <el-form-item label="左侧数据列表">
-                            <el-select v-model="form.leftModelId" filterable clearable placeholder="选择一个子模块"
-                                style="width: 100%" @change="onLeftModelChange">
-                                <el-option v-for="m in selectedSubModels" :key="m.id" :label="m.moduleName" :value="m.id" />
-                            </el-select>
+                            <div class="wb-model-select-row">
+                                <div class="wb-selected-model-tags">
+                                    <el-tag v-if="leftModelDisplay" size="small" closable @close="clearLeftModel">
+                                        {{ leftModelDisplay.moduleName }}
+                                    </el-tag>
+                                    <span v-else class="wb-model-placeholder">请选择主模块关联的子模块（单选）</span>
+                                </div>
+                                <el-button icon="Search" @click="openLeftModelDialog" />
+                            </div>
                         </el-form-item>
                     </el-col>
                     <el-col :span="12">
@@ -156,17 +147,24 @@
                                 </el-col>
                                 <el-col :span="24">
                                     <el-form-item label="子模块">
-                                        <el-select v-model="cat.subModelIdArr" multiple filterable
-                                            placeholder="选择本分类下的子模块（不可跨分类复用）" style="width: 100%">
-                                            <el-option v-for="m in selectedSubModels" :key="m.id" :label="m.moduleName"
-                                                :value="m.id" :disabled="isSubModelTaken(m.id, cat)" />
-                                        </el-select>
+                                        <div class="wb-model-select-row">
+                                            <div class="wb-selected-model-tags">
+                                                <el-tag v-for="m in resolveCategoryModels(cat)" :key="modelIdKey(m.id)"
+                                                    size="small" closable @close="removeCategorySubModel(cat, m.id)">
+                                                    {{ m.moduleName }}
+                                                </el-tag>
+                                                <span v-if="!cat.subModelIdArr?.length" class="wb-model-placeholder">
+                                                    请选择本分类下的模块（多选，可从全部模块中选）
+                                                </span>
+                                            </div>
+                                            <el-button icon="Search" @click="openCategoryModelDialog(cat)" />
+                                        </div>
                                     </el-form-item>
                                 </el-col>
                             </el-row>
                         </el-tab-pane>
                     </el-tabs>
-                    <el-empty v-else description="暂未添加分类，未归入分类的子模块运行时归入「未分类」" :image-size="64" />
+                    <el-empty v-else description="暂未添加分类，请新增分类并选择模块" :image-size="64" />
                 </div>
 
                 <template v-if="form.id">
@@ -228,35 +226,72 @@
             </template>
         </el-dialog>
 
-        <!-- 选择子模块（多选） -->
-        <el-dialog title="选择子模块" v-model="subModelDialogOpen" width="800px" append-to-body destroy-on-close>
-            <el-form :model="subModelQuery" inline @submit.prevent>
+        <!-- 分类选择模块（多选，全部模块） -->
+        <el-dialog title="选择分类模块" v-model="categoryModelDialogOpen" width="800px" append-to-body destroy-on-close>
+            <el-form :model="categoryModelQuery" inline @submit.prevent>
                 <el-form-item label="模块名称">
-                    <el-input v-model="subModelQuery.moduleName" placeholder="请输入模块名称" clearable
-                        @keyup.enter="filterSubModelList" />
+                    <el-input v-model="categoryModelQuery.moduleName" placeholder="请输入模块名称" clearable
+                        @keyup.enter="filterCategoryModelList" />
                 </el-form-item>
                 <el-form-item label="表名称">
-                    <el-input v-model="subModelQuery.tableName" placeholder="请输入表名称" clearable
-                        @keyup.enter="filterSubModelList" />
+                    <el-input v-model="categoryModelQuery.tableName" placeholder="请输入表名称" clearable
+                        @keyup.enter="filterCategoryModelList" />
                 </el-form-item>
                 <el-form-item>
-                    <el-button type="primary" icon="Search" @click="filterSubModelList">搜索</el-button>
-                    <el-button icon="Refresh" @click="resetSubModelQuery">重置</el-button>
+                    <el-button type="primary" icon="Search" @click="filterCategoryModelList">搜索</el-button>
+                    <el-button icon="Refresh" @click="resetCategoryModelQuery">重置</el-button>
                 </el-form-item>
             </el-form>
-            <el-table ref="subModelTableRef" v-loading="subModelDialogLoading" :data="subModelPagedList"
-                :row-key="modelIdKey" @selection-change="handleSubModelSelectionChange">
-                <el-table-column type="selection" width="55" align="center" reserve-selection />
+            <el-table ref="categoryModelTableRef" v-loading="categoryModelDialogLoading" :data="categoryModelPagedList"
+                :row-key="modelIdKey" @selection-change="handleCategoryModelSelectionChange"
+                :row-class-name="categoryModelRowClassName">
+                <el-table-column type="selection" width="55" align="center" reserve-selection
+                    :selectable="isCategoryModelSelectable" />
                 <el-table-column label="模块名称" prop="moduleName" min-width="160" :show-overflow-tooltip="true" />
                 <el-table-column label="表名称" prop="tableName" min-width="160" :show-overflow-tooltip="true" />
                 <el-table-column label="描述" prop="tableComment" min-width="160" :show-overflow-tooltip="true" />
             </el-table>
-            <pagination v-show="subModelDialogTotal > 0" :total="subModelDialogTotal"
-                v-model:page="subModelDialogPage" v-model:limit="subModelDialogPageSize"
-                @pagination="updateSubModelPagedList" />
+            <pagination v-show="categoryModelDialogTotal > 0" :total="categoryModelDialogTotal"
+                v-model:page="categoryModelDialogPage" v-model:limit="categoryModelDialogPageSize"
+                @pagination="updateCategoryModelPagedList" />
             <template #footer>
-                <el-button type="primary" @click="confirmSubModelSelect">确 定</el-button>
-                <el-button @click="subModelDialogOpen = false">取 消</el-button>
+                <el-button type="primary" @click="confirmCategoryModelSelect">确 定</el-button>
+                <el-button @click="categoryModelDialogOpen = false">取 消</el-button>
+            </template>
+        </el-dialog>
+
+        <!-- 左侧数据列表（单选，主模块关联子模块） -->
+        <el-dialog title="选择左侧数据列表模块" v-model="leftModelDialogOpen" width="800px" append-to-body destroy-on-close>
+            <el-form :model="leftModelQuery" inline @submit.prevent>
+                <el-form-item label="模块名称">
+                    <el-input v-model="leftModelQuery.moduleName" placeholder="请输入模块名称" clearable
+                        @keyup.enter="filterLeftModelList" />
+                </el-form-item>
+                <el-form-item label="表名称">
+                    <el-input v-model="leftModelQuery.tableName" placeholder="请输入表名称" clearable
+                        @keyup.enter="filterLeftModelList" />
+                </el-form-item>
+                <el-form-item>
+                    <el-button type="primary" icon="Search" @click="filterLeftModelList">搜索</el-button>
+                    <el-button icon="Refresh" @click="resetLeftModelQuery">重置</el-button>
+                </el-form-item>
+            </el-form>
+            <el-table v-loading="leftModelDialogLoading" :data="leftModelPagedList" @row-click="handleLeftModelRowClick">
+                <el-table-column label="选择" width="60" align="center">
+                    <template #default="scope">
+                        <el-radio v-model="selectedLeftModelId" :value="scope.row.id">{{ '' }}</el-radio>
+                    </template>
+                </el-table-column>
+                <el-table-column label="模块名称" prop="moduleName" min-width="160" :show-overflow-tooltip="true" />
+                <el-table-column label="表名称" prop="tableName" min-width="160" :show-overflow-tooltip="true" />
+                <el-table-column label="描述" prop="tableComment" min-width="160" :show-overflow-tooltip="true" />
+            </el-table>
+            <pagination v-show="leftModelDialogTotal > 0" :total="leftModelDialogTotal"
+                v-model:page="leftModelDialogPage" v-model:limit="leftModelDialogPageSize"
+                @pagination="updateLeftModelPagedList" />
+            <template #footer>
+                <el-button type="primary" @click="confirmLeftModelSelect">确 定</el-button>
+                <el-button @click="leftModelDialogOpen = false">取 消</el-button>
             </template>
         </el-dialog>
     </div>
@@ -310,10 +345,31 @@ function isSameModelId(a, b) {
     return modelIdKey(a) === modelIdKey(b)
 }
 
-const selectedSubModels = computed(() => {
-    const idSet = new Set((form.value.subModelIdArr || []).map(String))
-    return (subModelOptions.value || []).filter(m => idSet.has(String(m.id)))
+const modelCache = ref(new Map())
+
+function cacheModels(list) {
+    ;(list || []).forEach(m => {
+        if (m && m.id != null) modelCache.value.set(modelIdKey(m.id), m)
+    })
+}
+
+const modelLookup = computed(() => {
+    const map = new Map(modelCache.value)
+    ;(modelList.value || []).forEach(m => map.set(modelIdKey(m.id), m))
+    ;(subModelOptions.value || []).forEach(m => map.set(modelIdKey(m.id), m))
+    return map
 })
+
+const leftModelDisplay = computed(() => {
+    if (!form.value.leftModelId) return null
+    return modelLookup.value.get(modelIdKey(form.value.leftModelId)) || null
+})
+
+function resolveCategoryModels(cat) {
+    return (cat?.subModelIdArr || [])
+        .map(id => modelLookup.value.get(modelIdKey(id)))
+        .filter(Boolean)
+}
 
 // ---- 主模块 dialog ----
 const mainModelDialogOpen = ref(false)
@@ -328,17 +384,29 @@ const selectedMainModelId = ref(null)
 const selectedMainModelName = ref('')
 const mainModelQuery = reactive({ moduleName: undefined, tableName: undefined })
 
-// ---- 子模块 dialog ----
-const subModelDialogOpen = ref(false)
-const subModelDialogLoading = ref(false)
-const subModelFilteredList = ref([])
-const subModelPagedList = ref([])
-const subModelDialogTotal = ref(0)
-const subModelDialogPage = ref(1)
-const subModelDialogPageSize = ref(10)
-const selectedSubModelIds = ref([])
-const restoringSubModelSelection = ref(false)
-const subModelQuery = reactive({ moduleName: undefined, tableName: undefined })
+// ---- 分类模块 dialog（多选，全部模块） ----
+const categoryModelDialogOpen = ref(false)
+const categoryModelDialogLoading = ref(false)
+const categoryModelFilteredList = ref([])
+const categoryModelPagedList = ref([])
+const categoryModelDialogTotal = ref(0)
+const categoryModelDialogPage = ref(1)
+const categoryModelDialogPageSize = ref(10)
+const selectedCategoryModelIds = ref([])
+const restoringCategoryModelSelection = ref(false)
+const categoryModelTarget = ref(null)
+const categoryModelQuery = reactive({ moduleName: undefined, tableName: undefined })
+
+// ---- 左侧数据列表 dialog（单选，主模块关联子模块） ----
+const leftModelDialogOpen = ref(false)
+const leftModelDialogLoading = ref(false)
+const leftModelFilteredList = ref([])
+const leftModelPagedList = ref([])
+const leftModelDialogTotal = ref(0)
+const leftModelDialogPage = ref(1)
+const leftModelDialogPageSize = ref(10)
+const selectedLeftModelId = ref(null)
+const leftModelQuery = reactive({ moduleName: undefined, tableName: undefined })
 
 function getList() {
     loading.value = true
@@ -356,12 +424,14 @@ function handleSelectionChange(selection) {
 }
 
 function loadModels() {
-    listPortalModels().then(res => { modelList.value = res.data || [] })
+    listPortalModels().then(res => {
+        modelList.value = res.data || []
+        cacheModels(modelList.value)
+    })
 }
 
 function onMainModelChange(val, keepSub = false) {
     if (!keepSub) {
-        form.value.subModelIdArr = []
         form.value.leftModelId = null
         form.value.rightModelId = null
         grandchildOptions.value = []
@@ -372,27 +442,11 @@ function onMainModelChange(val, keepSub = false) {
     if (val) {
         listPortalSubModels(val).then(res => {
             subModelOptions.value = res.data || []
+            cacheModels(subModelOptions.value)
         })
     } else {
         subModelOptions.value = []
     }
-}
-
-function onSubModelsChange() {
-    const selected = new Set((form.value.subModelIdArr || []).map(String))
-    if (form.value.leftModelId && !selected.has(String(form.value.leftModelId))) {
-        form.value.leftModelId = null
-        form.value.rightModelId = null
-        grandchildOptions.value = []
-    }
-    ;(form.value.categories || []).forEach(cat => {
-        cat.subModelIdArr = (cat.subModelIdArr || []).filter(id => selected.has(String(id)))
-    })
-}
-
-function removeSubModel(id) {
-    form.value.subModelIdArr = (form.value.subModelIdArr || []).filter(x => !isSameModelId(x, id))
-    onSubModelsChange()
 }
 
 function onLeftModelChange(val) {
@@ -405,11 +459,202 @@ function onLeftModelChange(val) {
     }
 }
 
+function clearLeftModel() {
+    form.value.leftModelId = null
+    onLeftModelChange(null)
+}
+
+function openLeftModelDialog() {
+    if (!form.value.mainModelId) {
+        proxy.$modal.msgWarning('请先选择主模块')
+        return
+    }
+    selectedLeftModelId.value = form.value.leftModelId
+    leftModelQuery.moduleName = undefined
+    leftModelQuery.tableName = undefined
+    leftModelDialogOpen.value = true
+    leftModelDialogLoading.value = true
+    const applyList = () => {
+        filterLeftModelList()
+        leftModelDialogLoading.value = false
+    }
+    if (subModelOptions.value?.length) {
+        applyList()
+    } else {
+        listPortalSubModels(form.value.mainModelId).then(res => {
+            subModelOptions.value = res.data || []
+            cacheModels(subModelOptions.value)
+            if (!subModelOptions.value.length) {
+                proxy.$modal.msgWarning('当前主模块暂无关联子模块')
+                leftModelDialogOpen.value = false
+                return
+            }
+            filterLeftModelList()
+        }).finally(() => { leftModelDialogLoading.value = false })
+    }
+}
+
+function filterLeftModelList() {
+    const nameKw = (leftModelQuery.moduleName || '').trim().toLowerCase()
+    const tableKw = (leftModelQuery.tableName || '').trim().toLowerCase()
+    leftModelFilteredList.value = (subModelOptions.value || []).filter(m => {
+        const matchName = !nameKw || (m.moduleName || '').toLowerCase().includes(nameKw)
+        const matchTable = !tableKw || (m.tableName || '').toLowerCase().includes(tableKw)
+        return matchName && matchTable
+    })
+    leftModelDialogPage.value = 1
+    updateLeftModelPagedList()
+}
+
+function updateLeftModelPagedList() {
+    leftModelDialogTotal.value = leftModelFilteredList.value.length
+    const start = (leftModelDialogPage.value - 1) * leftModelDialogPageSize.value
+    leftModelPagedList.value = leftModelFilteredList.value.slice(start, start + leftModelDialogPageSize.value)
+}
+
+function resetLeftModelQuery() {
+    leftModelQuery.moduleName = undefined
+    leftModelQuery.tableName = undefined
+    filterLeftModelList()
+}
+
+function handleLeftModelRowClick(row) {
+    selectedLeftModelId.value = row.id
+}
+
+function confirmLeftModelSelect() {
+    if (!selectedLeftModelId.value) {
+        proxy.$modal.msgWarning('请选择左侧数据列表模块')
+        return
+    }
+    const id = selectedLeftModelId.value
+    const selectedModel = (subModelOptions.value || []).find(m => isSameModelId(m.id, id))
+    if (selectedModel) cacheModels([selectedModel])
+    form.value.leftModelId = id
+    leftModelDialogOpen.value = false
+    onLeftModelChange(id)
+}
+
 function isSubModelTaken(modelId, currentCat) {
     return (form.value.categories || []).some(cat => {
         if (cat === currentCat || cat._tabKey === currentCat._tabKey) return false
         return (cat.subModelIdArr || []).some(id => String(id) === String(modelId))
     })
+}
+
+function removeCategorySubModel(cat, id) {
+    cat.subModelIdArr = (cat.subModelIdArr || []).filter(x => !isSameModelId(x, id))
+}
+
+function openCategoryModelDialog(cat) {
+    categoryModelTarget.value = cat
+    selectedCategoryModelIds.value = [...(cat.subModelIdArr || [])]
+    categoryModelQuery.moduleName = undefined
+    categoryModelQuery.tableName = undefined
+    restoringCategoryModelSelection.value = true
+    categoryModelDialogOpen.value = true
+    categoryModelDialogLoading.value = true
+    const applyList = (list) => {
+        modelList.value = list || []
+        cacheModels(modelList.value)
+        filterCategoryModelList()
+    }
+    if (modelList.value?.length) {
+        applyList(modelList.value)
+        categoryModelDialogLoading.value = false
+    } else {
+        listPortalModels().then(res => {
+            applyList(res.data || [])
+        }).finally(() => { categoryModelDialogLoading.value = false })
+    }
+}
+
+function filterCategoryModelList() {
+    const nameKw = (categoryModelQuery.moduleName || '').trim().toLowerCase()
+    const tableKw = (categoryModelQuery.tableName || '').trim().toLowerCase()
+    categoryModelFilteredList.value = (modelList.value || []).filter(m => {
+        const matchName = !nameKw || (m.moduleName || '').toLowerCase().includes(nameKw)
+        const matchTable = !tableKw || (m.tableName || '').toLowerCase().includes(tableKw)
+        return matchName && matchTable
+    })
+    categoryModelDialogPage.value = 1
+    updateCategoryModelPagedList()
+}
+
+function updateCategoryModelPagedList() {
+    categoryModelDialogTotal.value = categoryModelFilteredList.value.length
+    const start = (categoryModelDialogPage.value - 1) * categoryModelDialogPageSize.value
+    categoryModelPagedList.value = categoryModelFilteredList.value.slice(start, start + categoryModelDialogPageSize.value)
+    restoreCategoryModelTableSelection()
+}
+
+function resetCategoryModelQuery() {
+    categoryModelQuery.moduleName = undefined
+    categoryModelQuery.tableName = undefined
+    filterCategoryModelList()
+}
+
+function isCategoryModelSelectable(row) {
+    const cat = categoryModelTarget.value
+    if (!cat) return true
+    return !isSubModelTaken(row.id, cat)
+}
+
+function categoryModelRowClassName({ row }) {
+    return isCategoryModelSelectable(row) ? '' : 'wb-row-disabled'
+}
+
+function handleCategoryModelSelectionChange(selection) {
+    if (restoringCategoryModelSelection.value) return
+    const pageIdKeys = new Set(categoryModelPagedList.value.map(row => modelIdKey(row.id)))
+    const merged = new Map()
+    selectedCategoryModelIds.value.forEach(id => {
+        if (!pageIdKeys.has(modelIdKey(id))) {
+            merged.set(modelIdKey(id), id)
+        }
+    })
+    selection.forEach(row => {
+        if (isCategoryModelSelectable(row)) {
+            merged.set(modelIdKey(row.id), row.id)
+        }
+    })
+    selectedCategoryModelIds.value = Array.from(merged.values())
+}
+
+function restoreCategoryModelTableSelection(retry = 0) {
+    restoringCategoryModelSelection.value = true
+    nextTick(() => {
+        const table = proxy.$refs.categoryModelTableRef
+        if (!table) {
+            if (retry < 5) {
+                restoreCategoryModelTableSelection(retry + 1)
+                return
+            }
+            restoringCategoryModelSelection.value = false
+            return
+        }
+        table.clearSelection()
+        categoryModelPagedList.value.forEach(row => {
+            if (selectedCategoryModelIds.value.some(id => isSameModelId(id, row.id))) {
+                table.toggleRowSelection(row, true)
+            }
+        })
+        nextTick(() => { restoringCategoryModelSelection.value = false })
+    })
+}
+
+function confirmCategoryModelSelect() {
+    const cat = categoryModelTarget.value
+    if (!cat) {
+        categoryModelDialogOpen.value = false
+        return
+    }
+    const ids = [...selectedCategoryModelIds.value]
+    const selectedModels = (modelList.value || []).filter(m => ids.some(id => isSameModelId(id, m.id)))
+    cacheModels(selectedModels)
+    cat.subModelIdArr = ids
+    categoryModelDialogOpen.value = false
+    categoryModelTarget.value = null
 }
 
 function addCategory() {
@@ -446,6 +691,7 @@ function openMainModelDialog() {
     listPortalModels().then(res => {
         mainModelListAll.value = res.data || []
         modelList.value = mainModelListAll.value
+        cacheModels(modelList.value)
         filterMainModelList()
     }).finally(() => { mainModelDialogLoading.value = false })
 }
@@ -491,95 +737,11 @@ function confirmMainModelSelect() {
     onMainModelChange(form.value.mainModelId, !changed)
 }
 
-function openSubModelDialog() {
-    if (!form.value.mainModelId) {
-        proxy.$modal.msgWarning('请先选择主模块')
-        return
-    }
-    if (!subModelOptions.value.length) {
-        proxy.$modal.msgWarning('当前主模块暂无关联子模块')
-        return
-    }
-    selectedSubModelIds.value = [...(form.value.subModelIdArr || [])]
-    subModelQuery.moduleName = undefined
-    subModelQuery.tableName = undefined
-    restoringSubModelSelection.value = true
-    subModelDialogOpen.value = true
-    filterSubModelList()
-}
-
-function filterSubModelList() {
-    const nameKw = (subModelQuery.moduleName || '').trim().toLowerCase()
-    const tableKw = (subModelQuery.tableName || '').trim().toLowerCase()
-    subModelFilteredList.value = (subModelOptions.value || []).filter(m => {
-        const matchName = !nameKw || (m.moduleName || '').toLowerCase().includes(nameKw)
-        const matchTable = !tableKw || (m.tableName || '').toLowerCase().includes(tableKw)
-        return matchName && matchTable
-    })
-    subModelDialogPage.value = 1
-    updateSubModelPagedList()
-}
-
-function updateSubModelPagedList() {
-    subModelDialogTotal.value = subModelFilteredList.value.length
-    const start = (subModelDialogPage.value - 1) * subModelDialogPageSize.value
-    subModelPagedList.value = subModelFilteredList.value.slice(start, start + subModelDialogPageSize.value)
-    restoreSubModelTableSelection()
-}
-
-function resetSubModelQuery() {
-    subModelQuery.moduleName = undefined
-    subModelQuery.tableName = undefined
-    filterSubModelList()
-}
-
-function handleSubModelSelectionChange(selection) {
-    if (restoringSubModelSelection.value) return
-    const pageIdKeys = new Set(subModelPagedList.value.map(row => modelIdKey(row.id)))
-    const merged = new Map()
-    selectedSubModelIds.value.forEach(id => {
-        if (!pageIdKeys.has(modelIdKey(id))) {
-            merged.set(modelIdKey(id), id)
-        }
-    })
-    selection.forEach(row => merged.set(modelIdKey(row.id), row.id))
-    selectedSubModelIds.value = Array.from(merged.values())
-}
-
-function restoreSubModelTableSelection(retry = 0) {
-    restoringSubModelSelection.value = true
-    nextTick(() => {
-        const table = proxy.$refs.subModelTableRef
-        if (!table) {
-            if (retry < 5) {
-                restoreSubModelTableSelection(retry + 1)
-                return
-            }
-            restoringSubModelSelection.value = false
-            return
-        }
-        table.clearSelection()
-        subModelPagedList.value.forEach(row => {
-            if (selectedSubModelIds.value.some(id => isSameModelId(id, row.id))) {
-                table.toggleRowSelection(row, true)
-            }
-        })
-        nextTick(() => { restoringSubModelSelection.value = false })
-    })
-}
-
-function confirmSubModelSelect() {
-    form.value.subModelIdArr = [...selectedSubModelIds.value]
-    subModelDialogOpen.value = false
-    onSubModelsChange()
-}
-
 function resetForm() {
     form.value = {
         workbenchName: '',
         mainModelId: null,
         mainModelName: '',
-        subModelIdArr: [],
         layoutStyle: 'top_left',
         categoryEnabled: '0',
         leftModelId: null,
@@ -605,7 +767,6 @@ function handleUpdate(row) {
     loadModels()
     getWorkbench(id).then(res => {
         const data = res.data
-        data.subModelIdArr = data.subModelIds ? JSON.parse(data.subModelIds) : []
         if (!data.bizRules) data.bizRules = []
         if (!data.categoryEnabled) data.categoryEnabled = '0'
         if (!data.mainModelName) data.mainModelName = data.mainModelName || ''
@@ -638,8 +799,6 @@ function submitForm() {
             }
         }
         const data = { ...form.value }
-        data.subModelIds = JSON.stringify(data.subModelIdArr || [])
-        delete data.subModelIdArr
         data.categories = (data.categories || []).map(c => {
             const item = { ...c }
             item.subModelIds = JSON.stringify(item.subModelIdArr || [])
@@ -650,6 +809,8 @@ function submitForm() {
         if (data.categoryEnabled !== '1') {
             data.categories = []
         }
+        delete data.subModelIds
+        delete data.subModelIdArr
         if (!data.id) {
             delete data.bizRules
         }
@@ -710,5 +871,8 @@ getList()
     font-size: 13px;
     color: #a8abb2;
     line-height: 24px;
+}
+:deep(.wb-row-disabled) {
+    color: #c0c4cc;
 }
 </style>

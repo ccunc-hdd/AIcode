@@ -8,7 +8,6 @@ CREATE TABLE `sys_lc_workbench_config` (
   `workbench_name` varchar(128) NOT NULL COMMENT '工作台名称',
   `remark` varchar(1000) DEFAULT NULL COMMENT '备注',
   `main_model_id` bigint(20) NOT NULL COMMENT '主模块ID',
-  `sub_model_ids` varchar(2000) DEFAULT NULL COMMENT '子模块ID列表(JSON数组)',
   `layout_style` varchar(32) NOT NULL DEFAULT 'top_left' COMMENT '样式方案：top_left顶部+左侧页签, top_top顶部+顶部页签, left左侧页签, top顶部页签',
   `category_enabled` char(1) DEFAULT '0' COMMENT '分类配置：0不启用 1启用',
   `left_model_id` bigint(20) DEFAULT NULL COMMENT '左侧数据列表子模块ID',

@@ -26,9 +26,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -64,14 +62,13 @@ public class WorkbenchPageGenerator {
             throw new ServiceException("主模块不存在");
         }
 
-        List<SysLcModelTable> subModels = resolveSubModels(config.getSubModelIds());
         String pageCode = "workbench_" + config.getId();
         String servicePrefix = "api_wb_" + config.getId();
 
         createConfigDataService(config, mainModel, servicePrefix);
         syncBizRules(config, servicePrefix);
 
-        String vueSource = buildVueSource(config, mainModel, subModels);
+        String vueSource = buildVueSource(config, mainModel);
 
         SysLcPageSource pageSource = new SysLcPageSource();
         pageSource.setPageCode(pageCode);
@@ -145,26 +142,7 @@ public class WorkbenchPageGenerator {
         }
     }
 
-    private List<SysLcModelTable> resolveSubModels(String subModelIdsJson) {
-        List<SysLcModelTable> result = new ArrayList<>();
-        if (StringUtils.isEmpty(subModelIdsJson)) {
-            return result;
-        }
-        try {
-            JSONArray arr = JSON.parseArray(subModelIdsJson);
-            for (int i = 0; i < arr.size(); i++) {
-                SysLcModelTable model = modelService.getModelTableById(arr.getLong(i));
-                if (model != null) {
-                    result.add(model);
-                }
-            }
-        } catch (Exception ignored) {
-            // ignore malformed json
-        }
-        return result;
-    }
-
-    private String buildVueSource(WorkbenchConfigDTO config, SysLcModelTable mainModel, List<SysLcModelTable> subModels) {
+    private String buildVueSource(WorkbenchConfigDTO config, SysLcModelTable mainModel) {
         String layout = config.getLayoutStyle() == null ? "top_left" : config.getLayoutStyle();
         // 摘要条四种样式均保留（第二方案：无查看详情按钮）
         boolean hasTop = true;
@@ -173,13 +151,14 @@ public class WorkbenchPageGenerator {
 
         List<SysLcModelColumn> mainColumns = modelService.selectModelColumnList(mainModel.getId());
         JSONArray infoFields = resolveInfoFields(mainColumns);
-        JSONArray subMeta = buildSubModelsMeta(mainModel, subModels);
-        JSONObject leftRight = resolveLeftRightMeta(config, mainModel, subModels);
-        JSONArray categories = buildCategoriesMeta(config, subModels, leftRight.getLong("leftModelId"));
+        JSONObject leftRight = resolveLeftRightMeta(config, mainModel);
+        // 导航子模块仅来自分类配置（左侧列表模块不进导航）
+        JSONArray categoryMeta = buildCategoriesMeta(config, mainModel, leftRight.getLong("leftModelId"));
+        JSONArray navSubMeta = flattenCategoryTabs(categoryMeta);
 
         StringBuilder sb = new StringBuilder();
         appendTemplate(sb, hasTop, hasLeftNav, hasTopNav, leftRight);
-        appendScript(sb, config, mainModel, infoFields, subMeta, categories, leftRight, hasLeftNav, hasTopNav);
+        appendScript(sb, config, mainModel, infoFields, navSubMeta, categoryMeta, leftRight);
         appendStyle(sb, hasLeftNav);
         return sb.toString();
     }
@@ -230,30 +209,26 @@ public class WorkbenchPageGenerator {
         return ct != null && EXCLUDE_SUMMARY_COMPONENTS.contains(ct);
     }
 
-    private JSONArray buildSubModelsMeta(SysLcModelTable mainModel, List<SysLcModelTable> subModels) {
-        JSONArray arr = new JSONArray();
-        for (SysLcModelTable model : subModels) {
-            JSONObject obj = new JSONObject();
-            obj.put("id", model.getId());
-            obj.put("tableName", model.getTableName());
-            obj.put("moduleName", model.getModuleName());
-            WorkPortalRelateInfo relate = relateHelper.resolveRelate(mainModel, model);
-            if (relate != null) {
-                obj.put("related", true);
-                obj.put("linkMode", relate.getLinkMode());
-                obj.put("relateFieldName", relate.getRelateFieldName());
-                obj.put("fkColumnName", relate.getFkColumnName());
-                obj.put("oneToOne", isOneToOne(mainModel, relate));
-            } else {
-                obj.put("related", false);
-                obj.put("linkMode", "none");
-                obj.put("relateFieldName", "");
-                obj.put("fkColumnName", "");
-                obj.put("oneToOne", false);
-            }
-            arr.add(obj);
+    private JSONObject buildOneSubMeta(SysLcModelTable mainModel, SysLcModelTable model) {
+        JSONObject obj = new JSONObject();
+        obj.put("id", model.getId());
+        obj.put("tableName", model.getTableName());
+        obj.put("moduleName", model.getModuleName());
+        WorkPortalRelateInfo relate = relateHelper.resolveRelate(mainModel, model);
+        if (relate != null) {
+            obj.put("related", true);
+            obj.put("linkMode", relate.getLinkMode());
+            obj.put("relateFieldName", relate.getRelateFieldName());
+            obj.put("fkColumnName", relate.getFkColumnName());
+            obj.put("oneToOne", isOneToOne(mainModel, relate));
+        } else {
+            obj.put("related", false);
+            obj.put("linkMode", "none");
+            obj.put("relateFieldName", "");
+            obj.put("fkColumnName", "");
+            obj.put("oneToOne", false);
         }
-        return arr;
+        return obj;
     }
 
     private boolean isOneToOne(SysLcModelTable mainModel, WorkPortalRelateInfo relate) {
@@ -273,16 +248,10 @@ public class WorkbenchPageGenerator {
         return false;
     }
 
-    private JSONObject resolveLeftRightMeta(WorkbenchConfigDTO config, SysLcModelTable mainModel,
-                                           List<SysLcModelTable> subModels) {
+    private JSONObject resolveLeftRightMeta(WorkbenchConfigDTO config, SysLcModelTable mainModel) {
         JSONObject meta = new JSONObject();
         Long leftId = config.getLeftModelId();
         Long rightId = config.getRightModelId();
-
-        // 未配左右列表且仅一个子模块 → 自动启用左侧列表
-        if (leftId == null && subModels.size() == 1) {
-            leftId = subModels.get(0).getId();
-        }
 
         meta.put("enabled", leftId != null);
         meta.put("leftModelId", leftId);
@@ -327,75 +296,77 @@ public class WorkbenchPageGenerator {
         return meta;
     }
 
-    private JSONArray buildCategoriesMeta(WorkbenchConfigDTO config, List<SysLcModelTable> subModels, Long leftModelId) {
+    /**
+     * 分类导航元数据：仅来自分类配置；左侧列表模块不进入导航。
+     * 每组含 tabs（完整子模块元数据），供生成页直接渲染。
+     */
+    private JSONArray buildCategoriesMeta(WorkbenchConfigDTO config, SysLcModelTable mainModel, Long leftModelId) {
         JSONArray result = new JSONArray();
-        Map<Long, SysLcModelTable> subMap = new LinkedHashMap<>();
-        for (SysLcModelTable m : subModels) {
-            if (leftModelId != null && leftModelId.equals(m.getId())) {
-                continue;
-            }
-            subMap.put(m.getId(), m);
+        if (!"1".equals(config.getCategoryEnabled()) || config.getCategories() == null) {
+            return result;
         }
-
-        boolean categoryEnabled = "1".equals(config.getCategoryEnabled());
-        Set<Long> assigned = new HashSet<>();
-
-        if (categoryEnabled && config.getCategories() != null) {
-            for (SysLcWorkbenchCategory cat : config.getCategories()) {
-                JSONObject g = new JSONObject();
-                g.put("key", "cat_" + (cat.getId() != null ? cat.getId() : cat.getOrderNum()));
-                g.put("label", cat.getCategoryName());
-                JSONArray fields = new JSONArray();
-                if (StringUtils.isNotEmpty(cat.getSubModelIds())) {
-                    try {
-                        JSONArray ids = JSON.parseArray(cat.getSubModelIds());
-                        for (int i = 0; i < ids.size(); i++) {
-                            Long id = ids.getLong(i);
-                            SysLcModelTable m = subMap.get(id);
-                            if (m != null) {
-                                fields.add(m.getTableName());
-                                assigned.add(id);
-                            }
+        Set<Long> used = new HashSet<>();
+        for (SysLcWorkbenchCategory cat : config.getCategories()) {
+            JSONObject g = new JSONObject();
+            g.put("key", "cat_" + (cat.getId() != null ? cat.getId() : cat.getOrderNum()));
+            g.put("label", cat.getCategoryName());
+            JSONArray tabs = new JSONArray();
+            if (StringUtils.isNotEmpty(cat.getSubModelIds())) {
+                try {
+                    JSONArray ids = JSON.parseArray(cat.getSubModelIds());
+                    for (int i = 0; i < ids.size(); i++) {
+                        Long id = ids.getLong(i);
+                        if (id == null || used.contains(id)) {
+                            continue;
                         }
-                    } catch (Exception ignored) {
-                        // ignore
+                        if (leftModelId != null && leftModelId.equals(id)) {
+                            continue;
+                        }
+                        SysLcModelTable m = modelService.getModelTableById(id);
+                        if (m == null) {
+                            continue;
+                        }
+                        JSONObject tab = buildOneSubMeta(mainModel, m);
+                        tab.put("key", m.getTableName());
+                        tab.put("label", m.getModuleName());
+                        tabs.add(tab);
+                        used.add(id);
                     }
+                } catch (Exception ignored) {
+                    // ignore
                 }
-                g.put("fields", fields);
-                result.add(g);
             }
-        }
-
-        JSONArray uncategorized = new JSONArray();
-        for (Map.Entry<Long, SysLcModelTable> e : subMap.entrySet()) {
-            if (!assigned.contains(e.getKey())) {
-                uncategorized.add(e.getValue().getTableName());
-            }
-        }
-        if (!uncategorized.isEmpty()) {
-            if (categoryEnabled && !result.isEmpty()) {
-                JSONObject g = new JSONObject();
-                g.put("key", "cat_uncategorized");
-                g.put("label", "未分类");
-                g.put("fields", uncategorized);
-                result.add(g);
-            } else {
-                JSONObject g = new JSONObject();
-                g.put("key", "cat_all");
-                g.put("label", "子模块");
-                g.put("fields", uncategorized);
+            g.put("tabs", tabs);
+            if (!tabs.isEmpty()) {
                 result.add(g);
             }
         }
         return result;
     }
 
+    private JSONArray flattenCategoryTabs(JSONArray categoryMeta) {
+        JSONArray arr = new JSONArray();
+        if (categoryMeta == null) {
+            return arr;
+        }
+        for (int i = 0; i < categoryMeta.size(); i++) {
+            JSONArray tabs = categoryMeta.getJSONObject(i).getJSONArray("tabs");
+            if (tabs == null) {
+                continue;
+            }
+            for (int j = 0; j < tabs.size(); j++) {
+                arr.add(tabs.getJSONObject(j));
+            }
+        }
+        return arr;
+    }
+
     private void appendTemplate(StringBuilder sb, boolean hasTop, boolean hasLeftNav, boolean hasTopNav, JSONObject leftRight) {
         boolean lrEnabled = leftRight.getBooleanValue("enabled");
         sb.append("<template>\n");
-        sb.append("  <div class=\"wb-detail\">\n");
+        sb.append("  <div class=\"wb-detail\" :class=\"{ 'wb-solo': soloMode }\">\n");
         if (hasTop) {
-            sb.append("    <div class=\"wb-header\">\n");
+            sb.append("    <div v-if=\"!soloMode\" class=\"wb-header\">\n");
             sb.append("      <div class=\"wb-header-bar\">\n");
             sb.append("        <div class=\"wb-header-main\">\n");
             sb.append("          <div class=\"wb-header-title-text\">{{ workbenchName }}</div>\n");
@@ -412,8 +383,8 @@ public class WorkbenchPageGenerator {
 
         sb.append("    <div class=\"wb-body\">\n");
         if (hasLeftNav) {
-            sb.append("      <div class=\"wb-left-nav\">\n");
-            sb.append("        <div class=\"wb-nav-item\" :class=\"{ active: activeTab === 'main' }\" @click=\"activeTab = 'main'\">\n");
+            sb.append("      <div v-if=\"!soloMode\" class=\"wb-left-nav\">\n");
+            sb.append("        <div class=\"wb-nav-item\" :class=\"{ active: activeNode === 'main' }\" @click=\"activeNode = 'main'\">\n");
             sb.append("          <span>{{ mainModuleName }}</span>\n");
             sb.append("        </div>\n");
             sb.append("        <div v-for=\"group in navGroups\" :key=\"group.key\" class=\"wb-nav-group\">\n");
@@ -424,7 +395,7 @@ public class WorkbenchPageGenerator {
             sb.append("          </div>\n");
             sb.append("          <div v-show=\"expandedGroups[group.key] !== false\" class=\"wb-nav-group-body\">\n");
             sb.append("            <div v-for=\"tab in group.tabs\" :key=\"tab.key\" class=\"wb-nav-item\"\n");
-            sb.append("                 :class=\"{ active: activeTab === tab.key }\" @click=\"activeTab = tab.key\">\n");
+            sb.append("                 :class=\"{ active: activeNode === tab.key }\" @click=\"activeNode = tab.key\">\n");
             sb.append("              <span>{{ tab.label }}</span>\n");
             sb.append("            </div>\n");
             sb.append("          </div>\n");
@@ -451,7 +422,7 @@ public class WorkbenchPageGenerator {
 
         sb.append("      <div class=\"wb-content\">\n");
         if (hasTopNav) {
-            sb.append("        <el-tabs v-model=\"activeTab\" class=\"wb-top-tabs\">\n");
+            sb.append("        <el-tabs v-if=\"!soloMode\" v-model=\"activeNode\" class=\"wb-top-tabs\">\n");
             sb.append("          <el-tab-pane :label=\"mainModuleName\" name=\"main\" />\n");
             sb.append("          <el-tab-pane v-for=\"tab in flatTabs\" :key=\"tab.key\" :label=\"tab.label\" :name=\"tab.key\" />\n");
             if (lrEnabled) {
@@ -460,11 +431,11 @@ public class WorkbenchPageGenerator {
             sb.append("        </el-tabs>\n");
         }
 
-        sb.append("        <div v-show=\"activeTab === 'main'\" class=\"wb-tab-content\">\n");
+        sb.append("        <div v-show=\"activeNode === 'main'\" class=\"wb-tab-content\">\n");
         sb.append("          <lc-form :table-name=\"mainTableName\" :id=\"currentId\" mode=\"edit\" @saved=\"onMainSaved\" />\n");
         sb.append("        </div>\n");
 
-        sb.append("        <div v-for=\"sub in navSubModels\" :key=\"sub.tableName\" v-show=\"activeTab === sub.tableName\" class=\"wb-tab-content\">\n");
+        sb.append("        <div v-for=\"sub in navSubModels\" :key=\"sub.tableName\" v-show=\"activeNode === sub.tableName\" class=\"wb-tab-content\">\n");
         sb.append("          <lc-relate-form-list v-if=\"sub.related && sub.relateFieldName\"\n");
         sb.append("            :table-name=\"mainTableName\" :id=\"currentId\"\n");
         sb.append("            :default-active-field=\"sub.relateFieldName\" nav-position=\"none\" />\n");
@@ -475,7 +446,7 @@ public class WorkbenchPageGenerator {
         sb.append("        </div>\n");
 
         if (lrEnabled) {
-            sb.append("        <div v-show=\"activeTab === 'lr_panel'\" class=\"wb-tab-content wb-lr-right\">\n");
+            sb.append("        <div v-show=\"activeNode === 'lr_panel'\" class=\"wb-tab-content wb-lr-right\">\n");
             if (!hasLeftNav) {
                 sb.append("          <div class=\"wb-lr-split\">\n");
                 sb.append("            <div class=\"wb-lr-split-left\">\n");
@@ -523,8 +494,8 @@ public class WorkbenchPageGenerator {
     }
 
     private void appendScript(StringBuilder sb, WorkbenchConfigDTO config, SysLcModelTable mainModel,
-                              JSONArray infoFields, JSONArray subMeta, JSONArray categories,
-                              JSONObject leftRight, boolean hasLeftNav, boolean hasTopNav) {
+                              JSONArray infoFields, JSONArray navSubMeta, JSONArray categoryMeta,
+                              JSONObject leftRight) {
         sb.append("<script setup>\n");
         sb.append("import { ref, computed, reactive, onMounted, watch } from 'vue'\n");
         sb.append("import { useRoute } from 'vue-router'\n");
@@ -535,35 +506,40 @@ public class WorkbenchPageGenerator {
         sb.append("const mainModuleName = '").append(escapeJs(mainModel.getModuleName())).append("'\n");
         sb.append("const mainTableName = '").append(escapeJs(mainModel.getTableName())).append("'\n");
         sb.append("const currentId = computed(() => route.query?.id || route.query?.mainId)\n");
-        sb.append("const activeTab = ref('main')\n");
+        // 浏览器参数：
+        //   node = 左侧树节点 key（main | 子模块表名 | lr_panel），决定右侧区域显示哪块内容
+        //   only = 1/true 时仅渲染右侧对应区域（隐藏顶栏与左侧树，便于嵌入/预取）
+        sb.append("const queryNode = computed(() => {\n");
+        sb.append("  const q = route.query || {}\n");
+        sb.append("  const raw = q.node || q.panel || q.menu || ''\n");
+        sb.append("  return Array.isArray(raw) ? String(raw[0] || '') : String(raw || '')\n");
+        sb.append("})\n");
+        sb.append("const soloMode = computed(() => {\n");
+        sb.append("  const q = route.query || {}\n");
+        sb.append("  const raw = q.only ?? q.solo ?? q.embed\n");
+        sb.append("  const v = Array.isArray(raw) ? raw[0] : raw\n");
+        sb.append("  return v === true || v === 1 || v === '1' || v === 'true'\n");
+        sb.append("})\n");
+        sb.append("const activeNode = ref('main')\n");
         sb.append("const mainRecord = ref({})\n");
         sb.append("const infoFields = ").append(infoFields.toJSONString()).append("\n");
-        sb.append("const allSubModels = ").append(subMeta.toJSONString()).append("\n");
-        sb.append("const categoryMeta = ").append(categories.toJSONString()).append("\n");
+        // 导航子模块：仅分类配置中的模块（不含左侧数据列表）
+        sb.append("const navSubModels = ").append(navSubMeta.toJSONString()).append("\n");
+        // 分类分组：每组 tabs 含完整子模块元数据
+        sb.append("const categoryMeta = ").append(categoryMeta.toJSONString()).append("\n");
         sb.append("const leftRight = ").append(leftRight.toJSONString()).append("\n");
         sb.append("const selectedLeftId = ref(null)\n");
         sb.append("const leftListRef = ref(null)\n");
         sb.append("const expandedGroups = reactive({})\n\n");
 
-        sb.append("const navSubModels = computed(() => {\n");
-        sb.append("  if (!leftRight.enabled || !leftRight.leftModelId) return allSubModels\n");
-        sb.append("  return allSubModels.filter(s => String(s.id) !== String(leftRight.leftModelId))\n");
-        sb.append("})\n\n");
-
-        sb.append("const subMap = computed(() => {\n");
-        sb.append("  const map = {}\n");
-        sb.append("  for (const s of navSubModels.value) map[s.tableName] = s\n");
-        sb.append("  return map\n");
-        sb.append("})\n\n");
-
         sb.append("const navGroups = computed(() => {\n");
-        sb.append("  return categoryMeta.map(g => ({\n");
+        sb.append("  return (categoryMeta || []).map(g => ({\n");
         sb.append("    key: g.key,\n");
         sb.append("    label: g.label,\n");
-        sb.append("    tabs: (g.fields || []).map(tn => {\n");
-        sb.append("      const sub = subMap.value[tn]\n");
-        sb.append("      return sub ? { key: sub.tableName, label: sub.moduleName } : null\n");
-        sb.append("    }).filter(Boolean)\n");
+        sb.append("    tabs: (g.tabs || []).map(t => ({\n");
+        sb.append("      key: t.key || t.tableName,\n");
+        sb.append("      label: t.label || t.moduleName\n");
+        sb.append("    }))\n");
         sb.append("  })).filter(g => g.tabs.length)\n");
         sb.append("})\n\n");
 
@@ -572,6 +548,31 @@ public class WorkbenchPageGenerator {
         sb.append("  for (const g of navGroups.value) list.push(...g.tabs)\n");
         sb.append("  return list\n");
         sb.append("})\n\n");
+
+        sb.append("const validNodeKeys = computed(() => {\n");
+        sb.append("  const keys = new Set(['main'])\n");
+        sb.append("  for (const t of flatTabs.value) keys.add(t.key)\n");
+        sb.append("  if (leftRight.enabled) keys.add('lr_panel')\n");
+        sb.append("  return keys\n");
+        sb.append("})\n\n");
+
+        sb.append("function resolveNodeKey(raw) {\n");
+        sb.append("  if (!raw) return 'main'\n");
+        sb.append("  if (validNodeKeys.value.has(raw)) return raw\n");
+        sb.append("  const byName = (navSubModels || []).find(s => s.moduleName === raw || s.tableName === raw)\n");
+        sb.append("  if (byName) return byName.tableName\n");
+        sb.append("  if (leftRight.enabled && (raw === leftRight.leftTableName || raw === leftRight.leftModuleName)) return 'lr_panel'\n");
+        sb.append("  return 'main'\n");
+        sb.append("}\n\n");
+
+        sb.append("function applyRouteNode() {\n");
+        sb.append("  const key = resolveNodeKey(queryNode.value)\n");
+        sb.append("  activeNode.value = key\n");
+        sb.append("  for (const g of categoryMeta || []) {\n");
+        sb.append("    const hit = (g.tabs || []).some(t => (t.key || t.tableName) === key)\n");
+        sb.append("    if (hit) expandedGroups[g.key] = true\n");
+        sb.append("  }\n");
+        sb.append("}\n\n");
 
         sb.append("const leftQueryParams = computed(() => {\n");
         sb.append("  const p = {}\n");
@@ -629,26 +630,24 @@ public class WorkbenchPageGenerator {
 
         sb.append("function onLeftRowClick(row) {\n");
         sb.append("  selectedLeftId.value = row?.id\n");
-        sb.append("  activeTab.value = 'lr_panel'\n");
+        sb.append("  activeNode.value = 'lr_panel'\n");
         sb.append("}\n\n");
 
         sb.append("function addLeftRow() {\n");
-        sb.append("  activeTab.value = 'lr_panel'\n");
+        sb.append("  activeNode.value = 'lr_panel'\n");
         sb.append("  leftListRef.value?.handleAdd?.()\n");
         sb.append("}\n\n");
 
         sb.append("function addRightRow() {\n");
-        sb.append("  /* 右侧列表工具栏自带添加；此处仅切换面板 */\n");
-        sb.append("  activeTab.value = 'lr_panel'\n");
+        sb.append("  activeNode.value = 'lr_panel'\n");
         sb.append("}\n\n");
 
-        sb.append("watch(currentId, (id) => { if (id) loadMainRecord() }, { immediate: true })\n\n");
+        sb.append("watch(currentId, (id) => { if (id) loadMainRecord() }, { immediate: true })\n");
+        sb.append("watch(queryNode, () => applyRouteNode(), { immediate: true })\n\n");
 
         sb.append("onMounted(() => {\n");
         sb.append("  for (const g of categoryMeta) expandedGroups[g.key] = true\n");
-        if (!hasLeftNav && hasTopNav) {
-            // top-only still fine
-        }
+        sb.append("  applyRouteNode()\n");
         sb.append("})\n");
         sb.append("</script>\n\n");
     }
@@ -656,6 +655,9 @@ public class WorkbenchPageGenerator {
     private void appendStyle(StringBuilder sb, boolean hasLeftNav) {
         sb.append("<style scoped lang=\"scss\">\n");
         sb.append(".wb-detail { display: flex; flex-direction: column; height: 100%; overflow: hidden; box-sizing: border-box; background: #f0f2f5; }\n");
+        sb.append(".wb-detail.wb-solo { background: #fff; }\n");
+        sb.append(".wb-detail.wb-solo .wb-body { padding: 0; }\n");
+        sb.append(".wb-detail.wb-solo .wb-content { box-shadow: none; border-radius: 0; }\n");
         sb.append(".wb-header { flex-shrink: 0; margin: 12px 16px 8px; background: #fff; border-radius: 8px; overflow: hidden; }\n");
         sb.append(".wb-header-bar { padding: 10px 16px; min-height: 90px; box-sizing: border-box;\n");
         sb.append("  background: linear-gradient(135deg, #409eff 0%, #337ecc 100%); color: #fff; }\n");
