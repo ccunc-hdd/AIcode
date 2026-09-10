@@ -1,4 +1,4 @@
-import { REMOTE_DATA_COMPONENTS } from '../config';
+import { REMOTE_DATA_COMPONENTS, isTextOptionType, buildTextOptionsAssign, findLeftTreeColumn } from '../config';
 import { buildListDisplaySfc } from './pc-list-display.js';
 
 function buildAllQueryParams(queryCols, isFlow) {
@@ -54,6 +54,10 @@ function buildQueryControlHtml(item, bindPrefix, compact = false) {
 }
 
 function buildOptionsLoadLine(table, column, treeCol) {
+  // 仅按 optionType：text→options；remote/空→分类树（残留 options 忽略）
+  if (isTextOptionType(column)) {
+    return buildTextOptionsAssign(column);
+  }
   const isTreeField = treeCol && column.columnName === treeCol.columnName;
   if (isTreeField) {
     return `  metadataStore.getCategoryTree('${table.tableName}_${column.columnName}', appId.value).then(data => {
@@ -1117,11 +1121,7 @@ export function buildListSfcTemplate(table, columns) {
   }
   
   console.log('[buildListSfcTemplate] 使用传统表格模式生成');
-  // 左树：按列顺序取第一个单选 / 下拉 / 级联 / 树形下拉查询字段
-  const TREE_FIELD_COMPONENT_TYPES = ['radio', 'select', 'cascader', 'tree-select'];
-  const treeCol = columns.find(
-    (c) => c.isQuery == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
-  );
+  const treeCol = findLeftTreeColumn(columns);
   const queryCols = columns.filter((c) => c.isQuery == 1 && c !== treeCol);
   const listCols = columns.filter((c) => c.isList == 1);
   return buildListSfcFromParts(table, columns, { treeCol, queryCols, listCols });
@@ -1225,13 +1225,18 @@ ${previewDialogHtml}
 function genSubScript(table, uniqueRemoteCols, hasUpload) {
   const hasRemote = uniqueRemoteCols.length > 0;
   const optionsInit = uniqueRemoteCols.map(c => `const ${c.columnName}Options = ref([]);`).join('\n');
-  const optionsLoad = uniqueRemoteCols.map(c => `  metadataStore.getCategoryTree('${table.tableName}_${c.columnName}', appId.value).then(data => {
+  const optionsLoad = uniqueRemoteCols.map(c => {
+    if (isTextOptionType(c)) {
+      return buildTextOptionsAssign(c);
+    }
+    return `  metadataStore.getCategoryTree('${table.tableName}_${c.columnName}', appId.value).then(data => {
     if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('${c.componentType}')) {
       ${c.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
     } else {
       ${c.columnName}Options.value = data || [];
     }
-  });`).join('\n');
+  });`;
+  }).join('\n');
 
   const metadataImport = hasRemote ? `import useMetadataStore from '@/store/modules/metadata';\n` : '';
   const metadataStoreInit = hasRemote ? `const metadataStore = useMetadataStore();\n\n` : '';

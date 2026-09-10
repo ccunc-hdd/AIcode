@@ -284,7 +284,7 @@ export function createLcFormRuntime(opts = {}) {
         } catch (e) {
           const opts = col.options.split(',').map(item => {
             const parts = item.split(':')
-            return { id: parts[0], name: parts[1] || parts[0] }
+            return { id: parts[0], name: parts[1] || parts[0], label: parts[1] || parts[0] }
           })
           fieldOptions[col.columnName] = opts
           return

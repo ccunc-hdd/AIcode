@@ -3,7 +3,7 @@
  * 支持：图文、题文、画廊、卡片、折叠面板、时间轴、日历、甘特图
  * 所有模式共用统一的文字渲染规则。
  */
-import { REMOTE_DATA_COMPONENTS } from '../config';
+import { REMOTE_DATA_COMPONENTS, isTextOptionType, buildTextOptionsAssign, findLeftTreeColumn } from '../config';
 
 // ============== 常量 ==============
 
@@ -866,15 +866,18 @@ function genScript(table, columns, { treeCol = null, queryCols = [], listCols = 
   const uniqueRemoteCols = Array.from(new Map(remoteCols.map(c => [c.columnName, c])).values());
 
   const optionsInit = uniqueRemoteCols.map(c => `const ${c.columnName}Options = ref([]);`).join('\n');
-  const optionsLoad = uniqueRemoteCols.map(c =>
-    `  metadataStore.getCategoryTree('${table.tableName}_${c.columnName}', appId.value).then(data => {
+  const optionsLoad = uniqueRemoteCols.map(c => {
+    if (isTextOptionType(c)) {
+      return buildTextOptionsAssign(c);
+    }
+    return `  metadataStore.getCategoryTree('${table.tableName}_${c.columnName}', appId.value).then(data => {
     if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('${c.componentType}')) {
       ${c.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
     } else {
       ${c.columnName}Options.value = data || [];
     }
-  });`
-  ).join('\n');
+  });`;
+  }).join('\n');
 
   const titleExpr = genTitleExpr(listCols);
   const contentExpr = genContentExpr(columns, listCols);
@@ -1284,10 +1287,13 @@ ${treeWatch}
 
 const loadOptions = async () => {
 ${optionsLoad}
-${treeCol ? `  // 加载树数据
-  metadataStore.getCategoryTree('${table.tableName}_${treeCol.columnName}', appId.value).then(data => {
+${treeCol ? `  // 加载左树数据
+  ${isTextOptionType(treeCol)
+    ? buildTextOptionsAssign(treeCol).replace(`${treeCol.columnName}Options.value`, 'treeData.value')
+    : `metadataStore.getCategoryTree('${table.tableName}_${treeCol.columnName}', appId.value).then(data => {
     treeData.value = data || [];
-  });` : ''}
+  });`}
+` : ''}
 };
 
 const getList = () => {
@@ -1697,11 +1703,8 @@ export function buildListDisplaySfc(table, columns, displayType) {
     columns = [];
   }
   
-  // 左树：按列顺序取第一个单选 / 下拉 / 级联 / 树形下拉查询字段（与 pc-list 一致）
-  const TREE_FIELD_COMPONENT_TYPES = ['radio', 'select', 'cascader', 'tree-select'];
-  const treeCol = columns.find(
-    (c) => c.isQuery == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
-  );
+  // 左树：优先 isTree=1，排除文本选项字段（与 pc-list 一致）
+  const treeCol = findLeftTreeColumn(columns);
   const queryCols = columns.filter((c) => c.isQuery == 1 && c !== treeCol);
   const listCols = columns.filter((c) => c.isList == 1);
   const isFlow = table.isWorkflowEnabled === '1';

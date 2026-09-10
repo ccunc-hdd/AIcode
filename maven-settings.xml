@@ -11,8 +11,8 @@
     - 只读账号仅用于下载私有构件；发布（mvn deploy）需在 <servers> 中追加 nexus-releases 上传账号
 -->
 <settings>
-    <!-- 本地仓库路径：按本机实际调整（正斜杠），例如 Z:/devsoftware/maven/mavenRespo -->
-    <localRepository>Z:/devsoftware/maven/mavenRespo</localRepository>
+    <!-- 本地仓库路径：按本机实际调整（正斜杠）；不配置则使用默认 ~/.m2/repository -->
+    <!-- <localRepository>Z:/devsoftware/maven/mavenRespo</localRepository> -->
 
     <servers>
         <!-- nexus 只读账号：与仓库 id=hdd-nexus 对应（下方 profile 中的 repository） -->
@@ -22,6 +22,20 @@
             <password>1234qwer</password>
         </server>
     </servers>
+
+    <!--
+      覆盖 Maven 3.8+ 安装目录 conf/settings.xml 中同 id 的 http-blocker。
+      将 mirrorOf 改为永不匹配，使 hdd-nexus 的 HTTP 地址可正常下载。
+    -->
+    <mirrors>
+        <mirror>
+            <id>maven-default-http-blocker</id>
+            <mirrorOf>external:dont-match-anything:*</mirrorOf>
+            <name>Disable Maven HTTP blocker for insecure HTTP repositories</name>
+            <url>http://0.0.0.0/</url>
+            <blocked>false</blocked>
+        </mirror>
+    </mirrors>
 
     <!-- 全局启用 nexus 源：私有构件（含 parent pom 解析）无需 mirror，公共构件仍走各 pom 中的 aliyun -->
     <profiles>

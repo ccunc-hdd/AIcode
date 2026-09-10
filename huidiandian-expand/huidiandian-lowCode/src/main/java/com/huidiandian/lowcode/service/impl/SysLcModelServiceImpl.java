@@ -32,6 +32,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -818,7 +819,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             return;
         }
         String categoryType = table.getTableName() + "_" + column.getColumnName();
-        String synced = loadOptionsTextByCategoryType(categoryType);
+        String synced = loadOptionsTextByCategoryType(categoryType, column.getComponentType());
         if (StringUtils.isNotEmpty(synced)) {
             column.setOptions(synced);
         }
@@ -834,15 +835,19 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         if (column == null) {
             return;
         }
-        if (!LowCodeConstants.OPTION_TYPE_TEXT.equals(column.getOptionType())
-                || !isOptionsBlank(column.getOptions())) {
+        if (!LowCodeConstants.OPTION_TYPE_TEXT.equals(column.getOptionType())) {
+            return;
+        }
+        // 仅 options 为空时从分类树回填，避免覆盖用户手写的「通知公告,政策文件」等文本选项
+        if (!isOptionsBlank(column.getOptions())) {
             return;
         }
         if (column.getComponentType() == null
                 || !LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(column.getComponentType())) {
             return;
         }
-        String synced = loadOptionsTextByCategoryType(categoryType);
+        // 字典保存在分类树：options 为空时回写（级联写 JSON 树，其它写扁平文本）
+        String synced = loadOptionsTextByCategoryType(categoryType, column.getComponentType());
         if (StringUtils.isEmpty(synced)) {
             return;
         }
@@ -884,11 +889,18 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     }
 
     private String loadOptionsTextByCategoryType(String categoryType) {
+        return loadOptionsTextByCategoryType(categoryType, null);
+    }
+
+    private String loadOptionsTextByCategoryType(String categoryType, String componentType) {
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(categoryType);
         List<SysCategoryTree> allNodes = categoryTreeService.selectSysCategoryTreeList(query);
         if (allNodes == null || allNodes.isEmpty()) {
             return null;
+        }
+        if ("cascader".equals(componentType) || "tree-select".equals(componentType)) {
+            return buildOptionsJsonTreeFromCategoryNodes(allNodes);
         }
         return buildOptionsFromCategoryNodes(allNodes);
     }
@@ -928,6 +940,75 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             parts.add(name);
         }
         return parts.isEmpty() ? null : String.join(",", parts);
+    }
+
+    /**
+     * 级联/树选文本选项：把分类树转为 JSON 数组（id/label/name 均为节点名，保留 children）。
+     * 业务字段存文本字面值，不再存分类树数字 ID。
+     */
+    private static String buildOptionsJsonTreeFromCategoryNodes(List<SysCategoryTree> allNodes) {
+        if (allNodes == null || allNodes.isEmpty()) {
+            return null;
+        }
+        Set<Long> idSet = allNodes.stream()
+                .map(SysCategoryTree::getId)
+                .filter(id -> id != null)
+                .collect(Collectors.toSet());
+        Map<Long, List<SysCategoryTree>> childrenMap = new HashMap<>();
+        SysCategoryTree typeRoot = null;
+        for (SysCategoryTree node : allNodes) {
+            if (node.getId() == null) {
+                continue;
+            }
+            Long parentId = node.getParentId();
+            if (parentId != null && idSet.contains(parentId)) {
+                childrenMap.computeIfAbsent(parentId, k -> new ArrayList<>()).add(node);
+            } else {
+                typeRoot = node;
+            }
+        }
+        if (typeRoot == null || typeRoot.getId() == null) {
+            return null;
+        }
+        List<SysCategoryTree> tops = childrenMap.getOrDefault(typeRoot.getId(), Collections.emptyList());
+        if (tops.isEmpty()) {
+            return null;
+        }
+        tops.sort(Comparator
+                .comparing((SysCategoryTree n) -> n.getOrderNum() == null ? 0 : n.getOrderNum())
+                .thenComparing(SysCategoryTree::getId));
+        JSONArray arr = buildOptionJsonNodes(tops, childrenMap);
+        return arr.isEmpty() ? null : arr.toJSONString();
+    }
+
+    private static JSONArray buildOptionJsonNodes(List<SysCategoryTree> nodes,
+            Map<Long, List<SysCategoryTree>> childrenMap) {
+        JSONArray arr = new JSONArray();
+        if (nodes == null) {
+            return arr;
+        }
+        for (SysCategoryTree node : nodes) {
+            String name = StringUtils.isNotEmpty(node.getNodeName()) ? node.getNodeName().trim() : "";
+            if (StringUtils.isEmpty(name)) {
+                continue;
+            }
+            JSONObject obj = new JSONObject();
+            obj.put("id", name);
+            obj.put("label", name);
+            obj.put("name", name);
+            List<SysCategoryTree> children = childrenMap.getOrDefault(node.getId(), Collections.emptyList());
+            if (!children.isEmpty()) {
+                children.sort(Comparator
+                        .comparing((SysCategoryTree n) -> n.getOrderNum() == null ? 0 : n.getOrderNum())
+                        .thenComparing(SysCategoryTree::getId));
+                JSONArray childArr = buildOptionJsonNodes(children, childrenMap);
+                if (!childArr.isEmpty()) {
+                    obj.put("children", childArr);
+                }
+            }
+            arr.add(obj);
+        }
+        return arr;
     }
 
     /**

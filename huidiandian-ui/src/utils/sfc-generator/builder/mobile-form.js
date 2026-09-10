@@ -1,4 +1,4 @@
-import { UPLOAD_COMPONENTS, isSelectType, DATE_FORMAT_COMPONENTS } from '../config';
+import { UPLOAD_COMPONENTS, isSelectType, DATE_FORMAT_COMPONENTS, isTextOptionType, buildTextOptionsAssign } from '../config';
 import { mapToVantTag } from '../mapping/mobile-vant';
 
 function genTemplate(table, columns) {
@@ -48,11 +48,17 @@ function genScript(table, columns) {
     })
     .join('\n');
 
+  // 选项加载：仅按 optionType（text→options；remote/空→分类树）
   const loadOptionsLogic = businessCols
     .filter(col => isSelectType(col.componentType))
-    .map(col => `  promises.push(metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId).then(data => {
+    .map(col => {
+      if (isTextOptionType(col)) {
+        return buildTextOptionsAssign(col);
+      }
+      return `  promises.push(metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId).then(data => {
     ${col.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
-  }));`)
+  }));`;
+    })
     .join('\n');
 
   const parseFilesLogic = columns

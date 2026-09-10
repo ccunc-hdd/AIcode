@@ -970,6 +970,10 @@ function handleSaveAll() {
                 delete data._isChanged;
                 delete data._tempId;
                 delete data._autoInitial;
+                // 设计页空值展示为文本选项，保存时显式落库，避免生成页仍按 remote 拉分类树
+                if (REMOTE_DATA_COMPONENTS.includes(data.componentType)) {
+                    data.optionType = resolveOptionType(data);
+                }
                 return data;
             });
             savePromise = batchSaveModelColumn(saveData);

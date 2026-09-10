@@ -6,8 +6,10 @@
         <id property="id" column="id"/>
         <result property="workbenchName" column="workbench_name"/>
         <result property="mainModelId" column="main_model_id"/>
-        <result property="subModelIds" column="sub_model_ids"/>
         <result property="layoutStyle" column="layout_style"/>
+        <result property="categoryEnabled" column="category_enabled"/>
+        <result property="leftModelId" column="left_model_id"/>
+        <result property="rightModelId" column="right_model_id"/>
         <result property="pageId" column="page_id"/>
         <result property="menuId" column="menu_id"/>
         <result property="publishStatus" column="publish_status"/>
@@ -17,10 +19,12 @@
         <result property="createTime" column="create_time"/>
         <result property="updateBy" column="update_by"/>
         <result property="updateTime" column="update_time"/>
+        <result property="mainModelName" column="mainModelName"/>
     </resultMap>
 
     <sql id="selectColumns">
-        c.id, c.workbench_name, c.main_model_id, c.sub_model_ids, c.layout_style,
+        c.id, c.workbench_name, c.main_model_id, c.layout_style,
+        c.category_enabled, c.left_model_id, c.right_model_id,
         c.page_id, c.menu_id, c.publish_status, c.status, c.remark,
         c.create_by, c.create_time, c.update_by, c.update_time
     </sql>
@@ -53,10 +57,12 @@
     </select>
 
     <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcWorkbenchConfig">
-        INSERT INTO sys_lc_workbench_config (id, workbench_name, main_model_id, sub_model_ids,
-            layout_style, page_id, menu_id, publish_status, status, remark, create_by, create_time)
-        VALUES (#{id}, #{workbenchName}, #{mainModelId}, #{subModelIds},
-            #{layoutStyle}, #{pageId}, #{menuId}, #{publishStatus}, #{status}, #{remark}, #{createBy}, #{createTime})
+        INSERT INTO sys_lc_workbench_config (id, workbench_name, main_model_id,
+            layout_style, category_enabled, left_model_id, right_model_id,
+            page_id, menu_id, publish_status, status, remark, create_by, create_time)
+        VALUES (#{id}, #{workbenchName}, #{mainModelId},
+            #{layoutStyle}, #{categoryEnabled}, #{leftModelId}, #{rightModelId},
+            #{pageId}, #{menuId}, #{publishStatus}, #{status}, #{remark}, #{createBy}, #{createTime})
     </insert>
 
     <update id="update" parameterType="com.huidiandian.lowcode.domain.SysLcWorkbenchConfig">
@@ -64,8 +70,12 @@
         <set>
             <if test="workbenchName != null">workbench_name = #{workbenchName},</if>
             <if test="mainModelId != null">main_model_id = #{mainModelId},</if>
-            <if test="subModelIds != null">sub_model_ids = #{subModelIds},</if>
             <if test="layoutStyle != null">layout_style = #{layoutStyle},</if>
+            <if test="categoryEnabled != null">category_enabled = #{categoryEnabled},</if>
+            <if test="params != null and params.updateLeftRight != null">
+                left_model_id = #{leftModelId},
+                right_model_id = #{rightModelId},
+            </if>
             <if test="pageId != null">page_id = #{pageId},</if>
             <if test="menuId != null">menu_id = #{menuId},</if>
             <if test="publishStatus != null">publish_status = #{publishStatus},</if>

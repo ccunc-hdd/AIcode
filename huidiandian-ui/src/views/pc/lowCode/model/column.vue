@@ -548,6 +548,9 @@ function handleUpdate(row) {
 function submitForm() {
     proxy.$refs["colRef"].validate(valid => {
         if (valid) {
+            if (REMOTE_DATA_COMPONENTS.includes(form.value.componentType)) {
+                form.value.optionType = resolveOptionType(form.value);
+            }
             if (form.value.id != null) {
                 updateModelColumn(form.value).then(response => {
                     proxy.$modal.msgSuccess("修改成功");

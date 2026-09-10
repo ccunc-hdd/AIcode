@@ -8,6 +8,87 @@ export const FULL_ROW_COMPONENTS = [
   "editor", "code-editor", "transfer", "map", "remark",
   "input-relate", "relate-dept", "relate-user"
 ];
+/** 可作为列表左树的组件类型 */
+export const TREE_FIELD_COMPONENT_TYPES = ["radio", "select", "cascader", "tree-select"];
 
 export const isSelectType = (componentType) => REMOTE_DATA_COMPONENTS.includes(componentType);
 export const isFullRow = (componentType) => FULL_ROW_COMPONENTS.includes(componentType);
+
+/**
+ * 仅按 optionType 判断：text → 文本选项；remote / 空 → 远程分类树。
+ * 切换到分类树时 options 可能残留，绝不能用「有没有 options」推断数据源。
+ */
+export function isTextOptionType(col) {
+  if (!col) return false;
+  const t = col.optionType ?? col.option_type;
+  return String(t ?? "").trim().toLowerCase() === "text";
+}
+
+/**
+ * 列表左树字段：优先 isTree=1；否则回退第一个查询类树字段（与历史行为一致）。
+ */
+export function findLeftTreeColumn(columns) {
+  if (!Array.isArray(columns)) return undefined;
+  const explicit = columns.find(
+    (c) => c.isQuery == 1 && c.isTree == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
+  );
+  if (explicit) return explicit;
+  return columns.find(
+    (c) => c.isQuery == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
+  );
+}
+
+/**
+ * 解析文本选项为 { id, label, name, children? }。
+ * 支持 JSON 数组（可含 children）与「值:标签,值:标签」或「选项1,选项2」。
+ */
+export function parseTextOptions(raw) {
+  if (raw == null) return [];
+  const text = String(raw).trim();
+  if (!text || text === "[]") return [];
+  try {
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed)) {
+      return normalizeOptionNodes(parsed);
+    }
+  } catch (_) {
+    // 非 JSON 时按逗号分隔解析
+  }
+  return text.split(",").map((item) => {
+    const parts = item.split(":");
+    const id = (parts.length > 1 ? parts[0] : parts[0]).trim();
+    const label = (parts.length > 1 ? parts.slice(1).join(":") : parts[0]).trim();
+    return { id, label, name: label };
+  }).filter((o) => o.id !== "" || o.label !== "");
+}
+
+function normalizeOptionNodes(nodes) {
+  return (nodes || []).map((item) => {
+    if (item == null || typeof item !== "object") {
+      const s = String(item);
+      return { id: s, label: s, name: s };
+    }
+    const id = item.id ?? item.value ?? "";
+    const label = item.label || item.name || String(id);
+    const node = { id, label, name: item.name || label };
+    if (Array.isArray(item.children) && item.children.length > 0) {
+      node.children = normalizeOptionNodes(item.children);
+    }
+    return node;
+  });
+}
+
+/** optionType=text：固化 options 为静态选项（空则空数组，不回退分类树） */
+export function buildTextOptionsAssign(column) {
+  const raw = column.options != null ? column.options : column.option_content;
+  const data = JSON.stringify(parseTextOptions(raw));
+  return `  ${column.columnName}Options.value = ${data};`;
+}
+
+/**
+ * optionType=text 时的加载语句：只用 options，不用分类树。
+ * （切换到 remote 时由调用方走 getCategoryTree，残留 options 自动忽略）
+ */
+export function buildTextOptionLoadLine(table, column, appIdExpr = "appId.value") {
+  return buildTextOptionsAssign(column);
+}
