@@ -157,8 +157,13 @@ export function fmtSwitch(v) {
  */
 export function classifyVisitorFields(columns) {
   const biz = businessColumns(columns);
-  const detailCols = biz.filter(c => eq(c.isDetail, 1)); // 详情可见字段（表单页边界）
-  const listCols = biz.filter(c => eq(c.isList, 1));      // 列表页显示字段
+  // 选项卡字段：tabDisplay='1' 且关联子表（内容由表单页顶部选项卡承载，不占用信息行/简易字段/概要/查询位）
+  const tabFields = (columns || []).filter(c =>
+    eq(c.tabDisplay, '1') && c.relate && String(c.relate).trim() !== '' && c.componentType !== 'remark'
+  );
+  const tabNames = new Set(tabFields.map(c => c.columnName));
+  const detailCols = biz.filter(c => eq(c.isDetail, 1) && !tabNames.has(c.columnName)); // 详情可见字段（表单页边界）
+  const listCols = biz.filter(c => eq(c.isList, 1) && !tabNames.has(c.columnName));      // 列表页显示字段
 
   // 左树字段：第一个勾选 isTree 的选择类字段（无则不渲染左树）
   const treeCol = biz.find(c => eq(c.isTree, 1) && isSelectType(c.componentType)) || null;
@@ -196,7 +201,7 @@ export function classifyVisitorFields(columns) {
 
   // 查询字段：is_query 且轻量；无 is_query 时降级用 is_list（剔除大文本/媒体）
   const lightEnough = c => !isTextAreaType(c.componentType) && !isEditorType(c.componentType) && !isMediaType(c.componentType) && c.componentType !== 'remark';
-  const qCols = biz.filter(c => eq(c.isQuery, 1) && lightEnough(c));
+  const qCols = biz.filter(c => eq(c.isQuery, 1) && lightEnough(c) && !tabNames.has(c.columnName));
   const queryCols = qCols.length > 0 ? qCols : listCols.filter(lightEnough);
 
   // 表单页分区（均以 is_detail 为界）
@@ -236,11 +241,6 @@ export function classifyVisitorFields(columns) {
     && !audioCols.some(s => s.columnName === c.columnName)
     && !fileCols.some(s => s.columnName === c.columnName)
     && isSimpleType(c.componentType)
-  );
-
-  // 选项卡字段：tabDisplay='1' 且关联子表
-  const tabFields = (columns || []).filter(c =>
-    eq(c.tabDisplay, '1') && c.relate && String(c.relate).trim() !== '' && c.componentType !== 'remark'
   );
 
   // 排序增强（有 is_top 列则置顶）

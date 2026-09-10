@@ -320,7 +320,9 @@ function genScript(table, treeCol, queryCols, isFlow, uniqueRemoteCols, batchCol
     return `    ${c.columnName}: undefined,`;
   }).join('\n');
   const advancedFlowDefault = isFlow ? `    audit_status: undefined,` : '';
-  const treeDefault = treeCol ? `    ${treeCol.columnName}: undefined,` : '';
+  // 左树字段已含于查询字段时无需重复初始化
+  const queryColNames = new Set(queryCols.map(c => c.columnName));
+  const treeDefault = treeCol && !queryColNames.has(treeCol.columnName) ? `    ${treeCol.columnName}: undefined,` : '';
   const flowDefault = isFlow ? `    audit_status: undefined,` : '';
   const defaultBatchField = batchCols.length > 0 ? batchCols[0].columnName : '';
 
@@ -348,7 +350,7 @@ function genScript(table, treeCol, queryCols, isFlow, uniqueRemoteCols, batchCol
       return `  queryParams.value.${c.columnName} = undefined;`;
     }),
     isFlow ? `  queryParams.value.audit_status = undefined;` : '',
-    treeCol ? `  queryParams.value.${treeCol.columnName} = undefined;` : ''
+    treeCol && !queryColNames.has(treeCol.columnName) ? `  queryParams.value.${treeCol.columnName} = undefined;` : ''
   ].filter(Boolean).join('\n');
 
   const normalizeRangeLines = queryCols
@@ -1122,7 +1124,8 @@ export function buildListSfcTemplate(table, columns) {
   
   console.log('[buildListSfcTemplate] 使用传统表格模式生成');
   const treeCol = findLeftTreeColumn(columns);
-  const queryCols = columns.filter((c) => c.isQuery == 1 && c !== treeCol);
+  // is_query 字段一律生成查询条件；左树字段（如单选框栏目）同时保留在查询区
+  const queryCols = columns.filter((c) => c.isQuery == 1);
   const listCols = columns.filter((c) => c.isList == 1);
   return buildListSfcFromParts(table, columns, { treeCol, queryCols, listCols });
 }

@@ -174,14 +174,14 @@ ORDER BY x.create_time DESC`;
 /**
  * 生成附件文件查询数据服务（主表存在附件列时随表单页生成）
  *
- * 供游客端表单页 loadAttachNames 联查 sys_file 回填 <col>Names（预览/下载按钮取真实文件名）。
+ * 供游客端表单页 loadAttachNames 联查 sys_file 回填 <col>Names / <col>Sizes（附件卡片取真实文件名与文件大小）。
  * 注意：与引擎安全规范一致使用 FIND_IN_SET 绑定参数，不做 JSON_TABLE 等复杂拆解；
  * 游客端附件均为上传 ID 型（组件 upload/upload-file/file/upload-image），URL 直链型无需本服务。
  */
 export function buildVisitorFilesServiceSql(table) {
   const code = `visitor_${table.tableName}_files`;
   const moduleName = table.moduleName || table.tableComment || table.tableName;
-  const customSql = `SELECT id, original_name, file_ext
+  const customSql = `SELECT id, original_name, file_ext, file_size
 FROM sys_file
 WHERE FIND_IN_SET(id, :ids)`;
   return {

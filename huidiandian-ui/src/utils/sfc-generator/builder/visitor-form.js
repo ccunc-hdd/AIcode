@@ -49,8 +49,10 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   const titleField = f.titleCol ? f.titleCol.columnName : 'id';
   const secondTextField = f.secondTextCol ? f.secondTextCol.columnName : '';
   // 上区信息行（第二文本字段之后列表显示字段；second 单独副标题行展示）
+  // 分类/创建时间已在 meta 行展示，剔除避免重复
   const gridCols = f.formTopCols
     .filter(c => c.columnName !== titleField && c.columnName !== secondTextField)
+    .filter(c => c.columnName !== treeField && c.columnName !== 'create_time')
     .map(colMeta);
   // 下区
   const textareaCols = f.textareaCols.map(colMeta);
@@ -75,6 +77,8 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   const hasSections =
     textareaCols.length + simpleCols.length + videoCols.length + audioCols.length +
     imageGroups.length + editorCols.length + fileCols.length > 0;
+  // 有选项卡且有正文内容时：正文收进"内容查看"页签（无选项卡保持原平铺布局）
+  const hasContentTab = tabMeta.length > 0 && hasSections;
 
   // ============ 模板 ============
   const t = [];
@@ -125,129 +129,140 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   if (secondTextField) {
     t.push(`              <p v-if="detail['${secondTextField}']" class="vfm-subtitle">{{ detail['${secondTextField}'] }}</p>`);
   }
-  t.push('              <div class="vfm-head-meta">');
+  t.push('              <!-- 上区信息行（一行 meta：分类/时间/列表显示字段同行横排，图标+值，不展示标签名称；与分类/时间重复的字段不再重复展示） -->');
+  t.push('              <div class="vfm-meta-row">');
   t.push('                <span v-if="CAT_FIELD"><i class="fa-solid fa-folder-open"></i> {{ detail[CAT_NAME_FIELD] || detail[CAT_FIELD] || \'-\' }}</span>');
   t.push('                <span><i class="fa-regular fa-clock"></i> {{ fmtDate(detail.create_time) }}</span>');
+  if (gridCols.length > 0) {
+    t.push('                <span v-for="(c, gi) in GRID_COLS" :key="gi">');
+    t.push('                  <i :class="infoIconOf(c)"></i> {{ fmtCell(c, detail) }}');
+    t.push('                </span>');
+  }
   t.push('              </div>');
 
-  if (gridCols.length > 0) {
-    t.push('              <!-- 上区信息行（第二个文本字段之外的列表显示字段） -->');
-    t.push('              <div class="vfm-info-grid">');
-    t.push('                <div v-for="(c, gi) in gridCols" :key="gi" class="vfm-info-item">');
-    t.push('                  <span class="vfm-info-label">{{ c.label }}</span>');
-    t.push('                  <span class="vfm-info-value">{{ fmtCell(c, detail) }}</span>');
-    t.push('                </div>');
-    t.push('              </div>');
-  }
-  t.push('              <div class="vfm-rule"></div>');
-
+  // 下划线以下的正文分区：先收集到 body，无选项卡时平铺展示；有选项卡时收进"内容查看"页签
+  const body = [];
   if (hasSections) {
     // 下划线以下分区
     if (textareaCols.length > 0) {
-      t.push('              <!-- 多行文本 -->');
-      t.push('              <div v-for="(c, si) in textareaCols" :key="\'ta\' + si" class="vfm-sec">');
-      t.push('                <h3 class="vfm-sec-title"><i class="fa-solid fa-align-left"></i> {{ c.label }}</h3>');
-      t.push('                <div class="vfm-sec-text">{{ detail[c.columnName] || \'-\' }}</div>');
-      t.push('              </div>');
+      body.push('              <!-- 多行文本（不展示字段标签标题行） -->');
+      body.push('              <div v-for="(c, si) in TEXTAREA_COLS" :key="\'ta\' + si" class="vfm-sec">');
+      body.push('                <div class="vfm-sec-text">{{ detail[c.columnName] || \'-\' }}</div>');
+      body.push('              </div>');
     }
     if (simpleCols.length > 0) {
-      t.push('              <!-- 其余简易字段 -->');
-      t.push('              <div class="vfm-sec">');
-      t.push('                <div class="vfm-info-grid">');
-      t.push('                  <div v-for="(c, gi) in simpleCols" :key="\'s\' + gi" class="vfm-info-item">');
-      t.push('                    <span class="vfm-info-label">{{ c.label }}</span>');
-      t.push('                    <span class="vfm-info-value">{{ fmtCell(c, detail) }}</span>');
-      t.push('                  </div>');
-      t.push('                </div>');
-      t.push('              </div>');
+      body.push('              <!-- 其余简易字段 -->');
+      body.push('              <div class="vfm-sec">');
+      body.push('                <div class="vfm-info-grid">');
+      body.push('                  <div v-for="(c, gi) in SIMPLE_COLS" :key="\'s\' + gi" class="vfm-info-item">');
+      body.push('                    <span class="vfm-info-label">{{ c.label }}</span>');
+      body.push('                    <span class="vfm-info-value">{{ fmtCell(c, detail) }}</span>');
+      body.push('                  </div>');
+      body.push('                </div>');
+      body.push('              </div>');
     }
     videoCols.forEach(c => {
-      t.push('              <!-- 视频 -->');
-      t.push(`              <div v-if="hasMediaVal(detail['${c.columnName}'])" class="vfm-sec">`);
-      t.push(`                <video v-if="mediaUrlOf(detail['${c.columnName}'])" :src="mediaUrlOf(detail['${c.columnName}'])" controls class="vfm-player"></video>`);
-      t.push(`                <div v-else class="vfm-sec-text">{{ detail['${c.columnName}'] }}</div>`);
-      t.push('              </div>');
+      body.push('              <!-- 视频 -->');
+      body.push(`              <div v-if="hasMediaVal(detail['${c.columnName}'])" class="vfm-sec">`);
+      body.push(`                <video v-if="mediaUrlOf(detail['${c.columnName}'])" :src="mediaUrlOf(detail['${c.columnName}'])" controls class="vfm-player"></video>`);
+      body.push(`                <div v-else class="vfm-sec-text">{{ detail['${c.columnName}'] }}</div>`);
+      body.push('              </div>');
     });
     audioCols.forEach(c => {
-      t.push('              <!-- 音频 -->');
-      t.push(`              <div v-if="hasMediaVal(detail['${c.columnName}'])" class="vfm-sec">`);
-      t.push(`                <audio v-if="mediaUrlOf(detail['${c.columnName}'])" :src="mediaUrlOf(detail['${c.columnName}'])" controls class="vfm-player vfm-audio"></audio>`);
-      t.push(`                <div v-else class="vfm-sec-text">{{ detail['${c.columnName}'] }}</div>`);
-      t.push('              </div>');
+      body.push('              <!-- 音频 -->');
+      body.push(`              <div v-if="hasMediaVal(detail['${c.columnName}'])" class="vfm-sec">`);
+      body.push(`                <audio v-if="mediaUrlOf(detail['${c.columnName}'])" :src="mediaUrlOf(detail['${c.columnName}'])" controls class="vfm-player vfm-audio"></audio>`);
+      body.push(`                <div v-else class="vfm-sec-text">{{ detail['${c.columnName}'] }}</div>`);
+      body.push('              </div>');
     });
     if (imageGroups.length > 0) {
-      t.push('              <!-- 图片 -->');
+      body.push('              <!-- 图片（轮播展示，样式参考新闻资讯详情页） -->');
       imageGroups.forEach(c => {
-        t.push(`              <div v-if="urlsOf(detail['${c.columnName}']).length > 0" class="vfm-img-group">`);
-        t.push('                <div class="vfm-gallery">');
-        t.push(`                  <!-- 点击放大走 el-image 预览层，避免直接打开媒体流地址产生乱码 -->`);
-        t.push(`                  <el-image v-for="(u, ui) in urlsOf(detail['${c.columnName}'])" :key="ui" :src="u" :preview-src-list="urlsOf(detail['${c.columnName}'])" :initial-index="ui" fit="cover" preview-teleported class="vfm-gallery-item" />`);
-        t.push('                </div>');
-        t.push('              </div>');
+        body.push(`              <div v-if="urlsOf(detail['${c.columnName}']).length > 0" class="vfm-carousel-wrap">`);
+        body.push('                <el-carousel :interval="4000" arrow="hover" indicator-position="outside" height="280px">');
+        body.push(`                  <el-carousel-item v-for="(u, ui) in urlsOf(detail['${c.columnName}'])" :key="ui">`);
+        body.push(`                    <!-- 点击放大走 el-image 预览层，避免直接打开媒体流地址产生乱码 -->`);
+        body.push(`                    <el-image :src="u" fit="cover" :preview-src-list="urlsOf(detail['${c.columnName}'])" :initial-index="ui" preview-teleported class="vfm-carousel-img" />`);
+        body.push('                  </el-carousel-item>');
+        body.push('                </el-carousel>');
+        body.push('              </div>');
       });
     }
     editorCols.forEach(c => {
-      t.push('              <!-- 正文详情 -->');
-      t.push(`              <div v-if="hasMediaVal(detail['${c.columnName}'])" class="vfm-sec">`);
-      t.push(`                <div class="vfm-rich" v-html="detail['${c.columnName}']"></div>`);
-      t.push('              </div>');
+      body.push('              <!-- 正文详情 -->');
+      body.push(`              <div v-if="hasMediaVal(detail['${c.columnName}'])" class="vfm-sec">`);
+      body.push(`                <div class="vfm-rich" v-html="detail['${c.columnName}']"></div>`);
+      body.push('              </div>');
     });
     if (fileCols.length > 0) {
-      t.push('              <!-- 附件资料 -->');
+      body.push('              <!-- 附件资料（卡片样式参考新闻资讯详情页，含文件大小与下载按钮） -->');
       fileCols.forEach(c => {
-        t.push(`              <div v-if="hasMediaVal(detail['${c.columnName}'])" class="vfm-sec">`);
-        t.push(`                <h3 class="vfm-sec-title"><i class="fa-solid fa-paperclip"></i> ${sanitize(fileCols.length > 1 ? c.label : '附件资料')}</h3>`);
-        t.push(`                <div class="vfm-file-list">`);
-        t.push(`                  <template v-for="(fl, fi) in filesOf(detail, '${c.columnName}')" :key="fi">`);
-        t.push('                    <a v-if="fl.url" :href="fl.url" target="_blank" rel="noopener" class="vfm-file-item">');
-        t.push('                      <i class="fa-solid fa-file-arrow-down"></i>');
-        t.push('                      <span class="vfm-file-name">{{ fl.name }}</span>');
-        t.push('                    </a>');
-        t.push('                    <div v-else class="vfm-file-item vfm-file-plain">');
-        t.push('                      <i class="fa-solid fa-file"></i>');
-        t.push('                      <span class="vfm-file-name">{{ fl.name }}</span>');
-        t.push('                      <span v-if="fl.id" class="vfm-file-actions">');
-        t.push('                        <el-button text size="small" class="vfm-file-act" @click.stop="previewFile(fl)">预览</el-button>');
-        t.push('                        <el-button text size="small" class="vfm-file-act" @click.stop="downloadFile(fl)">下载</el-button>');
-        t.push('                      </span>');
-        t.push('                    </div>');
-        t.push('                  </template>');
-        t.push('                </div>');
-        t.push('              </div>');
+        body.push(`              <div v-if="hasMediaVal(detail['${c.columnName}'])" class="vfm-sec vfm-attach-sec">`);
+        body.push(`                <h3 class="vfm-sec-title"><i class="fa-solid fa-paperclip"></i> ${sanitize(fileCols.length > 1 ? c.label : '附件资料')}</h3>`);
+        body.push(`                <div class="vfm-file-list">`);
+        body.push(`                  <div v-for="(fl, fi) in filesOf(detail, '${c.columnName}')" :key="fi" class="vfm-file-item">`);
+        body.push('                    <div class="vfm-file-icon"><i :class="fileIconOf(fl.name)"></i></div>');
+        body.push('                    <div class="vfm-file-info">');
+        body.push('                      <span class="vfm-file-name">{{ fl.name }}</span>');
+        body.push('                      <span v-if="fmtSize(fl.size)" class="vfm-file-size">{{ fmtSize(fl.size) }}</span>');
+        body.push('                    </div>');
+        body.push('                    <button v-if="fl.id && fileKindOf(fl.name)" type="button" class="vfm-file-preview" @click.stop="previewFile(fl)">预览</button>');
+        body.push('                    <button v-if="fl.id" type="button" class="vfm-file-download" @click.stop="downloadFile(fl)"><i class="fa-solid fa-download"></i> 下载</button>');
+        body.push('                    <a v-else-if="fl.url" :href="fl.url" target="_blank" rel="noopener" class="vfm-file-download"><i class="fa-solid fa-download"></i> 下载</a>');
+        body.push('                  </div>');
+        body.push('                </div>');
+        body.push('              </div>');
       });
     }
   }
 
-  // 选项卡（子模块列表）
+  // 选项卡（子模块列表）：置于顶部信息行之后，页签切换；内容查看页签收纳正文分区；卡片样式对齐列表页
   if (tabMeta.length > 0) {
-    t.push('              <!-- 顶部选项卡：子模块数据列表 -->');
+    t.push('              <!-- 顶部选项卡：内容查看 + 子模块数据列表 -->');
     t.push('              <div class="vfm-tabs-wrap">');
     t.push('                <el-tabs v-model="activeTabName">');
+    if (hasContentTab) {
+      t.push('                  <!-- 内容查看：正文分区与 git 版本逐行一致，仅由本次选项卡结构包裹 -->');
+      t.push('                  <el-tab-pane label="内容查看" name="__content__">');
+      body.forEach(line => t.push(line));
+      t.push('                  </el-tab-pane>');
+    }
     tabMeta.forEach(tb => {
       t.push(`                  <el-tab-pane label="${tb.title}" :name="'${tb.columnName}'">`);
       t.push('                    <div class="vfm-sub-list">');
       t.push(`                      <div v-if="tabLoading['${tb.columnName}']" class="vfm-sub-empty"><i class="fa-solid fa-spinner fa-spin"></i> 加载中...</div>`);
       t.push(`                      <div v-else-if="tabRows['${tb.columnName}'].length === 0" class="vfm-sub-empty">暂无数据</div>`);
       t.push(`                      <div v-for="(sub, subi) in tabRows['${tb.columnName}']" :key="subi" class="vfm-sub-row">`);
+      t.push('                        <div class="vfm-sub-inner">');
+      t.push('                          <div class="vfm-sub-thumb">');
       if (tb.subThumbField) {
-        t.push('                        <div class="vfm-sub-thumb">');
-        t.push(`                          <img v-if="urlsOf(sub['${tb.subThumbField}'])[0]" :src="urlsOf(sub['${tb.subThumbField}'])[0]" class="vfm-sub-thumb-img" alt="" loading="lazy" />`);
-        t.push('                          <div v-else class="vfm-sub-thumb-ph"><i class="fa-solid fa-file-lines"></i></div>');
-        t.push('                        </div>');
+        t.push(`                            <img v-if="urlsOf(sub['${tb.subThumbField}'])[0]" :src="urlsOf(sub['${tb.subThumbField}'])[0]" class="vfm-sub-thumb-img" alt="" loading="lazy" />`);
+        t.push('                            <div v-else class="vfm-sub-thumb-date">');
+      } else {
+        t.push('                            <div class="vfm-sub-thumb-date">');
       }
-      t.push('                        <div class="vfm-sub-main">');
-      t.push(`                          <div class="vfm-sub-title">{{ sub['${tb.subTitleField}'] || \'-\' }}</div>`);
+      t.push('                              <i class="fa-regular fa-calendar-days vfm-sub-thumb-date-icon"></i>');
+      t.push(`                              <span class="vfm-sub-thumb-date-text">{{ fmtDate(sub['${tb.subDateField}']) }}</span>`);
+      t.push('                            </div>');
+      t.push('                          </div>');
+      t.push('                          <div class="vfm-sub-main">');
+      t.push(`                            <div class="vfm-sub-title">{{ sub['${tb.subTitleField}'] || '-' }}</div>`);
       if (tb.subSummaryField) {
-        t.push(`                          <div v-if="subSummaryOf(sub, '${tb.subSummaryField}', ${tb.subIsHtml})" class="vfm-sub-summary">{{ subSummaryOf(sub, '${tb.subSummaryField}', ${tb.subIsHtml}) }}</div>`);
+        t.push(`                            <div v-if="subSummaryOf(sub, '${tb.subSummaryField}', ${tb.subIsHtml})" class="vfm-sub-summary">{{ subSummaryOf(sub, '${tb.subSummaryField}', ${tb.subIsHtml}) }}</div>`);
       }
-      t.push(`                          <div class="vfm-sub-date"><i class="fa-regular fa-clock"></i> {{ fmtDate(sub['${tb.subDateField}']) }}</div>`);
+      t.push(`                            <div class="vfm-sub-date"><i class="fa-regular fa-clock"></i> {{ fmtDate(sub['${tb.subDateField}']) }}</div>`);
+      t.push('                          </div>');
       t.push('                        </div>');
+      t.push('                        <div class="vfm-sub-divider"></div>');
       t.push('                      </div>');
       t.push('                    </div>');
       t.push('                  </el-tab-pane>');
     });
     t.push('                </el-tabs>');
     t.push('              </div>');
+  } else {
+    t.push('              <div class="vfm-rule"></div>');
+    body.forEach(line => t.push(line));
   }
 
   t.push('            </template>');
@@ -282,7 +297,7 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   s.push(`const LIST_SERVICE = '${listService}';`);
   s.push(`const DETAIL_SERVICE = '${detailService}';`);
   s.push(`const FILES_SERVICE = '${String(detailService).replace(/_detail$/, '_files')}';`);
-  s.push(`// 需要展示文件名的附件列（值非空时异步联查 sys_file 回填 <col>Names）`);
+  s.push(`// 需要展示文件名/大小的附件列（值非空时异步联查 sys_file 回填 <col>Names / <col>Sizes）`);
   s.push(`const FILE_COLS = ${JSON.stringify(fileCols.map(c => c.columnName))};`);
   if (treeUseOptions) {
     s.push('// 分类字段为文本选项：左树直接使用字段静态 options（无需树数据服务）');
@@ -304,7 +319,8 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   s.push('const treeData = ref([]);');
   s.push('const treeLoading = ref(false);');
   s.push('const showSidebar = ref(' + (hasTree ? 'true' : 'false') + ');');
-  s.push('const activeTabName = ref(\'\');');
+  // 有"内容查看"页签时默认激活它（正文优先展示），否则激活第一个子表页签
+  s.push(`const activeTabName = ref('${escJs(hasContentTab ? '__content__' : (tabMeta.length > 0 ? tabMeta[0].columnName : ''))}');`);
   s.push('const tabRows = reactive({});');
   s.push('const tabLoading = reactive({});');
   s.push('');
@@ -319,6 +335,14 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   s.push('  if (sv === \'1\' || sv === \'true\') return \'是\';');
   s.push('  if (sv === \'0\' || sv === \'false\' || sv === \'\') return \'否\';');
   s.push('  return String(v);');
+  s.push('}');
+  s.push('function fmtSize(bytes) {');
+  s.push('  const n = Number(bytes);');
+  s.push('  if (bytes == null || bytes === \'\' || isNaN(n) || n <= 0) return \'\';');
+  s.push('  if (n < 1024) return n + \' B\';');
+  s.push('  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + \' KB\';');
+  s.push('  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + \' MB\';');
+  s.push('  return (n / (1024 * 1024 * 1024)).toFixed(2) + \' GB\';');
   s.push('}');
   s.push('const MEDIA_TYPES = [\'upload\', \'upload-file\', \'file\', \'upload-image\', \'image\', \'image-upload\', \'audio\', \'video\'];');
   s.push('const SELECT_TYPES = [\'select\', \'radio\', \'cascader\', \'tree-select\', \'transfer\', \'checkbox\', \'checkbox-group\', \'dept\'];');
@@ -337,6 +361,13 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   s.push('  }');
   s.push('  if (DATE_TYPES.indexOf(c.componentType) >= 0) return fmtDate(raw);');
   s.push('  return raw;');
+  s.push('}');
+  s.push('function infoIconOf(c) {');
+  s.push('  const t = c && c.componentType ? String(c.componentType) : \'\';');
+  s.push('  if (DATE_TYPES.indexOf(t) >= 0) return \'fa-solid fa-calendar-days\';');
+  s.push('  if (SELECT_TYPES.indexOf(t) >= 0) return \'fa-solid fa-tag\';');
+  s.push('  if (t === \'switch\') return \'fa-solid fa-toggle-on\';');
+  s.push('  return \'fa-solid fa-circle-info\';');
   s.push('}');
   s.push('function hasMediaVal(val) {');
   s.push('  if (val == null) return false;');
@@ -371,6 +402,8 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   s.push('  if (looksUrl(s)) return [s];');
   s.push('  // 纯文件 ID（业务表存 sys_file 雪花 ID）：映射为流接口地址');
   s.push('  if (/^\\d+$/.test(s)) return [toMediaUrl(s)];');
+  s.push('  // 平台上传组件多值格式：逗号分隔的 ID/URL 串（多图）');
+  s.push('  if (s.indexOf(\',\') > -1) return s.split(\',\').map(t => t.trim()).filter(Boolean).map(t => (looksUrl(t) ? t : (/^\\d+$/.test(t) ? toMediaUrl(t) : \'\'))).filter(Boolean);');
   s.push('  const arr = parseItems(val);');
   s.push('  return arr.map(it => {');
   s.push('    if (it == null) return \'\';');
@@ -389,10 +422,15 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   s.push('function filesOf(detail, col) {');
   s.push('  if (detail == null) return [];');
   s.push('  const val = detail[col];');
-  s.push('  // 附件 ID/文件名由 loadAttachNames 异步回填（|| 分隔、与业务存储同序）');
+  s.push('  // 附件 ID/文件名/大小由 loadAttachNames 异步回填（|| 分隔、与业务存储同序）');
   s.push('  const idsArr = (detail[col + \'Ids\'] ? String(detail[col + \'Ids\']).split(\'||\') : []).map(s => s.trim()).filter(Boolean);');
   s.push('  const names = (detail[col + \'Names\'] ? String(detail[col + \'Names\']).split(\'||\') : []).map(n => n.trim()).filter(Boolean);');
-  s.push('  const fallback = (i) => ({ id: idsArr[i] || \'\', name: names[i] || (\'附件\' + (i + 1)) });');
+  s.push('  const sizesArr = (detail[col + \'Sizes\'] != null && detail[col + \'Sizes\'] !== \'\' ? String(detail[col + \'Sizes\']).split(\'||\') : []);');
+  s.push('  const sizeOf = (i) => {');
+  s.push('    const t = sizesArr[i];');
+  s.push('    return t != null && t !== \'\' && !isNaN(Number(t)) ? Number(t) : null;');
+  s.push('  };');
+  s.push('  const fallback = (i) => ({ id: idsArr[i] || \'\', name: names[i] || (\'附件\' + (i + 1)), size: sizeOf(i) });');
   s.push('  const arr = parseItems(val);');
   s.push('  if (arr.length === 0) {');
   s.push('    const s = String(val == null ? \'\' : val).trim();');
@@ -400,22 +438,25 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   s.push('    if (looksUrl(s)) {');
   s.push('      return [{ name: decodeURIComponent(s.split(\'/\').pop() || s), url: s }];');
   s.push('    }');
-  s.push('    // 纯文件 ID：与联表文件名配对展示（避免页面直接暴露 ID）');
-  s.push('    if (/^\\d+$/.test(s)) return idsArr.length ? idsArr.map((id, i) => ({ id: id, name: names[i] || \'附件\' + (i + 1) })) : [];');
+  s.push('    // 纯文件 ID 或逗号分隔多 ID（平台上传组件保存格式）：与联表文件名配对展示（避免页面直接暴露 ID）');
+  s.push('    if (/^\\d+(\\s*,\\s*\\d+)*$/.test(s)) {');
+  s.push('      const parts = s.split(\',\').map(t => t.trim()).filter(Boolean);');
+  s.push('      return parts.map((id, i) => ({ id: id, name: names[i] || \'附件\' + (i + 1), size: sizeOf(i) }));');
+  s.push('    }');
   s.push('    return [{ name: s }];');
   s.push('  }');
   s.push('  return arr.map((it, i) => {');
   s.push('    if (it == null) return fallback(i);');
   s.push('    if (typeof it === \'string\') {');
   s.push('      const t = it.trim();');
-  s.push('      if (/^\\d+$/.test(t)) return { id: t, name: fallback(i).name };');
+  s.push('      if (/^\\d+$/.test(t)) return { id: t, name: fallback(i).name, size: sizeOf(i) };');
   s.push('      const u = looksUrl(t) ? t : \'\';');
-  s.push('      return { name: u ? decodeURIComponent(u.split(\'/\').pop() || u) : t, url: u };');
+  s.push('      return { name: u ? decodeURIComponent(u.split(\'/\').pop() || u) : t, url: u, size: sizeOf(i) };');
   s.push('    }');
-  s.push('    if (typeof it === \'number\') return { id: String(it), name: fallback(i).name };');
+  s.push('    if (typeof it === \'number\') return { id: String(it), name: fallback(i).name, size: sizeOf(i) };');
   s.push('    const u = it.url || it.src || it.fileUrl || \'\';');
   s.push('    const fid = it.id != null ? String(it.id) : \'\';');
-  s.push('    return { name: it.name || it.fileName || (u ? decodeURIComponent(u.split(\'/\').pop() || u) : fallback(i).name), url: u, ...(fid ? { id: fid } : {}) };');
+  s.push('    return { name: it.name || it.fileName || (u ? decodeURIComponent(u.split(\'/\').pop() || u) : fallback(i).name), url: u, ...(fid ? { id: fid } : {}), size: sizeOf(i) };');
   s.push('  });');
   s.push('}');
   s.push('/* ---------- 附件预览 / 下载 ---------- */');
@@ -446,6 +487,18 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   s.push('    if (PREVIEW_KINDS[kinds[i]].indexOf(ext) >= 0) return kinds[i];');
   s.push('  }');
   s.push('  return \'\';');
+  s.push('}');
+  s.push('function fileIconOf(name) {');
+  s.push('  const ext = String((name || \'\').split(\'.\').pop() || \'\').toLowerCase();');
+  s.push('  if (ext === \'pdf\') return \'fa-solid fa-file-pdf\';');
+  s.push('  if ([\'doc\', \'docx\'].indexOf(ext) >= 0) return \'fa-solid fa-file-word\';');
+  s.push('  if ([\'xls\', \'xlsx\', \'csv\'].indexOf(ext) >= 0) return \'fa-solid fa-file-excel\';');
+  s.push('  if ([\'ppt\', \'pptx\'].indexOf(ext) >= 0) return \'fa-solid fa-file-powerpoint\';');
+  s.push('  if ([\'png\', \'jpg\', \'jpeg\', \'gif\', \'bmp\', \'webp\', \'svg\', \'ico\'].indexOf(ext) >= 0) return \'fa-solid fa-file-image\';');
+  s.push('  if ([\'mp4\', \'webm\', \'mov\', \'m4v\', \'avi\', \'mkv\'].indexOf(ext) >= 0) return \'fa-solid fa-file-video\';');
+  s.push('  if ([\'mp3\', \'wav\', \'ogg\', \'m4a\', \'aac\', \'flac\'].indexOf(ext) >= 0) return \'fa-solid fa-file-audio\';');
+  s.push('  if ([\'zip\', \'rar\', \'7z\', \'gz\'].indexOf(ext) >= 0) return \'fa-solid fa-file-zipper\';');
+  s.push('  return \'fa-solid fa-file\';');
   s.push('}');
   s.push('const previewVisible = ref(false);');
   s.push('const previewState = ref({ name: \'\', url: \'\', kind: \'\' });');
@@ -562,12 +615,13 @@ export function buildVisitorFormSfc(table, columns, ctx = {}) {
   s.push('      const fileData = await requestService(FILES_SERVICE, { ids: ids.join(\',\') });');
   s.push('      const list = Array.isArray(fileData) ? fileData : ((fileData && fileData.rows) || []);');
   s.push('      const byId = {};');
-  s.push('      (Array.isArray(list) ? list : []).forEach(f => { if (f && f.id != null) byId[String(f.id)] = f.original_name || \'\'; });');
-  s.push('      // 按业务存储顺序回填文件 ID 与文件名（filesOf 依赖 detail.<col>Ids / <col>Names）');
-  s.push('      const pairs = ids.map(id => (byId[id] ? { id: id, name: byId[id] } : null)).filter(Boolean);');
+  s.push('      (Array.isArray(list) ? list : []).forEach(f => { if (f && f.id != null) byId[String(f.id)] = { name: f.original_name || \'\', size: f.file_size != null ? f.file_size : \'\' }; });');
+  s.push('      // 按业务存储顺序回填文件 ID / 文件名 / 文件大小（filesOf 依赖 detail.<col>Ids / <col>Names / <col>Sizes）');
+  s.push('      const pairs = ids.map(id => (byId[id] ? { id: id, name: byId[id].name, size: byId[id].size } : null)).filter(Boolean);');
   s.push('      if (pairs.length && detail.value) {');
   s.push('        detail.value[col + \'Ids\'] = pairs.map(p => p.id).join(\'||\');');
   s.push('        detail.value[col + \'Names\'] = pairs.map(p => p.name).join(\'||\');');
+  s.push('        detail.value[col + \'Sizes\'] = pairs.map(p => (p.size == null ? \'\' : String(p.size))).join(\'||\');');
   s.push('      }');
   s.push('    }');
   s.push('  } catch (e) {');
@@ -753,37 +807,37 @@ const VFM_STYLE = `<style>
   background: #fff;
   border-radius: 12px;
   box-shadow: 0 4px 20px rgba(10, 30, 60, 0.08);
-  padding: 30px 36px;
+  padding: 30px 32px;
 }
 .vfm-title {
-  font-size: 26px;
-  font-weight: 700;
-  color: #22303f;
-  line-height: 1.5;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.3;
   margin: 0 0 10px;
+  background: linear-gradient(135deg, #1a3a6c 0%, #2d5fa8 50%, #00b4d8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 .vfm-subtitle {
-  font-size: 16px;
-  color: #4a6a8a;
-  margin: 0 0 12px;
-  line-height: 1.6;
+  font-size: 15px;
+  color: #8a9aa8;
+  margin: 0 0 16px;
+  line-height: 1.5;
 }
-.vfm-head-meta {
+/* 上区信息行（一行 meta：分类/时间/列表显示字段同行，图标+值，不展示标签名称；样式对齐新闻资讯详情页） */
+.vfm-meta-row {
   display: flex;
-  align-items: center;
-  gap: 18px;
-  font-size: 13px;
-  color: #909399;
-  margin-bottom: 18px;
   flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+  color: #6a7a8a;
+  margin: 0 0 4px;
 }
-.vfm-head-meta span {
+.vfm-meta-row span {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-}
-.vfm-head-meta i {
-  color: #b0bcc9;
 }
 /* 信息网格 */
 .vfm-info-grid {
@@ -814,11 +868,12 @@ const VFM_STYLE = `<style>
   color: #3d4d5e;
   word-break: break-all;
 }
-/* 分隔下划线 */
+/* 分隔下划线（发光渐变，样式参考新闻资讯详情页） */
 .vfm-rule {
   height: 2px;
-  margin: 20px 0 6px;
-  background: linear-gradient(90deg, #2d5fa8 0%, #3a7bd5 30%, rgba(58, 123, 213, 0.15) 100%);
+  margin: 22px 0 0;
+  background: linear-gradient(90deg, transparent, #2d5fa8, #00d2ff, transparent);
+  box-shadow: 0 0 10px rgba(0, 210, 255, 0.3);
   border-radius: 2px;
 }
 /* 分区 */
@@ -847,125 +902,147 @@ const VFM_STYLE = `<style>
   border-radius: 8px;
   padding: 14px 16px;
 }
-/* 视频/音频 */
+/* 视频/音频（样式参考新闻资讯详情页） */
 .vfm-player {
   width: 100%;
-  max-height: 420px;
-  border-radius: 8px;
+  max-height: 400px;
+  border-radius: 10px;
   background: #000;
   outline: none;
 }
 .vfm-audio {
   max-height: 54px;
+  border-radius: 8px;
 }
-/* 图片 */
-.vfm-img-group {
+/* 图片（轮播展示，样式参考新闻资讯详情页） */
+.vfm-carousel-wrap {
   margin-top: 22px;
 }
-.vfm-img-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 700;
-  color: #2d3a4a;
-  margin-bottom: 10px;
-}
-.vfm-img-label i {
-  color: #2d5fa8;
-}
-.vfm-gallery {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
-}
-.vfm-gallery-item {
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 2px 10px rgba(10, 30, 60, 0.08);
-  transition: transform 0.3s;
+.vfm-carousel-img {
+  width: 100%;
+  height: 100%;
   display: block;
-  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: zoom-in;
 }
-.vfm-gallery-item:hover {
-  transform: translateY(-3px);
-}
-.vfm-gallery-item img {
+.vfm-carousel-img img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-/* 正文 */
+/* 正文（排版样式参考新闻资讯详情页；页面样式非 scoped，直接后代选择器即可命中 v-html 内容） */
 .vfm-rich {
-  font-size: 15px;
-  color: #3d4d5e;
-  line-height: 2;
+  font-size: 14px;
+  color: #4a5a6a;
+  line-height: 1.8;
   word-break: break-word;
 }
-.vfm-rich :deep(img) {
+.vfm-rich strong {
+  color: #1a3a6c;
+  font-weight: 700;
+}
+.vfm-rich .highlight {
+  background: linear-gradient(transparent 60%, #ffe58f 60%);
+  font-weight: 600;
+  color: #1a3a6c;
+}
+.vfm-rich img {
   max-width: 100%;
 }
-.vfm-rich :deep(video),
-.vfm-rich :deep(iframe) {
+.vfm-rich video,
+.vfm-rich iframe {
   max-width: 100%;
 }
-/* 附件 */
+/* 附件（卡片样式参考新闻资讯详情页；区块上方虚线分隔） */
+.vfm-attach-sec {
+  margin-top: 30px;
+  padding-top: 20px;
+  border-top: 2px dashed #e0e6ee;
+}
 .vfm-file-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 .vfm-file-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: #f7f9fc;
-  border: 1px solid #e8edf3;
+  gap: 12px;
+  background: #f8fafd;
+  border: 1px solid #e8eef5;
   border-radius: 8px;
-  padding: 10px 14px;
-  color: #3d5a7d;
-  font-size: 14px;
+  padding: 12px 16px;
   transition: all 0.3s;
-  text-decoration: none;
 }
 .vfm-file-item:hover {
-  border-color: #2d5fa8;
-  color: #2d5fa8;
-  background: #f0f7ff;
+  background: #eef4fa;
+  box-shadow: 0 2px 8px rgba(10, 30, 60, 0.08);
+  transform: translateY(-1px);
 }
-/* 仅展示的附件（无下载地址）去掉可点击感 */
-.vfm-file-item.vfm-file-plain {
-  cursor: default;
-}
-.vfm-file-item.vfm-file-plain:hover {
-  border-color: #e8edf3;
-  color: #3d5a7d;
-  background: #f7f9fc;
-}
-.vfm-file-item i {
-  color: #2d5fa8;
-}
-.vfm-file-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* 附件预览/下载操作 */
-.vfm-file-actions {
-  margin-left: auto;
+.vfm-file-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: #e8f0f8;
   display: flex;
   align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: #2d5fa8;
   flex-shrink: 0;
 }
-.vfm-file-act {
-  color: #2d5fa8;
-  padding: 2px 6px;
+.vfm-file-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
-.vfm-file-act:hover {
-  color: #1d4a8f;
+.vfm-file-name {
+  font-size: 14px;
+  color: #2d3a4a;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vfm-file-size {
+  font-size: 12px;
+  color: #909399;
+}
+.vfm-file-preview {
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: transparent;
+  color: #2d5fa8;
+  font-size: 12px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.3s;
+  flex-shrink: 0;
+}
+.vfm-file-preview:hover {
+  background: #e8f0f8;
+}
+.vfm-file-download {
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #2d5fa8, #3a7bd5);
+  color: #fff;
+  font-size: 12px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.3s;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+.vfm-file-download:hover {
+  box-shadow: 0 2px 10px rgba(45, 95, 168, 0.4);
 }
 .vfm-preview-dialog .el-dialog__body {
   padding: 10px 16px 16px;
@@ -987,11 +1064,21 @@ const VFM_STYLE = `<style>
   border-radius: 4px;
   background: #fff;
 }
-/* 选项卡子列表 */
+/* 顶部选项卡子列表（卡片样式对齐列表页 vlm-card） */
 .vfm-tabs-wrap {
-  margin-top: 26px;
-  border-top: 1px solid #eef1f5;
-  padding-top: 6px;
+  margin: 18px 0 2px;
+}
+.vfm-tabs-wrap .el-tabs__item {
+  font-size: 15px;
+  font-weight: 600;
+  color: #4a5a6a;
+}
+.vfm-tabs-wrap .el-tabs__item.is-active,
+.vfm-tabs-wrap .el-tabs__item:hover {
+  color: #2d5fa8;
+}
+.vfm-tabs-wrap .el-tabs__active-bar {
+  background-color: #2d5fa8;
 }
 .vfm-sub-list {
   display: flex;
@@ -1005,65 +1092,87 @@ const VFM_STYLE = `<style>
 }
 .vfm-sub-row {
   display: flex;
-  gap: 14px;
-  padding: 12px 8px;
-  border-bottom: 1px dashed #eef1f5;
-  transition: background 0.3s;
+  flex-direction: column;
 }
-.vfm-sub-row:hover {
+.vfm-sub-inner {
+  display: flex;
+  gap: 18px;
+  padding: 14px 6px;
+  border-radius: 10px;
+  transition: all 0.3s;
+}
+.vfm-sub-inner:hover {
   background: #f8fafd;
 }
 .vfm-sub-thumb {
-  width: 108px;
-  height: 68px;
-  border-radius: 6px;
-  overflow: hidden;
+  width: 220px;
+  height: 128px;
+  border-radius: 8px;
   flex-shrink: 0;
+  overflow: hidden;
   background: #eef2f8;
 }
 .vfm-sub-thumb-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
-.vfm-sub-thumb-ph {
+.vfm-sub-thumb-date {
   width: 100%;
   height: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #b6c2d0;
-  font-size: 22px;
+  gap: 8px;
   background: linear-gradient(135deg, #1a3a6c, #2d5fa8);
+}
+.vfm-sub-thumb-date-icon {
+  font-size: 34px;
+  color: rgba(255, 255, 255, 0.9);
+}
+.vfm-sub-thumb-date-text {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 1px;
 }
 .vfm-sub-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 4px;
+  justify-content: space-between;
+  padding: 2px 0;
 }
 .vfm-sub-title {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
   color: #2d3a4a;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.vfm-sub-summary {
-  font-size: 13px;
-  color: #6a7a8a;
-  line-height: 1.5;
+  line-height: 1.4;
   display: -webkit-box;
   -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vfm-sub-summary {
+  font-size: 14px;
+  color: #6a7a8a;
+  margin: 8px 0 6px;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .vfm-sub-date {
   font-size: 12px;
   color: #909399;
+}
+.vfm-sub-divider {
+  height: 1px;
+  background: #f0f2f5;
 }
 /* 空态 */
 .vfm-empty-tip {
@@ -1101,6 +1210,10 @@ const VFM_STYLE = `<style>
   }
   .vfm-title {
     font-size: 20px;
+  }
+  .vfm-sub-thumb {
+    width: 120px;
+    height: 90px;
   }
 }
 </style>`;

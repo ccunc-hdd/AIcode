@@ -821,6 +821,8 @@ async function buildVisitorPageCtx(table, columns) {
 
     // 选项卡子模块元数据（tab_display='1' 且关联子表）：递归查子模型字段并分类
     const tabs = [];
+    // 数据服务生成需要原始 field 与子表列元数据（与 tabs 同步收集）
+    const tabSubs = [];
     for (const field of f.tabFields || []) {
         try {
             const subRes = await listModelTable({ tableName: field.relate, pageNum: 1, pageSize: 1 });
@@ -841,6 +843,7 @@ async function buildVisitorPageCtx(table, columns) {
                 subThumbField: (sf.thumbCol && sf.thumbCol.columnName) || '',
                 subDateField: 'create_time'
             });
+            tabSubs.push({ field: field, subColumns: subCols });
         } catch (e) {
             console.warn('选项卡子模块元数据加载失败：', field.columnName, e);
         }
@@ -856,29 +859,45 @@ async function buildVisitorPageCtx(table, columns) {
             detailService: 'visitor_' + table.tableName + '_detail',
             treeService: f.treeCol ? 'visitor_' + table.tableName + '_tree' : '',
             tabs: tabs
-        }
+        },
+        tabSubs: tabSubs
     };
 }
 
-/** 游客端页面生成：列表页 + 表单页（含选项卡子模块），数据服务 SQL 幂等落库 */
-async function handleGenerateVisitorPages(table, columns) {
+/** 游客端数据服务同步：按最新字段配置更新已存在服务的 SQL/参数，缺失的批量新增（列表页 list/tree、表单页 detail/files、选项卡子列表） */
+async function syncVisitorDataServices(table, classify, tabSubs = []) {
     const gen = await import('@/utils/sfcGenerator');
     const dsApi = await import('@/api/lowCode/dataService');
-    const { classify: f, ctx: visitorCtx } = await buildVisitorPageCtx(table, columns);
+    const services = gen.buildVisitorServices(table, classify, { withTree: !!classify.treeCol, withDetail: true, tabSubs: tabSubs });
 
-    // 1. 数据服务 SQL 落库（幂等：查询模型下已有服务编码，跳过已存在）
-    const services = gen.buildVisitorServices(table, f, { withTree: !!f.treeCol, withDetail: true });
-    const existCodes = new Set();
+    // 已有服务按编码归集（模型维度），作为新增/更新的判断基准
+    const existMap = new Map();
     try {
         const dsRes = await dsApi.listDataService({ modelId: table.id, pageNum: 1, pageSize: 500 });
         const dsRows = dsRes.rows || [];
-        (Array.isArray(dsRows) ? dsRows : []).forEach(s => { if (s && s.code) existCodes.add(s.code); });
+        (Array.isArray(dsRows) ? dsRows : []).forEach(s => { if (s && s.code) existMap.set(s.code, s); });
     } catch (e) {
         console.warn('查询已有数据服务失败：', e);
     }
-    const freshServices = services.filter(s => !existCodes.has(s.code));
-    if (freshServices.length) {
-        await dsApi.batchAddDataService(freshServices.map(s => ({
+
+    const addList = [];
+    const updateTasks = [];
+    for (const s of services) {
+        const old = existMap.get(s.code);
+        if (!old) {
+            addList.push(s);
+            continue;
+        }
+        // 仅当生成的 SQL/参数/名称有变化时才更新，避免无谓的缓存清理与同步消息
+        if (old.customSql !== s.customSql || old.reqParamsJson !== s.reqParamsJson || old.name !== s.name) {
+            updateTasks.push(dsApi.updateDataService({
+                id: old.id, code: s.code, name: s.name,
+                customSql: s.customSql, reqParamsJson: s.reqParamsJson
+            }));
+        }
+    }
+    if (addList.length) {
+        await dsApi.batchAddDataService(addList.map(s => ({
             name: s.name, code: s.code, type: '2', status: '0',
             isCache: '0', cacheTime: 60, isLimit: '0', limitCount: 100, limitTime: 60,
             modelId: table.id,
@@ -887,6 +906,16 @@ async function handleGenerateVisitorPages(table, columns) {
             remark: '动态页生成：' + (table.moduleName || table.tableName) + '游客端页面自动生成'
         })));
     }
+    await Promise.all(updateTasks);
+}
+
+/** 游客端页面生成：列表页 + 表单页（含选项卡子模块），数据服务 SQL 同步落库 */
+async function handleGenerateVisitorPages(table, columns) {
+    const gen = await import('@/utils/sfcGenerator');
+    const { classify: f, ctx: visitorCtx, tabSubs } = await buildVisitorPageCtx(table, columns);
+
+    // 1. 数据服务同步：更新已存在服务的 SQL/参数，补建缺失服务
+    await syncVisitorDataServices(table, f, tabSubs);
 
     // 2. 生成列表页/表单页源码
     const vueListSource = gen.buildVisitorListSfc(table, columns, visitorCtx);
@@ -965,7 +994,9 @@ async function handleRegenerate(row) {
         let vueSource;
         if (isVisitorList || isVisitorForm) {
             // 游客端页面依赖完整 ctx（tabs 子模块元数据/服务编码），与批量生成共用构建逻辑
-            const { ctx } = await buildVisitorPageCtx(table, columns);
+            const { classify, ctx, tabSubs } = await buildVisitorPageCtx(table, columns);
+            // 字段/配置调整后重新生成时，同步更新列表页/表单页涉及的数据服务（list/tree/detail/files/选项卡子列表）
+            await syncVisitorDataServices(table, classify, tabSubs);
             vueSource = isVisitorList
                 ? gen.buildVisitorListSfc(table, columns, ctx)
                 : gen.buildVisitorFormSfc(table, columns, ctx);

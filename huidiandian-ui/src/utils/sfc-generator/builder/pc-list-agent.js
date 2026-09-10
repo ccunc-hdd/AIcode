@@ -48,7 +48,8 @@ export function buildAgentListSfcTemplate(table, columns, spec = {}) {
 
   const colMap = new Map(columns.map((c) => [c.columnName, c]));
   const treeCol = treeFieldName ? colMap.get(treeFieldName) : null;
-  const queryCols = pickColumns(columns, queryFieldNames).filter((c) => c !== treeCol);
+  // 查询区尊重调用方显式指定（左树字段同时作为查询条件时不再剔除）
+  const queryCols = pickColumns(columns, queryFieldNames);
   const listCols = pickColumns(columns, listFieldNames);
 
   return buildListSfcFromParts(table, columns, { treeCol, queryCols, listCols });
@@ -67,7 +68,7 @@ export function buildAgentListSfcFromModelColumns(table, columns) {
   console.log('[buildAgentListSfcFromModelColumns] table.listDisplayType:', table.listDisplayType);
   const treeCol = findLeftTreeColumn(columns);
   const queryFields = columns
-    .filter((c) => c.isQuery == 1 && c !== treeCol)
+    .filter((c) => c.isQuery == 1)
     .map((c) => c.columnName);
   const listFields = columns.filter((c) => c.isList === 1).map((c) => c.columnName);
   return buildAgentListSfcTemplate(table, columns, {

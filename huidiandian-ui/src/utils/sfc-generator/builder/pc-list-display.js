@@ -850,6 +850,8 @@ function genScript(table, columns, { treeCol = null, queryCols = [], listCols = 
   if (!Array.isArray(listCols)) listCols = [];
   
   const hasAdvancedQuery = queryCols.length > 0 || isFlow;
+  // 左树字段已含于查询字段时无需重复初始化/重置
+  const queryColNames = new Set(queryCols.map(c => c.columnName));
   const imageUtils = genImageUtils(columns);
   const dateUtils = genDateUtils(columns);
   const imgColName = imageUtils ? imageUtils.columnName : null;
@@ -1008,7 +1010,7 @@ onBeforeUnmount(() => { if (window.gantt) window.gantt.destructor(); });
     return `  queryParams.value.${c.columnName} = undefined;`;
   }).join('\n');
   const flowQueryDefault = isFlow ? `  queryParams.value.audit_status = undefined;` : '';
-  const treeQueryDefault = treeCol ? `  queryParams.value.${treeCol.columnName} = undefined;` : '';
+  const treeQueryDefault = treeCol && !queryColNames.has(treeCol.columnName) ? `  queryParams.value.${treeCol.columnName} = undefined;` : '';
 
   // 重置高级查询字段
   const resetAdvancedFieldLines = queryCols.map(c => {
@@ -1191,7 +1193,7 @@ const data = reactive({
     pageSize: 10,
 ${queryDefaults}
 ${isFlow ? '    audit_status: undefined,' : ''}
-${treeCol ? '    ' + treeCol.columnName + ': undefined,' : ''}
+${treeCol && !queryColNames.has(treeCol.columnName) ? '    ' + treeCol.columnName + ': undefined,' : ''}
   }
 });
 const { queryParams } = toRefs(data);
@@ -1703,9 +1705,9 @@ export function buildListDisplaySfc(table, columns, displayType) {
     columns = [];
   }
   
-  // 左树：优先 isTree=1，排除文本选项字段（与 pc-list 一致）
+  // 左树：优先 isTree=1，排除文本选项字段（与 pc-list 一致）；is_query 字段一律生成查询条件
   const treeCol = findLeftTreeColumn(columns);
-  const queryCols = columns.filter((c) => c.isQuery == 1 && c !== treeCol);
+  const queryCols = columns.filter((c) => c.isQuery == 1);
   const listCols = columns.filter((c) => c.isList == 1);
   const isFlow = table.isWorkflowEnabled === '1';
 

@@ -292,7 +292,7 @@
                                 <el-form-item label="分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType) && resolveOptionType(activeField) === 'remote'">
                                     <el-button type="primary" link icon="Setting" @click="handleEditCategory(activeField)">配置节点</el-button>
                                 </el-form-item>
-                                <el-form-item label="左树显示" v-if="TREE_DISPLAY_COMPONENTS.includes(activeField.componentType) && resolveOptionType(activeField) === 'remote'">
+                                <el-form-item label="左树显示" v-if="TREE_DISPLAY_COMPONENTS.includes(activeField.componentType)">
                                     <el-switch v-model="activeField.isTree" :active-value="1" :inactive-value="0" @change="handleIsTreeChange(activeField)" />
                                     <span style="margin-left:8px;font-size:12px;color:#909399;">开启后将在列表页左侧显示树形分类</span>
                                 </el-form-item>

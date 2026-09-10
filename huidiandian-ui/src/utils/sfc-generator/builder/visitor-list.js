@@ -258,7 +258,7 @@ export function buildVisitorListSfc(table, columns, ctx = {}) {
   // ---------- 脚本 ----------
   const s = [];
   s.push('<script setup>');
-  s.push("import { ref, reactive, onMounted } from 'vue';");
+  s.push(hasTree ? "import { ref, reactive, watch, onMounted } from 'vue';" : "import { ref, reactive, onMounted } from 'vue';");
   s.push("import { useRoute, useRouter } from 'vue-router';");
   s.push("import { ElMessage } from 'element-plus';");
   s.push('');
@@ -493,16 +493,47 @@ ${queryCols.map(c => `  ${c.columnName}: ''`).join(',\n')}
   s.push('    if (DATE_COMPONENTS.indexOf(qf.componentType) >= 0) queryForm[qf.columnName + \'_range\'] = null;');
   s.push('    else queryForm[qf.columnName] = \'\';');
   s.push('  });');
-  s.push('  if (CAT_FIELD) currentCatId.value = \'0\';');
+  s.push(hasTree ? '  if (CAT_FIELD) { currentCatId.value = \'0\'; syncUrlCat(\'0\'); }' : '  if (CAT_FIELD) currentCatId.value = \'0\';');
   s.push('  currentPage.value = 1;');
   s.push('  fetchList();');
   s.push('};');
   if (hasTree) {
+    s.push('// 左树切换后同步 URL 栏目参数：保证后续头部/首页跳转同一栏目时仍能触发响应');
+    s.push('const syncUrlCat = (id) => {');
+    s.push('  const next = String(id) === \'0\' ? undefined : String(id);');
+    s.push('  const cur = route.query.category_id === undefined ? undefined : String(route.query.category_id);');
+    s.push('  if (cur === next) return;');
+    s.push('  const query = { ...route.query };');
+    s.push('  if (next === undefined) delete query.category_id;');
+    s.push('  else query.category_id = next;');
+    s.push('  router.replace({ path: route.path, query });');
+    s.push('};');
     s.push('const selectCat = (id) => {');
     s.push('  currentCatId.value = String(id);');
+    s.push('  syncUrlCat(id);');
     s.push('  currentPage.value = 1;');
     s.push('  fetchList();');
     s.push('};');
+    s.push('// 读取 URL 栏目参数（头部/首页跳转携带 ?category_id=栏目名）：同步左树选中态');
+    s.push('const applyRouteCat = () => {');
+    s.push('  const q = route.query.category_id;');
+    s.push('  if (q === undefined || q === null || q === \'\') return false;');
+    s.push('  const val = String(q);');
+    s.push('  const hit = treeData.value.find(c => String(c.id) === val || String(c.name) === val);');
+    s.push('  currentCatId.value = hit ? String(hit.id) : val;');
+    s.push('  return true;');
+    s.push('};');
+    s.push('// URL 栏目参数变化（已在本页时被再次点击）：同步选中并刷新列表');
+    s.push('watch(() => route.query.category_id, (nv) => {');
+    s.push('  if (nv === undefined || nv === null || nv === \'\') return;');
+    s.push('  const val = String(nv);');
+    s.push('  const hit = treeData.value.find(c => String(c.id) === val || String(c.name) === val);');
+    s.push('  const nextCat = hit ? String(hit.id) : val;');
+    s.push('  if (nextCat === currentCatId.value) return;');
+    s.push('  currentCatId.value = nextCat;');
+    s.push('  currentPage.value = 1;');
+    s.push('  fetchList();');
+    s.push('});');
   }
   s.push('const goDetail = (row) => {');
   s.push('  if (row == null || row.id == null) return;');
@@ -511,7 +542,10 @@ ${queryCols.map(c => `  ${c.columnName}: ''`).join(',\n')}
   s.push('};');
   s.push('onMounted(() => {');
   s.push('  document.title = MODULE_NAME + (portalName ? \' - \' + portalName : \'\');');
-  if (hasTree) s.push('  fetchTree();');
+  if (hasTree) {
+    s.push('  fetchTree();');
+    s.push('  applyRouteCat();');
+  }
   s.push('  fetchList();');
   s.push('});');
   s.push('</script>');
