@@ -18,5 +18,7 @@ public interface ISysLcWorkbenchConfigService {
 
     int deleteByIds(Long[] ids);
 
-    Long generateWorkbench(Long configId) throws Exception;
+    Long generateWorkbench(Long configId, String vueSource) throws Exception;
+
+    Object buildConfigJson(Long configId);
 }

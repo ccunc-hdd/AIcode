@@ -29,7 +29,7 @@ function resolveFormItemSpan(col, spanOverride) {
   return 12;
 }
 
-export function buildFormItemHtml(col, tableName, modelId, spanOverride) {
+export function buildFormItemHtml(col, tableName, modelId, spanOverride, bindOpts) {
   if (col.componentType === 'remark') {
     return buildRemarkHtml(col, tableName);
   }
@@ -37,7 +37,7 @@ export function buildFormItemHtml(col, tableName, modelId, spanOverride) {
   const verticalClass = col.componentType === 'editor' ? ' class="is-vertical"' : '';
   return `          <el-col :span="${span}">
             <el-form-item label="${col.columnComment}" prop="${col.columnName}"${verticalClass}>
-              ${mapToElementTag(col, tableName, modelId)}
+              ${mapToElementTag(col, tableName, modelId, bindOpts)}
             </el-form-item>
           </el-col>`;
 }

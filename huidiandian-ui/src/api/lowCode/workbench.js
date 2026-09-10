@@ -38,9 +38,17 @@ export function delWorkbench(ids) {
     })
 }
 
-export function generateWorkbench(id) {
+export function generateWorkbench(id, vueSource) {
     return request({
         url: '/lowcode/workbench/generate/' + id,
-        method: 'post'
+        method: 'post',
+        data: vueSource ? { vueSource } : {}
+    })
+}
+
+export function getWorkbenchConfigJson(id) {
+    return request({
+        url: '/lowcode/workbench/configJson/' + id,
+        method: 'get'
     })
 }

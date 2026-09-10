@@ -132,12 +132,12 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Long generateWorkbench(Long configId) throws Exception {
+    public Long generateWorkbench(Long configId, String vueSource) throws Exception {
         WorkbenchConfigDTO dto = selectById(configId);
         if (dto == null) {
             throw new com.huidiandian.common.exception.ServiceException("配置不存在");
         }
-        Long pageId = pageGenerator.generate(dto);
+        Long pageId = pageGenerator.generate(dto, vueSource);
 
         SysLcWorkbenchConfig update = new SysLcWorkbenchConfig();
         update.setId(configId);
@@ -147,5 +147,14 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
         update.setUpdateBy(SecurityUtils.getUsername());
         configMapper.update(update);
         return pageId;
+    }
+
+    @Override
+    public Object buildConfigJson(Long configId) {
+        WorkbenchConfigDTO dto = selectById(configId);
+        if (dto == null) {
+            throw new com.huidiandian.common.exception.ServiceException("配置不存在");
+        }
+        return pageGenerator.buildConfigJsonPublic(dto);
     }
 }

@@ -36,6 +36,15 @@ export const EL_COMPONENTS_STRATEGY = {
   "date-picker": (col, prop, value) => `
               <span v-if="isReadOnly">{{ ${value} }}</span>
               <el-date-picker v-else ${prop} type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />`,
+  "datetime": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-date-picker v-else ${prop} type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="选择日期时间" style="width: 100%" />`,
+  "date": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-date-picker v-else ${prop} type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />`,
+  "number": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-input-number v-else ${prop} placeholder="请输入${col.columnComment}" />`,
   "time-picker": (col, prop, value) => `
               <span v-if="isReadOnly">{{ ${value} }}</span>
               <el-time-picker v-else ${prop} value-format="HH:mm:ss" placeholder="选择时间" style="width: 100%" />`,
@@ -87,10 +96,17 @@ export const EL_COMPONENTS_STRATEGY = {
               <el-input v-else ${prop} placeholder="请输入${col.columnComment}" />`
 };
 
-export const mapToElementTag = (col, tableName, modelId) => {
+export const mapToElementTag = (col, tableName, modelId, bindOpts = {}) => {
+  const formModel = (bindOpts && bindOpts.formModel) || 'form';
+  const optionsRef = (bindOpts && bindOpts.optionsRef) || `${col.columnName}Options`;
   const component = col.componentType || "default";
-  const prop = `v-model="form.${col.columnName}"`;
-  const value = `form.${col.columnName}`;
+  const prop = `v-model="${formModel}.${col.columnName}"`;
+  const value = `${formModel}.${col.columnName}`;
   const strategy = EL_COMPONENTS_STRATEGY[component] || EL_COMPONENTS_STRATEGY["default"];
-  return strategy(col, prop, value, tableName, modelId).trim();
+  let html = strategy(col, prop, value, tableName, modelId).trim();
+  const defaultOpt = `${col.columnName}Options`;
+  if (optionsRef !== defaultOpt && html.includes(defaultOpt)) {
+    html = html.split(defaultOpt).join(optionsRef);
+  }
+  return html;
 };

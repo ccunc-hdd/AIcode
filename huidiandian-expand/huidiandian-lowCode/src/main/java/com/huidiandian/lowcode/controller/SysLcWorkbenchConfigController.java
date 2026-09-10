@@ -13,6 +13,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 通用工作台配置Controller
@@ -62,8 +63,15 @@ public class SysLcWorkbenchConfigController extends BaseController {
     @PreAuthorize("@ss.hasPermi('lowcode:workbench:generate')")
     @Log(title = "通用工作台页面生成", businessType = BusinessType.OTHER)
     @PostMapping("/generate/{id}")
-    public AjaxResult generate(@PathVariable Long id) throws Exception {
-        Long pageId = workbenchConfigService.generateWorkbench(id);
+    public AjaxResult generate(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) throws Exception {
+        String vueSource = body != null ? body.get("vueSource") : null;
+        Long pageId = workbenchConfigService.generateWorkbench(id, vueSource);
         return AjaxResult.success("工作台页面生成并发布成功", pageId);
+    }
+
+    @PreAuthorize("@ss.hasPermi('lowcode:workbench:query')")
+    @GetMapping("/configJson/{id}")
+    public AjaxResult getConfigJson(@PathVariable Long id) {
+        return AjaxResult.success(workbenchConfigService.buildConfigJson(id));
     }
 }
