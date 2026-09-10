@@ -95,6 +95,11 @@ export async function runDynamicPageGuard(to, from) {
     }
   }
 
+  // 动态路由注册后的重导航是否替换历史记录：
+  // - 来源为 404 兜底/直达刷新（START_LOCATION）或 /redirect/ 中间页时替换，避免残留无效历史；
+  // - 正常页面间导航保留 push 语义，否则来源页会被目标页覆盖，浏览器后退无法回到上一页
+  const shouldReplaceHistory = isRouteNotFound(from) || (from && from.path && from.path.startsWith('/redirect/'))
+
   if (LocalComponent) {
     // 强制移除已存在的同名及同路径路由（避免远程版本覆盖本地文件）
     if (router.hasRoute(routeName)) {
@@ -128,7 +133,7 @@ export async function runDynamicPageGuard(to, from) {
 
     loadedDynamicPages.add(to.path)
     bumpRedirect(to.path)
-    return { path: to.path, query: stripRdFromQuery(to.query), replace: true }
+    return { path: to.path, query: stripRdFromQuery(to.query), replace: shouldReplaceHistory }
   }
 
   if (loadedDynamicPages.has(to.path) && !isRouteNotFound(to)) {
@@ -204,7 +209,7 @@ export async function runDynamicPageGuard(to, from) {
 
     bumpRedirect(to.path)
     // 注意：必须用 { path: to.path } 而不是 { ...to }，原因同上（name 属性不一致）
-    return { path: to.path, query: stripRdFromQuery(to.query), replace: true }
+    return { path: to.path, query: stripRdFromQuery(to.query), replace: shouldReplaceHistory }
   } catch (e) {
     // 报错异常情况也统统给放走去404提示
     if (to.path.includes('/dynamic/')) {

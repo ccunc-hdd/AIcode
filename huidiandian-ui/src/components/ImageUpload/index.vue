@@ -117,6 +117,22 @@ const previewOpen = ref(false);
 const previewSrc = ref("");
 const previewTitle = ref("");
 
+// 低代码上传场景判定：文件落子库 sys_file，回显必须走 /lowCode/file/preview 流接口
+const isLcUpload = () => props.action.includes('/lowCode/file/upload');
+
+// viewer 是前端预览页路由（返回 HTML），媒体资源 src 必须转成后端流接口
+function toStreamUrl(url) {
+  if (!url) return "";
+  return url.includes('/lowCode/preview/viewer') ? url.replace('/lowCode/preview/viewer', '/lowCode/file/preview') : url;
+}
+
+// 纯 ID 回显时按上传场景回填媒体流地址
+function backfillUrl(fileId) {
+  return isLcUpload()
+    ? `/lowCode/file/preview?id=${fileId}&type=image`
+    : `/system/file/preview?id=${fileId}`;
+}
+
 // 获取完整显示路径（相对路径必须经 VITE_APP_BASE_API，否则 /profile 会被前端 SPA 当成页面返回 HTML）
 function getPreviewUrl(url) {
   if (!url) return "";
@@ -166,8 +182,8 @@ watch(() => props.modelValue, val => {
         if (nameParam) {
            newItem = { name: decodeURIComponent(nameParam[1]), url: getPreviewUrl(item), fileId: item.match(/[?&]id=(\d+)/)?.[1] };
         } else if (/^\d+$/.test(item)) {
-           // 纯 ID，直接拼接预览地址
-           newItem = { name: item, url: getPreviewUrl(`/system/file/preview?id=${item}`), fileId: item };
+           // 纯 ID：按上传场景回填流接口地址（低代码子库文件必须走 /lowCode/file/preview）
+           newItem = { name: item, url: getPreviewUrl(backfillUrl(item)), fileId: item };
         } else {
            newItem = { name: item, url: getPreviewUrl(item) }
         }
@@ -240,7 +256,7 @@ function handleUploadSuccess(res, file) {
   if (res.code === 200) {
     const data = res.data || res;
     const fileId = data.id || data.value || data.fileName || data.url;
-    const previewUrl = getPreviewUrl(data.url || `/system/file/preview?id=${fileId}`);
+    const previewUrl = getPreviewUrl(toStreamUrl(data.url) || backfillUrl(fileId));
     const fileName = data.originalFilename || data.fileName || file.name;
     const item = { name: fileName, url: previewUrl, fileId: fileId };
     uploadList.value.push(item)
@@ -285,14 +301,15 @@ function handleUploadError() {
 // 预览
 function handlePictureCardPreview(file) {
   let url = getPreviewUrl(file.previewUrl || file.url);
-  // 转换 API URL 为前端 Viewer 页面 URL，避免同名路由冲突且增强预览功能
+  // viewer 是前端路由页（返回 HTML）：必须去掉 baseApi 前缀才能被 SPA 处理，否则 /common 前缀会被代理打到后端 404
   if (url.includes('/lowCode/file/preview')) {
-    url = url.replace('/lowCode/file/preview', '/lowCode/preview/viewer');
+    url = url.replace('/lowCode/file/preview', '/lowCode/preview/viewer').replace(import.meta.env.VITE_APP_BASE_API, '');
+  } else if (url.includes('/lowCode/preview/viewer')) {
+    url = url.replace(import.meta.env.VITE_APP_BASE_API, '');
   }
   if (!url.includes('type=')) {
-      url += (url.includes('?') ? '&' : '?') + 'type=image';
+    url += (url.includes('?') ? '&' : '?') + 'type=image';
   }
-  console.log(url)
   previewTitle.value = file.name || "图片预览";
   previewSrc.value = url;
   previewOpen.value = true;

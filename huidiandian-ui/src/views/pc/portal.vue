@@ -1,7 +1,9 @@
 <template>
   <div class="portal-layout-container">
-    <!-- Navbar -->
-    <header :class="['portal-header', { 'is-scrolled': isScrolled }]">
+    <!-- 配置化头部：当前应用存在「游客端头部模板」时整体替换官网导航（无配置/加载失败自动回退官网头部） -->
+    <component :is="headerComp" v-if="headerComp" />
+    <!-- Navbar（官网默认头部） -->
+    <header v-else :class="['portal-header', { 'is-scrolled': isScrolled }]">
       <div class="header-container">
         <div class="logo-area" @click="goHome">
           <img src="/logo.svg" alt="Logo" class="logo-img" />
@@ -46,15 +48,15 @@
                       :class="{ 'is-active': activeCategory === child.path }"
                       @mouseenter="handleCategoryHover(child)"
                     >
-                      <div 
-                        class="category-title" 
+                      <div
+                        class="category-title"
                         :class="{ 'is-clickable': isClickable(child) }"
                         @click="isClickable(child) && handleNavigate(child)"
                       >
                         <span>{{ getMenuTitle(child) }}</span>
                         <el-icon v-if="getVisibleChildren(child).length" class="cat-arr"><ArrowRight /></el-icon>
                       </div>
-                      
+
                       <!-- 右侧展开的功能项 (三级) - 悬浮激活显示 -->
                       <div v-if="getVisibleChildren(child).length" v-show="activeCategory === child.path" class="mega-right">
                         <div class="right-content">
@@ -122,7 +124,7 @@
           <h2 class="dialog-title">登录您的账户</h2>
           <p class="dialog-subtitle">开启您的数字化协作之旅</p>
         </div>
-        
+
         <el-form ref="loginRef" :model="loginForm" :rules="loginRules" label-position="top" class="login-form">
           <el-form-item prop="username">
             <el-input v-model="loginForm.username" placeholder="手机号 / 邮箱 / 账号" size="large">
@@ -149,7 +151,7 @@
             <el-checkbox v-model="loginForm.rememberMe">记住我</el-checkbox>
             <a v-if="registerEnabled" class="link-type" @click="router.push('/register')">注册新账号</a>
           </div>
-          
+
           <el-button type="primary" size="large" class="login-btn" :loading="loading" @click="handlePortalLogin">
             <span v-if="!loading">登录</span>
             <span v-else>正在登录...</span>
@@ -159,10 +161,15 @@
     </el-dialog>
 
     <!-- Main Content Area -->
-    <main class="portal-main">
+    <main class="portal-main" :class="{ 'has-config-header': !!headerComp }">
       <Transition name="fade-slide" mode="out-in">
-        <!-- Dashboard / Hero Section for Portal Home -->
-        <div v-if="isHome" class="hero-wrapper">
+        <!-- 游客端首页模板：/portal 直接渲染首页模板（栏目数据动态展示），不再强制重定向 -->
+        <div v-if="isHome && (homeComp || homeLoading)" class="portal-home-template">
+          <component :is="homeComp" v-if="homeComp" />
+          <div v-else class="portal-home-loading" />
+        </div>
+        <!-- Dashboard / Hero Section for Portal Home（官网兜底：无首页模板亦无配置化头部时展示官网 landing） -->
+        <div v-else-if="isHome && !homeComp && !homeLoading && !headerComp" class="hero-wrapper">
           <div class="hero-section">
             <div class="hero-content">
               <h1>梦想中的数字化工具</h1>
@@ -171,7 +178,7 @@
                 <el-button size="large" class="cta-btn secondary" @click="handleExplore">演示视频</el-button>
               </div>
             </div>
-            
+
             <div class="hero-banner">
               <div class="banner-card">
                 <div class="card-header">
@@ -213,7 +220,7 @@
           </section>
         </div>
 
-        <!-- Render Child Pages via router-view -->
+        <!-- Render Child Pages via router-view（子路由页面；首页模板不可用时由兜底重定向离开） -->
         <div v-else class="inner-page-container">
           <router-view v-slot="{ Component }">
             <transition name="fade-slide" mode="out-in">
@@ -224,8 +231,10 @@
       </Transition>
     </main>
 
-    <!-- Footer (Only on Home) -->
-    <footer v-if="isHome" class="portal-footer">
+    <!-- 配置化底部：当前应用存在「游客端底部模板」时所有页面统一使用（含内容页） -->
+    <component :is="footerComp" v-if="footerComp" />
+    <!-- Footer (Only on Home) 官网默认底部 -->
+    <footer v-else-if="isHome" class="portal-footer">
       <div class="footer-wrap">
         <div class="footer-left">
           <div class="footer-logo">Huidian LowCode</div>
@@ -257,7 +266,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, getCurrentInstance } from 'vue'
+import { ref, computed, watch, shallowRef, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import useUserStore from '@/store/modules/user'
 import usePermissionStore from '@/store/modules/permission'
@@ -308,6 +317,67 @@ const isHome = computed(() => {
 })
 const isLoggedIn = computed(() => !!userStore.token && userStore.nickName)
 
+// ===== 游客端头部/底部模板：运行时按当前应用配置动态引用（无配置/加载失败自动回退官网样式） =====
+// 模板 registry 记录存在于应用库（如 db_nlqp2t），其他应用无记录时接口返回失败 -> 回退官网样式，互不影响
+const headerComp = shallowRef(null)
+const footerComp = shallowRef(null)
+// 游客端首页模板：/portal 直接渲染首页，渲染成功则不再重定向到旧门户首页（mhwzsy）
+const homeComp = shallowRef(null)
+const homeLoading = ref(true) // 首页模板加载中（避免首屏白屏闪烁）
+let homeLoadSettled = false   // 首页模板加载是否已结束（无论成功/失败）
+const TEMPLATE_CATEGORY_ID = '343400000000000001'
+const apiUrl = (path) => (window.__HC_API_URL__ ? window.__HC_API_URL__(path) : path)
+
+// 本地头部模板探测（调试）：匹配 dynamic/{任意目录}/visitor_header_v01.vue，供 loadHeaderTemplate 本地优先加载
+const localHeaderMods = import.meta.glob('@/views/pc/dynamic/*/visitor_header_v01.vue')
+
+// 加载远程模板组件：registry 取产物入口 -> import -> module federation get（async 返回工厂）-> 取 default；并注入产物样式
+const loadRemoteTemplate = async (pageCode, target) => {
+  try {
+    const resp = await fetch(apiUrl('/api/lowcode/page/registry?route=/dynamic/' + TEMPLATE_CATEGORY_ID + '/' + pageCode))
+    const json = await resp.json()
+    const entryUrl = json && json.data && (json.data.remoteUrl || json.data.url)
+    if (!entryUrl) throw new Error('registry 未返回产物地址')
+    const remoteUrl = entryUrl.startsWith('http') ? entryUrl : window.location.origin + entryUrl
+    const baseUrl = remoteUrl.substring(0, remoteUrl.lastIndexOf('/') + 1)
+    const mod = await import(/* @vite-ignore */ remoteUrl + '?t=' + Date.now())
+    if (!mod || !mod.get) throw new Error('无效的远程模块入口')
+    // 注入产物样式（同目录 page.css，忽略查询参数去重）
+    const cssUrl = baseUrl + 'page.css?t=' + Date.now()
+    const cssPath = cssUrl.split('?')[0]
+    if (![...document.querySelectorAll('link')].some(l => l.href.split('?')[0] === cssPath)) {
+      const link = document.createElement('link')
+      link.rel = 'stylesheet'
+      link.href = cssUrl
+      document.head.appendChild(link)
+    }
+    const factory = await mod.get('./Page')
+    if (typeof factory !== 'function') throw new Error('无法获取远程组件模块内容')
+    const pageModule = factory()
+    const comp = (pageModule && pageModule.default) || pageModule
+    if (!comp) throw new Error('产物中未找到 Page 组件')
+    target.value = comp
+  } catch (e) {
+    // 无配置/加载失败属预期回退路径，仅警告不打扰
+    console.warn('游客端模板加载失败，回退官网样式 [' + pageCode + ']', e)
+  }
+}
+
+// 加载游客端头部模板：本地优先（调试用）——本地存在 dynamic/{categoryId}/visitor_header_v01.vue 时直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
+const loadHeaderTemplate = async () => {
+  const localKey = Object.keys(localHeaderMods).find(k => k.endsWith('/' + TEMPLATE_CATEGORY_ID + '/visitor_header_v01.vue'))
+  if (localKey) {
+    try {
+      const mod = await localHeaderMods[localKey]()
+      headerComp.value = mod.default
+      return
+    } catch (e) {
+      console.warn('本地头部模板加载失败，回退远程产物', e)
+    }
+  }
+  loadRemoteTemplate('visitor_header_v01', headerComp)
+}
+
 /**
  * 计算门户菜单。
  * 仅在游客端路由上下文下读取 sidebarRouters，避免「进入工作台」切换管理端菜单时污染门户顶栏。
@@ -324,9 +394,17 @@ const portalMenus = computed(() => {
 
 onMounted(async () => {
   window.addEventListener('scroll', handleScroll)
-
   getCode()
   getRegisterConfig()
+
+  // 并行加载游客端头部/底部/首页模板（无配置时 loadRemoteTemplate 内部回退，不影响官网展示）；头部优先本地文件（调试）
+  loadHeaderTemplate()
+  loadRemoteTemplate('visitor_footer_v01', footerComp)
+  // 首页模板加载结束后统一决策：成功则停留 /portal 展示首页；失败且头部模板就绪时兜底重定向旧门户首页
+  loadRemoteTemplate('visitor_home_v01', homeComp).finally(() => {
+    homeLoading.value = false
+    homeLoadSettled = true
+  })
 
   // 不再主动 await generateRoutes
   // 由 permission.js 守卫根据路由分流策略自动平衡
@@ -627,9 +705,9 @@ function handleExplore() {
       display: flex;
       min-width: 220px;
       transition: min-width 0.2s;
-      
+
       &.has-active {
-        min-width: 540px; 
+        min-width: 540px;
       }
     }
 
@@ -640,7 +718,7 @@ function handleExplore() {
       border-right: 1px solid #f1f5f9;
 
       .mega-category-item {
-        position: static; 
+        position: static;
 
         // 选中状态样式
         &.is-active .category-title {
@@ -659,7 +737,7 @@ function handleExplore() {
           color: #334155;
           cursor: pointer;
           transition: all 0.2s;
-          
+
           &:hover:not(.is-active) {
             background: #f8fafc;
             color: #2196F3;
@@ -803,7 +881,7 @@ function handleExplore() {
       font-size: 17px;
       font-weight: 600;
       border-radius: 4px;
-      
+
       &.primary {
         background: #2196F3;
         border: none;
@@ -822,14 +900,14 @@ function handleExplore() {
 
 .hero-banner {
   margin-top: 40px;
-  
+
   .banner-card {
     background: #fff;
     border-radius: 20px;
     padding: 60px 40px 0;
     box-shadow: 0 20px 80px rgba(0,0,0,0.06);
     border: 1px solid #f1f5f9;
-    
+
     .card-header {
       margin-bottom: 40px;
       display: flex;
@@ -923,6 +1001,15 @@ function handleExplore() {
 /* Header 固定定位高 70px，主内容必须偏移相同高度 */
 .portal-main {
   padding-top: 70px;
+
+  &.has-config-header {
+    padding-top: 0;
+
+    .inner-page-container {
+      min-height: 100vh;
+      background: #f0f5fa;
+    }
+  }
 }
 
 .inner-page-container {
@@ -931,6 +1018,16 @@ function handleExplore() {
   padding: 0;
   background: #f5f7fa;
   overflow: auto;
+}
+
+/* --- 游客端首页模板容器（模板自带全幅 banner 与内容区） --- */
+.portal-home-template {
+  min-height: 100vh;
+  background: #f0f5fa;
+}
+.portal-home-loading {
+  min-height: 100vh;
+  background: #f0f5fa;
 }
 
 /* --- Footer --- */
@@ -955,7 +1052,7 @@ function handleExplore() {
   .footer-links {
     display: flex;
     gap: 80px;
-    
+
     .link-group {
       h4 { font-size: 16px; font-weight: 700; color: #1a1a1a; margin-bottom: 24px; }
       span { display: block; color: #64748b; font-size: 14px; margin-bottom: 12px; cursor: pointer; transition: color 0.2s; &:hover { color: #2196F3; } }
@@ -978,11 +1075,11 @@ function handleExplore() {
   border-radius: 8px !important;
   box-shadow: 0 20px 50px rgba(0,0,0,0.1) !important;
   .el-dialog__header { display: none; }
-  
+
   .login-dialog-body {
     padding: 48px 40px;
     position: relative;
-    
+
     .dialog-close {
       position: absolute;
       top: 24px;

@@ -29,6 +29,10 @@
             <div v-else-if="fileType === 'video'" class="preview-video-wrap">
                 <video :src="fileUrl" controls style="max-width:100%;max-height:100%;" />
             </div>
+            <!-- 音频 -->
+            <div v-else-if="fileType === 'audio'" class="preview-audio-wrap">
+                <audio :src="fileUrl" controls style="width:100%;" />
+            </div>
             <!-- PDF -->
             <div v-else-if="fileType === 'pdf'" class="preview-office-wrap">
                 <VueOfficePdf v-if="isPreviewReady && fileUrl" :src="fileUrl" />
@@ -171,7 +175,8 @@ onMounted(async () => {
         padding: 20px;
 
         .preview-image-wrap,
-        .preview-video-wrap {
+        .preview-video-wrap,
+        .preview-audio-wrap {
             width: 100%;
             height: 100%;
             display: flex;

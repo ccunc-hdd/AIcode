@@ -162,6 +162,18 @@ function setAudioRef(el, file) {
   }
 }
 
+// viewer 是前端预览页路由（返回 HTML），媒体资源 src 必须转成后端流接口
+const isLcUpload = () => props.action.includes('/lowCode/file/upload');
+function toStreamUrl(url) {
+  if (!url) return ""
+  return url.includes('/lowCode/preview/viewer') ? url.replace('/lowCode/preview/viewer', '/lowCode/file/preview') : url
+}
+function backfillUrl(fileId) {
+  return isLcUpload()
+    ? `/lowCode/file/preview?id=${fileId}&type=audio`
+    : `/system/file/preview?id=${fileId}`
+}
+
 // ─── URL 处理 ─────────────────────────────────────────────
 function getPreviewUrl(url) {
   if (!url) return ""
@@ -204,7 +216,7 @@ watch(() => props.modelValue, val => {
     if (nameParam) {
       newItem = { name: decodeURIComponent(nameParam[1]), url: getPreviewUrl(item), fileId: item.match(/[?&]id=(\d+)/)?.[1] }
     } else if (/^\d+$/.test(item)) {
-      newItem = { name: "音频_" + item, url: getPreviewUrl(`/lowCode/preview/viewer?id=${item}&type=audio`), fileId: item }
+      newItem = { name: "音频_" + item, url: getPreviewUrl(backfillUrl(item)), fileId: item }
     } else {
       newItem = { name: getFileName(item), url: getPreviewUrl(item) }
     }
@@ -270,7 +282,7 @@ async function handleUploadSuccess(res, file) {
   if (res.code === 200) {
     const data = res.data || res
     const fileId = data.id || data.value || data.fileName || data.url
-    const url = getPreviewUrl(data.url || data.fileName || `/lowCode/preview/viewer?id=${fileId}&type=audio`)
+    const url = getPreviewUrl(toStreamUrl(data.url) || data.fileName || backfillUrl(fileId))
     const fileName = data.originalFilename || data.fileName || file.name
     const item = { name: fileName, url, fileId }
 

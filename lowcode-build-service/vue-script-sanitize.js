@@ -21,58 +21,151 @@ function repairBrokenNewlineRegexLiterals(script) {
 /**
  * 修复 script 中单/双引号跨行字符串（换行 → \n），避免 Vite Unterminated string constant。
  * 模板字符串 ` 保持不变。
+ *
+ * 状态机必须感知正则字面量 /.../ 与注释：否则正则字符类内的引号（如 /[\[\]"]/g）
+ * 会被误判为字符串起点，导致其后全部真实换行被改写成字面 \n（整段压行，Vite 报语法错）。
  */
+// 关键字后可直接跟正则字面量（如 return /x/）；标识符/数字/闭括号后通常为除法
+const REGEX_PRECEDING_KEYWORDS = [
+  'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void',
+  'throw', 'do', 'else', 'yield', 'await', 'case'
+];
+
+/** 判断 script[i] 处的 '/' 是否为正则字面量起点（而非除法/注释） */
+function isRegexStart(script, i) {
+  let j = i - 1;
+  while (j >= 0 && /\s/.test(script[j])) j--;
+  if (j < 0) return true; // 文首/行首
+  const prev = script[j];
+  if (/[A-Za-z0-9_$)\]/]/.test(prev)) {
+    // 回溯取完整词：关键字（return 等）后接正则；否则视为除法
+    let k = j;
+    while (k >= 0 && /[A-Za-z0-9_$]/.test(script[k])) k--;
+    const word = script.slice(k + 1, j + 1);
+    return REGEX_PRECEDING_KEYWORDS.indexOf(word) >= 0;
+  }
+  // 运算符/括号/逗号/分号等符号后 → 正则
+  return true;
+}
+
 function repairMultilineStringLiterals(script) {
   if (!script || typeof script !== 'string') {
     return script;
   }
   let out = '';
-  let inSingle = false;
-  let inDouble = false;
-  let inTemplate = false;
+  // 0=code 1=单引号串 2=双引号串 3=模板串 4=正则字面量 5=行注释 6=块注释
+  let state = 0;
+  let inReClass = false; // 正则字符类 [...]
   for (let i = 0; i < script.length; i++) {
     const c = script[i];
-    if (inSingle || inDouble) {
+    const nxt = script[i + 1];
+    if (state === 1 || state === 2) {
+      // 单/双引号字符串：跨行换行改写为 \n
       if (c === '\r') {
         out += '\\n';
-        if (i + 1 < script.length && script[i + 1] === '\n') {
-          i++;
-        }
+        if (nxt === '\n') i++;
         continue;
       }
       if (c === '\n') {
         out += '\\n';
         continue;
       }
-      if (c === '\\' && i + 1 < script.length) {
-        out += c + script[++i];
+      if (c === '\\' && nxt != null) {
+        out += c + nxt;
+        i++;
         continue;
       }
-      if (inSingle && c === '\'') {
-        inSingle = false;
-      } else if (inDouble && c === '"') {
-        inDouble = false;
+      if ((state === 1 && c === "'") || (state === 2 && c === '"')) state = 0;
+      out += c;
+      continue;
+    }
+    if (state === 3) {
+      // 模板字符串：换行原样保留
+      if (c === '\\' && nxt != null) {
+        out += c + nxt;
+        i++;
+        continue;
+      }
+      if (c === '`') state = 0;
+      out += c;
+      continue;
+    }
+    if (state === 4) {
+      // 正则字面量：引号/换行均不参与字符串判定
+      if (c === '\\' && nxt != null) {
+        out += c + nxt;
+        i++;
+        continue;
+      }
+      if (inReClass) {
+        if (c === ']') inReClass = false;
+        out += c;
+        continue;
+      }
+      if (c === '[') {
+        inReClass = true;
+        out += c;
+        continue;
+      }
+      if (c === '/') state = 0;
+      if (c === '\n' || c === '\r') {
+        // 跨行正则本非法：退出正则态原样输出，交由编译器报错，不做静默改写
+        state = 0;
+        out += c;
+        continue;
       }
       out += c;
       continue;
     }
-    if (inTemplate) {
-      if (c === '\\' && i + 1 < script.length) {
-        out += c + script[++i];
+    if (state === 5) {
+      // 行注释：到换行结束，内容原样
+      if (c === '\n') state = 0;
+      out += c;
+      continue;
+    }
+    if (state === 6) {
+      // 块注释：到 */ 结束，内容原样
+      if (c === '*' && nxt === '/') {
+        out += '*/';
+        i++;
+        state = 0;
         continue;
-      }
-      if (c === '`') {
-        inTemplate = false;
       }
       out += c;
       continue;
     }
-    if (c === '\'') {
-      inSingle = true;
-    } else if (c === '"') {
-      inDouble = true;
-    } else if (c === '`') {
-      inTemplate = true;
+    // code 态
+    if (c === "'") {
+      state = 1;
+      out += c;
+      continue;
+    }
+    if (c === '"') {
+      state = 2;
+      out += c;
+      continue;
+    }
+    if (c === '`') {
+      state = 3;
+      out += c;
+      continue;
+    }
+    if (c === '/' && nxt === '/') {
+      state = 5;
+      out += c;
+      continue;
+    }
+    if (c === '/' && nxt === '*') {
+      state = 6;
+      out += '/*';
+      i++;
+      continue;
+    }
+    if (c === '/' && isRegexStart(script, i)) {
+      state = 4;
+      inReClass = false;
+      out += c;
+      continue;
     }
     out += c;
   }
