@@ -6,4 +6,8 @@ export { buildAgentListSfcTemplate, buildAgentListSfcFromModelColumns } from './
 export { buildListDisplaySfc } from './sfc-generator/builder/pc-list-display';
 export { buildMobileSfcTemplate } from './sfc-generator/builder/mobile-form';
 export { buildMobileListSfcTemplate } from './sfc-generator/builder/mobile-list';
+export { buildVisitorListSfc } from './sfc-generator/builder/visitor-list';
+export { buildVisitorFormSfc } from './sfc-generator/builder/visitor-form';
+export { buildVisitorServices } from './sfc-generator/builder/visitor-data-service';
+export { classifyVisitorFields } from './sfc-generator/builder/visitor-common';
 export * from './sfc-generator/config';

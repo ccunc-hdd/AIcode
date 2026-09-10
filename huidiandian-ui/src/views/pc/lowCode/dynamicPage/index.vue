@@ -45,16 +45,21 @@
             <el-table-column type="selection" width="55" align="center" />
             <el-table-column label="页面编码" align="center" prop="pageCode" />
             <el-table-column label="页面名称" align="center" prop="pageName" />
-            <el-table-column label="终端" align="center" prop="terminalType">
+            <el-table-column label="终端" width="100" align="center" prop="terminalType">
                 <template #default="scope">
                     <el-tag :type="scope.row.terminalType === 'pc' ? 'info' : 'warning'">
                         {{ scope.row.terminalType === 'pc' ? '电脑端' : '移动端' }}
                     </el-tag>
                 </template>
             </el-table-column>
-            <el-table-column label="分类" align="center" prop="categoryName" />
-            <el-table-column label="功能类型" align="center" prop="pageFunctionTypeName" />
-            <el-table-column label="页面状态" align="center" prop="status">
+            <el-table-column label="功能范围" width="100" align="center">
+                <template #default="scope">
+                    <el-tag :type="pageScopeOf(scope.row).type">{{ pageScopeOf(scope.row).name }}</el-tag>
+                </template>
+            </el-table-column>
+            <el-table-column label="分类" width="160" align="center" prop="categoryName" />
+            <el-table-column label="功能类型" width="100" align="center" prop="pageFunctionTypeName" />
+            <el-table-column label="页面状态" width="100" align="center" prop="status">
                 <template #default="scope">
                     <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'">
                         {{ scope.row.status === '0' ? '正常' : '停用' }}
@@ -69,6 +74,7 @@
             <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
                 <template #default="scope">
                     <el-button link type="primary" icon="Cpu" @click="handleGoWrite(scope.row)">代码编写</el-button>
+                    <el-button link type="primary" icon="RefreshRight" @click="handleRegenerate(scope.row)" v-hasPermi="['lowcode:model:edit']">重新生成</el-button>
                     <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">源码编辑</el-button>
                     <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
                     <el-dropdown style="margin: 0 10px; vertical-align: middle;">
@@ -170,6 +176,14 @@
                         <el-checkbox label="workbench">工作台</el-checkbox>
                     </el-checkbox-group>
                 </el-form-item>
+                <el-form-item label="功能范围">
+                    <el-checkbox-group v-model="genForm.scopes">
+                        <el-checkbox label="admin" disabled>管理端</el-checkbox>
+                        <el-checkbox label="visitor">游客端</el-checkbox>
+                        <el-checkbox label="user">用户端</el-checkbox>
+                    </el-checkbox-group>
+                    <div style="font-size: 12px; color: #909399; line-height: 1.6; width: 100%;">管理端固定生成；勾选游客端将额外生成该模块的游客端列表页与表单页；用户端暂不生成页面</div>
+                </el-form-item>
             </el-form>
             <template #footer>
                 <div class="dialog-footer">
@@ -228,7 +242,7 @@
 import { ref, reactive, toRefs, getCurrentInstance, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
-import { getModelTable, listModelColumnWithParam } from "@/api/lowCode/model";
+import { getModelTable, listModelColumnWithParam, listModelTable } from "@/api/lowCode/model";
 import request from '@/utils/request';
 import { parseTime, getAppPath } from '@/utils/huidiandian';
 import { ElMessageBox } from 'element-plus';
@@ -260,7 +274,8 @@ const genOpen = ref(false);
 const genForm = reactive({
     types: ['form', 'list'],
     terminals: ['pc', 'mobile'],
-    detailPageStyles: ['normal']
+    detailPageStyles: ['normal'],
+    scopes: ['admin']
 });
 
 const data = reactive({
@@ -329,6 +344,22 @@ function getList() {
         console.error("动态页面查询失败:", err);
         loading.value = false;
     });
+}
+
+/**
+ * 页面功能范围标签
+ * 功能范围是生成时的瞬态配置，未持久化到页面行；此处按生成器页面编码约定推断：
+ * visitor- 前缀 = 游客端生成页（visitor-list/visitor-form）；user- 前缀预留用户端；其余默认为管理端页面
+ */
+function pageScopeOf(row) {
+    const code = row.pageCode || '';
+    if (code.startsWith('visitor-')) {
+        return { name: '游客端', type: 'warning' };
+    }
+    if (code.startsWith('user-')) {
+        return { name: '用户端', type: 'info' };
+    }
+    return { name: '管理端', type: 'primary' };
 }
 
 function cancel() {
@@ -509,6 +540,11 @@ async function handlePreview(row) {
         if (row.terminalType === 'mobile') {
             routePath = `/mobile${routePath}`;
         }
+        // 游客端页面（visitor- 前缀编码）：访问路径需带 /portal 上下文，
+        // 路由守卫才会以游客门户壳（portal.vue）渲染配置化头部/底部，且未登录也可直接访问
+        if (row.terminalType !== 'mobile' && String(row.pageCode || '').startsWith('visitor-')) {
+            routePath = `/portal${routePath}`;
+        }
         const appId = sessionStorage.getItem('App-Id');
         if (appId) {
             routePath = `/app/${appId}${routePath}`;
@@ -600,11 +636,16 @@ function handleShowGenDialog() {
         return;
     }
     genForm.detailPageStyles = ['normal'];
+    genForm.scopes = ['admin'];
     genOpen.value = true;
 }
 
 /** 重新生成默认页面（列表页与表单页） */
 function handleRegenerateFormPage() {
+    // 管理端固定勾选，不可取消（防止异常状态下被移除）
+    if (!genForm.scopes.includes('admin')) {
+        genForm.scopes.unshift('admin');
+    }
     if (genForm.types.length === 0) {
         proxy.$modal.msgError("请至少选择一种生成类型");
         return;
@@ -728,6 +769,12 @@ function handleRegenerateFormPage() {
             }
         }
 
+        // 2.5 游客端：生成游客端列表页与表单页（含数据服务 SQL 落库）；用户端暂不生成页面
+        if (genForm.scopes.includes('visitor')) {
+            const visitorTasks = await handleGenerateVisitorPages(table, columns);
+            visitorTasks.forEach(t => tasks.push(t));
+        }
+
         return Promise.all(tasks);
     }).then(() => {
         proxy.$modal.alertSuccess("页面已重新生成，请及时编译发布以使更改生效");
@@ -735,6 +782,179 @@ function handleRegenerateFormPage() {
     }).catch((err) => {
         console.error("生成页面失败:", err);
     });
+}
+
+/** 构建游客端页面生成上下文：分类结果 + 选项卡子模块元数据（递归加载）+ 服务编码 + appId */
+async function buildVisitorPageCtx(table, columns) {
+    const gen = await import('@/utils/sfcGenerator');
+    const f = gen.classifyVisitorFields(columns);
+
+    // 选项卡子模块元数据（tab_display='1' 且关联子表）：递归查子模型字段并分类
+    const tabs = [];
+    for (const field of f.tabFields || []) {
+        try {
+            const subRes = await listModelTable({ tableName: field.relate, pageNum: 1, pageSize: 1 });
+            const subRows = subRes.rows || subRes.data?.records || subRes.data || [];
+            const subModel = Array.isArray(subRows) && subRows.length ? subRows[0] : null;
+            if (!subModel) continue;
+            const scRes = await listModelColumnWithParam({ tableId: subModel.id });
+            const subCols = scRes.data?.records || scRes.data || scRes.rows || [];
+            if (!Array.isArray(subCols) || !subCols.length) continue;
+            const sf = gen.classifyVisitorFields(subCols);
+            tabs.push({
+                columnName: field.columnName,
+                title: field.columnComment || subModel.moduleName || field.columnName,
+                service: 'visitor_' + field.relate + '_' + field.columnName + '_list',
+                subTitleField: (sf.titleCol && sf.titleCol.columnName) || 'id',
+                subSummaryField: (sf.summaryCol && sf.summaryCol.columnName) || '',
+                subIsHtml: !!sf.summaryIsHtml,
+                subThumbField: (sf.thumbCol && sf.thumbCol.columnName) || '',
+                subDateField: 'create_time'
+            });
+        } catch (e) {
+            console.warn('选项卡子模块元数据加载失败：', field.columnName, e);
+        }
+    }
+
+    // 页面生成上下文（页面仅内容区，头部/底部由门户壳渲染）
+    const appId = sessionStorage.getItem('App-Id') || '';
+    return {
+        classify: f,
+        ctx: {
+            appId: appId,
+            listService: 'visitor_' + table.tableName + '_list',
+            detailService: 'visitor_' + table.tableName + '_detail',
+            treeService: f.treeCol ? 'visitor_' + table.tableName + '_tree' : '',
+            tabs: tabs
+        }
+    };
+}
+
+/** 游客端页面生成：列表页 + 表单页（含选项卡子模块），数据服务 SQL 幂等落库 */
+async function handleGenerateVisitorPages(table, columns) {
+    const gen = await import('@/utils/sfcGenerator');
+    const dsApi = await import('@/api/lowCode/dataService');
+    const { classify: f, ctx: visitorCtx } = await buildVisitorPageCtx(table, columns);
+
+    // 1. 数据服务 SQL 落库（幂等：查询模型下已有服务编码，跳过已存在）
+    const services = gen.buildVisitorServices(table, f, { withTree: !!f.treeCol, withDetail: true });
+    const existCodes = new Set();
+    try {
+        const dsRes = await dsApi.listDataService({ modelId: table.id, pageNum: 1, pageSize: 500 });
+        const dsRows = dsRes.rows || [];
+        (Array.isArray(dsRows) ? dsRows : []).forEach(s => { if (s && s.code) existCodes.add(s.code); });
+    } catch (e) {
+        console.warn('查询已有数据服务失败：', e);
+    }
+    const freshServices = services.filter(s => !existCodes.has(s.code));
+    if (freshServices.length) {
+        await dsApi.batchAddDataService(freshServices.map(s => ({
+            name: s.name, code: s.code, type: '2', status: '0',
+            isCache: '0', cacheTime: 60, isLimit: '0', limitCount: 100, limitTime: 60,
+            modelId: table.id,
+            customSql: s.customSql,
+            reqParamsJson: s.reqParamsJson,
+            remark: '动态页生成：' + (table.moduleName || table.tableName) + '游客端页面自动生成'
+        })));
+    }
+
+    // 2. 生成列表页/表单页源码
+    const vueListSource = gen.buildVisitorListSfc(table, columns, visitorCtx);
+    const vueFormSource = gen.buildVisitorFormSfc(table, columns, visitorCtx);
+
+    // 3. 保存两页（pageCode 固定 visitor-list / visitor-form，门户分类 pageType=dynamic）
+    const visitorTasks = [];
+    const pageRes = await listPageSource({ modelId: table.id, terminalType: 'pc' });
+    const pageSources = pageRes.rows || pageRes.data?.records || pageRes.data || [];
+    const existingVisitorList = pageSources.find(p => p.pageCode === 'visitor-list');
+    const existingVisitorForm = pageSources.find(p => p.pageCode === 'visitor-form');
+    const visitorPageBase = {
+        modelId: table.id,
+        pageCategory: table.categoryId,
+        pageFunctionType: 2244,
+        pageType: 'dynamic',
+        terminalType: 'pc',
+        status: '0'
+    };
+    if (existingVisitorList) {
+        existingVisitorList.vueSource = vueListSource;
+        existingVisitorList.pageName = table.moduleName + "游客端列表页";
+        visitorTasks.push(savePageSource(existingVisitorList));
+    } else {
+        visitorTasks.push(savePageSource(Object.assign({}, visitorPageBase, {
+            pageCode: 'visitor-list',
+            pageName: table.moduleName + "游客端列表页",
+            vueSource: vueListSource
+        })));
+    }
+    if (existingVisitorForm) {
+        existingVisitorForm.vueSource = vueFormSource;
+        existingVisitorForm.pageName = table.moduleName + "游客端表单页";
+        visitorTasks.push(savePageSource(existingVisitorForm));
+    } else {
+        visitorTasks.push(savePageSource(Object.assign({}, visitorPageBase, {
+            pageCode: 'visitor-form',
+            pageName: table.moduleName + "游客端表单页",
+            vueSource: vueFormSource
+        })));
+    }
+    return visitorTasks;
+}
+
+/** 单行重新生成：按当前模型/字段配置重建当前页面源码（仅覆盖该行 vueSource） */
+async function handleRegenerate(row) {
+    const code = row.pageCode || '';
+    const isVisitorList = code === 'visitor-list';
+    const isVisitorForm = code === 'visitor-form';
+    const isWorkbench = code === 'workbench' || (row.pageType === 'form' && Number(row.pageFunctionType) === 2246);
+    const isDefaultPage = isVisitorList || isVisitorForm || isWorkbench
+        || ((code === 'form' || code === 'list') && (row.pageType === 'form' || row.pageType === 'list'));
+    if (!isDefaultPage) {
+        proxy.$modal.msgWarning('仅默认生成页面（form/list/workbench/visitor-list/visitor-form）支持重新生成');
+        return;
+    }
+    if (!row.modelId) {
+        proxy.$modal.msgError('缺少模型参数，无法获取生成元数据');
+        return;
+    }
+    const pageLabel = (row.pageName || row.pageCode) + (row.terminalType === 'mobile' ? '（移动端）' : '');
+    try {
+        await proxy.$modal.confirm('确认根据当前模型配置重新生成页面“' + pageLabel + '”吗？将覆盖该页面现有源码。');
+    } catch (e) {
+        return; // 用户取消
+    }
+    proxy.$modal.loading('正在重新生成页面...');
+    try {
+        const gen = await import('@/utils/sfcGenerator');
+        const [tableRes, colRes] = await Promise.all([
+            getModelTable(row.modelId),
+            listModelColumnWithParam({ tableId: row.modelId })
+        ]);
+        const table = tableRes.data;
+        const columns = colRes.data?.records || colRes.data || colRes.rows;
+        let vueSource;
+        if (isVisitorList || isVisitorForm) {
+            // 游客端页面依赖完整 ctx（tabs 子模块元数据/服务编码），与批量生成共用构建逻辑
+            const { ctx } = await buildVisitorPageCtx(table, columns);
+            vueSource = isVisitorList
+                ? gen.buildVisitorListSfc(table, columns, ctx)
+                : gen.buildVisitorFormSfc(table, columns, ctx);
+        } else if (isWorkbench) {
+            vueSource = gen.buildWorkbenchDetailSfcTemplate(table, columns);
+        } else if (row.terminalType === 'mobile') {
+            vueSource = row.pageType === 'form' ? gen.buildMobileSfcTemplate(table, columns) : gen.buildMobileListSfcTemplate(table, columns);
+        } else {
+            vueSource = row.pageType === 'form' ? gen.buildSfcTemplate(table, columns) : gen.buildListSfcTemplate(table, columns);
+        }
+        await savePageSource({ ...row, vueSource: vueSource });
+        proxy.$modal.closeLoading();
+        proxy.$modal.msgSuccess('重新生成成功，请及时编译发布以使更改生效');
+        getList();
+    } catch (err) {
+        proxy.$modal.closeLoading();
+        console.error('重新生成页面失败:', err);
+        proxy.$modal.msgError('重新生成失败，请查看控制台日志');
+    }
 }
 
 /** 跳转至代码编写页面 */
