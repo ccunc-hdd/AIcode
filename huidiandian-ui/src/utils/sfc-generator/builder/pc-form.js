@@ -1134,6 +1134,126 @@ ${viewLayoutStyle}
   width: 100%;
   box-sizing: border-box;
 }
+/* ===== 正文富文本增强（Quill 编辑器产物）：补齐编辑器内容类样式，使字号/对齐/缩进/字体/颜色/列表/代码块等格式在只读模式下正常呈现 ===== */
+.editor-content-view :deep(a) {
+  color: #2d5fa8;
+  text-decoration: underline;
+}
+.editor-content-view :deep(blockquote) {
+  border-left: 4px solid #ccc;
+  margin: 5px 0;
+  padding-left: 16px;
+}
+.editor-content-view :deep(pre) {
+  margin: 5px 0;
+  padding: 5px 10px;
+  background-color: #23241f;
+  color: #f8f8f2;
+  border-radius: 3px;
+  font-family: Monaco, Courier New, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+.editor-content-view :deep(.ql-size-small) { font-size: 0.75em; }
+.editor-content-view :deep(.ql-size-large) { font-size: 1.5em; }
+.editor-content-view :deep(.ql-size-huge) { font-size: 2.5em; }
+.editor-content-view :deep(.ql-font-serif) { font-family: Georgia, Times New Roman, serif; }
+.editor-content-view :deep(.ql-font-monospace) { font-family: Monaco, Courier New, monospace; }
+.editor-content-view :deep(.ql-font-songti) { font-family: "SimSun", "宋体", "Songti SC", serif; }
+.editor-content-view :deep(.ql-font-fangsong) { font-family: "FangSong", "仿宋", "STFangsong", serif; }
+.editor-content-view :deep(.ql-font-kaiti) { font-family: "KaiTi", "楷体", "STKaiti", serif; }
+.editor-content-view :deep(.ql-font-heiti) { font-family: "SimHei", "黑体", "Heiti SC", sans-serif; }
+.editor-content-view :deep(.ql-font-yahei) { font-family: "Microsoft YaHei", "微软雅黑", "PingFang SC", sans-serif; }
+.editor-content-view :deep(.ql-align-center) { text-align: center; }
+.editor-content-view :deep(.ql-align-right) { text-align: right; }
+.editor-content-view :deep(.ql-align-justify) { text-align: justify; }
+/* 列表（Quill 2：ol + li[data-list]，符号由 li 内 span.ql-ui 伪元素承载） */
+.editor-content-view :deep(ol),
+.editor-content-view :deep(ul) {
+  padding-left: 1.5em;
+}
+.editor-content-view :deep(li[data-list]) {
+  list-style-type: none;
+  padding-left: 1.5em;
+  position: relative;
+  counter-reset: list-1 list-2 list-3 list-4 list-5 list-6 list-7 list-8 list-9;
+}
+.editor-content-view :deep(li[data-list] > .ql-ui)::before {
+  display: inline-block;
+  margin-left: -1.5em;
+  margin-right: 0.3em;
+  text-align: right;
+  white-space: nowrap;
+  width: 1.2em;
+}
+.editor-content-view :deep(li[data-list="bullet"] > .ql-ui)::before { content: '\\2022'; }
+.editor-content-view :deep(li[data-list="checked"] > .ql-ui)::before { content: '\\2611'; }
+.editor-content-view :deep(li[data-list="unchecked"] > .ql-ui)::before { content: '\\2610'; }
+.editor-content-view :deep(li[data-list="ordered"]) { counter-increment: list-0; }
+.editor-content-view :deep(li[data-list="ordered"] > .ql-ui)::before { content: counter(list-0, decimal) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-1) { counter-increment: list-1; counter-reset: list-2 list-3 list-4 list-5 list-6 list-7 list-8 list-9; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-1 > .ql-ui)::before { content: counter(list-1, lower-alpha) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-2) { counter-increment: list-2; counter-reset: list-3 list-4 list-5 list-6 list-7 list-8 list-9; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-2 > .ql-ui)::before { content: counter(list-2, lower-roman) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-3) { counter-increment: list-3; counter-reset: list-4 list-5 list-6 list-7 list-8 list-9; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-3 > .ql-ui)::before { content: counter(list-3, decimal) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-4) { counter-increment: list-4; counter-reset: list-5 list-6 list-7 list-8 list-9; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-4 > .ql-ui)::before { content: counter(list-4, lower-alpha) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-5) { counter-increment: list-5; counter-reset: list-6 list-7 list-8 list-9; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-5 > .ql-ui)::before { content: counter(list-5, lower-roman) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-6) { counter-increment: list-6; counter-reset: list-7 list-8 list-9; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-6 > .ql-ui)::before { content: counter(list-6, decimal) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-7) { counter-increment: list-7; counter-reset: list-8 list-9; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-7 > .ql-ui)::before { content: counter(list-7, lower-alpha) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-8) { counter-increment: list-8; counter-reset: list-9; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-8 > .ql-ui)::before { content: counter(list-8, lower-roman) '. '; }
+/* 缩进（li 的 padding 规则须保持在 li[data-list] 基础规则之后，避免被基础 padding 覆盖） */
+.editor-content-view :deep(.ql-indent-1) { padding-left: 3em; }
+.editor-content-view :deep(.ql-indent-2) { padding-left: 6em; }
+.editor-content-view :deep(.ql-indent-3) { padding-left: 9em; }
+.editor-content-view :deep(.ql-indent-4) { padding-left: 12em; }
+.editor-content-view :deep(.ql-indent-5) { padding-left: 15em; }
+.editor-content-view :deep(.ql-indent-6) { padding-left: 18em; }
+.editor-content-view :deep(.ql-indent-7) { padding-left: 21em; }
+.editor-content-view :deep(.ql-indent-8) { padding-left: 24em; }
+.editor-content-view :deep(li.ql-indent-1) { padding-left: 4.5em; }
+.editor-content-view :deep(li.ql-indent-2) { padding-left: 7.5em; }
+.editor-content-view :deep(li.ql-indent-3) { padding-left: 10.5em; }
+.editor-content-view :deep(li.ql-indent-4) { padding-left: 13.5em; }
+.editor-content-view :deep(li.ql-indent-5) { padding-left: 16.5em; }
+.editor-content-view :deep(li.ql-indent-6) { padding-left: 19.5em; }
+.editor-content-view :deep(li.ql-indent-7) { padding-left: 22.5em; }
+.editor-content-view :deep(li.ql-indent-8) { padding-left: 25.5em; }
+.editor-content-view :deep(.ql-color-white) { color: #fff; }
+.editor-content-view :deep(.ql-color-red) { color: #e60000; }
+.editor-content-view :deep(.ql-color-orange) { color: #f90; }
+.editor-content-view :deep(.ql-color-yellow) { color: #ff0; }
+.editor-content-view :deep(.ql-color-green) { color: #008a00; }
+.editor-content-view :deep(.ql-color-blue) { color: #06c; }
+.editor-content-view :deep(.ql-color-purple) { color: #93f; }
+.editor-content-view :deep(.ql-bg-black) { background-color: #000; }
+.editor-content-view :deep(.ql-bg-red) { background-color: #e60000; }
+.editor-content-view :deep(.ql-bg-orange) { background-color: #f90; }
+.editor-content-view :deep(.ql-bg-yellow) { background-color: #ff0; }
+.editor-content-view :deep(.ql-bg-green) { background-color: #008a00; }
+.editor-content-view :deep(.ql-bg-blue) { background-color: #06c; }
+.editor-content-view :deep(.ql-bg-purple) { background-color: #93f; }
+.editor-content-view :deep(.ql-video) { display: block; max-width: 100%; }
+.editor-content-view :deep(.ql-video.ql-align-center) { margin: 0 auto; }
+.editor-content-view :deep(.ql-video.ql-align-right) { margin: 0 0 0 auto; }
+/* 代码块（Quill 2：div.ql-code-block-container 深色底） */
+.editor-content-view :deep(.ql-code-block-container) {
+  margin: 5px 0;
+  padding: 5px 10px;
+  background-color: #23241f;
+  color: #f8f8f2;
+  border-radius: 3px;
+  font-family: Monaco, Courier New, monospace;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
 .form-footer-actions {
   margin-top: 20px;
   display: flex;

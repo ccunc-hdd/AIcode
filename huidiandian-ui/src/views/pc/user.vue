@@ -9,6 +9,10 @@
                 <div class="sidebar-logout-btn" @click="logout" title="退出系统">
                     <el-icon><SwitchButton /></el-icon>
                 </div>
+                <div class="sidebar-home-btn" @click="handleWorkspaceCommand('admin')" title="返回管理端首页">
+                    <el-icon><House /></el-icon>
+                    <span>返回首页</span>
+                </div>
                 <div class="sidebar-user-anchor">
                     <div class="anchor-avatar-wrap">
                         <el-avatar :size="64" :src="userStore.avatar" class="anchor-avatar" />
@@ -90,7 +94,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { constantRoutes } from '@/router'
 import { ElMessageBox } from 'element-plus'
 import UserMenuItem from './UserMenuItem'
-import { SwitchButton, ArrowRight, Bell, Monitor, Folder, User } from '@element-plus/icons-vue'
+import { SwitchButton, ArrowRight, Bell, Monitor, Folder, User, House } from '@element-plus/icons-vue'
 import useTagsViewStore from '@/store/modules/tagsView'
 import { getAppPath } from '@/utils/huidiandian'
 import { isExternal } from '@/utils/validate'
@@ -118,46 +122,13 @@ onMounted(() => {
     if (permissionStore.sidebarRouters.length <= constantRoutes.length) {
         permissionStore.generateRoutes('user')
     }
-    redirectToFirstUserMenu()
 })
 
 watch(() => route.path, (newPath) => {
     activeMenu.value = newPath
     // 直接从路由元信息获取标题，比递归查找更可靠
     activeTitle.value = route.meta?.title || '首页'
-    redirectToFirstUserMenu()
 }, { immediate: true })
-
-function redirectToFirstUserMenu() {
-    if (route.path === getAppPath('/user-mode')) {
-        nextTick(() => {
-            const firstPath = getFirstMenuPath(userSidebarRouters.value, getAppPath('/user-mode'))
-            if (firstPath && firstPath !== route.path) {
-                router.replace(firstPath)
-            }
-        })
-    }
-}
-
-function getFirstMenuPath(routes, basePath = '') {
-    for (const r of routes) {
-        if (r.hidden) continue
-        if (isExternal(r.path)) continue
-        
-        if (r.children && r.children.length > 0) {
-            const nextBasePath = (basePath + '/' + r.path).replace(/\/+/g, '/')
-            const subPath = getFirstMenuPath(r.children, nextBasePath)
-            if (subPath) return subPath
-        } else {
-            let targetPath = r.path
-            if (targetPath.startsWith('/')) {
-                return targetPath
-            }
-            return (basePath + '/' + targetPath).replace(/\/+/g, '/')
-        }
-    }
-    return null
-}
 
 // 菜单选中事件：index 就是 UserMenuItem 生成的完整路径（如 /user-mode/flow/definition）
 // 只调用 el-menu-item 的告导航，不会触发 el-sub-menu 的头部点击
@@ -294,6 +265,32 @@ function logout() {
     &:hover {
         background: rgba(239, 68, 68, 0.1);
         color: #EF4444;
+    }
+}
+
+.sidebar-home-btn {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #94A3B8;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s;
+
+    .el-icon {
+        font-size: 15px;
+    }
+
+    &:hover {
+        background: rgba(59, 130, 246, 0.08);
+        color: #3B82F6;
     }
 }
 

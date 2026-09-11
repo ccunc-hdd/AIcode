@@ -28,11 +28,16 @@
 
 <script setup>
 import axios from 'axios'
-import { QuillEditor } from "@vueup/vue-quill"
+import { QuillEditor, Quill } from "@vueup/vue-quill"
 import "@vueup/vue-quill/dist/vue-quill.snow.css"
 import { getToken } from "@/utils/auth"
 import { computed, watch, ref, onMounted, toRaw } from 'vue'
 import { useFormItem } from 'element-plus'
+
+// 注册字体白名单（Quill 默认仅 serif、monospace），供工具栏字体下拉使用
+const Font = Quill.import("formats/font")
+Font.whitelist = ["songti", "fangsong", "kaiti", "heiti", "yahei", "serif", "monospace"]
+Quill.register(Font, true)
 
 const { proxy } = getCurrentInstance()
 
@@ -93,6 +98,7 @@ const options = ref({
       ["blockquote", "code-block"],                   // 引用  代码块
       [{ list: "ordered" }, { list: "bullet" }],      // 有序、无序列表
       [{ indent: "-1" }, { indent: "+1" }],           // 缩进
+      [{ font: ["songti", "fangsong", "kaiti", "heiti", "yahei", "serif", "monospace"] }],  // 字体
       [{ size: ["small", false, "large", "huge"] }],  // 字体大小
       [{ header: [1, 2, 3, 4, 5, 6, false] }],        // 标题
       [{ color: [] }, { background: [] }],            // 字体颜色、字体背景颜色
@@ -288,4 +294,35 @@ function insertImage(file) {
 .ql-snow .ql-picker.ql-font .ql-picker-item[data-value="monospace"]::before {
   content: "等宽字体";
 }
+.ql-snow .ql-picker.ql-font .ql-picker-label[data-value="songti"]::before,
+.ql-snow .ql-picker.ql-font .ql-picker-item[data-value="songti"]::before {
+  content: "宋体";
+  font-family: "SimSun", "宋体", "Songti SC", serif;
+}
+.ql-snow .ql-picker.ql-font .ql-picker-label[data-value="fangsong"]::before,
+.ql-snow .ql-picker.ql-font .ql-picker-item[data-value="fangsong"]::before {
+  content: "仿宋";
+  font-family: "FangSong", "仿宋", "STFangsong", serif;
+}
+.ql-snow .ql-picker.ql-font .ql-picker-label[data-value="kaiti"]::before,
+.ql-snow .ql-picker.ql-font .ql-picker-item[data-value="kaiti"]::before {
+  content: "楷体";
+  font-family: "KaiTi", "楷体", "STKaiti", serif;
+}
+.ql-snow .ql-picker.ql-font .ql-picker-label[data-value="heiti"]::before,
+.ql-snow .ql-picker.ql-font .ql-picker-item[data-value="heiti"]::before {
+  content: "黑体";
+  font-family: "SimHei", "黑体", "Heiti SC", sans-serif;
+}
+.ql-snow .ql-picker.ql-font .ql-picker-label[data-value="yahei"]::before,
+.ql-snow .ql-picker.ql-font .ql-picker-item[data-value="yahei"]::before {
+  content: "微软雅黑";
+  font-family: "Microsoft YaHei", "微软雅黑", "PingFang SC", sans-serif;
+}
+/* 编辑器内字体渲染（Quill 以 ql-font-xxx class 记录字体，需配套 CSS） */
+.ql-editor .ql-font-songti { font-family: "SimSun", "宋体", "Songti SC", serif; }
+.ql-editor .ql-font-fangsong { font-family: "FangSong", "仿宋", "STFangsong", serif; }
+.ql-editor .ql-font-kaiti { font-family: "KaiTi", "楷体", "STKaiti", serif; }
+.ql-editor .ql-font-heiti { font-family: "SimHei", "黑体", "Heiti SC", sans-serif; }
+.ql-editor .ql-font-yahei { font-family: "Microsoft YaHei", "微软雅黑", "PingFang SC", sans-serif; }
 </style>

@@ -955,6 +955,125 @@ const VFM_STYLE = `<style>
 .vfm-rich iframe {
   max-width: 100%;
 }
+/* ===== 正文富文本增强（Quill 编辑器产物）：补齐编辑器内容类样式，使字号/对齐/缩进/字体/颜色/列表/代码块等格式在游客端正常呈现 ===== */
+.vfm-rich a {
+  color: #2d5fa8;
+  text-decoration: underline;
+}
+.vfm-rich blockquote {
+  border-left: 4px solid #ccc;
+  margin: 5px 0;
+  padding-left: 16px;
+}
+.vfm-rich pre {
+  margin: 5px 0;
+  padding: 5px 10px;
+  background-color: #23241f;
+  color: #f8f8f2;
+  border-radius: 3px;
+  font-family: Monaco, Courier New, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+.vfm-rich .ql-size-small { font-size: 0.75em; }
+.vfm-rich .ql-size-large { font-size: 1.5em; }
+.vfm-rich .ql-size-huge { font-size: 2.5em; }
+.vfm-rich .ql-font-serif { font-family: Georgia, Times New Roman, serif; }
+.vfm-rich .ql-font-monospace { font-family: Monaco, Courier New, monospace; }
+.vfm-rich .ql-font-songti { font-family: "SimSun", "宋体", "Songti SC", serif; }
+.vfm-rich .ql-font-fangsong { font-family: "FangSong", "仿宋", "STFangsong", serif; }
+.vfm-rich .ql-font-kaiti { font-family: "KaiTi", "楷体", "STKaiti", serif; }
+.vfm-rich .ql-font-heiti { font-family: "SimHei", "黑体", "Heiti SC", sans-serif; }
+.vfm-rich .ql-font-yahei { font-family: "Microsoft YaHei", "微软雅黑", "PingFang SC", sans-serif; }
+.vfm-rich .ql-align-center { text-align: center; }
+.vfm-rich .ql-align-right { text-align: right; }
+.vfm-rich .ql-align-justify { text-align: justify; }
+/* 列表（Quill 2：ol + li[data-list]，符号由 li 内 span.ql-ui 伪元素承载） */
+.vfm-rich ol,
+.vfm-rich ul {
+  padding-left: 1.5em;
+}
+.vfm-rich li[data-list] {
+  list-style-type: none;
+  padding-left: 1.5em;
+  position: relative;
+  counter-reset: list-1 list-2 list-3 list-4 list-5 list-6 list-7 list-8 list-9;
+}
+.vfm-rich li[data-list] > .ql-ui::before {
+  display: inline-block;
+  margin-left: -1.5em;
+  margin-right: 0.3em;
+  text-align: right;
+  white-space: nowrap;
+  width: 1.2em;
+}
+.vfm-rich li[data-list="bullet"] > .ql-ui::before { content: '\\2022'; }
+.vfm-rich li[data-list="checked"] > .ql-ui::before { content: '\\2611'; }
+.vfm-rich li[data-list="unchecked"] > .ql-ui::before { content: '\\2610'; }
+.vfm-rich li[data-list="ordered"] { counter-increment: list-0; }
+.vfm-rich li[data-list="ordered"] > .ql-ui::before { content: counter(list-0, decimal) '. '; }
+.vfm-rich li[data-list="ordered"].ql-indent-1 { counter-increment: list-1; counter-reset: list-2 list-3 list-4 list-5 list-6 list-7 list-8 list-9; }
+.vfm-rich li[data-list="ordered"].ql-indent-1 > .ql-ui::before { content: counter(list-1, lower-alpha) '. '; }
+.vfm-rich li[data-list="ordered"].ql-indent-2 { counter-increment: list-2; counter-reset: list-3 list-4 list-5 list-6 list-7 list-8 list-9; }
+.vfm-rich li[data-list="ordered"].ql-indent-2 > .ql-ui::before { content: counter(list-2, lower-roman) '. '; }
+.vfm-rich li[data-list="ordered"].ql-indent-3 { counter-increment: list-3; counter-reset: list-4 list-5 list-6 list-7 list-8 list-9; }
+.vfm-rich li[data-list="ordered"].ql-indent-3 > .ql-ui::before { content: counter(list-3, decimal) '. '; }
+.vfm-rich li[data-list="ordered"].ql-indent-4 { counter-increment: list-4; counter-reset: list-5 list-6 list-7 list-8 list-9; }
+.vfm-rich li[data-list="ordered"].ql-indent-4 > .ql-ui::before { content: counter(list-4, lower-alpha) '. '; }
+.vfm-rich li[data-list="ordered"].ql-indent-5 { counter-increment: list-5; counter-reset: list-6 list-7 list-8 list-9; }
+.vfm-rich li[data-list="ordered"].ql-indent-5 > .ql-ui::before { content: counter(list-5, lower-roman) '. '; }
+.vfm-rich li[data-list="ordered"].ql-indent-6 { counter-increment: list-6; counter-reset: list-7 list-8 list-9; }
+.vfm-rich li[data-list="ordered"].ql-indent-6 > .ql-ui::before { content: counter(list-6, decimal) '. '; }
+.vfm-rich li[data-list="ordered"].ql-indent-7 { counter-increment: list-7; counter-reset: list-8 list-9; }
+.vfm-rich li[data-list="ordered"].ql-indent-7 > .ql-ui::before { content: counter(list-7, lower-alpha) '. '; }
+.vfm-rich li[data-list="ordered"].ql-indent-8 { counter-increment: list-8; counter-reset: list-9; }
+.vfm-rich li[data-list="ordered"].ql-indent-8 > .ql-ui::before { content: counter(list-8, lower-roman) '. '; }
+/* 缩进（li 的 padding 规则须保持在 li[data-list] 基础规则之后，避免被基础 padding 覆盖） */
+.vfm-rich .ql-indent-1 { padding-left: 3em; }
+.vfm-rich .ql-indent-2 { padding-left: 6em; }
+.vfm-rich .ql-indent-3 { padding-left: 9em; }
+.vfm-rich .ql-indent-4 { padding-left: 12em; }
+.vfm-rich .ql-indent-5 { padding-left: 15em; }
+.vfm-rich .ql-indent-6 { padding-left: 18em; }
+.vfm-rich .ql-indent-7 { padding-left: 21em; }
+.vfm-rich .ql-indent-8 { padding-left: 24em; }
+.vfm-rich li.ql-indent-1 { padding-left: 4.5em; }
+.vfm-rich li.ql-indent-2 { padding-left: 7.5em; }
+.vfm-rich li.ql-indent-3 { padding-left: 10.5em; }
+.vfm-rich li.ql-indent-4 { padding-left: 13.5em; }
+.vfm-rich li.ql-indent-5 { padding-left: 16.5em; }
+.vfm-rich li.ql-indent-6 { padding-left: 19.5em; }
+.vfm-rich li.ql-indent-7 { padding-left: 22.5em; }
+.vfm-rich li.ql-indent-8 { padding-left: 25.5em; }
+.vfm-rich .ql-color-white { color: #fff; }
+.vfm-rich .ql-color-red { color: #e60000; }
+.vfm-rich .ql-color-orange { color: #f90; }
+.vfm-rich .ql-color-yellow { color: #ff0; }
+.vfm-rich .ql-color-green { color: #008a00; }
+.vfm-rich .ql-color-blue { color: #06c; }
+.vfm-rich .ql-color-purple { color: #93f; }
+.vfm-rich .ql-bg-black { background-color: #000; }
+.vfm-rich .ql-bg-red { background-color: #e60000; }
+.vfm-rich .ql-bg-orange { background-color: #f90; }
+.vfm-rich .ql-bg-yellow { background-color: #ff0; }
+.vfm-rich .ql-bg-green { background-color: #008a00; }
+.vfm-rich .ql-bg-blue { background-color: #06c; }
+.vfm-rich .ql-bg-purple { background-color: #93f; }
+.vfm-rich .ql-video { display: block; max-width: 100%; }
+.vfm-rich .ql-video.ql-align-center { margin: 0 auto; }
+.vfm-rich .ql-video.ql-align-right { margin: 0 0 0 auto; }
+/* 代码块（Quill 2：div.ql-code-block-container 深色底） */
+.vfm-rich .ql-code-block-container {
+  margin: 5px 0;
+  padding: 5px 10px;
+  background-color: #23241f;
+  color: #f8f8f2;
+  border-radius: 3px;
+  font-family: Monaco, Courier New, monospace;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
 /* 附件（卡片样式参考新闻资讯详情页；区块上方虚线分隔） */
 .vfm-attach-sec {
   margin-top: 30px;
