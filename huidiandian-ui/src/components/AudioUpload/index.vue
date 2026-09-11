@@ -203,7 +203,8 @@ watch(() => props.modelValue, val => {
     if (typeof item !== "string") {
       const newItem = { ...item }
       if (newItem.id || newItem.value) newItem.fileId = newItem.id || newItem.value
-      if (newItem.url) newItem.url = getPreviewUrl(newItem.url)
+      // 数据接口回传的 preview/viewer 是前端路由页地址，audio src 必须转媒体流接口
+      if (newItem.url) newItem.url = getPreviewUrl(toStreamUrl(newItem.url))
       return newItem
     }
 
@@ -214,11 +215,11 @@ watch(() => props.modelValue, val => {
     let newItem = {}
     const nameParam = item.match(/[?&]name=([^&]+)/)
     if (nameParam) {
-      newItem = { name: decodeURIComponent(nameParam[1]), url: getPreviewUrl(item), fileId: item.match(/[?&]id=(\d+)/)?.[1] }
+      newItem = { name: decodeURIComponent(nameParam[1]), url: getPreviewUrl(toStreamUrl(item)), fileId: item.match(/[?&]id=(\d+)/)?.[1] }
     } else if (/^\d+$/.test(item)) {
       newItem = { name: "音频_" + item, url: getPreviewUrl(backfillUrl(item)), fileId: item }
     } else {
-      newItem = { name: getFileName(item), url: getPreviewUrl(item) }
+      newItem = { name: getFileName(item), url: getPreviewUrl(toStreamUrl(item)) }
     }
 
     // 初始化状态条目（避免二次 watch 触发时丢失）
