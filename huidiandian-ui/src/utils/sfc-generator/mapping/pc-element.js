@@ -32,7 +32,7 @@ export const EL_COMPONENTS_STRATEGY = {
                 <el-checkbox v-for="item in ${col.columnName}Options" :key="item.id" :label="item.id">{{ item.label }}</el-checkbox>
               </el-checkbox-group>`,
   "switch": (col, prop, value) => `
-              <el-switch ${prop} :disabled="isReadOnly" />`,
+              <el-switch ${prop} active-value="1" inactive-value="0" :disabled="isReadOnly" />`,
   "date-picker": (col, prop, value) => `
               <span v-if="isReadOnly">{{ ${value} }}</span>
               <el-date-picker v-else ${prop} type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />`,

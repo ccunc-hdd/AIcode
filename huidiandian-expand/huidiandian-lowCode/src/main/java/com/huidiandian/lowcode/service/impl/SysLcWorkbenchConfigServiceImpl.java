@@ -3,7 +3,6 @@ package com.huidiandian.lowcode.service.impl;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
-import com.huidiandian.lowcode.domain.SysLcWorkbenchBizRule;
 import com.huidiandian.lowcode.domain.SysLcWorkbenchCategory;
 import com.huidiandian.lowcode.domain.SysLcWorkbenchConfig;
 import com.huidiandian.lowcode.dto.WorkbenchConfigDTO;
@@ -50,7 +49,7 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
         }
         WorkbenchConfigDTO dto = new WorkbenchConfigDTO();
         BeanUtils.copyProperties(config, dto);
-        dto.setBizRules(bizRuleMapper.selectByWorkbenchId(id));
+        // 数据服务改由生成页 pageId 关联，配置侧不再维护业务规则
         dto.setCategories(categoryMapper.selectByWorkbenchId(id));
         return dto;
     }
@@ -78,29 +77,10 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
             dto.setUpdateTime(DateUtils.getNowDate());
             dto.setUpdateBy(SecurityUtils.getUsername());
             configMapper.update(dto);
-            bizRuleMapper.deleteByWorkbenchId(dto.getId());
             categoryMapper.deleteByWorkbenchId(dto.getId());
         }
-        saveBizRules(dto);
         saveCategories(dto);
         return 1;
-    }
-
-    private void saveBizRules(WorkbenchConfigDTO dto) {
-        if (dto.getBizRules() == null) {
-            return;
-        }
-        int order = 0;
-        for (SysLcWorkbenchBizRule rule : dto.getBizRules()) {
-            rule.setId(IdUtils.getSnowflakeId());
-            rule.setWorkbenchId(dto.getId());
-            if (rule.getOrderNum() == null) {
-                rule.setOrderNum(order++);
-            }
-            rule.setCreateBy(SecurityUtils.getUsername());
-            rule.setCreateTime(DateUtils.getNowDate());
-            bizRuleMapper.insert(rule);
-        }
     }
 
     private void saveCategories(WorkbenchConfigDTO dto) {

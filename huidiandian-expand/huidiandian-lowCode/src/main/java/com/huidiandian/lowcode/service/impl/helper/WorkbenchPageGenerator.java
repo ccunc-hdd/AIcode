@@ -11,12 +11,10 @@ import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
-import com.huidiandian.lowcode.domain.SysLcWorkbenchBizRule;
 import com.huidiandian.lowcode.domain.SysLcWorkbenchCategory;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.WorkbenchConfigDTO;
 import com.huidiandian.lowcode.mapper.SysLcDataServiceMapper;
-import com.huidiandian.lowcode.mapper.SysLcWorkbenchBizRuleMapper;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.lowcode.service.impl.helper.WorkPortalRelateHelper.WorkPortalRelateInfo;
@@ -30,8 +28,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 通用工作台发布器：组装 configJson、创建数据服务、保存前端生成的 Vue 源码并发布。
- * <p>页面模板由前端 pc-workbench.js 生成，后端不负责拼接 Vue/HTML 代码。</p>
+ * 通用工作台发布器：组装 configJson、创建关联列表数据服务、保存前端生成的 Vue 源码并发布。
+ * <p>页面模板由前端 pc-workbench.js 生成，后端不负责拼接 Vue/HTML 代码。
+ * 配置已写入 vueSource，不再单独落「配置型」数据服务。</p>
  */
 @Component
 public class WorkbenchPageGenerator {
@@ -53,9 +52,6 @@ public class WorkbenchPageGenerator {
     @Autowired
     private SysLcDataServiceMapper dataServiceMapper;
 
-    @Autowired
-    private SysLcWorkbenchBizRuleMapper bizRuleMapper;
-
     public Long generate(WorkbenchConfigDTO config, String vueSource) throws Exception {
         SysLcModelTable mainModel = modelService.getModelTableById(config.getMainModelId());
         if (mainModel == null) {
@@ -68,9 +64,7 @@ public class WorkbenchPageGenerator {
         String pageCode = "workbench_" + config.getId();
         String servicePrefix = "api_wb_" + config.getId();
 
-        createConfigDataService(config, mainModel, servicePrefix);
-        syncBizRules(config, servicePrefix);
-
+        // 先落库页面，再把数据服务 pageId 绑到生成页（配置侧不再维护业务规则关联）
         SysLcPageSource pageSource = new SysLcPageSource();
         pageSource.setPageCode(pageCode);
         pageSource.setPageName(config.getWorkbenchName());
@@ -86,6 +80,10 @@ public class WorkbenchPageGenerator {
         }
         dynamicPageService.saveSource(pageSource);
 
+        Long pageId = pageSource.getId();
+        // 只生成关联列表专用数据服务（配置已写入 vueSource，不再落 config 型数据服务）
+        createRelateListDataServices(config, mainModel, servicePrefix, pageId);
+
         PagePublishDTO publishDTO = new PagePublishDTO();
         publishDTO.setPageCode(pageCode);
         publishDTO.setModelId(mainModel.getId());
@@ -95,7 +93,7 @@ public class WorkbenchPageGenerator {
         publishDTO.setTerminalType(LowCodeConstants.TERMINAL_PC);
         dynamicPageService.publishVersion(publishDTO);
 
-        return pageSource.getId();
+        return pageId;
     }
 
     public JSONObject buildConfigJsonPublic(WorkbenchConfigDTO config) {
@@ -108,25 +106,145 @@ public class WorkbenchPageGenerator {
         return root;
     }
 
-    private void createConfigDataService(WorkbenchConfigDTO config, SysLcModelTable mainModel, String prefix) {
-        JSONObject payload = buildConfigJson(config, mainModel);
-        String sql = "SELECT '" + escapeSql(payload.toJSONString()) + "' AS config_json FROM DUAL";
-        upsertDataService(prefix + "_config", "通用工作台配置-" + config.getWorkbenchName(), sql);
+    /**
+     * 为工作台各关联列表生成专用数据服务（走中间表 / 外键，不走默认 /lowCode/data 列表）。
+     */
+    private void createRelateListDataServices(WorkbenchConfigDTO config, SysLcModelTable mainModel,
+                                              String prefix, Long pageId) {
+        JSONObject leftRight = resolveLeftRightMeta(config, mainModel, prefix);
+        JSONArray navSubs = flattenCategoryTabs(
+                buildCategoriesMeta(config, mainModel, leftRight.getLong("leftModelId"), prefix));
+        for (int i = 0; i < navSubs.size(); i++) {
+            JSONObject sub = navSubs.getJSONObject(i);
+            if (sub == null || Boolean.TRUE.equals(sub.getBoolean("oneToOne"))) {
+                continue;
+            }
+            upsertRelateListService(prefix, mainModel.getTableName(), sub.getString("tableName"),
+                    sub.getString("moduleName"), sub.getString("linkMode"),
+                    sub.getString("fkColumnName"), sub.getString("relateFieldName"),
+                    sub.getLong("id"), pageId, false, null);
+        }
+        if (Boolean.TRUE.equals(leftRight.getBoolean("enabled"))) {
+            upsertRelateListService(prefix, mainModel.getTableName(),
+                    leftRight.getString("leftTableName"), leftRight.getString("leftModuleName"),
+                    leftRight.getString("leftLinkMode"), leftRight.getString("leftFkColumnName"),
+                    leftRight.getString("leftRelateFieldName"),
+                    leftRight.getLong("leftModelId"), pageId, false, null);
+            if (StringUtils.isNotEmpty(leftRight.getString("rightTableName"))) {
+                upsertRelateListService(prefix, leftRight.getString("leftTableName"),
+                        leftRight.getString("rightTableName"), leftRight.getString("rightModuleName"),
+                        leftRight.getString("rightLinkMode"), leftRight.getString("rightFkColumnName"),
+                        leftRight.getString("rightRelateFieldName"),
+                        leftRight.getLong("rightModelId"), pageId, true,
+                        leftRight.getString("leftTableName"));
+            }
+        }
     }
 
-    private void syncBizRules(WorkbenchConfigDTO config, String prefix) {
-        bizRuleMapper.deleteByWorkbenchId(config.getId());
-        SysLcWorkbenchBizRule rule = new SysLcWorkbenchBizRule();
-        rule.setId(IdUtils.getSnowflakeId());
-        rule.setWorkbenchId(config.getId());
-        rule.setServiceCode(prefix + "_config");
-        rule.setServiceName("通用工作台配置");
-        rule.setOrderNum(0);
-        rule.setCreateTime(new Date());
-        bizRuleMapper.insert(rule);
+    private void upsertRelateListService(String prefix, String parentTable, String childTable,
+                                         String moduleName, String linkMode, String fkColumn,
+                                         String relateField, Long childModelId, Long pageId,
+                                         boolean rightOfLeft, String leftTable) {
+        if (StringUtils.isEmpty(childTable) || childModelId == null) {
+            return;
+        }
+        if (!"relation".equals(linkMode) && !"fk".equals(linkMode)) {
+            return;
+        }
+        if ("relation".equals(linkMode) && (StringUtils.isEmpty(relateField) || StringUtils.isEmpty(parentTable))) {
+            return;
+        }
+        if ("fk".equals(linkMode) && StringUtils.isEmpty(fkColumn)) {
+            return;
+        }
+        List<SysLcModelColumn> cols = modelService.selectModelColumnList(childModelId);
+        List<SysLcModelColumn> queryCols = filterQueryColumns(cols);
+        String code = rightOfLeft
+                ? prefix + "_list_" + childTable + "_p_" + leftTable
+                : prefix + "_list_" + childTable;
+        String name = "工作台列表-" + (StringUtils.isEmpty(moduleName) ? childTable : moduleName);
+        String sql = buildRelateListSql(childTable, linkMode, fkColumn, parentTable, relateField, queryCols);
+        String reqParams = buildRelateListReqParams(queryCols);
+        upsertDataService(code, name, sql, reqParams, childModelId, pageId);
     }
 
-    private void upsertDataService(String code, String name, String sql) {
+    private List<SysLcModelColumn> filterQueryColumns(List<SysLcModelColumn> cols) {
+        List<SysLcModelColumn> out = new ArrayList<>();
+        if (cols == null) {
+            return out;
+        }
+        for (SysLcModelColumn c : cols) {
+            if (c.getIsQuery() != null && c.getIsQuery() == 1
+                    && StringUtils.isNotEmpty(c.getColumnName())
+                    && !"id".equalsIgnoreCase(c.getColumnName())) {
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
+    private String buildRelateListSql(String childTable, String linkMode, String fkColumn,
+                                      String parentTable, String relateField,
+                                      List<SysLcModelColumn> queryCols) {
+        StringBuilder sql = new StringBuilder();
+        sql.append("SELECT x.* FROM `").append(childTable).append("` x WHERE x.del_flag = '0'");
+        if ("relation".equals(linkMode)) {
+            // 主表关联字段：中间表 main=父表，relate_id=子表id
+            sql.append(" AND x.id IN (")
+                    .append("SELECT r.relate_id FROM `sys_lc_data_relation` r ")
+                    .append("WHERE r.main_table = '").append(escapeSql(parentTable)).append("' ")
+                    .append("AND r.field_name = '").append(escapeSql(relateField)).append("' ")
+                    .append("AND CAST(r.main_id AS CHAR) = CAST(:mainId AS CHAR)")
+                    .append(')');
+        } else {
+            sql.append(" AND CAST(x.`").append(fkColumn).append("` AS CHAR) = CAST(:mainId AS CHAR)");
+        }
+        if (queryCols != null) {
+            for (SysLcModelColumn c : queryCols) {
+                String name = c.getColumnName();
+                String ct = c.getComponentType() == null ? "" : c.getComponentType();
+                if ("select".equals(ct) || "radio".equals(ct) || "switch".equals(ct)
+                        || "cascader".equals(ct) || "tree-select".equals(ct)) {
+                    sql.append(" AND (IFNULL(:").append(name).append(", '') = '' OR x.`")
+                            .append(name).append("` = :").append(name).append(')');
+                } else if ("date".equals(ct) || "datetime".equals(ct) || "number".equals(ct)
+                        || "input-number".equals(ct)) {
+                    sql.append(" AND (IFNULL(:").append(name).append(", '') = '' OR x.`")
+                            .append(name).append("` = :").append(name).append(')');
+                } else {
+                    sql.append(" AND (IFNULL(:").append(name).append(", '') = '' OR x.`")
+                            .append(name).append("` LIKE CONCAT('%', :").append(name).append(", '%'))");
+                }
+            }
+        }
+        sql.append(" ORDER BY x.id DESC");
+        return sql.toString();
+    }
+
+    private String buildRelateListReqParams(List<SysLcModelColumn> queryCols) {
+        JSONArray arr = new JSONArray();
+        JSONObject mainId = new JSONObject();
+        mainId.put("name", "mainId");
+        mainId.put("type", "Long");
+        mainId.put("required", true);
+        mainId.put("description", "父记录ID（主表或左侧列表选中行）");
+        arr.add(mainId);
+        if (queryCols != null) {
+            for (SysLcModelColumn c : queryCols) {
+                JSONObject p = new JSONObject();
+                p.put("name", c.getColumnName());
+                p.put("type", "String");
+                p.put("required", false);
+                p.put("description", StringUtils.isEmpty(c.getColumnComment())
+                        ? c.getColumnName() : c.getColumnComment());
+                arr.add(p);
+            }
+        }
+        return arr.toJSONString();
+    }
+
+    private void upsertDataService(String code, String name, String sql, String reqParamsJson,
+                                   Long modelId, Long pageId) {
         SysLcDataService existing = dataServiceMapper.selectSysLcDataServiceByCode(code);
         SysLcDataService service = existing != null ? existing : new SysLcDataService();
         if (existing == null) {
@@ -137,8 +255,11 @@ public class WorkbenchPageGenerator {
         service.setName(name);
         service.setType("2");
         service.setCustomSql(sql);
+        service.setReqParamsJson(reqParamsJson);
         service.setStatus("0");
         service.setDelFlag("0");
+        service.setModelId(modelId);
+        service.setPageId(pageId);
         service.setUpdateTime(new Date());
         if (existing != null) {
             dataServiceMapper.updateSysLcDataService(service);
@@ -149,8 +270,9 @@ public class WorkbenchPageGenerator {
 
     private JSONObject buildConfigJson(WorkbenchConfigDTO config, SysLcModelTable mainModel) {
         List<SysLcModelColumn> mainColumns = modelService.selectModelColumnList(mainModel.getId());
-        JSONObject leftRight = resolveLeftRightMeta(config, mainModel);
-        JSONArray categoryMeta = buildCategoriesMeta(config, mainModel, leftRight.getLong("leftModelId"));
+        String servicePrefix = "api_wb_" + config.getId();
+        JSONObject leftRight = resolveLeftRightMeta(config, mainModel, servicePrefix);
+        JSONArray categoryMeta = buildCategoriesMeta(config, mainModel, leftRight.getLong("leftModelId"), servicePrefix);
 
         JSONObject root = new JSONObject();
         root.put("id", config.getId());
@@ -165,6 +287,7 @@ public class WorkbenchPageGenerator {
         root.put("leftRight", leftRight);
         root.put("categoryMeta", categoryMeta);
         root.put("navSubModels", flattenCategoryTabs(categoryMeta));
+        root.put("servicePrefix", servicePrefix);
         return root;
     }
 
@@ -207,8 +330,14 @@ public class WorkbenchPageGenerator {
     }
 
     private JSONObject toFormFieldMeta(SysLcModelColumn c) {
-        JSONObject o = toFieldMeta(c);
+        // 表单字段独立组装，避免列表用 normalizeComponentType 把 video/editor 等收成 input
+        JSONObject o = new JSONObject();
+        o.put("columnName", c.getColumnName());
+        o.put("columnComment", StringUtils.isEmpty(c.getColumnComment()) ? c.getColumnName() : c.getColumnComment());
         o.put("componentType", normalizeFormComponentType(c.getComponentType()));
+        o.put("required", c.getIsRequired() != null && c.getIsRequired() == 1);
+        o.put("optionType", c.getOptionType());
+        o.put("options", c.getOptions());
         o.put("relate", c.getRelate());
         o.put("relateType", StringUtils.isEmpty(c.getRelateType()) ? "select" : c.getRelateType());
         o.put("span", c.getSpan());
@@ -244,6 +373,7 @@ public class WorkbenchPageGenerator {
         if ("related".equals(ct)) {
             return "input-relate";
         }
+        // 保持模型原始组件类型（video/audio/editor/cascader/upload 等），供 pc-form 映射
         return ct;
     }
 
@@ -333,7 +463,8 @@ public class WorkbenchPageGenerator {
                 || "cascader".equals(ct) || "tree-select".equals(ct) || "transfer".equals(ct)) {
             return ct;
         }
-        return "input";
+        // 列表/摘要字段也保留原始组件类型，禁止把 video/audio/editor/upload/relate 收成 input
+        return ct;
     }
 
     private boolean isRelateLike(SysLcModelColumn c) {
@@ -349,7 +480,7 @@ public class WorkbenchPageGenerator {
         return ct != null && EXCLUDE_SUMMARY_COMPONENTS.contains(ct);
     }
 
-    private JSONObject buildOneSubMeta(SysLcModelTable mainModel, SysLcModelTable model) {
+    private JSONObject buildOneSubMeta(SysLcModelTable mainModel, SysLcModelTable model, String servicePrefix) {
         JSONObject obj = new JSONObject();
         obj.put("id", model.getId());
         obj.put("tableName", model.getTableName());
@@ -361,18 +492,27 @@ public class WorkbenchPageGenerator {
         obj.put("queryFields", resolveQueryFields(cols));
         obj.put("formFields", resolveFormFields(cols));
         WorkPortalRelateInfo relate = relateHelper.resolveRelate(mainModel, model);
+        boolean oneToOne = false;
         if (relate != null) {
             obj.put("related", true);
             obj.put("linkMode", relate.getLinkMode());
             obj.put("relateFieldName", relate.getRelateFieldName());
             obj.put("fkColumnName", relate.getFkColumnName());
-            obj.put("oneToOne", isOneToOne(mainModel, relate));
+            oneToOne = isOneToOne(mainModel, relate);
+            obj.put("oneToOne", oneToOne);
         } else {
             obj.put("related", false);
             obj.put("linkMode", "none");
             obj.put("relateFieldName", "");
             obj.put("fkColumnName", "");
             obj.put("oneToOne", false);
+        }
+        // 列表子模块专用数据服务编码（一对一表单不走列表服务）
+        if (!oneToOne && relate != null
+                && ("relation".equals(relate.getLinkMode()) || "fk".equals(relate.getLinkMode()))) {
+            obj.put("listServiceCode", servicePrefix + "_list_" + model.getTableName());
+        } else {
+            obj.put("listServiceCode", "");
         }
         return obj;
     }
@@ -394,7 +534,7 @@ public class WorkbenchPageGenerator {
         return false;
     }
 
-    private JSONObject resolveLeftRightMeta(WorkbenchConfigDTO config, SysLcModelTable mainModel) {
+    private JSONObject resolveLeftRightMeta(WorkbenchConfigDTO config, SysLcModelTable mainModel, String servicePrefix) {
         JSONObject meta = new JSONObject();
         Long leftId = config.getLeftModelId();
         Long rightId = config.getRightModelId();
@@ -421,8 +561,14 @@ public class WorkbenchPageGenerator {
             meta.put("leftLinkMode", leftRelate.getLinkMode());
             meta.put("leftRelateFieldName", leftRelate.getRelateFieldName());
             meta.put("leftFkColumnName", leftRelate.getFkColumnName());
+            if ("relation".equals(leftRelate.getLinkMode()) || "fk".equals(leftRelate.getLinkMode())) {
+                meta.put("leftListServiceCode", servicePrefix + "_list_" + leftModel.getTableName());
+            } else {
+                meta.put("leftListServiceCode", "");
+            }
         } else {
             meta.put("leftLinkMode", "none");
+            meta.put("leftListServiceCode", "");
         }
 
         if (rightId != null) {
@@ -439,15 +585,23 @@ public class WorkbenchPageGenerator {
                     meta.put("rightLinkMode", rightRelate.getLinkMode());
                     meta.put("rightRelateFieldName", rightRelate.getRelateFieldName());
                     meta.put("rightFkColumnName", rightRelate.getFkColumnName());
+                    if ("relation".equals(rightRelate.getLinkMode()) || "fk".equals(rightRelate.getLinkMode())) {
+                        meta.put("rightListServiceCode",
+                                servicePrefix + "_list_" + rightModel.getTableName() + "_p_" + leftModel.getTableName());
+                    } else {
+                        meta.put("rightListServiceCode", "");
+                    }
                 } else {
                     meta.put("rightLinkMode", "none");
+                    meta.put("rightListServiceCode", "");
                 }
             }
         }
         return meta;
     }
 
-    private JSONArray buildCategoriesMeta(WorkbenchConfigDTO config, SysLcModelTable mainModel, Long leftModelId) {
+    private JSONArray buildCategoriesMeta(WorkbenchConfigDTO config, SysLcModelTable mainModel,
+                                          Long leftModelId, String servicePrefix) {
         JSONArray result = new JSONArray();
         if (!"1".equals(config.getCategoryEnabled()) || config.getCategories() == null) {
             return result;
@@ -473,7 +627,7 @@ public class WorkbenchPageGenerator {
                         if (m == null) {
                             continue;
                         }
-                        tabs.add(buildOneSubMeta(mainModel, m));
+                        tabs.add(buildOneSubMeta(mainModel, m, servicePrefix));
                         used.add(id);
                     }
                 } catch (Exception ignored) {

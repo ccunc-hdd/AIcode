@@ -632,12 +632,20 @@ function handleSelectTable() {
     getTableSelectList();
 }
 
-/** 查询关联表列表 */
+/** 查询关联表列表（后端参数为 page/size，与模型列表页一致） */
 function getTableSelectList() {
     tableLoading.value = true;
-    listModelTable(tableSelectQueryParams).then(response => {
-        tableSelectList.value = response.data.records;
-        tableSelectTotal.value = Number(response.data.total);
+    listModelTable({
+        page: tableSelectQueryParams.pageNum,
+        size: tableSelectQueryParams.pageSize,
+        tableName: tableSelectQueryParams.tableName || undefined,
+        tableComment: tableSelectQueryParams.tableComment || undefined
+    }).then(response => {
+        const dataObj = response.data || response;
+        tableSelectList.value = Array.isArray(dataObj.records) ? dataObj.records : [];
+        tableSelectTotal.value = Number(dataObj.total) || 0;
+        tableLoading.value = false;
+    }).catch(() => {
         tableLoading.value = false;
     });
 }

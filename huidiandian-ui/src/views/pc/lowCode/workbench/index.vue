@@ -161,24 +161,6 @@
                     </el-tabs>
                     <el-empty v-else description="暂未添加分类，请新增分类并选择模块" :image-size="64" />
                 </div>
-
-                <template v-if="form.id">
-                    <el-divider content-position="left">业务规则（数据服务接口）</el-divider>
-                    <el-alert v-if="!form.bizRules?.length" type="info" :closable="false" show-icon
-                        title="业务规则将在「生成」工作台时自动创建，生成后可在此修改。" style="margin-bottom: 16px" />
-                    <el-table v-else :data="form.bizRules" border size="small" style="margin-bottom: 16px">
-                        <el-table-column label="接口编码" min-width="200">
-                            <template #default="{ row }">
-                                <el-input v-model="row.serviceCode" placeholder="数据服务接口编码" />
-                            </template>
-                        </el-table-column>
-                        <el-table-column label="接口名称" min-width="200">
-                            <template #default="{ row }">
-                                <el-input v-model="row.serviceName" placeholder="接口名称(可选)" />
-                            </template>
-                        </el-table-column>
-                    </el-table>
-                </template>
             </el-form>
             <template #footer>
                 <el-button @click="open = false">取 消</el-button>
@@ -427,7 +409,6 @@ function resetForm() {
         leftModelId: null,
         rightModelId: null,
         remark: '',
-        bizRules: [],
         categories: []
     }
     grandchildOptions.value = []
@@ -445,7 +426,6 @@ function handleUpdate(row) {
     const id = row.id || ids.value[0]
     getWorkbench(id).then(res => {
         const data = res.data
-        if (!data.bizRules) data.bizRules = []
         if (!data.categoryEnabled) data.categoryEnabled = '0'
         if (!data.mainModelName) data.mainModelName = data.mainModelName || ''
         data.categories = (data.categories || []).map(c => ({
@@ -453,6 +433,7 @@ function handleUpdate(row) {
             _tabKey: ++categoryTabKeySeed,
             subModelIdArr: c.subModelIds ? JSON.parse(c.subModelIds) : []
         }))
+        delete data.bizRules
         form.value = data
         if (data.mainModelId) onMainModelChange(data.mainModelId, true)
         if (data.leftModelId) {
@@ -489,9 +470,7 @@ function submitForm() {
         }
         delete data.subModelIds
         delete data.subModelIdArr
-        if (!data.id) {
-            delete data.bizRules
-        }
+        delete data.bizRules
         const req = data.id ? updateWorkbench(data) : addWorkbench(data)
         req.then(() => {
             proxy.$modal.msgSuccess(data.id ? '修改成功' : '新增成功')

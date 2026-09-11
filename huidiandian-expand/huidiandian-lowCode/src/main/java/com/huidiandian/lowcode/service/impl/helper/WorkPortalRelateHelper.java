@@ -3,6 +3,7 @@ package com.huidiandian.lowcode.service.impl.helper;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageRegistry;
@@ -55,6 +56,10 @@ public class WorkPortalRelateHelper {
         List<SysLcModelColumn> mainColumns = modelService.selectModelColumnList(mainModel.getId());
         if (mainColumns != null) {
             for (SysLcModelColumn col : mainColumns) {
+                // 关联关系：在主表找指向子表的关联字段（中间表 main=主表）
+                if (!isRelationComponent(col.getComponentType())) {
+                    continue;
+                }
                 if (matchesRelateTarget(col.getRelate(), subModel.getTableName())) {
                     info.setLinkMode("relation");
                     info.setRelateFieldName(col.getColumnName());
@@ -67,28 +72,47 @@ public class WorkPortalRelateHelper {
         List<SysLcModelColumn> subColumns = modelService.selectModelColumnList(subModel.getId());
         if (subColumns != null) {
             for (SysLcModelColumn col : subColumns) {
-                if (mainModel.getTableName().equals(col.getRelate())) {
-                    info.setLinkMode("fk");
-                    info.setFkColumnName(col.getColumnName());
-                    return info;
+                if (!mainModel.getTableName().equals(col.getRelate())) {
+                    continue;
                 }
+                // 子表 input-relate 不是主表关联，也不当作物理外键
+                if (isRelationComponent(col.getComponentType())) {
+                    continue;
+                }
+                info.setLinkMode("fk");
+                info.setFkColumnName(col.getColumnName());
+                return info;
             }
         }
         return null;
+    }
+
+    private boolean isRelationComponent(String componentType) {
+        if (StringUtils.isEmpty(componentType)) {
+            return false;
+        }
+        if (LowCodeConstants.RELATION_COMPONENTS.contains(componentType)) {
+            return true;
+        }
+        // 兼容历史组件名
+        return "related".equals(componentType);
     }
 
     private boolean matchesRelateTarget(String relate, String subTableName) {
         if (StringUtils.isEmpty(relate) || StringUtils.isEmpty(subTableName)) {
             return false;
         }
-        if (subTableName.equals(relate)) {
-            return true;
+        for (String part : relate.split(",")) {
+            if (subTableName.equals(part.trim())) {
+                return true;
+            }
         }
-        return relate.contains(",") && relate.contains(subTableName);
+        return false;
     }
 
     /**
-     * 查询主模块关联的子模块列表（主表 relate 字段 + 子表外键两种模式）。
+     * 查询主模块关联的子模块列表（主表关联组件 + 子表物理外键两种模式）。
+     * <p>判定规则与 {@link #resolveRelate} 一致，避免把下拉选项源、反向 input-relate 等非关联模块算进来。</p>
      */
     public List<SysLcModelTable> listRelatedSubModels(Long mainModelId) {
         SysLcModelTable mainModel = modelService.getModelTableById(mainModelId);
@@ -97,36 +121,46 @@ public class WorkPortalRelateHelper {
         }
         Map<Long, SysLcModelTable> result = new LinkedHashMap<>();
 
+        // 正向：仅主表关联组件（input-relate 等）指向的子表
         List<SysLcModelColumn> mainColumns = modelService.selectModelColumnList(mainModelId);
         if (mainColumns != null) {
             for (SysLcModelColumn col : mainColumns) {
-                if (StringUtils.isEmpty(col.getRelate())) {
+                if (!isRelationComponent(col.getComponentType()) || StringUtils.isEmpty(col.getRelate())) {
                     continue;
                 }
-                String targetTable = col.getRelate().contains(",")
-                        ? col.getRelate().split(",")[0].trim()
-                        : col.getRelate().trim();
-                SysLcModelTable sub = modelService.getModelTableByTableName(targetTable);
-                if (sub != null) {
-                    result.put(sub.getId(), sub);
+                for (String part : col.getRelate().split(",")) {
+                    String targetTable = part.trim();
+                    if (StringUtils.isEmpty(targetTable)) {
+                        continue;
+                    }
+                    SysLcModelTable sub = modelService.getModelTableByTableName(targetTable);
+                    if (sub != null && !mainModelId.equals(sub.getId())) {
+                        result.put(sub.getId(), sub);
+                    }
                 }
             }
         }
 
+        // 反向：同分类下 relate=主表 的候选，再用 resolveRelate 确认是物理外键（排除子表 input-relate）
         List<String> relatedNames = modelColumnMapper.selectRelatedTableNames(mainModel.getTableName());
-        if (relatedNames != null) {
+        if (relatedNames != null && !relatedNames.isEmpty()) {
             SysLcModelTable query = new SysLcModelTable();
             query.setCategoryId(mainModel.getCategoryId());
             List<SysLcModelTable> categoryModels = modelService.selectModelTableListWithParam(query);
             if (categoryModels != null) {
                 for (SysLcModelTable m : categoryModels) {
-                    if (relatedNames.contains(m.getModuleName()) || relatedNames.contains(m.getTableName())) {
+                    if (mainModelId.equals(m.getId()) || result.containsKey(m.getId())) {
+                        continue;
+                    }
+                    if (!(relatedNames.contains(m.getModuleName()) || relatedNames.contains(m.getTableName()))) {
+                        continue;
+                    }
+                    if (resolveRelate(mainModel, m) != null) {
                         result.put(m.getId(), m);
                     }
                 }
             }
         }
-        result.remove(mainModelId);
         return new ArrayList<>(result.values());
     }
 
@@ -379,7 +413,7 @@ public class WorkPortalRelateHelper {
         private Long subModelId;
         private String subTableName;
         private String subModuleName;
-        /** relation=中间表关联, fk=子表外键 */
+        /** relation=主表关联字段(中间表), fk=子表物理外键 */
         private String linkMode;
         private String relateFieldName;
         private String relateFieldComment;

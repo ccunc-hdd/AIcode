@@ -6,7 +6,7 @@
         <div class="wb-header-fields">
           <div v-for="f in headerInfoFields" :key="f.columnName" class="wb-info-item">
             <span class="wb-info-label">{{ f.columnComment }}：</span>
-            <span class="wb-info-value">{{ formatValue(mainRecord[f.columnName]) }}</span>
+            <span class="wb-info-value">{{ displayFieldValue(f, mainRecord) }}</span>
           </div>
         </div>
       </div>
@@ -30,165 +30,191 @@
         </div>
         <template v-if="!navGroups.length && !singleSubMode">
           <div v-for="tab in flatTabs" :key="tab.key" class="wb-nav-item"
-               :class="{ active: activeNode === tab.key }" @click="selectNavNode(tab.key)">
+               :class="{ active: isNavTabActive(tab) }" @click="selectNavNode(tab.key)">
             <span>{{ tab.label }}</span>
           </div>
         </template>
-        <div class="wb-left-list-panel"><div class="wb-left-list-head">
-            <div class="wb-left-list-title">
-              <el-icon><Grid /></el-icon>
-              <span>{{ leftRight.leftModuleName || singleSub?.moduleName }}</span>
-            </div>
-            <el-button type="primary" size="small" @click="openEditor(leftRight.enabled ? 'left' : 'sub', null, leftRight.enabled ? null : singleSub)">
-              添加{{ leftRight.leftModuleName || singleSub?.moduleName || '' }}
-            </el-button>
-          </div>
-          <div v-loading="leftLoading" class="wb-left-cards">
-            <div v-for="row in leftRows" :key="row.id"
-              class="wb-left-card"
-              :class="{ active: String(selectedLeftId) === String(row.id) }"
-              @click="onLeftRowClick(row)">
-              <div class="wb-left-card-top">
-                <div class="wb-left-card-title" :title="leftCardValue(row, 0)">{{ leftCardValue(row, 0) || '-' }}</div>
-                <div class="wb-left-card-ops" @click.stop>
-                  <el-icon class="wb-left-card-op" title="编辑" @click="openEditor(leftRight.enabled ? 'left' : 'sub', row, leftRight.enabled ? null : singleSub)"><Edit /></el-icon>
-                  <el-icon class="wb-left-card-op" title="删除" @click="removeLeftRow(row)"><Delete /></el-icon>
-                </div>
-              </div>
-              <div v-if="leftCardColumns.length > 1" class="wb-left-card-mid">
-                <span class="wb-left-card-tag" :class="leftCardTagClass(row)">{{ leftCardValue(row, 1) }}</span>
-                <span v-if="leftCardColumns.length > 2" class="wb-left-card-progress">{{ leftCardProgress(row) }}</span>
-              </div>
-              <div v-for="c in leftCardColumns.slice(3)" :key="c.columnName" class="wb-left-card-meta">
-                {{ row[c.columnName] }}
-              </div>
-            </div>
-            <el-empty v-if="!leftLoading && !(leftRows || []).length" :image-size="48" description="暂无数据" />
-          </div>
-          <el-pagination v-if="leftTotal > 0" class="wb-pager" small layout="prev, pager, next"
-            :total="leftTotal" v-model:current-page="leftPage" :page-size="leftPageSize"
-            @current-change="loadLeftList" /></div>
+        
       </div>
       <div class="wb-content">
         
         
-        <div v-for="sub in navSubModels" :key="sub.tableName"
-          v-show="String(activeNode) === String(sub.tableName) || String(activeNode) === String(sub.key)"
-          class="wb-tab-content">
+        <div v-if="activeSub" class="wb-tab-content">
           <el-empty v-if="!currentId" description="请先选择一条主数据" :image-size="72" />
-          <template v-else-if="sub.oneToOne">
-            <div class="wb-panel-head">
-              <span>{{ sub.moduleName }}</span>
-              <el-button type="primary" size="small" :loading="subState[sub.tableName]?.saving" @click="saveSubForm(sub)">保存</el-button>
+          <template v-else-if="activeSub.oneToOne">
+            <div v-show="activeSub && activeSub.tableName === 'lc_zj'">
+              <div class="wb-panel-head">
+                <span>课程章节</span>
+                <div class="wb-panel-actions">
+                  <el-button v-if="modelPerms['lc_zj']?.canEdit === 1 && isFormReadOnly('lc_zj')" type="primary" size="small" @click="startEditForm('lc_zj')">修改</el-button>
+                  <template v-if="!isFormReadOnly('lc_zj')">
+                    <el-button size="small" @click="cancelEditForm('lc_zj', activeSub)">取消</el-button>
+                    <el-button v-if="modelPerms['lc_zj']?.canEdit === 1" type="primary" size="small" :loading="subState['lc_zj']?.saving" @click="saveSubForm(activeSub)">保存</el-button>
+                  </template>
+                </div>
+              </div>
+              <el-skeleton v-if="subState['lc_zj']?.loading" :rows="4" animated />
+              <el-form v-else :model="subState['lc_zj'].form" label-width="160px" class="lc-table-form" :disabled="isFormReadOnly('lc_zj')">
+                <el-row>
+          <el-col :span="12">
+            <el-form-item label="章节标题" prop="title">
+              <span v-if="isReadOnly">{{ subState['lc_zj'].form.title }}</span>
+              <el-input v-else v-model="subState['lc_zj'].form.title" placeholder="请输入章节标题" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="学习目标" prop="summary">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ subState['lc_zj'].form.summary }}</div>
+              <el-input v-else type="textarea" v-model="subState['lc_zj'].form.summary" :rows="3" placeholder="请输入学习目标" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="章节类型" prop="category_id">
+              <span v-if="isReadOnly">{{ getLabel(lc_zj_category_idOptions, subState['lc_zj'].form.category_id) }}</span>
+              <el-cascader v-else v-model="subState['lc_zj'].form.category_id" :options="lc_zj_category_idOptions" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择章节类型" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="学习文件" prop="attachment">
+              <file-upload v-model="subState['lc_zj'].form.attachment" :action="getUploadAction('lc_zj')" :disabled="isReadOnly" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="视频文件" prop="video_upload">
+              <video-upload v-model="subState['lc_zj'].form.video_upload" :action="getUploadAction('lc_zj')" :disabled="isReadOnly" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="音频文件" prop="audio_upload">
+              <audio-upload v-model="subState['lc_zj'].form.audio_upload" :action="getUploadAction('lc_zj')" :disabled="isReadOnly" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="排序号" prop="sort_num">
+              <span v-if="isReadOnly">{{ subState['lc_zj'].form.sort_num }}</span>
+              <el-input-number v-else v-model="subState['lc_zj'].form.sort_num" placeholder="请输入排序号" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="章节编码" prop="code">
+              <span v-if="isReadOnly">{{ subState['lc_zj'].form.code }}</span>
+              <el-input v-else v-model="subState['lc_zj'].form.code" placeholder="请输入章节编码" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="是否免费" prop="is_free">
+              <el-switch v-model="subState['lc_zj'].form.is_free" active-value="1" inactive-value="0" :disabled="isReadOnly" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="试看时长" prop="preview_duration">
+              <span v-if="isReadOnly">{{ subState['lc_zj'].form.preview_duration }}</span>
+              <el-input-number v-else v-model="subState['lc_zj'].form.preview_duration" placeholder="请输入试看时长" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="外部链接" prop="external_link">
+              <span v-if="isReadOnly">{{ subState['lc_zj'].form.external_link }}</span>
+              <el-input v-else v-model="subState['lc_zj'].form.external_link" placeholder="请输入外部链接" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="参考资料" prop="reference">
+              <file-upload v-model="subState['lc_zj'].form.reference" :action="getUploadAction('lc_zj')" :disabled="isReadOnly" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="发布状态" prop="publish_state">
+              <span v-if="isReadOnly">{{ getLabel(lc_zj_publish_stateOptions, subState['lc_zj'].form.publish_state) }}</span>
+              <el-select v-else v-model="subState['lc_zj'].form.publish_state" placeholder="请选择发布状态" style="width: 100%">
+                <el-option v-for="item in lc_zj_publish_stateOptions" :key="item.id" :label="item.label" :value="item.id" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="章节内容" prop="detail_content" class="is-vertical">
+              <div v-if="isReadOnly" v-html="subState['lc_zj'].form.detail_content" class="editor-content-view"></div>
+              <Editor v-else v-model="subState['lc_zj'].form.detail_content" :min-height="500" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="章节时长" prop="zjsj">
+              <span v-if="isReadOnly">{{ subState['lc_zj'].form.zjsj }}</span>
+              <el-input-number v-else v-model="subState['lc_zj'].form.zjsj" placeholder="请输入章节时长" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="章节层级" prop="chapter_level">
+              <span v-if="isReadOnly">{{ getLabel(lc_zj_chapter_levelOptions, subState['lc_zj'].form.chapter_level) }}</span>
+              <el-select v-else v-model="subState['lc_zj'].form.chapter_level" placeholder="请选择章节层级" style="width: 100%">
+                <el-option v-for="item in lc_zj_chapter_levelOptions" :key="item.id" :label="item.label" :value="item.id" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+                </el-row>
+              </el-form>
             </div>
-            <el-skeleton v-if="subState[sub.tableName]?.loading" :rows="4" animated />
-            <el-form v-else :model="subState[sub.tableName].form" label-width="120px" class="wb-native-form">
-              <el-row :gutter="16">
-                <el-col v-for="f in (sub.formFields || [])" :key="f.columnName" :span="f.componentType === 'textarea' ? 24 : 12">
-                  <el-form-item :label="f.columnComment">
-                    <el-input-number v-if="f.componentType === 'number'" v-model="subState[sub.tableName].form[f.columnName]" style="width: 100%" controls-position="right" />
-                    <el-switch v-else-if="f.componentType === 'switch'" v-model="subState[sub.tableName].form[f.columnName]" />
-                    <el-date-picker v-else-if="f.componentType === 'date'" v-model="subState[sub.tableName].form[f.columnName]" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
-                    <el-date-picker v-else-if="f.componentType === 'datetime'" v-model="subState[sub.tableName].form[f.columnName]" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" style="width: 100%" />
-                    <el-input v-else-if="f.componentType === 'textarea'" v-model="subState[sub.tableName].form[f.columnName]" type="textarea" :rows="3" />
-                    <el-select v-else-if="f.componentType === 'select' || f.componentType === 'radio'" v-model="subState[sub.tableName].form[f.columnName]" clearable style="width: 100%">
-                      <el-option label="全部" value="" />
-                    </el-select>
-                    <el-input v-else v-model="subState[sub.tableName].form[f.columnName]" clearable />
-                  </el-form-item>
-                </el-col>
-              </el-row>
-            </el-form>
           </template>
           <template v-else>
             <div class="wb-list-toolbar">
               <div class="wb-query-row">
-                <div v-for="f in quickQueryFields(sub)" :key="f.columnName" class="wb-query-item">
+                <div v-for="f in quickQueryFields(activeSub)" :key="f.columnName" class="wb-query-item">
                   <el-date-picker v-if="f.componentType === 'date' || f.componentType === 'datetime'"
-                v-model="subState[sub.tableName].query[f.columnName]" type="date" value-format="YYYY-MM-DD" clearable
+                v-model="activeSubState.query[f.columnName]" type="date" value-format="YYYY-MM-DD" clearable
                 :placeholder="'请选择' + f.columnComment" style="width: 100%" />
               <el-select v-else-if="f.componentType === 'select' || f.componentType === 'radio' || f.componentType === 'switch'"
-                v-model="subState[sub.tableName].query[f.columnName]" clearable :placeholder="'请选择' + f.columnComment" style="width: 100%">
+                v-model="activeSubState.query[f.columnName]" clearable :placeholder="'请选择' + f.columnComment" style="width: 100%">
                 <el-option label="全部" value="" />
               </el-select>
-              <el-input v-else v-model="subState[sub.tableName].query[f.columnName]" clearable
-                :placeholder="'请输入' + f.columnComment" @keyup.enter="runSubQuery(sub)" />
+              <el-input v-else v-model="activeSubState.query[f.columnName]" clearable
+                :placeholder="'请输入' + f.columnComment" @keyup.enter="runSubQuery(activeSub)" />
                 </div>
               </div>
               <div class="wb-btn-row">
-                <el-button type="primary" icon="Search" @click="runSubQuery(sub)">查询</el-button>
-                <el-button icon="Refresh" @click="resetSubQuery(sub)">重置</el-button>
-                <el-button icon="Operation" @click="openAdvancedQuery(sub)">高级查询</el-button>
-                <el-button type="primary" plain icon="Plus" @click="openEditor('sub', null, sub)">添加</el-button>
-                <el-button plain icon="Edit" :disabled="!hasSingleSelection(sub)" @click="editSelected(sub)">修改</el-button>
-                <el-button plain icon="View" :disabled="!hasSingleSelection(sub)" @click="viewSelected(sub)">查看</el-button>
-                <el-button plain icon="Upload" @click="ElMessage.info('请在模块列表页使用导入')">导入</el-button>
-                <el-button plain icon="Download" @click="exportSubList(sub)">导出</el-button>
+                <el-button type="primary" icon="Search" @click="runSubQuery(activeSub)">查询</el-button>
+                <el-button icon="Refresh" @click="resetSubQuery(activeSub)">重置</el-button>
+                <el-button icon="Operation" @click="openAdvancedQuery(activeSub)">高级查询</el-button>
+                <el-button v-if="modelPerms[activeSub.tableName]?.canAdd === 1" type="primary" plain icon="Plus" @click="openEditor('sub', null, activeSub)">添加</el-button>
+                <el-button v-if="modelPerms[activeSub.tableName]?.canEdit === 1" plain icon="Edit" :disabled="!hasSingleSelection(activeSub)" @click="editSelected(activeSub)">修改</el-button>
+                <el-button v-if="modelPerms[activeSub.tableName]?.canDelete === 1" type="danger" plain icon="Delete" :disabled="!hasSelection(activeSub)" @click="removeSelected(activeSub)">删除</el-button>
+                <el-button v-if="modelPerms[activeSub.tableName]?.canView === 1" plain icon="View" :disabled="!hasSingleSelection(activeSub)" @click="viewSelected(activeSub)">查看</el-button>
+                <el-button v-if="modelPerms[activeSub.tableName]?.canImport === 1" plain icon="Upload" @click="ElMessage.info('请在模块列表页使用导入')">导入</el-button>
+                <el-button v-if="modelPerms[activeSub.tableName]?.canExport === 1" plain icon="Download" @click="exportSubList(activeSub)">导出</el-button>
               </div>
             </div>
-            <el-table v-loading="subState[sub.tableName]?.loading" :data="subState[sub.tableName]?.rows || []"
-              style="width: 100%" border @selection-change="rows => onSubSelectionChange(sub, rows)">
+            <el-table v-loading="activeSubState?.loading" :data="activeSubState?.rows || []"
+              style="width: 100%" border @selection-change="rows => onSubSelectionChange(activeSub, rows)">
               <el-table-column type="selection" width="48" align="center" />
               <el-table-column type="index" label="序号" width="55" align="center" />
-              <el-table-column v-for="(c, idx) in (sub.columns || []).slice(0, 6)" :key="c.columnName"
-                :prop="c.columnName" :label="c.columnComment" min-width="110" show-overflow-tooltip>
-                <template v-if="idx === 0" #default="{ row }">
-                  <el-button link type="primary" @click="openDetailView(sub.tableName, row)">{{ row[c.columnName] }}</el-button>
+              <el-table-column v-if="(activeSub.columns || [])[0]" :label="activeSub.columns[0].columnComment" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <el-button v-if="modelPerms[activeSub.tableName]?.canView === 1" link type="primary" @click="openDetailView(activeSub.tableName, row)">{{ displayCell(activeSub.columns[0], row) }}</el-button>
+                  <span v-else>{{ displayCell(activeSub.columns[0], row) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column v-for="c in (activeSub.columns || []).slice(1, 6)" :key="c.columnName"
+                :label="c.columnComment" min-width="110" show-overflow-tooltip>
+                <template #default="{ row }">{{ displayCell(c, row) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="180" align="center" fixed="right">
+                <template #default="{ row }">
+                  <el-button v-if="modelPerms[activeSub.tableName]?.canEdit === 1" link type="primary" @click="openEditor('sub', row, activeSub, 'edit')">修改</el-button>
+                  <el-button v-if="modelPerms[activeSub.tableName]?.canView === 1" link type="primary" @click="openEditor('sub', row, activeSub, 'view')">查看</el-button>
+                  <el-button v-if="modelPerms[activeSub.tableName]?.canDelete === 1" link type="danger" @click="removeRow(activeSub.tableName, row.id, () => loadSubList(activeSub))">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
-            <el-pagination v-if="(subState[sub.tableName]?.total || 0) > 0" class="wb-pager"
+            <el-pagination v-if="(activeSubState?.total || 0) > 0" class="wb-pager"
               layout="total, prev, pager, next"
-              :total="subState[sub.tableName].total"
-              v-model:current-page="subState[sub.tableName].page"
-              :page-size="subState[sub.tableName].pageSize"
-              @current-change="() => loadSubList(sub)" />
+              :total="activeSubState.total"
+              v-model:current-page="activeSubState.page"
+              :page-size="activeSubState.pageSize"
+              @current-change="() => loadSubList(activeSub)" />
           </template>
         </div>
+        <el-empty v-else-if="activeNode && activeNode !== 'lr_panel' && activeNode !== 'single_sub' && activeNode !== 'main'"
+          description="未找到对应子模块面板" :image-size="72" />
         
-        <div v-show="activeNode === 'lr_panel'" class="wb-tab-content wb-lr-right">
-          
-          <div class="wb-lr-right-head">
-            <span>{{ leftRight.rightModuleName || leftRight.leftModuleName || '详情' }}</span>
-            <el-button v-if="leftRight.rightTableName && selectedLeftId" type="primary" size="small"
-              @click="openEditor('right', null)">添加</el-button>
-          </div>
-          <template v-if="leftRight.rightTableName && selectedLeftId">
-            <el-table v-loading="rightLoading" :data="rightRows" style="width: 100%" border>
-              <el-table-column v-for="(c, idx) in (leftRight.rightColumns || []).slice(0, 6)" :key="c.columnName"
-                :prop="c.columnName" :label="c.columnComment" min-width="110" show-overflow-tooltip>
-                <template v-if="idx === 0" #default="{ row }">
-                  <el-button link type="primary" @click="openDetailView(leftRight.rightTableName, row)">{{ row[c.columnName] }}</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-            <el-pagination v-if="rightTotal > 0" class="wb-pager" layout="total, prev, pager, next"
-              :total="rightTotal" v-model:current-page="rightPage" :page-size="rightPageSize"
-              @current-change="loadRightList" />
-          </template>
-          <el-form v-else-if="selectedLeftId && leftRight.leftTableName" :model="leftDetailForm" label-width="120px" class="wb-native-form">
-            <el-row :gutter="16">
-              <el-col v-for="f in (leftRight.leftFormFields || [])" :key="f.columnName" :span="f.componentType === 'textarea' ? 24 : 12">
-                <el-form-item :label="f.columnComment">
-                  <el-input-number v-if="f.componentType === 'number'" v-model="leftDetailForm[f.columnName]" style="width: 100%" controls-position="right" />
-                    <el-switch v-else-if="f.componentType === 'switch'" v-model="leftDetailForm[f.columnName]" />
-                    <el-date-picker v-else-if="f.componentType === 'date'" v-model="leftDetailForm[f.columnName]" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
-                    <el-date-picker v-else-if="f.componentType === 'datetime'" v-model="leftDetailForm[f.columnName]" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" style="width: 100%" />
-                    <el-input v-else-if="f.componentType === 'textarea'" v-model="leftDetailForm[f.columnName]" type="textarea" :rows="3" />
-                    <el-select v-else-if="f.componentType === 'select' || f.componentType === 'radio'" v-model="leftDetailForm[f.columnName]" clearable style="width: 100%">
-                      <el-option label="全部" value="" />
-                    </el-select>
-                    <el-input v-else v-model="leftDetailForm[f.columnName]" clearable />
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-form-item>
-              <el-button type="primary" :loading="leftDetailSaving" @click="saveLeftDetail">保存</el-button>
-            </el-form-item>
-          </el-form>
-          <el-empty v-else description="请在左侧选择一条数据" :image-size="72" />
-          
-        </div>
         
       </div>
     </div>
@@ -225,28 +251,8 @@
       </el-form>
     </el-dialog>
 
-    <el-dialog v-model="editorVisible" :title="editorTitle" width="720px" append-to-body destroy-on-close>
-      <el-form :model="editorForm" label-width="120px" class="wb-native-form">
-        <el-row :gutter="16">
-          <el-col v-for="f in editorFields" :key="f.columnName" :span="f.componentType === 'textarea' ? 24 : 12">
-            <el-form-item :label="f.columnComment">
-              <el-input-number v-if="f.componentType === 'number'" v-model="editorForm[f.columnName]" style="width: 100%" controls-position="right" />
-                    <el-switch v-else-if="f.componentType === 'switch'" v-model="editorForm[f.columnName]" />
-                    <el-date-picker v-else-if="f.componentType === 'date'" v-model="editorForm[f.columnName]" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
-                    <el-date-picker v-else-if="f.componentType === 'datetime'" v-model="editorForm[f.columnName]" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" style="width: 100%" />
-                    <el-input v-else-if="f.componentType === 'textarea'" v-model="editorForm[f.columnName]" type="textarea" :rows="3" />
-                    <el-select v-else-if="f.componentType === 'select' || f.componentType === 'radio'" v-model="editorForm[f.columnName]" clearable style="width: 100%">
-                      <el-option label="全部" value="" />
-                    </el-select>
-                    <el-input v-else v-model="editorForm[f.columnName]" clearable />
-            </el-form-item>
-          </el-col>
-        </el-row>
-      </el-form>
-      <template #footer>
-        <el-button @click="editorVisible = false">取 消</el-button>
-        <el-button type="primary" :loading="editorSaving" @click="submitEditor">确 定</el-button>
-      </template>
+    <el-dialog v-model="formOpen" :title="formTitle" width="80%" align-center draggable append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleFormDialogClose">
+      <dynamic-renderer v-if="formOpen" :path="getFormPath()" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleFormSwitchMode" />
     </el-dialog>
   </div>
 </template>
@@ -256,16 +262,29 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Grid, Edit, Delete } from '@element-plus/icons-vue'
 import request from '@/utils/request'
+import useMetadataStore from '@/store/modules/metadata'
 
+const SELECT_TYPES = ['select', 'cascader', 'checkbox', 'radio', 'tree-select', 'transfer', 'checkbox-group', 'select-multiple']
+const UPLOAD_TYPES = ['upload', 'image-upload', 'audio', 'video']
 const props = defineProps({
   id: { type: [String, Number], default: undefined }
 })
 const route = useRoute()
+const metadataStore = useMetadataStore()
+const appId = ref(sessionStorage.getItem('App-Id'))
 const workbenchName = 'test'
-const mainModuleName = '课程管理'
-const mainTableName = 'lc_kc'
+const mainModuleName = '课程'
+const mainTableName = 'lc_course'
+const mainModelId = ''
 const hasTopHeader = true
 const currentId = computed(() => props.id ?? route.query?.id ?? route.query?.mainId ?? route.params?.id)
+const lc_zj_category_idOptions = ref([])
+const lc_zj_publish_stateOptions = ref([])
+const lc_zj_chapter_levelOptions = ref([])
+
+const getUploadAction = (tName) => '/lowCode/file/upload/' + tName
+const modelPerms = reactive({})
+const formModes = reactive({})
 const queryNode = computed(() => {
   const q = route.query || {}
   const raw = q.node || q.panel || q.menu || ''
@@ -281,11 +300,11 @@ const activeNode = ref(hasTopHeader ? '' : 'main')
 const mainRecord = ref({})
 const mainForm = ref({})
 const mainSaving = ref(false)
-const infoFields = [{"columnName":"title","columnComment":"课程名称","componentType":"input","required":false},{"columnName":"category_id","columnComment":"课程分类","componentType":"input","required":false},{"columnName":"course_no","columnComment":"课程编号","componentType":"input","required":false},{"columnName":"teacher","columnComment":"讲师","componentType":"input","required":false},{"columnName":"principal","columnComment":"负责人","componentType":"input","required":false}]
-const mainFormFields = [{"columnName":"title","columnComment":"课程名称","componentType":"input","required":false},{"columnName":"category_id","columnComment":"课程分类","componentType":"input","required":false},{"columnName":"course_no","columnComment":"课程编号","componentType":"input","required":false},{"columnName":"duration","columnComment":"课程时长","componentType":"number","required":false},{"columnName":"charge_type","columnComment":"收费方式","componentType":"select","required":false},{"columnName":"price","columnComment":"价格","componentType":"number","required":false},{"columnName":"teacher","columnComment":"讲师","componentType":"input","required":false},{"columnName":"principal","columnComment":"负责人","componentType":"input","required":false},{"columnName":"is_pub","columnComment":"是否公开","componentType":"switch","required":false},{"columnName":"sort","columnComment":"排序值","componentType":"number","required":false},{"columnName":"status","columnComment":"状态","componentType":"select","required":false},{"columnName":"audit_state","columnComment":"审核状态","componentType":"select","required":false},{"columnName":"hot_score","columnComment":"热度评分","componentType":"input","required":false},{"columnName":"diff_level","columnComment":"难度等级","componentType":"input","required":false},{"columnName":"valid_start","columnComment":"有效期起","componentType":"input","required":false},{"columnName":"valid_end","columnComment":"有效期止","componentType":"input","required":false}]
-const navSubModels = [{"id":"347964853102710784","tableName":"lc_zj","moduleName":"课程章节","key":"lc_zj","label":"课程章节","columns":[{"columnName":"title","columnComment":"章节标题","componentType":"input","required":false},{"columnName":"category_id","columnComment":"章节类型","componentType":"input","required":false},{"columnName":"code","columnComment":"章节编码","componentType":"input","required":false},{"columnName":"is_free","columnComment":"是否免费","componentType":"switch","required":false},{"columnName":"external_link","columnComment":"外部链接","componentType":"input","required":false}],"formFields":[{"columnName":"title","columnComment":"章节标题","componentType":"input","required":false},{"columnName":"category_id","columnComment":"章节类型","componentType":"input","required":false},{"columnName":"video_upload","columnComment":"视频文件","componentType":"input","required":false},{"columnName":"audio_upload","columnComment":"音频文件","componentType":"input","required":false},{"columnName":"sort_num","columnComment":"排序号","componentType":"number","required":false},{"columnName":"code","columnComment":"章节编码","componentType":"input","required":false},{"columnName":"is_free","columnComment":"是否免费","componentType":"switch","required":false},{"columnName":"preview_duration","columnComment":"试看时长","componentType":"number","required":false},{"columnName":"external_link","columnComment":"外部链接","componentType":"input","required":false},{"columnName":"publish_state","columnComment":"发布状态","componentType":"select","required":false}],"related":true,"linkMode":"relation","relateFieldName":"chapter_ids","fkColumnName":null,"oneToOne":true},{"id":"347968848542175232","tableName":"lc_kcsq","moduleName":"课程申请","key":"lc_kcsq","label":"课程申请","columns":[{"columnName":"title","columnComment":"课程名称","componentType":"input","required":false},{"columnName":"category_id","columnComment":"申请类型","componentType":"input","required":false},{"columnName":"sfjj","columnComment":"是否加急","componentType":"switch","required":false},{"columnName":"lxr","columnComment":"联系人","componentType":"input","required":false},{"columnName":"lxdh","columnComment":"联系电话","componentType":"input","required":false}],"formFields":[{"columnName":"title","columnComment":"课程名称","componentType":"input","required":false},{"columnName":"category_id","columnComment":"申请类型","componentType":"input","required":false},{"columnName":"qwksrq","columnComment":"期望开始日期","componentType":"input","required":false},{"columnName":"qwjsrq","columnComment":"期望结束日期","componentType":"input","required":false},{"columnName":"sqks","columnComment":"申请课时","componentType":"number","required":false},{"columnName":"xxfs","columnComment":"学习方式","componentType":"radio","required":false},{"columnName":"jjcd","columnComment":"紧急程度","componentType":"radio","required":false},{"columnName":"sfjj","columnComment":"是否加急","componentType":"switch","required":false},{"columnName":"lxr","columnComment":"联系人","componentType":"input","required":false},{"columnName":"lxdh","columnComment":"联系电话","componentType":"input","required":false},{"columnName":"shzt","columnComment":"审核状态","componentType":"radio","required":false}],"related":true,"linkMode":"fk","relateFieldName":null,"fkColumnName":"course_id","oneToOne":false}]
-const categoryMeta = [{"key":"cat_356325858291617792","label":"123","tabs":[{"id":"347964853102710784","tableName":"lc_zj","moduleName":"课程章节","key":"lc_zj","label":"课程章节","columns":[{"columnName":"title","columnComment":"章节标题","componentType":"input","required":false},{"columnName":"category_id","columnComment":"章节类型","componentType":"input","required":false},{"columnName":"code","columnComment":"章节编码","componentType":"input","required":false},{"columnName":"is_free","columnComment":"是否免费","componentType":"switch","required":false},{"columnName":"external_link","columnComment":"外部链接","componentType":"input","required":false}],"formFields":[{"columnName":"title","columnComment":"章节标题","componentType":"input","required":false},{"columnName":"category_id","columnComment":"章节类型","componentType":"input","required":false},{"columnName":"video_upload","columnComment":"视频文件","componentType":"input","required":false},{"columnName":"audio_upload","columnComment":"音频文件","componentType":"input","required":false},{"columnName":"sort_num","columnComment":"排序号","componentType":"number","required":false},{"columnName":"code","columnComment":"章节编码","componentType":"input","required":false},{"columnName":"is_free","columnComment":"是否免费","componentType":"switch","required":false},{"columnName":"preview_duration","columnComment":"试看时长","componentType":"number","required":false},{"columnName":"external_link","columnComment":"外部链接","componentType":"input","required":false},{"columnName":"publish_state","columnComment":"发布状态","componentType":"select","required":false}],"related":true,"linkMode":"relation","relateFieldName":"chapter_ids","fkColumnName":null,"oneToOne":true}]},{"key":"cat_356325858312589312","label":"3333","tabs":[{"id":"347968848542175232","tableName":"lc_kcsq","moduleName":"课程申请","key":"lc_kcsq","label":"课程申请","columns":[{"columnName":"title","columnComment":"课程名称","componentType":"input","required":false},{"columnName":"category_id","columnComment":"申请类型","componentType":"input","required":false},{"columnName":"sfjj","columnComment":"是否加急","componentType":"switch","required":false},{"columnName":"lxr","columnComment":"联系人","componentType":"input","required":false},{"columnName":"lxdh","columnComment":"联系电话","componentType":"input","required":false}],"formFields":[{"columnName":"title","columnComment":"课程名称","componentType":"input","required":false},{"columnName":"category_id","columnComment":"申请类型","componentType":"input","required":false},{"columnName":"qwksrq","columnComment":"期望开始日期","componentType":"input","required":false},{"columnName":"qwjsrq","columnComment":"期望结束日期","componentType":"input","required":false},{"columnName":"sqks","columnComment":"申请课时","componentType":"number","required":false},{"columnName":"xxfs","columnComment":"学习方式","componentType":"radio","required":false},{"columnName":"jjcd","columnComment":"紧急程度","componentType":"radio","required":false},{"columnName":"sfjj","columnComment":"是否加急","componentType":"switch","required":false},{"columnName":"lxr","columnComment":"联系人","componentType":"input","required":false},{"columnName":"lxdh","columnComment":"联系电话","componentType":"input","required":false},{"columnName":"shzt","columnComment":"审核状态","componentType":"radio","required":false}],"related":true,"linkMode":"fk","relateFieldName":null,"fkColumnName":"course_id","oneToOne":false}]}]
-const leftRight = {"enabled":true,"leftModelId":"347973802824699904","rightModelId":"349379372941185024","leftTableName":"lc_kcgl","leftModuleName":"在线考试考场管理","leftColumns":[{"columnName":"title","columnComment":"考场名称","componentType":"input","required":false},{"columnName":"category_id","columnComment":"考试类型","componentType":"input","required":false},{"columnName":"kcbh","columnComment":"考场编号","componentType":"input","required":false},{"columnName":"sfjk","columnComment":"是否监考","componentType":"switch","required":false},{"columnName":"sfxsda","columnComment":"显示答案","componentType":"switch","required":false},{"columnName":"sfqy","columnComment":"是否启用","componentType":"switch","required":false}],"leftFormFields":[{"columnName":"title","columnComment":"考场名称","componentType":"input","required":false},{"columnName":"category_id","columnComment":"考试类型","componentType":"input","required":false},{"columnName":"kcbh","columnComment":"考场编号","componentType":"input","required":false},{"columnName":"kssj","columnComment":"开始时间","componentType":"input","required":false},{"columnName":"jssj","columnComment":"结束时间","componentType":"input","required":false},{"columnName":"kssc","columnComment":"考试时长","componentType":"number","required":false},{"columnName":"jgfz","columnComment":"及格分数","componentType":"number","required":false},{"columnName":"zgfz","columnComment":"总分","componentType":"number","required":false},{"columnName":"cjcs","columnComment":"参考次数","componentType":"number","required":false},{"columnName":"sfjk","columnComment":"是否监考","componentType":"switch","required":false},{"columnName":"sfxsda","columnComment":"显示答案","componentType":"switch","required":false},{"columnName":"sfqy","columnComment":"是否启用","componentType":"switch","required":false}],"leftLinkMode":"relation","leftRelateFieldName":"kcgl_id","leftFkColumnName":null,"rightTableName":"lc_zxkskcsq","rightModuleName":"考场申请","rightColumns":[{"columnName":"title","columnComment":"申请名称","componentType":"input","required":false},{"columnName":"category_id","columnComment":"考试类型","componentType":"input","required":false},{"columnName":"sqbh","columnComment":"申请编号","componentType":"input","required":false},{"columnName":"ksmc","columnComment":"考试名称","componentType":"input","required":false},{"columnName":"lxdh","columnComment":"联系电话","componentType":"input","required":false}],"rightFormFields":[{"columnName":"title","columnComment":"申请名称","componentType":"input","required":false},{"columnName":"category_id","columnComment":"考试类型","componentType":"input","required":false},{"columnName":"sqbh","columnComment":"申请编号","componentType":"input","required":false},{"columnName":"ksmc","columnComment":"考试名称","componentType":"input","required":false},{"columnName":"shzt","columnComment":"审核状态","componentType":"select","required":false},{"columnName":"lxdh","columnComment":"联系电话","componentType":"input","required":false}],"rightLinkMode":"fk","rightRelateFieldName":null,"rightFkColumnName":"kcgl_id"}
+const infoFields = [{"columnName":"title","columnComment":"标题","componentType":"input"}]
+const mainFormFields = []
+const navSubModels = [{"id":"347964853102710784","tableName":"lc_zj","moduleName":"课程章节","key":"lc_zj","label":"课程章节","oneToOne":true,"linkMode":"relation","relateFieldName":"chapter_ids","columns":[{"columnName":"title","columnComment":"章节标题","componentType":"input"},{"columnName":"summary","columnComment":"学习目标","componentType":"textarea"},{"columnName":"category_id","columnComment":"章节类型","componentType":"cascader"},{"columnName":"attachment","columnComment":"学习文件","componentType":"upload"},{"columnName":"video_upload","columnComment":"视频文件","componentType":"video"}],"formFields":[{"columnName":"title","columnComment":"章节标题","componentType":"input","span":12},{"columnName":"summary","columnComment":"学习目标","componentType":"textarea","span":24},{"columnName":"category_id","columnComment":"章节类型","componentType":"cascader","optionType":"remote","span":12},{"columnName":"attachment","columnComment":"学习文件","componentType":"upload","span":24},{"columnName":"video_upload","columnComment":"视频文件","componentType":"video","span":24},{"columnName":"audio_upload","columnComment":"音频文件","componentType":"audio","span":24},{"columnName":"sort_num","columnComment":"排序号","componentType":"input-number","span":12},{"columnName":"code","columnComment":"章节编码","componentType":"input","span":12},{"columnName":"is_free","columnComment":"是否免费","componentType":"switch","span":12},{"columnName":"preview_duration","columnComment":"试看时长","componentType":"input-number","span":12},{"columnName":"external_link","columnComment":"外部链接","componentType":"input","span":12},{"columnName":"reference","columnComment":"参考资料","componentType":"upload","span":24},{"columnName":"publish_state","columnComment":"发布状态","componentType":"select","optionType":"remote","span":12},{"columnName":"detail_content","columnComment":"章节内容","componentType":"editor","span":24},{"columnName":"zjsj","columnComment":"章节时长","componentType":"input-number","span":12},{"columnName":"chapter_level","columnComment":"章节层级","componentType":"select","optionType":"text","options":"1:一级,2:二级","span":12}],"queryFields":[]}]
+const categoryMeta = [{"key":"cat_1","label":"123","tabs":[{"id":"347964853102710784","tableName":"lc_zj","moduleName":"课程章节","key":"lc_zj","label":"课程章节","oneToOne":true,"linkMode":"relation","relateFieldName":"chapter_ids","columns":[{"columnName":"title","columnComment":"章节标题","componentType":"input"},{"columnName":"summary","columnComment":"学习目标","componentType":"textarea"},{"columnName":"category_id","columnComment":"章节类型","componentType":"cascader"},{"columnName":"attachment","columnComment":"学习文件","componentType":"upload"},{"columnName":"video_upload","columnComment":"视频文件","componentType":"video"}],"formFields":[{"columnName":"title","columnComment":"章节标题","componentType":"input","span":12},{"columnName":"summary","columnComment":"学习目标","componentType":"textarea","span":24},{"columnName":"category_id","columnComment":"章节类型","componentType":"cascader","optionType":"remote","span":12},{"columnName":"attachment","columnComment":"学习文件","componentType":"upload","span":24},{"columnName":"video_upload","columnComment":"视频文件","componentType":"video","span":24},{"columnName":"audio_upload","columnComment":"音频文件","componentType":"audio","span":24},{"columnName":"sort_num","columnComment":"排序号","componentType":"input-number","span":12},{"columnName":"code","columnComment":"章节编码","componentType":"input","span":12},{"columnName":"is_free","columnComment":"是否免费","componentType":"switch","span":12},{"columnName":"preview_duration","columnComment":"试看时长","componentType":"input-number","span":12},{"columnName":"external_link","columnComment":"外部链接","componentType":"input","span":12},{"columnName":"reference","columnComment":"参考资料","componentType":"upload","span":24},{"columnName":"publish_state","columnComment":"发布状态","componentType":"select","optionType":"remote","span":12},{"columnName":"detail_content","columnComment":"章节内容","componentType":"editor","span":24},{"columnName":"zjsj","columnComment":"章节时长","componentType":"input-number","span":12},{"columnName":"chapter_level","columnComment":"章节层级","componentType":"select","optionType":"text","options":"1:一级,2:二级","span":12}],"queryFields":[]}]}]
+const leftRight = {"enabled":false,"leftFormFields":[],"rightFormFields":[]}
 const singleSubMode = false
 const singleSub = navSubModels.length === 1 ? navSubModels[0] : null
 const selectedLeftId = ref(null)
@@ -306,14 +325,12 @@ const leftDetailForm = ref({})
 const leftDetailSaving = ref(false)
 const singleDetailForm = ref({})
 const singleDetailSaving = ref(false)
-const editorVisible = ref(false)
-const editorSaving = ref(false)
-const editorTitle = ref('')
-const editorForm = ref({})
-const editorFields = ref([])
-const editorTableName = ref('')
-const editorMode = ref('')
-const editorSub = ref(null)
+const formOpen = ref(false)
+const formTitle = ref('')
+const formMode = ref('add')
+const formId = ref(null)
+const formTableName = ref('')
+const formExtra = ref({})
 const advancedVisible = ref(false)
 const advancedSub = ref(null)
 const detailVisible = ref(false)
@@ -321,20 +338,285 @@ const detailTitle = ref('查看详情')
 const detailForm = ref({})
 const detailFields = ref([])
 
-const leftCardColumns = computed(() => {
-  if (leftRight.enabled) return leftRight.leftColumns || []
-  return singleSub?.columns || []
-})
-
 const headerTitle = computed(() => {
   const first = (infoFields || [])[0]
   if (first) {
-    const v = mainRecord.value?.[first.columnName]
-    if (v !== null && v !== undefined && v !== '') return formatValue(v)
+    const v = displayFieldValue(first, mainRecord.value)
+    if (v !== null && v !== undefined && v !== '' && v !== '—') return v
   }
   return workbenchName || mainModuleName
 })
 const headerInfoFields = computed(() => (infoFields || []).slice(1, 6))
+
+const fieldOptions = reactive({})
+const activeSub = computed(() => findSubByNode(activeNode.value))
+const activeSubState = computed(() => {
+  const sub = activeSub.value
+  if (!sub?.tableName) return { rows: [], total: 0, page: 1, pageSize: 10, loading: false, saving: false, form: {}, query: {} }
+  if (!subState[sub.tableName]) {
+    subState[sub.tableName] = {
+      rows: [], total: 0, page: 1, pageSize: 10, loading: false, saving: false,
+      form: {}, query: {}
+    }
+    subSelection[sub.tableName] = []
+  }
+  return subState[sub.tableName]
+})
+
+function emptyPerm() {
+  return { loaded: false, canView: 0, canAdd: 0, canEdit: 0, canDelete: 0, canImport: 0, canExport: 0 }
+}
+
+function hasPerm(tableName, key) {
+  if (!tableName) return false
+  const p = modelPerms[tableName]
+  return !!(p && p.loaded && Number(p[key]) === 1)
+}
+
+function isFormReadOnly(tableName) {
+  if (!tableName) return true
+  return (formModes[tableName] || 'view') !== 'edit'
+}
+
+function startEditForm(tableName) {
+  if (!hasPerm(tableName, 'canEdit')) {
+    ElMessage.warning('没有修改权限')
+    return
+  }
+  formModes[tableName] = 'edit'
+}
+
+async function cancelEditForm(tableName, sub) {
+  formModes[tableName] = 'view'
+  if (sub) await loadSubForm(sub)
+}
+
+async function cancelEditMainForm() {
+  formModes[mainTableName] = 'view'
+  await loadMainRecord()
+}
+
+async function cancelEditLeftDetail() {
+  if (leftRight.leftTableName) formModes[leftRight.leftTableName] = 'view'
+  await loadLeftDetail()
+}
+
+async function cancelEditSingleDetail() {
+  if (singleSub?.tableName) formModes[singleSub.tableName] = 'view'
+  await loadSingleDetail()
+}
+
+async function loadPermForModel(modelId, tableName) {
+  if (!modelId || !tableName) return
+  if (!modelPerms[tableName]) modelPerms[tableName] = emptyPerm()
+  try {
+    const res = await request({
+      url: '/lowCode/modelRole/currentUserInfo/' + modelId,
+      method: 'get'
+    })
+    if (res.code === 200 && res.data) {
+      const p = modelPerms[tableName]
+      ;['canView', 'canAdd', 'canEdit', 'canDelete', 'canImport', 'canExport'].forEach(k => {
+        if (res.data[k] !== undefined && res.data[k] !== null) {
+          p[k] = Number(res.data[k]) === 1 ? 1 : 0
+        }
+      })
+      if (res.data.canList != null && res.data.canView == null) {
+        p.canView = Number(res.data.canList) === 1 ? 1 : 0
+      }
+    }
+  } catch (e) {
+    console.error('加载模块权限失败:', e)
+  } finally {
+    modelPerms[tableName].loaded = true
+  }
+}
+
+async function loadAllModelPermissions() {
+  const tasks = [loadPermForModel(mainModelId, mainTableName)]
+  for (const sub of navSubModels || []) {
+    if (sub?.id && sub?.tableName) tasks.push(loadPermForModel(sub.id, sub.tableName))
+  }
+  if (leftRight.enabled) {
+    if (leftRight.leftModelId && leftRight.leftTableName) {
+      tasks.push(loadPermForModel(leftRight.leftModelId, leftRight.leftTableName))
+    }
+    if (leftRight.rightModelId && leftRight.rightTableName) {
+      tasks.push(loadPermForModel(leftRight.rightModelId, leftRight.rightTableName))
+    }
+  }
+  await Promise.all(tasks)
+}
+
+// 一对一表单项内部 isReadOnly（对齐 pc-form 只读展示）
+const isReadOnly = computed(() => {
+  const sub = activeSub.value
+  if (sub?.oneToOne && sub.tableName) return isFormReadOnly(sub.tableName)
+  if (activeNode.value === 'main') return isFormReadOnly(mainTableName)
+  return true
+})
+
+function optionKey(tableName, columnName) {
+  return String(tableName || '') + '.' + String(columnName || '')
+}
+
+function isSelectField(f) {
+  return f && SELECT_TYPES.includes(f.componentType)
+}
+
+function parseTextOptions(raw) {
+  if (raw == null) return []
+  const text = String(raw).trim()
+  if (!text || text === '[]') return []
+  try {
+    const parsed = JSON.parse(text)
+    if (Array.isArray(parsed)) {
+      return parsed.map(item => {
+        if (item == null || typeof item !== 'object') {
+          const s = String(item)
+          return { id: s, label: s, name: s }
+        }
+        const id = item.id ?? item.value ?? ''
+        const label = item.label || item.name || String(id)
+        const node = { id, label, name: item.name || label }
+        if (Array.isArray(item.children) && item.children.length) {
+          node.children = parseTextOptions(JSON.stringify(item.children))
+        }
+        return node
+      })
+    }
+  } catch (e) { /* ignore */ }
+  return text.split(',').map(item => {
+    const parts = item.split(':')
+    const id = (parts[0] || '').trim()
+    const label = (parts.length > 1 ? parts.slice(1).join(':') : parts[0] || '').trim()
+    return { id, label, name: label }
+  }).filter(o => o.id !== '' || o.label !== '')
+}
+
+async function loadOneFieldOptions(tableName, field) {
+  if (!isSelectField(field)) return
+  const key = optionKey(tableName, field.columnName)
+  const optionType = String(field.optionType || '').trim().toLowerCase()
+  if (optionType === 'text') {
+    fieldOptions[key] = parseTextOptions(field.options)
+    return
+  }
+  try {
+    const data = await metadataStore.getCategoryTree(tableName + '_' + field.columnName, appId.value)
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer', 'select-multiple'].includes(field.componentType)) {
+      fieldOptions[key] = (data && data.length > 0 && data[0].children) ? data[0].children : (data || [])
+    } else {
+      fieldOptions[key] = data || []
+    }
+  } catch (e) {
+    console.error(e)
+    fieldOptions[key] = []
+  }
+}
+
+async function loadAllFieldOptions() {
+  const tasks = []
+  for (const f of infoFields || []) tasks.push(loadOneFieldOptions(mainTableName, f))
+  for (const f of mainFormFields || []) tasks.push(loadOneFieldOptions(mainTableName, f))
+  for (const sub of navSubModels || []) {
+    for (const f of [...(sub.columns || []), ...(sub.formFields || []), ...(sub.queryFields || [])]) {
+      tasks.push(loadOneFieldOptions(sub.tableName, f))
+    }
+  }
+  if (leftRight.enabled) {
+    for (const f of [...(leftRight.leftColumns || []), ...(leftRight.leftFormFields || [])]) {
+      tasks.push(loadOneFieldOptions(leftRight.leftTableName, f))
+    }
+    for (const f of [...(leftRight.rightColumns || []), ...(leftRight.rightFormFields || [])]) {
+      tasks.push(loadOneFieldOptions(leftRight.rightTableName, f))
+    }
+  }
+  await Promise.all(tasks)
+  await loadOneToOneFormOptions()
+}
+
+async function loadOneToOneFormOptions() {
+  metadataStore.getCategoryTree('lc_zj_category_id', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer', 'select-multiple'].includes('cascader')) {
+      lc_zj_category_idOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || [])
+    } else {
+      lc_zj_category_idOptions.value = data || []
+    }
+  })
+  metadataStore.getCategoryTree('lc_zj_publish_state', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer', 'select-multiple'].includes('select')) {
+      lc_zj_publish_stateOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || [])
+    } else {
+      lc_zj_publish_stateOptions.value = data || []
+    }
+  })
+  lc_zj_chapter_levelOptions.value = [{"id":"1","label":"一级","name":"一级"},{"id":"2","label":"二级","name":"二级"}];
+}
+
+function normalizeLoadedForm(sub, row) {
+  const form = { ...(row || {}) }
+  for (const f of (sub.formFields || [])) {
+    if (!UPLOAD_TYPES.includes(f.componentType)) continue
+    const v = form[f.columnName]
+    if (typeof v === 'string' && v) {
+      try { form[f.columnName] = JSON.parse(v) } catch (e) { form[f.columnName] = [] }
+    } else if (!v) {
+      form[f.columnName] = []
+    }
+  }
+  return form
+}
+
+function normalizeSubmitForm(sub, row) {
+  const form = { ...(row || {}) }
+  for (const f of (sub.formFields || [])) {
+    if (!UPLOAD_TYPES.includes(f.componentType)) continue
+    if (Array.isArray(form[f.columnName])) {
+      form[f.columnName] = JSON.stringify(form[f.columnName])
+    }
+  }
+  return form
+}
+
+function getLabel(options, value) {
+  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value
+  let valArr = value
+  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+    try { valArr = JSON.parse(value) } catch (e) { valArr = value }
+  }
+  const getValueLabel = (val) => {
+    const stack = [...options]
+    while (stack.length > 0) {
+      const node = stack.pop()
+      if (String(node.id || node.value) === String(val)) return node.name || node.label
+      if (node.children && node.children.length > 0) stack.push(...node.children)
+    }
+    return val
+  }
+  if (Array.isArray(valArr)) return valArr.map(v => getValueLabel(v)).join(', ')
+  return getValueLabel(valArr)
+}
+
+function displayFieldValue(field, record, tableName = mainTableName) {
+  if (!field || !record) return '—'
+  const raw = record[field.columnName]
+  if (raw === null || raw === undefined || raw === '') return '—'
+  if (isSelectField(field)) {
+    const label = getLabel(fieldOptions[optionKey(tableName, field.columnName)] || [], raw)
+    return label == null || label === '' ? formatValue(raw) : label
+  }
+  return formatValue(raw)
+}
+
+function displayCell(field, row, tableName) {
+  return displayFieldValue(field, row, tableName || activeSub.value?.tableName || mainTableName)
+}
+
+const leftCardColumns = computed(() => {
+  if (leftRight.enabled) return leftRight.leftColumns || []
+  return singleSub?.columns || []
+})
 
 ;(navSubModels || []).forEach(sub => {
   subState[sub.tableName] = {
@@ -463,22 +745,22 @@ function formatValue(v) {
   return v
 }
 
-function buildRelateQuery(linkMode, fkColumn, relateField, parentId, parentRecord) {
-  const p = {}
-  if (!parentId) return p
+function buildRelateQuery(linkMode, fkColumn, relateField, parentId, parentTable) {
+  // 无父级或无有效关联条件时，返回不可能命中的条件，禁止查全表
+  const empty = { id: -1 }
+  if (!parentId) return empty
   if (linkMode === 'fk' && fkColumn) {
-    p[fkColumn] = parentId
-    return p
+    return { [fkColumn]: parentId }
   }
-  if (linkMode === 'relation' && relateField && parentRecord) {
-    const raw = parentRecord[relateField]
-    if (raw === null || raw === undefined || raw === '') return { id: -1 }
-    const ids = String(raw).split(',').map(s => s.trim()).filter(Boolean)
-    if (ids.length === 1) p.id = ids[0]
-    else if (ids.length > 1) p.id_in = ids.join(',')
-    else p.id = -1
+  // relation：走中间表（bind 只写中间表，不能靠父行字段拼 id）
+  if (linkMode === 'relation' && relateField && parentTable) {
+    return {
+      relateMainTable: parentTable,
+      relateMainId: parentId,
+      relateFieldName: relateField
+    }
   }
-  return p
+  return empty
 }
 
 async function fetchList(tableName, params, page, pageSize) {
@@ -508,12 +790,17 @@ async function loadMainRecord() {
 
 async function saveMainForm() {
   if (!currentId.value) return
+  if (!hasPerm(mainTableName, 'canEdit')) {
+    ElMessage.warning('没有修改权限')
+    return
+  }
   mainSaving.value = true
   try {
     const payload = { ...mainForm.value, id: currentId.value }
     const res = await request({ url: '/lowCode/data/' + mainTableName, method: 'put', data: payload })
     if (res.code === 200) {
       ElMessage.success('保存成功')
+      formModes[mainTableName] = 'view'
       await loadMainRecord()
     }
   } catch (e) { console.error(e) }
@@ -541,7 +828,7 @@ async function loadSubList(sub) {
   state.loading = true
   try {
     const params = {
-      ...buildRelateQuery(sub.linkMode, sub.fkColumnName, sub.relateFieldName, currentId.value, mainRecord.value),
+      ...buildRelateQuery(sub.linkMode, sub.fkColumnName, sub.relateFieldName, currentId.value, mainTableName),
       ...cleanQuery(state.query)
     }
     const data = await fetchList(sub.tableName, params, state.page, state.pageSize)
@@ -559,29 +846,33 @@ async function loadSubForm(sub) {
   const state = subState[sub.tableName]
   if (!state) return
   if (!currentId.value) {
-    state.form = {}
+    state.form = normalizeLoadedForm(sub, {})
     return
   }
   state.loading = true
   try {
     if (sub.linkMode === 'relation' && sub.relateFieldName) {
-      const raw = mainRecord.value?.[sub.relateFieldName]
-      if (raw === null || raw === undefined || raw === '') {
-        state.form = {}
+      const relRes = await request({
+        url: '/lowCode/data/' + mainTableName + '/' + currentId.value + '/relations/' + sub.relateFieldName,
+        method: 'get'
+      })
+      const relateId = (relRes.code === 200 && Array.isArray(relRes.data) && relRes.data[0])
+        ? (relRes.data[0].relateId || relRes.data[0].relate_id)
+        : null
+      if (!relateId) {
+        state.form = normalizeLoadedForm(sub, {})
         return
       }
-      const id = String(raw).split(',').map(s => s.trim()).filter(Boolean)[0]
-      if (!id) { state.form = {}; return }
-      const res = await request({ url: '/lowCode/data/' + sub.tableName + '/' + id, method: 'get' })
-      state.form = (res.code === 200 && res.data) ? { ...res.data } : {}
+      const res = await request({ url: '/lowCode/data/' + sub.tableName + '/' + relateId, method: 'get' })
+      state.form = normalizeLoadedForm(sub, (res.code === 200 && res.data) ? res.data : {})
       return
     }
-    const params = buildRelateQuery(sub.linkMode, sub.fkColumnName, sub.relateFieldName, currentId.value, mainRecord.value)
+    const params = buildRelateQuery(sub.linkMode, sub.fkColumnName, sub.relateFieldName, currentId.value, mainTableName)
     const data = await fetchList(sub.tableName, params, 1, 1)
-    state.form = data.rows[0] ? { ...data.rows[0] } : {}
+    state.form = normalizeLoadedForm(sub, data.rows[0] || {})
   } catch (e) {
     console.error(e)
-    state.form = {}
+    state.form = normalizeLoadedForm(sub, {})
   } finally { state.loading = false }
 }
 
@@ -594,17 +885,22 @@ async function loadSubPanel(sub) {
     }
     subSelection[sub.tableName] = []
   }
+  formModes[sub.tableName] = 'view'
   if (sub.oneToOne) await loadSubForm(sub)
   else await loadSubList(sub)
 }
 
 async function saveSubForm(sub) {
   if (!sub?.tableName) return
+  if (!hasPerm(sub.tableName, 'canEdit')) {
+    ElMessage.warning('没有修改权限')
+    return
+  }
   const state = subState[sub.tableName]
   if (!state) return
   state.saving = true
   try {
-    const payload = { ...state.form }
+    const payload = normalizeSubmitForm(sub, state.form)
     const method = payload.id ? 'put' : 'post'
     if (!payload.id && sub.linkMode === 'fk' && sub.fkColumnName && currentId.value) {
       payload[sub.fkColumnName] = currentId.value
@@ -612,6 +908,7 @@ async function saveSubForm(sub) {
     const res = await request({ url: '/lowCode/data/' + sub.tableName, method, data: payload })
     if (res.code === 200) {
       ElMessage.success('保存成功')
+      formModes[sub.tableName] = 'view'
       await loadSubForm(sub)
       await loadMainRecord()
     }
@@ -649,23 +946,57 @@ function hasSingleSelection(sub) {
   return (subSelection[sub.tableName] || []).length === 1
 }
 
+function hasSelection(sub) {
+  return (subSelection[sub.tableName] || []).length > 0
+}
+
+async function removeSelected(sub) {
+  if (!sub?.tableName) return
+  if (!hasPerm(sub.tableName, 'canDelete')) {
+    ElMessage.warning('没有删除权限')
+    return
+  }
+  const rows = subSelection[sub.tableName] || []
+  if (!rows.length) {
+    ElMessage.warning('请选择要删除的数据')
+    return
+  }
+  const ids = rows.map(r => r.id).filter(Boolean)
+  if (!ids.length) return
+  try {
+    await ElMessageBox.confirm('确认删除选中的 ' + ids.length + ' 条记录？', '提示', { type: 'warning' })
+    const res = await request({ url: '/lowCode/data/' + sub.tableName + '/' + ids.join(','), method: 'delete' })
+    if (res.code === 200) {
+      ElMessage.success('删除成功')
+      subSelection[sub.tableName] = []
+      await loadSubList(sub)
+    }
+  } catch (e) {
+    if (e !== 'cancel') console.error(e)
+  }
+}
+
 function editSelected(sub) {
   const row = (subSelection[sub.tableName] || [])[0]
   if (!row) return
-  openEditor('sub', row, sub)
+  openEditor('sub', row, sub, 'edit')
 }
 
 function viewSelected(sub) {
   const row = (subSelection[sub.tableName] || [])[0]
   if (!row) return
-  openDetailView(sub.tableName, row)
+  openEditor('sub', row, sub, 'view')
 }
 
 function exportSubList(sub) {
   if (!sub?.tableName) return
+  if (!hasPerm(sub.tableName, 'canExport')) {
+    ElMessage.warning('没有导出权限')
+    return
+  }
   const state = subState[sub.tableName]
   const params = new URLSearchParams({
-    ...buildRelateQuery(sub.linkMode, sub.fkColumnName, sub.relateFieldName, currentId.value, mainRecord.value),
+    ...buildRelateQuery(sub.linkMode, sub.fkColumnName, sub.relateFieldName, currentId.value, mainTableName),
     ...cleanQuery(state?.query)
   })
   window.open('/lowCode/data/' + sub.tableName + '/export?' + params.toString(), '_blank')
@@ -673,18 +1004,26 @@ function exportSubList(sub) {
 
 async function openDetailView(tableName, row) {
   if (!tableName || !row?.id) return
-  detailTitle.value = '查看详情'
-  detailFields.value = []
-  detailForm.value = { ...row }
   const sub = (navSubModels || []).find(s => s.tableName === tableName)
-  if (sub) detailFields.value = sub.formFields || sub.columns || []
-  else if (leftRight.rightTableName === tableName) detailFields.value = leftRight.rightFormFields || leftRight.rightColumns || []
-  else if (leftRight.leftTableName === tableName) detailFields.value = leftRight.leftFormFields || leftRight.leftColumns || []
-  else detailFields.value = Object.keys(row).filter(k => k !== 'id').slice(0, 12).map(k => ({ columnName: k, columnComment: k, componentType: 'input' }))
-  try {
-    const res = await request({ url: '/lowCode/data/' + tableName + '/' + row.id, method: 'get' })
-    if (res.code === 200 && res.data) detailForm.value = { ...res.data }
-  } catch (e) { console.error(e) }
+  if (sub) {
+    openEditor('sub', row, sub, 'view')
+    return
+  }
+  if (leftRight.rightTableName === tableName) {
+    openEditor('right', row, null, 'view')
+    return
+  }
+  if (leftRight.leftTableName === tableName) {
+    openEditor('left', row, null, 'view')
+    return
+  }
+  if (!hasPerm(tableName, 'canView')) {
+    ElMessage.warning('没有查看权限')
+    return
+  }
+  detailTitle.value = '查看详情'
+  detailFields.value = Object.keys(row).filter(k => k !== 'id').slice(0, 12).map(k => ({ columnName: k, columnComment: k, componentType: 'input' }))
+  detailForm.value = { ...row }
   detailVisible.value = true
 }
 
@@ -701,7 +1040,7 @@ async function loadLeftList() {
   }
   leftLoading.value = true
   try {
-    const params = buildRelateQuery(linkMode, fk, relate, currentId.value, mainRecord.value)
+    const params = buildRelateQuery(linkMode, fk, relate, currentId.value, mainTableName)
     const data = await fetchList(tableName, params, leftPage.value, leftPageSize)
     leftRows.value = data.rows
     leftTotal.value = data.total
@@ -723,8 +1062,13 @@ async function loadRightList() {
   }
   rightLoading.value = true
   try {
-    const parent = leftRows.value.find(r => String(r.id) === String(selectedLeftId.value)) || {}
-    const params = buildRelateQuery(leftRight.rightLinkMode, leftRight.rightFkColumnName, leftRight.rightRelateFieldName, selectedLeftId.value, parent)
+    const params = buildRelateQuery(
+      leftRight.rightLinkMode,
+      leftRight.rightFkColumnName,
+      leftRight.rightRelateFieldName,
+      selectedLeftId.value,
+      leftRight.leftTableName
+    )
     const data = await fetchList(leftRight.rightTableName, params, rightPage.value, rightPageSize)
     rightRows.value = data.rows
     rightTotal.value = data.total
@@ -765,13 +1109,19 @@ async function loadSingleDetail() {
 
 async function saveLeftDetail() {
   if (!leftDetailForm.value?.id) return
+  if (!hasPerm(leftRight.leftTableName, 'canEdit')) {
+    ElMessage.warning('没有修改权限')
+    return
+  }
   leftDetailSaving.value = true
   try {
     const payload = { ...leftDetailForm.value }
     const res = await request({ url: '/lowCode/data/' + leftRight.leftTableName, method: 'put', data: payload })
     if (res.code === 200) {
       ElMessage.success('保存成功')
+      formModes[leftRight.leftTableName] = 'view'
       await loadLeftList()
+      await loadLeftDetail()
     }
   } catch (e) { console.error(e) }
   finally { leftDetailSaving.value = false }
@@ -779,12 +1129,17 @@ async function saveLeftDetail() {
 
 async function saveSingleDetail() {
   if (!singleDetailForm.value?.id || !singleSub?.tableName) return
+  if (!hasPerm(singleSub.tableName, 'canEdit')) {
+    ElMessage.warning('没有修改权限')
+    return
+  }
   singleDetailSaving.value = true
   try {
     const payload = { ...singleDetailForm.value }
     const res = await request({ url: '/lowCode/data/' + singleSub.tableName, method: 'put', data: payload })
     if (res.code === 200) {
       ElMessage.success('保存成功')
+      formModes[singleSub.tableName] = 'view'
       await loadLeftList()
       await loadSingleDetail()
     }
@@ -794,6 +1149,8 @@ async function saveSingleDetail() {
 
 function onLeftRowClick(row) {
   selectedLeftId.value = row?.id
+  if (leftRight.enabled && leftRight.leftTableName) formModes[leftRight.leftTableName] = 'view'
+  if (singleSub?.tableName) formModes[singleSub.tableName] = 'view'
   if (leftRight.enabled) {
     selectNavNode('lr_panel')
     rightPage.value = 1
@@ -844,33 +1201,49 @@ async function removeLeftRow(row) {
   })
 }
 
-function openEditor(mode, row, sub) {
-  editorMode.value = mode
-  editorSub.value = sub || null
+function openEditor(mode, row, sub, pageMode) {
   let tableName = ''
-  let fields = []
   let title = '编辑'
-  const extra = {}
+  const extra = { _panelMode: mode }
   if (mode === 'sub' && sub) {
     tableName = sub.tableName
-    fields = sub.formFields || []
-    title = (row ? '编辑' : '新增') + (sub.moduleName || '')
-    if (!row && sub.linkMode === 'fk' && sub.fkColumnName && currentId.value) {
-      extra[sub.fkColumnName] = currentId.value
+    title = (row ? '修改' : '新增') + (sub.moduleName || '')
+    extra._subTableName = sub.tableName
+    if (!row && currentId.value) {
+      if (sub.linkMode === 'fk' && sub.fkColumnName) {
+        extra._fkColumn = sub.fkColumnName
+        extra._fkValue = currentId.value
+      } else if (sub.linkMode === 'relation' && sub.relateFieldName) {
+        extra._relateMainTable = mainTableName
+        extra._relateMainId = currentId.value
+        extra._relateFieldName = sub.relateFieldName
+      }
     }
   } else if (mode === 'left') {
     tableName = leftRight.leftTableName
-    fields = leftRight.leftFormFields || []
-    title = (row ? '编辑' : '新增') + (leftRight.leftModuleName || '')
-    if (!row && leftRight.leftLinkMode === 'fk' && leftRight.leftFkColumnName && currentId.value) {
-      extra[leftRight.leftFkColumnName] = currentId.value
+    title = (row ? '修改' : '新增') + (leftRight.leftModuleName || '')
+    if (!row && currentId.value) {
+      if (leftRight.leftLinkMode === 'fk' && leftRight.leftFkColumnName) {
+        extra._fkColumn = leftRight.leftFkColumnName
+        extra._fkValue = currentId.value
+      } else if (leftRight.leftLinkMode === 'relation' && leftRight.leftRelateFieldName) {
+        extra._relateMainTable = mainTableName
+        extra._relateMainId = currentId.value
+        extra._relateFieldName = leftRight.leftRelateFieldName
+      }
     }
   } else if (mode === 'right') {
     tableName = leftRight.rightTableName
-    fields = leftRight.rightFormFields || []
-    title = (row ? '编辑' : '新增') + (leftRight.rightModuleName || '')
-    if (!row && leftRight.rightLinkMode === 'fk' && leftRight.rightFkColumnName && selectedLeftId.value) {
-      extra[leftRight.rightFkColumnName] = selectedLeftId.value
+    title = (row ? '修改' : '新增') + (leftRight.rightModuleName || '')
+    if (!row && selectedLeftId.value) {
+      if (leftRight.rightLinkMode === 'fk' && leftRight.rightFkColumnName) {
+        extra._fkColumn = leftRight.rightFkColumnName
+        extra._fkValue = selectedLeftId.value
+      } else if (leftRight.rightLinkMode === 'relation' && leftRight.rightRelateFieldName) {
+        extra._relateMainTable = leftRight.leftTableName
+        extra._relateMainId = selectedLeftId.value
+        extra._relateFieldName = leftRight.rightRelateFieldName
+      }
     }
   }
   if (!tableName) {
@@ -885,33 +1258,109 @@ function openEditor(mode, row, sub) {
     ElMessage.warning('请先选择左侧数据')
     return
   }
-  editorTableName.value = tableName
-  editorFields.value = fields
-  editorTitle.value = title
-  editorForm.value = row ? { ...row } : { ...extra }
-  editorVisible.value = true
+  const resolvedMode = pageMode || (row?.id ? 'edit' : 'add')
+  if (resolvedMode === 'view') {
+    if (!hasPerm(tableName, 'canView')) {
+      ElMessage.warning('没有查看权限')
+      return
+    }
+    title = '查看' + (title.replace(/^(修改|新增)/, '') || '')
+  } else if (resolvedMode === 'edit') {
+    if (!hasPerm(tableName, 'canEdit')) {
+      ElMessage.warning('没有修改权限')
+      return
+    }
+  } else if (!hasPerm(tableName, 'canAdd')) {
+    ElMessage.warning('没有新增权限')
+    return
+  }
+  formTableName.value = tableName
+  formMode.value = resolvedMode
+  formId.value = row?.id || null
+  formTitle.value = title
+  formExtra.value = extra
+  formOpen.value = true
 }
 
-async function submitEditor() {
-  if (!editorTableName.value) return
-  editorSaving.value = true
-  try {
-    const payload = { ...editorForm.value }
-    const method = payload.id ? 'put' : 'post'
-    const res = await request({ url: '/lowCode/data/' + editorTableName.value, method, data: payload })
-    if (res.code === 200) {
-      ElMessage.success('保存成功')
-      editorVisible.value = false
-      if (editorMode.value === 'sub' && editorSub.value) await loadSubPanel(editorSub.value)
-      else if (editorMode.value === 'left' || (editorMode.value === 'sub' && singleSubMode)) await loadLeftList()
-      else if (editorMode.value === 'right') await loadRightList()
+function getFormPath() {
+  if (!formTableName.value) return ''
+  const path = '/dynamic/' + formTableName.value + '/form'
+  const aid = sessionStorage.getItem('App-Id')
+  return aid ? ('/app/' + aid + path) : path
+}
+
+function handleFormSwitchMode(mode, id) {
+  formMode.value = mode
+  if (id) formId.value = id
+}
+
+async function reloadAfterForm(extra) {
+  const ctx = extra || formExtra.value || {}
+  if (ctx._panelMode === 'sub' && ctx._subTableName) {
+    const sub = (navSubModels || []).find(s => s.tableName === ctx._subTableName)
+    if (sub) await loadSubPanel(sub)
+    if (singleSubMode) await loadLeftList()
+  } else if (ctx._panelMode === 'left') {
+    await loadLeftList()
+  } else if (ctx._panelMode === 'right') {
+    await loadRightList()
+  }
+}
+
+async function handleFormSuccess(entryId) {
+  const extra = formExtra.value || {}
+  const tableName = formTableName.value
+  const wasAdd = formMode.value === 'add'
+  formOpen.value = false
+  if (wasAdd && entryId) {
+    // relation：写入父模块关联（子→孙 时父=子模块；主→子 时父=主模块）
+    if (extra._relateMainTable && extra._relateMainId && extra._relateFieldName) {
+      try {
+        await request({
+          url: '/lowCode/data/relations/bind',
+          method: 'post',
+          data: {
+            mainTable: extra._relateMainTable,
+            mainId: extra._relateMainId,
+            fieldName: extra._relateFieldName,
+            relateTable: tableName,
+            relateIds: [entryId]
+          }
+        })
+      } catch (e) {
+        console.error('绑定关联失败:', e)
+      }
     }
-  } catch (e) { console.error(e) }
-  finally { editorSaving.value = false }
+    // fk：回写子/孙表外键列
+    if (extra._fkColumn && extra._fkValue) {
+      try {
+        await request({
+          url: '/lowCode/data/' + tableName + '/' + entryId,
+          method: 'put',
+          data: { id: entryId, [extra._fkColumn]: extra._fkValue }
+        })
+      } catch (e) {
+        console.error('回写外键失败:', e)
+      }
+    }
+  }
+  // 绑到主表时刷新主记录；绑到左侧子表时刷新右侧孙列表（走中间表查询）
+  if (extra._relateMainTable && String(extra._relateMainTable) === String(mainTableName)) {
+    await loadMainRecord()
+  }
+  await reloadAfterForm(extra)
+}
+
+async function handleFormDialogClose() {
+  await reloadAfterForm(formExtra.value)
 }
 
 async function removeRow(tableName, id, reloadFn) {
   if (!tableName || !id) return
+  if (!hasPerm(tableName, 'canDelete')) {
+    ElMessage.warning('没有删除权限')
+    return
+  }
   try {
     await ElMessageBox.confirm('确认删除该记录？', '提示', { type: 'warning' })
     const res = await request({ url: '/lowCode/data/' + tableName + '/' + id, method: 'delete' })
@@ -953,6 +1402,8 @@ watch(currentId, async () => {
 
 onMounted(async () => {
   for (const g of categoryMeta || []) expandedGroups[g.key] = true
+  await loadAllModelPermissions()
+  await loadAllFieldOptions()
   await loadMainRecord()
   applyRouteNode()
   if (leftRight.enabled || singleSubMode) await loadLeftList()
@@ -1016,6 +1467,7 @@ onMounted(async () => {
 .wb-top-tabs { margin-bottom: 12px; }
 .wb-tab-content { min-height: 200px; }
 .wb-panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-weight: 600; color: #303133; }
+.wb-panel-actions { display: flex; align-items: center; gap: 8px; }
 .wb-list-toolbar { margin-bottom: 12px; padding: 12px; background: #fafafa; border: 1px solid #ebeef5; border-radius: 6px; }
 .wb-query-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
 .wb-query-item { min-width: 0; }
@@ -1028,4 +1480,84 @@ onMounted(async () => {
 .wb-lr-split { display: flex; gap: 12px; min-height: 360px; }
 .wb-lr-split-left { width: 38%; min-width: 300px; border-right: 1px solid #ebeef5; padding-right: 12px; }
 .wb-lr-split-right { flex: 1; min-width: 0; }
+.form-dialog :deep(.el-dialog__header) {
+  padding: 0 !important;
+  margin: 0 !important;
+  display: none;
+}
+.form-dialog :deep(.el-dialog__body) {
+  padding: 0 !important;
+}
+.form-dialog :deep(.app-container) {
+  padding: 0 !important;
+}
+.form-dialog :deep(.el-card) {
+  border: none;
+}
+/* 一对一表单样式对齐 pc-form（表格边框表单） */
+.lc-table-form {
+  border: 1px solid #e4e7ed;
+  border-bottom: none;
+  border-right: none;
+  background: #fff;
+}
+.lc-table-form :deep(.el-row) { margin: 0 !important; }
+.lc-table-form :deep(.el-row > .el-col) {
+  padding: 0 !important;
+  border-right: 1px solid #e4e7ed;
+  border-bottom: 1px solid #e4e7ed;
+}
+.lc-table-form :deep(.el-form-item) {
+  margin-bottom: 0;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+}
+.lc-table-form :deep(.el-form-item__label) {
+  background: #f5f7fa;
+  border-right: 1px solid #e4e7ed;
+  color: #606266;
+  font-weight: 400;
+  padding: 12px;
+  line-height: 1.5;
+  height: auto !important;
+  min-height: 48px;
+  white-space: normal;
+  text-align: right;
+  justify-content: flex-end;
+  align-items: center;
+  box-sizing: border-box;
+}
+.lc-table-form :deep(.el-form-item__content) {
+  background: #fff;
+  padding: 8px 12px;
+  line-height: normal;
+  align-items: center;
+  min-height: 48px;
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+}
+.lc-table-form :deep(.el-input),
+.lc-table-form :deep(.el-select),
+.lc-table-form :deep(.el-cascader),
+.lc-table-form :deep(.el-date-editor),
+.lc-table-form :deep(.el-textarea) { width: 100%; }
+.form-group-header {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 12px; margin: 4px 0 12px; border-radius: 4px;
+  background: linear-gradient(90deg, #ecf5ff 0%, #f5f7fa 100%);
+}
+.form-group-bar { width: 3px; height: 16px; background: #409eff; border-radius: 2px; }
+.form-group-icon { color: #409eff; }
+.form-group-title { font-weight: 600; color: #303133; }
+.lc-table-form :deep(.form-group-col) { margin-bottom: 4px; }
+.lc-table-form :deep(.is-vertical) { flex-direction: column; align-items: stretch; }
+.lc-table-form :deep(.is-vertical .el-form-item__label) {
+  justify-content: flex-start; text-align: left; border-right: none;
+  border-bottom: 1px solid #e4e7ed; width: 100% !important; max-width: 100% !important;
+}
+.lc-table-form :deep(.is-vertical .el-form-item__content) {
+  width: 100%; max-width: 100%; margin-left: 0 !important;
+}
 </style>
