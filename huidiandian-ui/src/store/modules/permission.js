@@ -158,7 +158,8 @@ const usePermissionStore = defineStore(
 
               const layoutPath = '/' + (terminal === 'user' ? 'user-mode' : (terminal === 'portal' ? 'portal' : 'dev'))
               const layoutName = terminal === 'user' ? 'UserModeLayout' : (terminal === 'portal' ? 'PortalLayout' : 'DevModeLayout')
-              const layoutComponent = isDev ? Layout : (isMobile() ? () => import('@/layout/MobileLayout.vue') : loadView(terminal === 'user' ? 'user' : 'portal'))
+              // portal 终端移动设备走 loadView('portal')（内部优先匹配 views/mobile/portal.vue 移动端游客门户壳）；user 终端移动设备维持 MobileLayout
+              const layoutComponent = isDev ? Layout : (isMobile() && terminal !== 'portal' ? () => import('@/layout/MobileLayout.vue') : loadView(terminal === 'user' ? 'user' : 'portal'))
               
               const modeLayout = {
                 path: layoutPath,

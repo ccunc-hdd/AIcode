@@ -106,7 +106,7 @@
                                             <el-input v-else-if="field.componentType === 'city-select'" disabled placeholder="选择城市" />
                                             <el-input v-else-if="field.componentType === 'map'" disabled placeholder="地图选择" />
                                             <el-button v-else-if="['upload', 'image-upload', 'audio', 'video'].includes(field.componentType)" disabled size="small">
-                                                <el-icon><Upload /></el-icon>{{ { 'image-upload': '图片上传', 'audio': '视频', 'video': '音频' }[field.componentType] || '文件上传' }}
+                                                <el-icon><Upload /></el-icon>{{ { 'image-upload': '图片上传', 'audio': '音频', 'video': '视频' }[field.componentType] || '文件上传' }}
                                             </el-button>
                                             <el-transfer v-else-if="field.componentType === 'transfer'" disabled :data="[]" :model-value="[]" />
                                             <el-checkbox-group v-else-if="field.componentType === 'checkbox-group'" disabled>

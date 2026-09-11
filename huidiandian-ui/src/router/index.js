@@ -110,7 +110,7 @@ const baseConstantRoutes = [
   },
   {
     path: '/portal',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : import('@/views/pc/portal'),
+    component: () => isMobile() ? import('@/views/mobile/portal.vue') : import('@/views/pc/portal'),
     name: 'PortalLayout',
     hidden: true,
     children: []

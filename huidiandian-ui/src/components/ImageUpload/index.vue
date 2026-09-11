@@ -180,7 +180,8 @@ watch(() => props.modelValue, val => {
         }
         const nameParam = item.match(/[?&]name=([^&]+)/);
         if (nameParam) {
-           newItem = { name: decodeURIComponent(nameParam[1]), url: getPreviewUrl(item), fileId: item.match(/[?&]id=(\d+)/)?.[1] };
+           // 数据接口回传的 preview/viewer 是前端路由页地址，图片 src 必须转流接口
+           newItem = { name: decodeURIComponent(nameParam[1]), url: getPreviewUrl(toStreamUrl(item)), fileId: item.match(/[?&]id=(\d+)/)?.[1] };
         } else if (/^\d+$/.test(item)) {
            // 纯 ID：按上传场景回填流接口地址（低代码子库文件必须走 /lowCode/file/preview）
            newItem = { name: item, url: getPreviewUrl(backfillUrl(item)), fileId: item };
@@ -194,7 +195,8 @@ watch(() => props.modelValue, val => {
         newItem.fileId = newItem.id || newItem.value;
       }
       if (newItem.url) {
-        newItem.url = getPreviewUrl(newItem.url);
+        // 兼容数据接口返回对象数组：url 可能是 /lowCode/preview/viewer 页地址，须转媒体流接口
+        newItem.url = getPreviewUrl(toStreamUrl(newItem.url));
       }
       return newItem
     })

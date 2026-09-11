@@ -87,12 +87,15 @@ export async function runDynamicPageGuard(to, from) {
   const appStore = useAppStore()
   const { terminal } = parseRouteContext(to)
   let LayoutComponent = appStore.isMobileDevice ? MobileLayout : Layout
-  if (!appStore.isMobileDevice) {
+  if (appStore.isMobileDevice) {
+    // 移动设备的游客端内容页（/portal/mobile/dynamic/...）：渲染在手机端门户壳内（配置化头部/底部 + 内容 router-view）
     if (terminal === 'portal') {
-      LayoutComponent = () => import('@/views/pc/portal.vue')
-    } else if (terminal === 'user') {
-      LayoutComponent = () => import('@/views/pc/user.vue')
+      LayoutComponent = () => import('@/views/mobile/portal.vue')
     }
+  } else if (terminal === 'portal') {
+    LayoutComponent = () => import('@/views/pc/portal.vue')
+  } else if (terminal === 'user') {
+    LayoutComponent = () => import('@/views/pc/user.vue')
   }
 
   // 动态路由注册后的重导航是否替换历史记录：

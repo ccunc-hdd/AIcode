@@ -42,8 +42,8 @@
         </div>
       </el-tab-pane>
 
-      <!-- 页签2：头部区域配置 -->
-      <el-tab-pane label="头部区域配置" name="header">
+      <!-- 页签2：头部区域配置（电脑端） -->
+      <el-tab-pane label="头部区域配置" name="header" lazy>
         <div class="pane-body">
           <div class="pane-toolbar">
             <el-alert type="info" :closable="false" show-icon class="cfg-alert">
@@ -59,7 +59,26 @@
         </div>
       </el-tab-pane>
 
-      <!-- 页签3：底部区域配置 -->
+      <!-- 页签3：手机端头部配置 -->
+      <el-tab-pane label="手机端头部配置" name="mheader" lazy>
+        <div class="pane-body">
+          <div class="pane-toolbar">
+            <el-alert type="info" :closable="false" show-icon class="cfg-alert">
+              <template #title>
+                下方为「游客端手机端头部模板」已发布版本的真实效果预览（手机视口），手机端访问门户时展示此头部；如需修改，请点击右侧按钮打开工作台编辑后重新发布。
+              </template>
+            </el-alert>
+            <el-button type="primary" icon="EditPen" @click="openEditor(MOBILE_HEADER_PAGE_ID)">打开工作台编辑</el-button>
+          </div>
+          <div class="tpl-preview-wrap mobile-preview-wrap">
+            <div class="mobile-frame">
+              <DynamicRenderer :path="MOBILE_HEADER_PREVIEW_PATH" />
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- 页签4：底部区域配置（电脑端） -->
       <el-tab-pane label="底部区域配置" name="footer">
         <div class="pane-body">
           <div class="pane-toolbar">
@@ -76,8 +95,27 @@
         </div>
       </el-tab-pane>
 
-      <!-- 页签4：首页配置 -->
-      <el-tab-pane label="首页配置" name="home">
+      <!-- 页签5：手机端底部配置 -->
+      <el-tab-pane label="手机端底部配置" name="mfooter" lazy>
+        <div class="pane-body">
+          <div class="pane-toolbar">
+            <el-alert type="info" :closable="false" show-icon class="cfg-alert">
+              <template #title>
+                下方为「游客端手机端底部模板」已发布版本的真实效果预览（手机视口），手机端访问门户时展示此底部；如需调整，请点击右侧按钮打开工作台编辑后重新发布。
+              </template>
+            </el-alert>
+            <el-button type="primary" icon="EditPen" @click="openEditor(MOBILE_FOOTER_PAGE_ID)">打开工作台编辑</el-button>
+          </div>
+          <div class="tpl-preview-wrap mobile-preview-wrap">
+            <div class="mobile-frame">
+              <DynamicRenderer :path="MOBILE_FOOTER_PREVIEW_PATH" />
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- 页签6：首页配置（电脑端） -->
+      <el-tab-pane label="首页配置" name="home" lazy>
         <div class="pane-body">
           <div class="pane-toolbar">
             <el-alert type="info" :closable="false" show-icon class="cfg-alert">
@@ -89,6 +127,25 @@
           </div>
           <div class="tpl-preview-wrap">
             <DynamicRenderer :path="HOME_PREVIEW_PATH" />
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- 页签7：手机端首页配置 -->
+      <el-tab-pane label="手机端首页配置" name="mhome" lazy>
+        <div class="pane-body">
+          <div class="pane-toolbar">
+            <el-alert type="info" :closable="false" show-icon class="cfg-alert">
+              <template #title>
+                下方为「游客端手机端首页模板」已发布版本的真实效果预览（手机视口），手机端访问门户首页时展示此模板（栏目数据取自「内容发布」审核通过内容）；如需调整，请点击右侧按钮打开工作台编辑后重新发布。
+              </template>
+            </el-alert>
+            <el-button type="primary" icon="EditPen" @click="openEditor(MOBILE_HOME_PAGE_ID)">打开工作台编辑</el-button>
+          </div>
+          <div class="tpl-preview-wrap mobile-preview-wrap">
+            <div class="mobile-frame">
+              <DynamicRenderer :path="MOBILE_HOME_PREVIEW_PATH" />
+            </div>
           </div>
         </div>
       </el-tab-pane>
@@ -110,10 +167,20 @@ const HEADER_PAGE_ID = '178877203194845124'
 const FOOTER_PAGE_ID = '178877203196458178'
 const HOME_PAGE_ID = '355639936298258443'
 
+// 游客端手机端头部/底部/首页模板 page_source id（手机端模板与电脑端分开维护）
+const MOBILE_HEADER_PAGE_ID = '178909288664099779'
+const MOBILE_FOOTER_PAGE_ID = '178909288688639323'
+const MOBILE_HOME_PAGE_ID = '178909288709223288'
+
 // 模板低代码页面路由（DynamicRenderer 按 registry 实时渲染已发布产物）
 const HEADER_PREVIEW_PATH = '/dynamic/343400000000000001/visitor_header_v01'
 const FOOTER_PREVIEW_PATH = '/dynamic/343400000000000001/visitor_footer_v01'
 const HOME_PREVIEW_PATH = '/dynamic/343400000000000001/visitor_home_v01'
+
+// 手机端模板低代码页面路由（/mobile/dynamic/ 前缀，与手机端门户壳加载路径一致）
+const MOBILE_HEADER_PREVIEW_PATH = '/mobile/dynamic/343400000000000001/visitor_header_m01'
+const MOBILE_FOOTER_PREVIEW_PATH = '/mobile/dynamic/343400000000000001/visitor_footer_m01'
+const MOBILE_HOME_PREVIEW_PATH = '/mobile/dynamic/343400000000000001/visitor_home_m01'
 
 const activeTab = ref('base')
 const saving = ref(false)
@@ -209,7 +276,7 @@ const openEditor = (pageId) => {
 loadBaseConfig()
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .pane-body {
   padding: 8px 4px 24px;
 }
@@ -299,5 +366,25 @@ loadBaseConfig()
   /* 头部模板含 fixed 顶栏（visitor_header_v01 .top-navbar）：transform 使容器成为 fixed 后代的包含块，
      顶栏仅在预览框内固定（迷你视口），避免内联预览时覆盖后台页面自身头部 */
   transform: translateZ(0);
+}
+
+/* 手机端模板预览：375px 手机视口框（框内滚动，模板 sticky 顶栏吸附在框内顶部） */
+.mobile-preview-wrap {
+  display: flex;
+  justify-content: center;
+  background: #eef2f7;
+  padding: 20px 0;
+}
+
+.mobile-frame {
+  box-sizing: border-box;
+  width: 375px;
+  height: 640px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #f0f5fa;
+  border: 8px solid #1f2937;
+  border-radius: 26px;
+  box-shadow: 0 12px 40px rgba(10, 30, 60, 0.25);
 }
 </style>

@@ -55,6 +55,13 @@
             <if test="status != null and status != ''"> and t.status = #{status}</if>
             <if test="modelId != null"> and t.model_id = #{modelId}</if>
             <if test="terminalType != null and terminalType != ''"> and t.terminal_type = #{terminalType}</if>
+            <if test="pageScope != null and pageScope != ''">
+                <choose>
+                    <when test="pageScope == 'visitor'"> and t.page_code like 'visitor-%'</when>
+                    <when test="pageScope == 'user'"> and t.page_code like 'user-%'</when>
+                    <when test="pageScope == 'admin'"> and t.page_code not like 'visitor-%' and t.page_code not like 'user-%'</when>
+                </choose>
+            </if>
             <if test="pageCategory != null"> and t.page_category = #{pageCategory}</if>
             <if test="pageFunctionType != null"> and t.page_function_type = #{pageFunctionType}</if>
             <if test="pageType != null and pageType != ''"> and t.page_type = #{pageType}</if>

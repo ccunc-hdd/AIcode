@@ -23,6 +23,9 @@ public class SysLcPageSource extends BaseEntity {
     private Long pageFunctionType;
     private String pageType;
 
+    /** 功能范围（瞬态查询条件：admin-管理端 / visitor-游客端 / user-用户端），按 pageCode 前缀过滤，非物理列 */
+    private String pageScope;
+
     /** 乐观锁版本，写回 vue_source 时 CAS +1 */
     private Integer version;
 
@@ -51,6 +54,14 @@ public class SysLcPageSource extends BaseEntity {
 
     public void setPageType(String pageType) {
         this.pageType = pageType;
+    }
+
+    public String getPageScope() {
+        return pageScope;
+    }
+
+    public void setPageScope(String pageScope) {
+        this.pageScope = pageScope;
     }
 
 

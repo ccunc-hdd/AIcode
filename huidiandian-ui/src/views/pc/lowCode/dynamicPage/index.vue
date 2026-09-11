@@ -1,26 +1,33 @@
 <template>
     <div class="app-container">
-        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="80px">
-            <el-form-item label="页面编码" prop="pageCode">
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
+            <el-form-item prop="pageCode">
                 <el-input v-model="queryParams.pageCode" placeholder="请输入页面编码" clearable @keyup.enter="handleQuery" />
             </el-form-item>
-            <el-form-item label="页面名称" prop="pageName">
+            <el-form-item prop="pageName">
                 <el-input v-model="queryParams.pageName" placeholder="请输入页面名称" clearable @keyup.enter="handleQuery" />
             </el-form-item>
-            <el-form-item label="页面分类" prop="pageCategory">
+            <el-form-item prop="pageCategory">
                 <el-tree-select v-model="queryParams.pageCategory" :data="categoryOptions"
                     :props="{ children: 'children' }" value-key="id" placeholder="请选择分类" check-strictly
-                    clearable style="width: 150px" />
+                    clearable />
             </el-form-item>
-            <el-form-item label="功能类型" prop="pageFunctionType">
+            <el-form-item prop="pageFunctionType">
                 <el-tree-select v-model="queryParams.pageFunctionType" :data="pageFuncOptions"
                     :props="{ children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
-                    clearable style="width: 150px" />
+                    clearable />
             </el-form-item>
-            <el-form-item label="终端" prop="terminalType">
-                <el-select v-model="queryParams.terminalType" placeholder="请选择终端" clearable style="width: 120px">
+            <el-form-item prop="terminalType">
+                <el-select v-model="queryParams.terminalType" placeholder="请选择终端" clearable>
                     <el-option label="电脑端" value="pc" />
                     <el-option label="移动端" value="mobile" />
+                </el-select>
+            </el-form-item>
+            <el-form-item prop="pageScope">
+                <el-select v-model="queryParams.pageScope" placeholder="请选择功能范围" clearable>
+                    <el-option label="管理端" value="admin" />
+                    <el-option label="游客端" value="visitor" />
+                    <el-option label="用户端" value="user" />
                 </el-select>
             </el-form-item>
             <el-form-item>
@@ -182,7 +189,7 @@
                         <el-checkbox label="visitor">游客端</el-checkbox>
                         <el-checkbox label="user">用户端</el-checkbox>
                     </el-checkbox-group>
-                    <div style="font-size: 12px; color: #909399; line-height: 1.6; width: 100%;">管理端固定生成；勾选游客端将额外生成该模块的游客端列表页与表单页；用户端暂不生成页面</div>
+                    <div style="font-size: 12px; color: #909399; line-height: 1.6; width: 100%;">管理端固定生成；勾选游客端将按所选终端额外生成该模块的游客端列表页与表单页（移动端适配手机触屏，发布后经手机端门户壳渲染）；用户端暂不生成页面</div>
                 </el-form-item>
             </el-form>
             <template #footer>
@@ -288,6 +295,7 @@ const data = reactive({
         pageName: undefined,
         modelId: undefined,
         terminalType: undefined,
+        pageScope: undefined,
         pageCategory: undefined,
         pageFunctionType: undefined
     },
@@ -541,8 +549,8 @@ async function handlePreview(row) {
             routePath = `/mobile${routePath}`;
         }
         // 游客端页面（visitor- 前缀编码）：访问路径需带 /portal 上下文，
-        // 路由守卫才会以游客门户壳（portal.vue）渲染配置化头部/底部，且未登录也可直接访问
-        if (row.terminalType !== 'mobile' && String(row.pageCode || '').startsWith('visitor-')) {
+        // 路由守卫才会以游客门户壳（电脑端 pc/portal.vue、移动端 mobile/portal.vue）渲染配置化头部/底部，且未登录也可直接访问
+        if (String(row.pageCode || '').startsWith('visitor-')) {
             routePath = `/portal${routePath}`;
         }
         const appId = sessionStorage.getItem('App-Id');
@@ -799,9 +807,9 @@ function handleRegenerateFormPage() {
             }
         }
 
-        // 2.5 游客端：生成游客端列表页与表单页（含数据服务 SQL 落库）；用户端暂不生成页面
+        // 2.5 游客端：按所选终端生成游客端列表页与表单页（含数据服务 SQL 落库）；用户端暂不生成页面
         if (genForm.scopes.includes('visitor')) {
-            const visitorTasks = await handleGenerateVisitorPages(table, columns);
+            const visitorTasks = await handleGenerateVisitorPages(table, columns, genForm.terminals);
             visitorTasks.forEach(t => tasks.push(t));
         }
 
@@ -909,53 +917,61 @@ async function syncVisitorDataServices(table, classify, tabSubs = []) {
     await Promise.all(updateTasks);
 }
 
-/** 游客端页面生成：列表页 + 表单页（含选项卡子模块），数据服务 SQL 同步落库 */
-async function handleGenerateVisitorPages(table, columns) {
+/** 游客端页面生成：按所选终端生成列表页 + 表单页（含选项卡子模块），数据服务 SQL 同步落库（模型级共用，与终端无关） */
+async function handleGenerateVisitorPages(table, columns, terminals) {
     const gen = await import('@/utils/sfcGenerator');
     const { classify: f, ctx: visitorCtx, tabSubs } = await buildVisitorPageCtx(table, columns);
 
-    // 1. 数据服务同步：更新已存在服务的 SQL/参数，补建缺失服务
+    // 1. 数据服务同步：更新已存在服务的 SQL/参数，补建缺失服务（电脑端/移动端页面共用同一套服务）
     await syncVisitorDataServices(table, f, tabSubs);
 
-    // 2. 生成列表页/表单页源码
-    const vueListSource = gen.buildVisitorListSfc(table, columns, visitorCtx);
-    const vueFormSource = gen.buildVisitorFormSfc(table, columns, visitorCtx);
-
-    // 3. 保存两页（pageCode 固定 visitor-list / visitor-form，门户分类 pageType=dynamic）
+    // 2. 按勾选的终端逐端生成并保存（pageCode 固定 visitor-list / visitor-form，terminalType 区分端）
+    const selectedTerminals = Array.isArray(terminals) && terminals.length ? terminals : ['pc'];
     const visitorTasks = [];
-    const pageRes = await listPageSource({ modelId: table.id, terminalType: 'pc' });
-    const pageSources = pageRes.rows || pageRes.data?.records || pageRes.data || [];
-    const existingVisitorList = pageSources.find(p => p.pageCode === 'visitor-list');
-    const existingVisitorForm = pageSources.find(p => p.pageCode === 'visitor-form');
-    const visitorPageBase = {
-        modelId: table.id,
-        pageCategory: table.categoryId,
-        pageFunctionType: 2244,
-        pageType: 'dynamic',
-        terminalType: 'pc',
-        status: '0'
-    };
-    if (existingVisitorList) {
-        existingVisitorList.vueSource = vueListSource;
-        existingVisitorList.pageName = table.moduleName + "游客端列表页";
-        visitorTasks.push(savePageSource(existingVisitorList));
-    } else {
-        visitorTasks.push(savePageSource(Object.assign({}, visitorPageBase, {
-            pageCode: 'visitor-list',
-            pageName: table.moduleName + "游客端列表页",
-            vueSource: vueListSource
-        })));
-    }
-    if (existingVisitorForm) {
-        existingVisitorForm.vueSource = vueFormSource;
-        existingVisitorForm.pageName = table.moduleName + "游客端表单页";
-        visitorTasks.push(savePageSource(existingVisitorForm));
-    } else {
-        visitorTasks.push(savePageSource(Object.assign({}, visitorPageBase, {
-            pageCode: 'visitor-form',
-            pageName: table.moduleName + "游客端表单页",
-            vueSource: vueFormSource
-        })));
+    for (const terminal of selectedTerminals) {
+        const isMobilePage = terminal === 'mobile';
+        const vueListSource = isMobilePage
+            ? gen.buildVisitorMobileListSfc(table, columns, visitorCtx)
+            : gen.buildVisitorListSfc(table, columns, visitorCtx);
+        const vueFormSource = isMobilePage
+            ? gen.buildVisitorMobileFormSfc(table, columns, visitorCtx)
+            : gen.buildVisitorFormSfc(table, columns, visitorCtx);
+
+        const terminalSuffix = isMobilePage ? '（移动端）' : '';
+        const pageRes = await listPageSource({ modelId: table.id, terminalType: terminal });
+        const pageSources = pageRes.rows || pageRes.data?.records || pageRes.data || [];
+        const existingVisitorList = pageSources.find(p => p.pageCode === 'visitor-list');
+        const existingVisitorForm = pageSources.find(p => p.pageCode === 'visitor-form');
+        const visitorPageBase = {
+            modelId: table.id,
+            pageCategory: table.categoryId,
+            pageFunctionType: 2244,
+            pageType: 'dynamic',
+            terminalType: terminal,
+            status: '0'
+        };
+        if (existingVisitorList) {
+            existingVisitorList.vueSource = vueListSource;
+            existingVisitorList.pageName = table.moduleName + "游客端列表页" + terminalSuffix;
+            visitorTasks.push(savePageSource(existingVisitorList));
+        } else {
+            visitorTasks.push(savePageSource(Object.assign({}, visitorPageBase, {
+                pageCode: 'visitor-list',
+                pageName: table.moduleName + "游客端列表页" + terminalSuffix,
+                vueSource: vueListSource
+            })));
+        }
+        if (existingVisitorForm) {
+            existingVisitorForm.vueSource = vueFormSource;
+            existingVisitorForm.pageName = table.moduleName + "游客端表单页" + terminalSuffix;
+            visitorTasks.push(savePageSource(existingVisitorForm));
+        } else {
+            visitorTasks.push(savePageSource(Object.assign({}, visitorPageBase, {
+                pageCode: 'visitor-form',
+                pageName: table.moduleName + "游客端表单页" + terminalSuffix,
+                vueSource: vueFormSource
+            })));
+        }
     }
     return visitorTasks;
 }
@@ -997,9 +1013,11 @@ async function handleRegenerate(row) {
             const { classify, ctx, tabSubs } = await buildVisitorPageCtx(table, columns);
             // 字段/配置调整后重新生成时，同步更新列表页/表单页涉及的数据服务（list/tree/detail/files/选项卡子列表）
             await syncVisitorDataServices(table, classify, tabSubs);
+            // 按当前行的终端类型选择电脑端/移动端生成器（pageCode 相同、terminalType 区分）
+            const isMobilePage = row.terminalType === 'mobile';
             vueSource = isVisitorList
-                ? gen.buildVisitorListSfc(table, columns, ctx)
-                : gen.buildVisitorFormSfc(table, columns, ctx);
+                ? (isMobilePage ? gen.buildVisitorMobileListSfc(table, columns, ctx) : gen.buildVisitorListSfc(table, columns, ctx))
+                : (isMobilePage ? gen.buildVisitorMobileFormSfc(table, columns, ctx) : gen.buildVisitorFormSfc(table, columns, ctx));
         } else if (isWorkbench) {
             vueSource = gen.buildWorkbenchDetailSfcTemplate(table, columns);
         } else if (row.terminalType === 'mobile') {
