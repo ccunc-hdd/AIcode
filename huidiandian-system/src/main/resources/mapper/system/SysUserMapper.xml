@@ -30,7 +30,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 	
     <resultMap id="deptResult" type="SysDept">
-        <id     property="id"    column="id"     />
+        <!-- 与 u.dept_id 同值，禁止再选 d.id（与用户/角色主键列名冲突） -->
+        <id     property="id"    column="dept_id"     />
         <result property="parentId"  column="parent_id"   />
         <result property="deptName"  column="dept_name"   />
         <result property="ancestors" column="ancestors"   />
@@ -40,18 +41,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 	
     <resultMap id="RoleResult" type="SysRole">
-        <id     property="id"       column="id"        />
+        <id     property="id"       column="role_id"        />
         <result property="roleName"     column="role_name"      />
         <result property="roleKey"      column="role_key"       />
         <result property="roleSort"     column="role_sort"      />
         <result property="dataScope"    column="data_scope"     />
         <result property="status"       column="role_status"    />
+        <result property="adminFlag"    column="admin_flag"     />
     </resultMap>
 	
 	<sql id="selectUserVo">
         select u.id, u.dept_id, u.unit_id, u.user_name, u.nick_name, u.email, u.avatar, u.phonenumber, u.password, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.pwd_update_date, u.create_by, u.create_time, u.remark, 
-        d.id, d.parent_id, d.ancestors, d.dept_name, d.order_num, d.leader, d.status as dept_status,
-        r.id, r.role_name, r.role_key, r.role_sort, r.data_scope, r.status as role_status
+        d.parent_id, d.ancestors, d.dept_name, d.order_num, d.leader, d.status as dept_status,
+        r.id as role_id, r.role_name, r.role_key, r.role_sort, r.data_scope, r.status as role_status, r.admin_flag
         from sys_user u
 		    left join sys_dept d on u.dept_id = d.id
 		    left join sys_user_role ur on u.id = ur.user_id

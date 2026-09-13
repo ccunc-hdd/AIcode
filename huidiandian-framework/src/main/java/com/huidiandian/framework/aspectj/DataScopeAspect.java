@@ -1,6 +1,7 @@
 package com.huidiandian.framework.aspectj;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.Aspect;
@@ -15,7 +16,10 @@ import com.huidiandian.common.core.domain.model.LoginUser;
 import com.huidiandian.common.core.text.Convert;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.spring.SpringUtils;
 import com.huidiandian.framework.security.context.PermissionContextHolder;
+import com.huidiandian.system.mapper.SysRoleMapper;
+import com.huidiandian.system.service.ISysMenuService;
 
 /**
  * 数据过滤处理
@@ -114,17 +118,18 @@ public class DataScopeAspect {
 
         String dAlias = StringUtils.isNotBlank(deptAlias) ? deptAlias + "." : "";
         String uAlias = StringUtils.isNotBlank(userAlias) ? userAlias + "." : "";
+        List<SysRole> roles = resolveRoles(user);
 
-        user.getRoles().forEach(role -> {
+        for (SysRole role : roles) {
             if (DATA_SCOPE_CUSTOM.equals(role.getDataScope())
                     && StringUtils.equals(role.getStatus(), UserConstants.ROLE_NORMAL)
                     && (StringUtils.isEmpty(permission)
                             || StringUtils.containsAny(role.getPermissions(), Convert.toStrArray(permission)))) {
                 scopeCustomIds.add(Convert.toStr(role.getId()));
             }
-        });
+        }
 
-        for (SysRole role : user.getRoles()) {
+        for (SysRole role : roles) {
             String dataScope = role.getDataScope();
             if (conditions.contains(dataScope) || StringUtils.equals(role.getStatus(), UserConstants.ROLE_DISABLE)) {
                 continue;
@@ -155,8 +160,8 @@ public class DataScopeAspect {
                         " OR {}id IN ( SELECT id FROM sys_dept WHERE id = {} or find_in_set( {} , ancestors ) )",
                         dAlias, user.getDeptId(), user.getDeptId()));
             } else if (DATA_SCOPE_SELF.equals(dataScope)) {
-                if (userAlias != null) {
-                    sqlString.append(StringUtils.format(" OR {}user_id = {} ", uAlias, user.getId()));
+                if (StringUtils.isNotBlank(userAlias)) {
+                    sqlString.append(StringUtils.format(" OR {}id = {} ", uAlias, user.getId()));
                 } else {
                     // 数据权限为仅本人且没有userAlias别名不查询任何数据
                     sqlString.append(StringUtils.format(" OR {}id = 0 ", dAlias));
@@ -174,6 +179,33 @@ public class DataScopeAspect {
             return " AND (" + sqlString.substring(4) + ")";
         }
         return "";
+    }
+
+    /**
+     * 按当前库重载角色及其菜单权限。
+     * 会话缓存里的角色主键可能因用户/部门/角色列名都是 id 而错位，导致 permissions 为空，
+     * 数据权限匹配按钮权限失败后拼出 id = 0，非管理员列表恒为空。
+     */
+    private static List<SysRole> resolveRoles(SysUser user) {
+        if (user == null || user.getId() == null) {
+            return Collections.emptyList();
+        }
+        List<SysRole> dbRoles = SpringUtils.getBean(SysRoleMapper.class).selectRolePermissionByUserId(user.getId());
+        if (dbRoles == null || dbRoles.isEmpty()) {
+            return user.getRoles() == null ? Collections.emptyList() : user.getRoles();
+        }
+        ISysMenuService menuService = SpringUtils.getBean(ISysMenuService.class);
+        List<SysRole> roles = new ArrayList<SysRole>();
+        for (SysRole role : dbRoles) {
+            if (role == null || role.getId() == null) {
+                continue;
+            }
+            if (StringUtils.equals(role.getStatus(), UserConstants.ROLE_NORMAL)) {
+                role.setPermissions(menuService.selectMenuPermsByRoleId(role.getId()));
+            }
+            roles.add(role);
+        }
+        return roles;
     }
 
     /**

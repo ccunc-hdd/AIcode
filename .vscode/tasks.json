@@ -1,0 +1,27 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Run HDDApplication (Maven · macOS)",
+            "type": "shell",
+            "command": "export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home && export PATH=\"$JAVA_HOME/bin:$PATH\" && set -a && . \"${workspaceFolder}/deploy/ai-agent/.env\" && set +a && export HOST_SOURCE_PATH=/Volumes/MacData/projects/base-ry AGENT_WORKSPACE_ROOT=/Volumes/MacData/projects/.ai-agent/workspaces AGENT_ENV_FILE=/Volumes/MacData/projects/base-ry/deploy/ai-agent/.env && mvn -pl huidiandian-admin -am spring-boot:run -Dspring-boot.run.jvmArguments=\"-Djava.net.preferIPv4Addresses=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8\"",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": {
+                    "JAVA_HOME": "/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home"
+                }
+            },
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true,
+                "clear": true
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        }
+    ]
+}
