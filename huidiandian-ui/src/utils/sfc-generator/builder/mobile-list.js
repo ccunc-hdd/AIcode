@@ -127,7 +127,7 @@ import * as vant from 'vant';
 import request from '@/utils/request';
 import useMetadataStore from '@/store/modules/metadata';
 import { getToken } from '@/utils/auth';
-import DynamicRenderer from '@/components/DynamicRenderer';
+import DynamicRenderer from '@/components/lowCode/DynamicRenderer';
 
 const metadataStore = useMetadataStore();
 const dataList = ref([]);
@@ -335,26 +335,41 @@ function genStyle() {
   padding-bottom: 80px;
 }
 .list-item {
+  position: relative;
   margin-bottom: 8px;
+  /* 底部预留悬浮操作行，按钮浮于卡片右下角、不占内容横向空间 */
+  padding-bottom: 44px;
+  min-height: 92px;
 }
 .custom-title {
+  display: block;
   font-weight: 500;
   font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* flex 子项默认 min-width:auto 会被 nowrap 标题撑破容器，置 0 使省略号生效 */
+.list-item :deep(.van-cell__title) {
+  min-width: 0;
 }
 .custom-label {
   color: #969799;
   font-size: 13px;
   margin-top: 4px;
 }
+/* 操作按钮悬浮于卡片右下角：脱离文档流、不占内容横向空间（原左右两栏布局标题仅剩半屏） */
 .list-item :deep(.van-cell__value) {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-width: 140px;
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
+  top: auto;
+  min-width: 0;
 }
 .item-ops {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: row;
+  align-items: center;
   gap: 8px;
 }
 .add-btn {
@@ -380,7 +395,7 @@ function genStyle() {
   transform: scale(0.9);
   opacity: 0.9;
 }
-.add-btn :deep(.van-icon), 
+.add-btn :deep(.van-icon),
 .add-btn :deep(.van-button__icon) {
   font-size: 28px !important;
   color: #ffffff !important;

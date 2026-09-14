@@ -58,6 +58,12 @@
                   :value="scope.row.displayRange ? scope.row.displayRange.split(',') : []" />
             </template>
          </el-table-column>
+         <el-table-column prop="isMobile" label="手机端" width="80" align="left">
+            <template #default="scope">
+               <el-tag v-if="scope.row.isMobile === '0'" type="success" size="small">是</el-tag>
+               <el-tag v-else type="info" size="small">否</el-tag>
+            </template>
+         </el-table-column>
          <el-table-column label="创建时间" align="left" width="160" prop="createTime">
             <template #default="scope">
                <span>{{ parseTime(scope.row.createTime) }}</span>
@@ -250,6 +256,22 @@
                      </el-radio-group>
                   </el-form-item>
                </el-col>
+               <el-col :span="12" v-if="form.menuType != 'F'">
+                  <el-form-item>
+                     <template #label>
+                        <span>
+                           <el-tooltip content="选择是则该菜单将在手机端首页展示" placement="top">
+                              <el-icon><question-filled /></el-icon>
+                           </el-tooltip>
+                           手机端
+                        </span>
+                     </template>
+                     <el-radio-group v-model="form.isMobile">
+                        <el-radio value="0">是</el-radio>
+                        <el-radio value="1">否</el-radio>
+                     </el-radio-group>
+                  </el-form-item>
+               </el-col>
                <el-col :span="24">
                   <el-form-item prop="displayRangeArr">
                      <template #label>
@@ -359,6 +381,7 @@ function reset() {
       isCache: "0",
       visible: "0",
       status: "0",
+      isMobile: "1",
       displayRange: "0",
       displayRangeArr: ["0"]
    }

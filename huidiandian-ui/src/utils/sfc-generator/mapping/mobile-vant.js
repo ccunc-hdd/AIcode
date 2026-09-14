@@ -282,6 +282,18 @@ export const VANT_COMPONENTS_STRATEGY = {
         </van-field>`,
   "input": (col, prop, value, label) => `
         <van-field ${prop} label="${label}" placeholder="请输入${label}" :readonly="isReadOnly" />`,
+  "remark": (col, prop, value, label) => `
+        <div class="form-remark-header">
+          <span class="form-remark-bar"></span>
+          <van-icon name="notes-o" class="form-remark-icon" />
+          <span class="form-remark-title">${label}</span>
+        </div>`,
+  "editor": (col, prop, value, label) => `
+        <div class="form-editor-field">
+          <div class="form-editor-label">${label}</div>
+          <div v-if="isReadOnly" class="editor-content-view" v-html="${value}"></div>
+          <Editor v-else ${prop} :min-height="200" />
+        </div>`,
   "default": (col, prop, value, label) => `
         <van-field ${prop} label="${label}" placeholder="请输入${label}" :readonly="isReadOnly" />`
 };

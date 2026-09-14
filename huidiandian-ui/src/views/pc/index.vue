@@ -838,8 +838,6 @@ const goToMoreTodo = () => {
 }
 
 .message-item.msg-unread {
-  background: #f0f4ff;
-  border-left: 3px solid #667eea;
   padding-left: 3px;
 }
 

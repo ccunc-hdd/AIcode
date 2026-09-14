@@ -551,34 +551,33 @@ const STYLE = `<style scoped>
   font-weight: 600;
   color: #2d3a4a;
   line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  /* 单行展示，超出省略号 */
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .vmlm-summary {
   margin: 0;
   font-size: 12px;
   color: #8a9aa8;
   line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  /* 单行展示，超出省略号 */
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+/* 整体单行展示，超出省略号 */
 .vmlm-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+  display: block;
   margin-top: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .vmlm-meta-item {
   font-size: 11px;
   color: #a0aab4;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin-right: 10px;
 }
 /* 空态 */
 .vmlm-empty {

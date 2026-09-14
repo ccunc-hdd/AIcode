@@ -29,6 +29,11 @@ public class MetaVo
      */
     private String link;
 
+    /**
+     * 手机端（0是 1否）
+     */
+    private String isMobile;
+
     public MetaVo()
     {
     }
@@ -102,5 +107,15 @@ public class MetaVo
     public void setLink(String link)
     {
         this.link = link;
+    }
+
+    public String getIsMobile()
+    {
+        return isMobile;
+    }
+
+    public void setIsMobile(String isMobile)
+    {
+        this.isMobile = isMobile;
     }
 }

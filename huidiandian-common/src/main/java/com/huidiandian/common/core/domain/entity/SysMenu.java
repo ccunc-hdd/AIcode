@@ -68,6 +68,9 @@ public class SysMenu extends BaseEntity {
     /** 显示范围（0管理端 1开发端 2用户端 3游客端） */
     private String displayRange = "0";
 
+    /** 手机端（0是 1否） */
+    private String isMobile = "1";
+
     /** 子菜单 */
     private List<SysMenu> children = new ArrayList<SysMenu>();
 
@@ -214,6 +217,14 @@ public class SysMenu extends BaseEntity {
         this.displayRange = displayRange;
     }
 
+    public String getIsMobile() {
+        return isMobile;
+    }
+
+    public void setIsMobile(String isMobile) {
+        this.isMobile = isMobile;
+    }
+
     public List<SysMenu> getChildren() {
         return children;
     }
@@ -241,6 +252,7 @@ public class SysMenu extends BaseEntity {
                 .append("perms", getPerms())
                 .append("icon", getIcon())
                 .append("displayRange", getDisplayRange())
+                .append("isMobile", getIsMobile())
                 .append("createBy", getCreateBy())
                 .append("createTime", getCreateTime())
                 .append("updateBy", getUpdateBy())
