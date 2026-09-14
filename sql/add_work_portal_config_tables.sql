@@ -48,6 +48,4 @@ INSERT INTO `sys_menu` VALUES (293, '门户配置修改', 290, 3, '', NULL, NULL
 INSERT INTO `sys_menu` VALUES (294, '门户配置删除', 290, 4, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workPortal:remove', '#', 'admin', NOW(), '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (295, '门户页面生成', 290, 5, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workPortal:generate', '#', 'admin', NOW(), '', NULL, '', '0');
 
--- 页面功能类型：工作台
-INSERT INTO `sys_category_tree` (`id`, `category_type`, `parent_id`, `ancestors`, `node_name`, `node_value`, `order_num`, `status`, `ext_data`, `create_by`, `create_time`, `update_by`, `update_time`)
-VALUES (2246, 'page_func_type', 2239, '0,2239', '工作台', 'workbench', 6, '0', NULL, 'admin', NOW(), '', NULL);
+-- 页面功能类型「工作台」见 add_workbench_config_tables.sql / insert_sys_category_tree_page_func.sql

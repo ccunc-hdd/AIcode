@@ -98,6 +98,14 @@ public interface SysLcModelColumnMapper {
     List<String> selectRelatedTableNames(@Param("tableName") String tableName);
 
     /**
+     * 查询 input-relate 指向指定表的模型表 ID（含 relate 多值）。
+     *
+     * @param tableName 被关联表名
+     * @return 模型表 ID
+     */
+    List<Long> selectTableIdsByInputRelate(@Param("tableName") String tableName);
+
+    /**
      * 在数据库中物理删除一列
      *
      * @param tableName  表名

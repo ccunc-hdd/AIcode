@@ -46,6 +46,14 @@ export function generateWorkbench(id, vueSource) {
     })
 }
 
+export function listWorkbenchRelatedModels(modelId) {
+    return request({
+        url: '/lowcode/workbench/relatedModels',
+        method: 'get',
+        params: { modelId }
+    })
+}
+
 export function getWorkbenchConfigJson(id) {
     return request({
         url: '/lowcode/workbench/configJson/' + id,

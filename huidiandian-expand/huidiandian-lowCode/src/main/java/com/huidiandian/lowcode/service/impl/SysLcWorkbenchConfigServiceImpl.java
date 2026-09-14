@@ -3,10 +3,10 @@ package com.huidiandian.lowcode.service.impl;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcWorkbenchCategory;
 import com.huidiandian.lowcode.domain.SysLcWorkbenchConfig;
 import com.huidiandian.lowcode.dto.WorkbenchConfigDTO;
-import com.huidiandian.lowcode.mapper.SysLcWorkbenchBizRuleMapper;
 import com.huidiandian.lowcode.mapper.SysLcWorkbenchCategoryMapper;
 import com.huidiandian.lowcode.mapper.SysLcWorkbenchConfigMapper;
 import com.huidiandian.lowcode.service.ISysLcWorkbenchConfigService;
@@ -28,9 +28,6 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
     private SysLcWorkbenchConfigMapper configMapper;
 
     @Autowired
-    private SysLcWorkbenchBizRuleMapper bizRuleMapper;
-
-    @Autowired
     private SysLcWorkbenchCategoryMapper categoryMapper;
 
     @Autowired
@@ -49,7 +46,6 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
         }
         WorkbenchConfigDTO dto = new WorkbenchConfigDTO();
         BeanUtils.copyProperties(config, dto);
-        // 数据服务改由生成页 pageId 关联，配置侧不再维护业务规则
         dto.setCategories(categoryMapper.selectByWorkbenchId(id));
         return dto;
     }
@@ -104,7 +100,6 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
     @Transactional(rollbackFor = Exception.class)
     public int deleteByIds(Long[] ids) {
         for (Long id : ids) {
-            bizRuleMapper.deleteByWorkbenchId(id);
             categoryMapper.deleteByWorkbenchId(id);
         }
         return configMapper.deleteByIds(ids);
@@ -136,5 +131,10 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
             throw new com.huidiandian.common.exception.ServiceException("配置不存在");
         }
         return pageGenerator.buildConfigJsonPublic(dto);
+    }
+
+    @Override
+    public List<SysLcModelTable> listRelatedListModels(Long modelId) {
+        return pageGenerator.listRelatedListModels(modelId);
     }
 }

@@ -216,7 +216,8 @@ import {
     updateWorkbench,
     delWorkbench,
     generateWorkbench,
-    getWorkbenchConfigJson
+    getWorkbenchConfigJson,
+    listWorkbenchRelatedModels
 } from '@/api/lowCode/workbench'
 import { listPortalModels, listPortalSubModels } from '@/api/lowCode/workPortal'
 import { getAppPath } from '@/utils/huidiandian'
@@ -304,14 +305,17 @@ function onMainModelChange(val, keepSub = false) {
     }
 }
 
+function loadGrandchildOptions(leftModelId) {
+    grandchildOptions.value = []
+    if (!leftModelId) return
+    listWorkbenchRelatedModels(leftModelId).then(res => {
+        grandchildOptions.value = res.data || []
+    })
+}
+
 function onLeftModelChange(val) {
     form.value.rightModelId = null
-    grandchildOptions.value = []
-    if (val) {
-        listPortalSubModels(val).then(res => {
-            grandchildOptions.value = res.data || []
-        })
-    }
+    loadGrandchildOptions(val)
 }
 
 function isSubModelTaken(modelId, currentCat) {
@@ -433,13 +437,10 @@ function handleUpdate(row) {
             _tabKey: ++categoryTabKeySeed,
             subModelIdArr: c.subModelIds ? JSON.parse(c.subModelIds) : []
         }))
-        delete data.bizRules
         form.value = data
         if (data.mainModelId) onMainModelChange(data.mainModelId, true)
         if (data.leftModelId) {
-            listPortalSubModels(data.leftModelId).then(r => {
-                grandchildOptions.value = r.data || []
-            })
+            loadGrandchildOptions(data.leftModelId)
         }
         activeCategoryTab.value = data.categories[0] ? String(data.categories[0]._tabKey) : ''
         title.value = '修改通用工作台'
@@ -470,7 +471,6 @@ function submitForm() {
         }
         delete data.subModelIds
         delete data.subModelIdArr
-        delete data.bizRules
         const req = data.id ? updateWorkbench(data) : addWorkbench(data)
         req.then(() => {
             proxy.$modal.msgSuccess(data.id ? '修改成功' : '新增成功')

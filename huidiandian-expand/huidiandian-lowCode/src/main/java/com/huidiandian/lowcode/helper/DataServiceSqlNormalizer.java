@@ -31,12 +31,35 @@ public final class DataServiceSqlNormalizer {
         if (StringUtils.isEmpty(sql)) {
             return sql;
         }
-        String fixed = fixEmptySelectFrom(sql);
+        String         fixed = fixEmptySelectFrom(sql);
         fixed = fixMissingKeywordSpaces(fixed);
         fixed = fixNamedParamSpaces(fixed);
         fixed = replaceInsertSelectQuestionMarks(fixed);
         fixed = replaceEqualityQuestionMarks(fixed);
+        // JDBC 预编译：CAST(:p AS CHAR) 无长度会被截成空串；IFNULL(:p,'') 对绑定 NULL 仍返回 NULL，空查询被滤成 0 行
+        fixed = fixPreparedCastChar(fixed);
+        fixed = fixPreparedIfNull(fixed);
         return fixed;
+    }
+
+    /**
+     * {@code CAST(:param AS CHAR)} → {@code CAST(:param AS CHAR(64))}，避免预编译把参数截成空串导致等值匹配失败。
+     * 已带长度的 {@code CHAR(n)} 不改。
+     */
+    static String fixPreparedCastChar(String sql) {
+        return sql.replaceAll(
+                "(?i)CAST\\s*\\(\\s*(:[a-zA-Z_][a-zA-Z0-9_]*)\\s+AS\\s+CHAR\\s*\\)",
+                "CAST($1 AS CHAR(64))");
+    }
+
+    /**
+     * {@code IFNULL(:param, '')} → {@code CASE WHEN :param IS NULL THEN '' ELSE :param END}。
+     * MySQL 预编译绑定 NULL 时 IFNULL 仍返回 NULL，{@code NULL = ''} 会把可选条件滤成 0 行。
+     */
+    static String fixPreparedIfNull(String sql) {
+        return sql.replaceAll(
+                "(?i)IFNULL\\s*\\(\\s*(:[a-zA-Z_][a-zA-Z0-9_]*)\\s*,\\s*''\\s*\\)",
+                "(CASE WHEN $1 IS NULL THEN '' ELSE $1 END)");
     }
 
     /**

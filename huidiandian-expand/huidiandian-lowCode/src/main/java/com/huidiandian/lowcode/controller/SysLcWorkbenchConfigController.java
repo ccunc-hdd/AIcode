@@ -70,6 +70,12 @@ public class SysLcWorkbenchConfigController extends BaseController {
     }
 
     @PreAuthorize("@ss.hasPermi('lowcode:workbench:query')")
+    @GetMapping("/relatedModels")
+    public AjaxResult listRelatedModels(@RequestParam Long modelId) {
+        return AjaxResult.success(workbenchConfigService.listRelatedListModels(modelId));
+    }
+
+    @PreAuthorize("@ss.hasPermi('lowcode:workbench:query')")
     @GetMapping("/configJson/{id}")
     public AjaxResult getConfigJson(@PathVariable Long id) {
         return AjaxResult.success(workbenchConfigService.buildConfigJson(id));

@@ -4,12 +4,13 @@
  * 四种样式方案（勿混用）：
  * - top_left：顶部信息栏 + 左侧页签 + 右侧内容（无主模块表单页签，主数据仅顶部展示）
  * - top_top ：顶部信息栏 + 顶部页签 + 下方内容（无主模块表单页签）
- * - left    ：左侧页签 + 右侧内容（无顶部；第一个页签=主模块内容详情）
- * - top     ：顶部页签 + 下方内容（无顶部；第一个页签=主模块内容详情）
+ * - left    ：左侧页签 + 右侧内容（无顶部；第一个页签=主模块内容详情，进入时优先选中主模块）
+ * - top     ：顶部页签 + 下方内容（无顶部；第一个页签=主模块内容详情，进入时优先选中主模块）
  *
  * 左侧优先展示分类分组页签；配置了左右列表时卡片区叠在分类下方。
+ * 顶部页签有分类时保留分类父节点，其下再显示该分类的子模块页签。
  * 仅当无分类且仅 1 个子模块时，左侧改为该子模块数据卡片列表。
- * 一对一子模块表单字段生成对齐 pc-form（buildFormItemHtml / mapToElementTag）。
+ * 一对一子模块、以及无顶部时的主模块表单字段生成对齐 pc-form（buildFormItemHtml / mapToElementTag）。
  */
 
 import { buildFormItemHtml } from './pc-form'
@@ -101,47 +102,155 @@ function needsOneToOneOptions(componentType) {
     || componentType === 'select-multiple'
 }
 
+function collectOptionFields(tableName, fields) {
+  const list = []
+  for (const f of fields || []) {
+    if (!needsOneToOneOptions(f.componentType)) continue
+    list.push({
+      tableName,
+      field: f,
+      refName: optionsRefName(tableName, f.columnName)
+    })
+  }
+  return list
+}
+
 function collectOneToOneOptionFields(navSubModels) {
   const list = []
   for (const sub of navSubModels || []) {
     if (!sub.oneToOne) continue
-    for (const f of sub.formFields || []) {
-      if (needsOneToOneOptions(f.componentType)) {
-        list.push({
-          tableName: sub.tableName,
-          field: f,
-          refName: optionsRefName(sub.tableName, f.columnName)
-        })
-      }
-    }
+    list.push(...collectOptionFields(sub.tableName, sub.formFields))
   }
   return list
+}
+
+function genOptionLoadSnippet(o) {
+  const f = o.field
+  if (f.componentType === 'relate-dept') {
+    return `  request({ url: '/system/user/deptTree', method: 'get' }).then(res => {
+    ${o.refName}.value = res.data
+  })`
+  }
+  if (isTextOptionType(f)) {
+    return buildTextOptionsAssign(f).replaceAll(`${f.columnName}Options`, o.refName)
+  }
+  return `  metadataStore.getCategoryTree('${o.tableName}_${f.columnName}', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer', 'select-multiple'].includes('${f.componentType}')) {
+      ${o.refName}.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || [])
+    } else {
+      ${o.refName}.value = data || []
+    }
+  })`
+}
+
+/** 按 pc-form 的 buildFormItemHtml 生成表单项，只读判断落到指定表 */
+function genPcFormItemsHtml(tableName, modelId, fields, formModel) {
+  const tn = esc(tableName)
+  return (fields || []).map(col => buildFormItemHtml(
+    col,
+    tableName,
+    modelId,
+    col.span,
+    {
+      formModel,
+      optionsRef: optionsRefName(tableName, col.columnName)
+    }
+  )).join('\n').replace(/isReadOnly/g, `isFormReadOnly('${tn}')`)
+}
+
+function js(s) {
+  return JSON.stringify(s == null ? '' : String(s))
+}
+
+/** 嵌进 HTML 双引号属性里的 JS 字符串 */
+function sq(s) {
+  return "'" + esc(s) + "'"
+}
+
+function attrEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+}
+
+function isQueryDate(ct) {
+  return ct === 'date' || ct === 'datetime' || ct === 'date-picker' || ct === 'date-time'
+}
+
+function isQuerySelect(ct) {
+  return ct === 'select' || ct === 'radio' || ct === 'switch'
+}
+
+function cellExpr(tableName, field, rowExpr) {
+  return `cellText(${js(tableName)}, ${js(field.columnName)}, ${js(field.componentType || '')}, ${rowExpr})`
+}
+
+function genQueryInput(field, modelExpr, enterFn) {
+  const name = sq(field.columnName)
+  const ph = attrEsc(field.columnComment || field.columnName || '')
+  if (isQueryDate(field.componentType)) {
+    return `<el-date-picker v-model="${modelExpr}[${name}]" type="date" value-format="YYYY-MM-DD" clearable placeholder="请选择${ph}" style="width: 100%" />`
+  }
+  if (isQuerySelect(field.componentType)) {
+    return `<el-select v-model="${modelExpr}[${name}]" clearable placeholder="请选择${ph}" style="width: 100%"><el-option label="全部" value="" /></el-select>`
+  }
+  const enter = enterFn ? ` @keyup.enter="${enterFn}"` : ''
+  return `<el-input v-model="${modelExpr}[${name}]" clearable placeholder="请输入${ph}"${enter} />`
+}
+
+function genTableColumnsHtml(tableName, columns, reloadExpr) {
+  const cols = (columns || []).slice(0, 6)
+  if (!cols.length) return ''
+  const tn = sq(tableName)
+  const first = cols[0]
+  const rest = cols.slice(1).map(c => `              <el-table-column label="${attrEsc(c.columnComment || c.columnName)}" min-width="110" show-overflow-tooltip>
+                <template #default="{ row }">{{ ${cellExpr(tableName, c, 'row')} }}</template>
+              </el-table-column>`).join('\n')
+  return `              <el-table-column label="${attrEsc(first.columnComment || first.columnName)}" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <el-button v-if="modelPerms[${tn}]?.canView === 1" link type="primary" @click="openDetailView(${tn}, row)">{{ ${cellExpr(tableName, first, 'row')} }}</el-button>
+                  <span v-else>{{ ${cellExpr(tableName, first, 'row')} }}</span>
+                </template>
+              </el-table-column>
+${rest}`
+}
+
+function genLeftCardBody(columns) {
+  const cols = columns || []
+  const raw = (field) => field ? `(row && row[${sq(field.columnName)}] != null ? row[${sq(field.columnName)}] : '')` : `''`
+  const title = raw(cols[0])
+  let mid = ''
+  if (cols.length > 1) {
+    const tag = raw(cols[1])
+    const progress = cols.length > 2
+      ? `<span class="wb-left-card-progress">{{ leftCardProgress(${raw(cols[2])}) }}</span>`
+      : ''
+    mid = `<div class="wb-left-card-mid">
+                <span class="wb-left-card-tag" :class="leftCardTagClass(${tag})">{{ ${tag} }}</span>
+                ${progress}
+              </div>`
+  }
+  const metas = cols.slice(3).map(c => `              <div class="wb-left-card-meta">{{ ${raw(c)} }}</div>`).join('\n')
+  return `              <div class="wb-left-card-top">
+                <div class="wb-left-card-title" :title="${title}">{{ ${title} || '-' }}</div>
+              </div>
+              ${mid}
+${metas}`
 }
 
 function genOneToOneFormsHtml(navSubModels) {
   return (navSubModels || []).filter(s => s.oneToOne).map(sub => {
     const tn = esc(sub.tableName)
     const formModel = `subState['${sub.tableName}'].form`
-    const items = (sub.formFields || []).map(col => buildFormItemHtml(
-      col,
-      sub.tableName,
-      sub.id,
-      col.span,
-      {
-        formModel,
-        optionsRef: optionsRefName(sub.tableName, col.columnName)
-      }
-    )).join('\n')
-      // 动态页编译可能不解包 computed；表单项必须用返回 boolean 的函数，否则会一直只读
-      .replace(/isReadOnly/g, `isFormReadOnly('${tn}')`)
-    return `            <div v-show="activeSub && activeSub.tableName === '${tn}'">
+    const items = genPcFormItemsHtml(sub.tableName, sub.id, sub.formFields, formModel)
+    return `            <div v-show="activeNode === '${tn}'" class="wb-tab-content">
+              <el-empty v-if="!currentId" description="请先选择一条主数据" :image-size="72" />
+              <template v-else>
               <div class="wb-panel-head">
                 <span>${esc(sub.moduleName || '')}</span>
                 <div class="wb-panel-actions">
                   <el-button v-if="modelPerms['${tn}']?.canEdit === 1 && isFormReadOnly('${tn}')" type="primary" size="small" @click="startEditForm('${tn}')">修改</el-button>
                   <template v-if="!isFormReadOnly('${tn}')">
-                    <el-button size="small" @click="cancelEditForm('${tn}', activeSub)">取消</el-button>
-                    <el-button v-if="modelPerms['${tn}']?.canEdit === 1" type="primary" size="small" :loading="subState['${tn}']?.saving" @click="saveSubForm(activeSub)">保存</el-button>
+                    <el-button size="small" @click="cancelEditForm('${tn}')">取消</el-button>
+                    <el-button v-if="modelPerms['${tn}']?.canEdit === 1" type="primary" size="small" :loading="subState['${tn}']?.saving" @click="saveSubForm('${tn}')">保存</el-button>
                   </template>
                 </div>
               </div>
@@ -151,6 +260,7 @@ function genOneToOneFormsHtml(navSubModels) {
 ${items}
                 </el-row>
               </el-form>
+              </template>
             </div>`
   }).join('\n')
 }
@@ -159,311 +269,9 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 }
 
-function genFieldControl(modelExpr, fieldExpr = 'f') {
-  return `<el-input-number v-if="${fieldExpr}.componentType === 'number'" v-model="${modelExpr}[${fieldExpr}.columnName]" style="width: 100%" controls-position="right" />
-                    <el-switch v-else-if="${fieldExpr}.componentType === 'switch'" v-model="${modelExpr}[${fieldExpr}.columnName]" active-value="1" inactive-value="0" />
-                    <el-date-picker v-else-if="${fieldExpr}.componentType === 'date'" v-model="${modelExpr}[${fieldExpr}.columnName]" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
-                    <el-date-picker v-else-if="${fieldExpr}.componentType === 'datetime'" v-model="${modelExpr}[${fieldExpr}.columnName]" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" style="width: 100%" />
-                    <el-input v-else-if="${fieldExpr}.componentType === 'textarea'" v-model="${modelExpr}[${fieldExpr}.columnName]" type="textarea" :rows="3" />
-                    <el-select v-else-if="${fieldExpr}.componentType === 'select' || ${fieldExpr}.componentType === 'radio'" v-model="${modelExpr}[${fieldExpr}.columnName]" clearable style="width: 100%">
-                      <el-option label="全部" value="" />
-                    </el-select>
-                    <el-input v-else v-model="${modelExpr}[${fieldExpr}.columnName]" clearable />`
-}
-
-function genQueryControl(modelExpr, fieldExpr = 'f', queryFn = 'runSubQuery(activeSub)') {
-  return `<el-date-picker v-if="${fieldExpr}.componentType === 'date' || ${fieldExpr}.componentType === 'datetime'"
-                v-model="${modelExpr}[${fieldExpr}.columnName]" type="date" value-format="YYYY-MM-DD" clearable
-                :placeholder="'请选择' + ${fieldExpr}.columnComment" style="width: 100%" />
-              <el-select v-else-if="${fieldExpr}.componentType === 'select' || ${fieldExpr}.componentType === 'radio' || ${fieldExpr}.componentType === 'switch'"
-                v-model="${modelExpr}[${fieldExpr}.columnName]" clearable :placeholder="'请选择' + ${fieldExpr}.columnComment" style="width: 100%">
-                <el-option label="全部" value="" />
-              </el-select>
-              <el-input v-else v-model="${modelExpr}[${fieldExpr}.columnName]" clearable
-                :placeholder="'请输入' + ${fieldExpr}.columnComment" @keyup.enter="${queryFn}" />`
-}
-
-function genLeftListBlock() {
-  return `<div class="wb-left-list-head">
-            <div class="wb-left-list-title">
-              <el-icon><Grid /></el-icon>
-              <span>{{ leftRight.leftModuleName || singleSub?.moduleName }}</span>
-            </div>
-            <el-button v-if="(leftRight.enabled ? modelPerms[leftRight.leftTableName]?.canAdd : modelPerms[singleSub?.tableName]?.canAdd) === 1" type="primary" size="small" @click="openEditor(leftRight.enabled ? 'left' : 'sub', null, leftRight.enabled ? null : singleSub)">
-              添加{{ leftRight.leftModuleName || singleSub?.moduleName || '' }}
-            </el-button>
-          </div>
-          <div v-loading="leftLoading" class="wb-left-cards">
-            <div v-for="row in leftRows" :key="row?.id"
-              class="wb-left-card"
-              :class="{ active: String(selectedLeftId) === String(row?.id) }"
-              @click="onLeftRowClick(row)">
-              <div class="wb-left-card-top">
-                <div class="wb-left-card-title" :title="leftCardValue(row, 0)">{{ leftCardValue(row, 0) || '-' }}</div>
-                <div class="wb-left-card-ops" @click.stop>
-                  <el-icon v-if="(leftRight.enabled ? modelPerms[leftRight.leftTableName]?.canEdit : modelPerms[singleSub?.tableName]?.canEdit) === 1" class="wb-left-card-op" title="编辑" @click="openEditor(leftRight.enabled ? 'left' : 'sub', row, leftRight.enabled ? null : singleSub)"><Edit /></el-icon>
-                  <el-icon v-if="(leftRight.enabled ? modelPerms[leftRight.leftTableName]?.canDelete : modelPerms[singleSub?.tableName]?.canDelete) === 1" class="wb-left-card-op" title="删除" @click="removeLeftRow(row)"><Delete /></el-icon>
-                </div>
-              </div>
-              <div v-if="leftCardColumns.length > 1" class="wb-left-card-mid">
-                <span class="wb-left-card-tag" :class="leftCardTagClass(row)">{{ leftCardValue(row, 1) }}</span>
-                <span v-if="leftCardColumns.length > 2" class="wb-left-card-progress">{{ leftCardProgress(row) }}</span>
-              </div>
-              <div v-for="c in leftCardColumns.slice(3)" :key="c.columnName" class="wb-left-card-meta">
-                {{ row[c.columnName] }}
-              </div>
-            </div>
-            <el-empty v-if="!leftLoading && !(leftRows || []).length" :image-size="48" description="暂无数据" />
-          </div>
-          <el-pagination v-if="leftTotal > 0" class="wb-pager" small layout="prev, pager, next"
-            :total="leftTotal" v-model:current-page="leftPage" :page-size="leftPageSize"
-            @current-change="loadLeftList" />`
-}
-
-function genSubListPanel(config) {
-  const queryCtrl = genQueryControl('activeSubState.query')
-  const oneToOneForms = genOneToOneFormsHtml(config.navSubModels || [])
-  return `<div v-if="activeSub" class="wb-tab-content">
-          <el-empty v-if="!currentId" description="请先选择一条主数据" :image-size="72" />
-          <template v-else-if="activeSub.oneToOne">
-${oneToOneForms || '            <el-empty description="未配置表单字段" :image-size="64" />'}
-          </template>
-          <template v-else>
-            <div class="wb-list-toolbar">
-              <div class="wb-query-row">
-                <div v-for="f in quickQueryFields(activeSub)" :key="f.columnName" class="wb-query-item">
-                  ${queryCtrl}
-                </div>
-              </div>
-              <div class="wb-btn-row">
-                <el-button type="primary" icon="Search" @click="runSubQuery(activeSub)">查询</el-button>
-                <el-button icon="Refresh" @click="resetSubQuery(activeSub)">重置</el-button>
-                <el-button icon="Operation" @click="openAdvancedQuery(activeSub)">高级查询</el-button>
-                <el-button v-if="modelPerms[activeSub.tableName]?.canAdd === 1" type="primary" plain icon="Plus" @click="openEditor('sub', null, activeSub)">添加</el-button>
-                <el-button v-if="modelPerms[activeSub.tableName]?.canEdit === 1" plain icon="Edit" :disabled="!hasSingleSelection(activeSub)" @click="editSelected(activeSub)">修改</el-button>
-                <el-button v-if="modelPerms[activeSub.tableName]?.canDelete === 1" type="danger" plain icon="Delete" :disabled="!hasSelection(activeSub)" @click="removeSelected(activeSub)">删除</el-button>
-                <el-button v-if="modelPerms[activeSub.tableName]?.canView === 1" plain icon="View" :disabled="!hasSingleSelection(activeSub)" @click="viewSelected(activeSub)">查看</el-button>
-                <el-button v-if="modelPerms[activeSub.tableName]?.canImport === 1" plain icon="Upload" @click="ElMessage.info('请在模块列表页使用导入')">导入</el-button>
-                <el-button v-if="modelPerms[activeSub.tableName]?.canExport === 1" plain icon="Download" @click="exportSubList(activeSub)">导出</el-button>
-              </div>
-            </div>
-            <el-table v-loading="activeSubState?.loading" :data="activeSubState?.rows || []"
-              style="width: 100%" border @selection-change="rows => onSubSelectionChange(activeSub, rows)">
-              <el-table-column type="selection" width="48" align="center" />
-              <el-table-column type="index" label="序号" width="55" align="center" />
-              <el-table-column v-if="(activeSub.columns || [])[0]" :label="activeSub.columns[0].columnComment" min-width="120" show-overflow-tooltip>
-                <template #default="{ row }">
-                  <el-button v-if="modelPerms[activeSub.tableName]?.canView === 1" link type="primary" @click="openDetailView(activeSub.tableName, row)">{{ displayCell(activeSub.columns[0], row) }}</el-button>
-                  <span v-else>{{ displayCell(activeSub.columns[0], row) }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column v-for="c in (activeSub.columns || []).slice(1, 6)" :key="c.columnName"
-                :label="c.columnComment" min-width="110" show-overflow-tooltip>
-                <template #default="{ row }">{{ displayCell(c, row) }}</template>
-              </el-table-column>
-              <el-table-column label="操作" width="180" align="center" fixed="right">
-                <template #default="{ row }">
-                  <el-button v-if="modelPerms[activeSub.tableName]?.canEdit === 1" link type="primary" @click="openEditor('sub', row, activeSub, 'edit')">修改</el-button>
-                  <el-button v-if="modelPerms[activeSub.tableName]?.canView === 1" link type="primary" @click="openEditor('sub', row, activeSub, 'view')">查看</el-button>
-                  <el-button v-if="modelPerms[activeSub.tableName]?.canDelete === 1" link type="danger" @click="removeRow(activeSub.tableName, row.id, () => loadSubList(activeSub))">删除</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-            <el-pagination v-if="(activeSubState?.total || 0) > 0" class="wb-pager"
-              layout="total, prev, pager, next"
-              :total="activeSubState.total"
-              v-model:current-page="activeSubState.page"
-              :page-size="activeSubState.pageSize"
-              @current-change="() => loadSubList(activeSub)" />
-          </template>
-        </div>
-        <el-empty v-else-if="activeNode && activeNode !== 'lr_panel' && activeNode !== 'single_sub' && activeNode !== 'main'"
-          description="未找到对应子模块面板" :image-size="72" />`
-}
-
-function genTemplate(config, { hasTopHeader, hasLeftNav, hasTopNav, lrEnabled, singleSubMode }) {
-  const mainFieldCtrl = genFieldControl('mainForm')
-  const leftDetailCtrl = genFieldControl('leftDetailForm')
-  const singleDetailCtrl = genFieldControl('singleDetailForm')
-
-  let leftNav = ''
-  if (hasLeftNav) {
-    // 分类分组 / 扁平子模块页签（有分类时绝不被左右列表或单子模块模式吃掉）
-    const categoryOrTabs = `<div v-for="group in navGroups" :key="group.key" class="wb-nav-group">
-          <div class="wb-nav-group-title" :class="{ expanded: expandedGroups[group.key] !== false }"
-               @click="toggleGroup(group.key)">
-            <span>{{ group.label }}</span>
-            <span class="wb-nav-caret">{{ expandedGroups[group.key] === false ? '▸' : '▾' }}</span>
-          </div>
-          <div v-show="expandedGroups[group.key] !== false" class="wb-nav-group-body">
-            <div v-for="tab in group.tabs" :key="tab.key" class="wb-nav-item"
-                 :class="{ active: isNavTabActive(tab) }" @click="selectNavNode(tab.key)">
-              <span>{{ tab.label }}</span>
-            </div>
-          </div>
-        </div>
-        <template v-if="!navGroups.length && !singleSubMode">
-          <div v-for="tab in flatTabs" :key="tab.key" class="wb-nav-item"
-               :class="{ active: isNavTabActive(tab) }" @click="selectNavNode(tab.key)">
-            <span>{{ tab.label }}</span>
-          </div>
-        </template>`
-
-    // 左右列表，或无分类的单子模块数据卡片
-    const listPanel = (lrEnabled || singleSubMode)
-      ? `<div class="wb-left-list-panel">${genLeftListBlock()}</div>`
-      : ''
-
-    // 有顶部信息栏时不出现主模块页签；无顶部时第一个页签为主模块详情
-    const mainTab = hasTopHeader
-      ? ''
-      : `<div class="wb-nav-item" :class="{ active: activeNode === 'main' }" @click="selectNavNode('main')">
-          <span>{{ mainModuleName }}</span>
-        </div>`
-
-    leftNav = `
-      <div v-if="!soloMode" class="wb-left-nav">
-        ${mainTab}
-        ${categoryOrTabs}
-        ${listPanel}
-      </div>`
-  }
-
-  let topTabs = ''
-  if (hasTopNav) {
-    const mainPane = hasTopHeader
-      ? ''
-      : '<el-tab-pane :label="mainModuleName" name="main" />'
-    topTabs = `
-        <el-tabs v-if="!soloMode" v-model="activeNode" class="wb-top-tabs" @tab-change="selectNavNode">
-          ${mainPane}
-          <el-tab-pane v-for="tab in flatTabs" :key="tab.key" :label="tab.label" :name="tab.key" />
-          ${lrEnabled ? '<el-tab-pane :label="leftRight.leftModuleName" name="lr_panel" />' : ''}
-          ${singleSubMode ? '<el-tab-pane :label="singleSub.moduleName" name="single_sub" />' : ''}
-        </el-tabs>`
-  }
-
-  let lrPanel = ''
-  if (lrEnabled) {
-    const splitLeft = !hasLeftNav
-      ? `<div class="wb-lr-split"><div class="wb-lr-split-left">${genLeftListBlock()}</div><div class="wb-lr-split-right">`
-      : ''
-    const splitClose = !hasLeftNav ? `</div></div>` : ''
-    lrPanel = `
-        <div v-show="activeNode === 'lr_panel'" class="wb-tab-content wb-lr-right">
-          ${splitLeft}
-          <div class="wb-lr-right-head">
-            <span>{{ leftRight.rightModuleName || leftRight.leftModuleName || '详情' }}</span>
-            <el-button v-if="leftRight.rightTableName && selectedLeftId && modelPerms[leftRight.rightTableName]?.canAdd === 1" type="primary" size="small"
-              @click="openEditor('right', null)">添加</el-button>
-          </div>
-          <template v-if="leftRight.rightTableName && selectedLeftId">
-            <el-table v-loading="rightLoading" :data="rightRows" style="width: 100%" border>
-              <el-table-column v-if="(leftRight.rightColumns || [])[0]" :label="leftRight.rightColumns[0].columnComment" min-width="120" show-overflow-tooltip>
-                <template #default="{ row }">
-                  <el-button v-if="modelPerms[leftRight.rightTableName]?.canView === 1" link type="primary" @click="openDetailView(leftRight.rightTableName, row)">{{ displayCell(leftRight.rightColumns[0], row, leftRight.rightTableName) }}</el-button>
-                  <span v-else>{{ displayCell(leftRight.rightColumns[0], row, leftRight.rightTableName) }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column v-for="c in (leftRight.rightColumns || []).slice(1, 6)" :key="c.columnName"
-                :label="c.columnComment" min-width="110" show-overflow-tooltip>
-                <template #default="{ row }">{{ displayCell(c, row, leftRight.rightTableName) }}</template>
-              </el-table-column>
-              <el-table-column label="操作" width="180" align="center" fixed="right">
-                <template #default="{ row }">
-                  <el-button v-if="modelPerms[leftRight.rightTableName]?.canEdit === 1" link type="primary" @click="openEditor('right', row, null, 'edit')">修改</el-button>
-                  <el-button v-if="modelPerms[leftRight.rightTableName]?.canView === 1" link type="primary" @click="openEditor('right', row, null, 'view')">查看</el-button>
-                  <el-button v-if="modelPerms[leftRight.rightTableName]?.canDelete === 1" link type="danger" @click="removeRow(leftRight.rightTableName, row.id, loadRightList)">删除</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-            <el-pagination v-if="rightTotal > 0" class="wb-pager" layout="total, prev, pager, next"
-              :total="rightTotal" v-model:current-page="rightPage" :page-size="rightPageSize"
-              @current-change="loadRightList" />
-          </template>
-          <template v-else-if="selectedLeftId && leftRight.leftTableName">
-            <div class="wb-panel-head">
-              <span>{{ leftRight.leftModuleName }}详情</span>
-              <div class="wb-panel-actions">
-                <el-button v-if="modelPerms[leftRight.leftTableName]?.canEdit === 1 && isFormReadOnly(leftRight.leftTableName)" type="primary" size="small" @click="startEditForm(leftRight.leftTableName)">修改</el-button>
-                <template v-if="!isFormReadOnly(leftRight.leftTableName)">
-                  <el-button size="small" @click="cancelEditLeftDetail">取消</el-button>
-                  <el-button v-if="modelPerms[leftRight.leftTableName]?.canEdit === 1" type="primary" size="small" :loading="leftDetailSaving" @click="saveLeftDetail">保存</el-button>
-                </template>
-              </div>
-            </div>
-            <el-form :model="leftDetailForm" label-width="120px" class="wb-native-form" :disabled="isFormReadOnly(leftRight.leftTableName)">
-              <el-row :gutter="16">
-                <el-col v-for="f in (leftRight.leftFormFields || [])" :key="f.columnName" :span="f.componentType === 'textarea' ? 24 : 12">
-                  <el-form-item :label="f.columnComment">
-                    ${leftDetailCtrl}
-                  </el-form-item>
-                </el-col>
-              </el-row>
-            </el-form>
-          </template>
-          <el-empty v-else description="请在左侧选择一条数据" :image-size="72" />
-          ${splitClose}
-        </div>`
-  }
-
-  let singleSubPanel = ''
-  if (singleSubMode) {
-    const splitLeft = !hasLeftNav
-      ? `<div class="wb-lr-split"><div class="wb-lr-split-left">${genLeftListBlock()}</div><div class="wb-lr-split-right">`
-      : ''
-    const splitClose = !hasLeftNav ? `</div></div>` : ''
-    singleSubPanel = `
-        <div v-show="activeNode === 'single_sub'" class="wb-tab-content">
-          ${splitLeft}
-          <el-empty v-if="!selectedLeftId" description="请在左侧选择一条数据" :image-size="72" />
-          <template v-else>
-            <div class="wb-panel-head">
-              <span>{{ singleSub.moduleName }}详情</span>
-              <div class="wb-panel-actions">
-                <el-button v-if="modelPerms[singleSub.tableName]?.canEdit === 1 && isFormReadOnly(singleSub.tableName)" type="primary" size="small" @click="startEditForm(singleSub.tableName)">修改</el-button>
-                <template v-if="!isFormReadOnly(singleSub.tableName)">
-                  <el-button size="small" @click="cancelEditSingleDetail">取消</el-button>
-                  <el-button v-if="modelPerms[singleSub.tableName]?.canEdit === 1" type="primary" size="small" :loading="singleDetailSaving" @click="saveSingleDetail">保存</el-button>
-                </template>
-              </div>
-            </div>
-            <el-form :model="singleDetailForm" label-width="120px" class="wb-native-form" :disabled="isFormReadOnly(singleSub.tableName)">
-              <el-row :gutter="16">
-                <el-col v-for="f in (singleSub.formFields || [])" :key="f.columnName" :span="f.componentType === 'textarea' ? 24 : 12">
-                  <el-form-item :label="f.columnComment">
-                    ${singleDetailCtrl}
-                  </el-form-item>
-                </el-col>
-              </el-row>
-            </el-form>
-          </template>
-          ${splitClose}
-        </div>`
-  }
-
-  const header = hasTopHeader
-    ? `<div v-if="!soloMode" class="wb-header">
-      <div class="wb-header-bar">
-        <div class="wb-header-title-text">{{ headerTitle }}</div>
-        <div class="wb-header-fields">
-          <div v-for="f in headerInfoFields" :key="f.columnName" class="wb-info-item">
-            <span class="wb-info-label">{{ f.columnComment }}：</span>
-            <span class="wb-info-value">{{ displayFieldValue(f, mainRecord) }}</span>
-          </div>
-        </div>
-      </div>
-    </div>`
-    : ''
-
-  return `<template>
-  <div class="wb-detail" :class="{ 'wb-solo': soloMode }">
-    ${header}
-    <div class="wb-body">
-      ${leftNav}
-      <div class="wb-content">
-        ${topTabs}
-        ${hasTopHeader ? '' : `<div v-show="activeNode === 'main'" class="wb-tab-content">
+function genMainFormPanel(config) {
+  const items = genPcFormItemsHtml(config.mainTableName, config.mainModelId, config.mainFormFields, 'mainForm')
+  return `<div v-show="activeNode === 'main'" class="wb-tab-content">
           <el-empty v-if="!currentId" description="请先选择一条主数据" :image-size="72" />
           <template v-else>
             <div class="wb-panel-head">
@@ -476,54 +284,406 @@ function genTemplate(config, { hasTopHeader, hasLeftNav, hasTopNav, lrEnabled, s
                 </template>
               </div>
             </div>
-            <el-form :model="mainForm" label-width="120px" class="wb-native-form" :disabled="isFormReadOnly(mainTableName)">
-              <el-row :gutter="16">
-                <el-col v-for="f in mainFormFields" :key="f.columnName" :span="f.componentType === 'textarea' ? 24 : 12">
-                  <el-form-item :label="f.columnComment">
-                    ${mainFieldCtrl}
-                  </el-form-item>
-                </el-col>
+            <el-form :model="mainForm" label-width="160px" class="lc-table-form" :disabled="isFormReadOnly(mainTableName)">
+              <el-row>
+${items}
               </el-row>
             </el-form>
           </template>
-        </div>`}
-        ${singleSubMode ? '' : genSubListPanel(config)}
+        </div>`
+}
+
+function genLeftListBlock(opts) {
+  const title = attrEsc(opts.title || '')
+  const tn = sq(opts.tableName || '')
+  const addClick = opts.mode === 'left'
+    ? `openEditor('left', null)`
+    : `openEditor('sub', null, ${sq(opts.subTableName || opts.tableName || '')})`
+  const editClick = opts.mode === 'left'
+    ? `openEditor('left', row, null, 'edit')`
+    : `openEditor('sub', row, ${sq(opts.subTableName || opts.tableName || '')}, 'edit')`
+  return `<div class="wb-left-list-head">
+            <div class="wb-left-list-title">
+              <el-icon><Grid /></el-icon>
+              <span>${title}</span>
+            </div>
+            <el-button v-if="modelPerms[${tn}]?.canAdd === 1" type="primary" size="small" @click="${addClick}">
+              添加${title}
+            </el-button>
+          </div>
+          <div v-loading="leftLoading" class="wb-left-cards">
+            <div v-for="row in leftRows" :key="row?.id"
+              class="wb-left-card"
+              :class="{ active: String(selectedLeftId) === String(row?.id) }"
+              @click="onLeftRowClick(row)">
+              <div class="wb-left-card-ops" @click.stop>
+                <el-button v-if="modelPerms[${tn}]?.canEdit === 1" link type="primary" @click="${editClick}">编辑</el-button>
+                <el-button v-if="modelPerms[${tn}]?.canDelete === 1" link type="danger" @click="removeLeftRow(row)">删除</el-button>
+              </div>
+${genLeftCardBody(opts.columns)}
+            </div>
+            <el-empty v-if="!leftLoading && !(leftRows || []).length" :image-size="48" description="暂无数据" />
+          </div>
+          <el-pagination v-if="leftTotal > 0" class="wb-pager" small layout="prev, pager, next"
+            :total="leftTotal" v-model:current-page="leftPage" :page-size="leftPageSize"
+            @current-change="loadLeftList" />`
+}
+
+function genListPanel(sub) {
+  const tn = esc(sub.tableName)
+  const quick = (sub.queryFields || []).slice(0, 4)
+  const queryHtml = quick.map(f => `                <div class="wb-query-item">
+                  ${genQueryInput(f, `subState['${tn}'].query`, `runSubQuery('${tn}')`)}
+                </div>`).join('\n')
+  return `<div v-show="activeNode === '${tn}'" class="wb-tab-content">
+          <el-empty v-if="!currentId" description="请先选择一条主数据" :image-size="72" />
+          <template v-else>
+            <div class="wb-list-toolbar">
+              <div class="wb-query-row">
+${queryHtml}
+              </div>
+              <div class="wb-btn-row">
+                <el-button type="primary" icon="Search" @click="runSubQuery('${tn}')">查询</el-button>
+                <el-button icon="Refresh" @click="resetSubQuery('${tn}')">重置</el-button>
+                <el-button icon="Operation" @click="openAdvancedQuery('${tn}')">高级查询</el-button>
+                <el-button v-if="modelPerms['${tn}']?.canAdd === 1" type="primary" plain icon="Plus" @click="openEditor('sub', null, '${tn}')">添加</el-button>
+                <el-button v-if="modelPerms['${tn}']?.canEdit === 1" plain icon="Edit" :disabled="!hasSingleSelection('${tn}')" @click="editSelected('${tn}')">修改</el-button>
+                <el-button v-if="modelPerms['${tn}']?.canDelete === 1" type="danger" plain icon="Delete" :disabled="!hasSelection('${tn}')" @click="removeSelected('${tn}')">删除</el-button>
+                <el-button v-if="modelPerms['${tn}']?.canView === 1" plain icon="View" :disabled="!hasSingleSelection('${tn}')" @click="viewSelected('${tn}')">查看</el-button>
+                <el-button v-if="modelPerms['${tn}']?.canImport === 1" plain icon="Upload" @click="ElMessage.info('请在模块列表页使用导入')">导入</el-button>
+                <el-button v-if="modelPerms['${tn}']?.canExport === 1" plain icon="Download" @click="exportSubList('${tn}')">导出</el-button>
+              </div>
+            </div>
+            <el-table v-loading="subState['${tn}']?.loading" :data="subState['${tn}']?.rows || []"
+              style="width: 100%" border @selection-change="rows => onSubSelectionChange('${tn}', rows)">
+              <el-table-column type="selection" width="48" align="center" />
+              <el-table-column type="index" label="序号" width="55" align="center" />
+${genTableColumnsHtml(sub.tableName, sub.columns, `() => loadSubList('${tn}')`)}
+              <el-table-column label="操作" width="180" align="center" fixed="right">
+                <template #default="{ row }">
+                  <el-button v-if="modelPerms['${tn}']?.canEdit === 1" link type="primary" @click="openEditor('sub', row, '${tn}', 'edit')">修改</el-button>
+                  <el-button v-if="modelPerms['${tn}']?.canView === 1" link type="primary" @click="openEditor('sub', row, '${tn}', 'view')">查看</el-button>
+                  <el-button v-if="modelPerms['${tn}']?.canDelete === 1" link type="danger" @click="removeRow('${tn}', row.id, () => loadSubList('${tn}'))">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination v-if="(subState['${tn}']?.total || 0) > 0" class="wb-pager"
+              layout="total, prev, pager, next"
+              :total="subState['${tn}'].total"
+              v-model:current-page="subState['${tn}'].page"
+              :page-size="subState['${tn}'].pageSize"
+              @current-change="() => loadSubList('${tn}')" />
+          </template>
+        </div>`
+}
+
+function genSubPanels(config) {
+  const subs = config.navSubModels || []
+  const forms = genOneToOneFormsHtml(subs)
+  const lists = subs.filter(s => !s.oneToOne).map(genListPanel).join('\n')
+  return `${forms}
+        ${lists}
+        <el-empty v-if="activeNode && !isKnownNode(activeNode)" description="未找到对应子模块面板" :image-size="72" />`
+}
+
+function genNavItems(config, { singleSubMode }) {
+  const groups = config.categoryMeta || []
+  if (groups.length) {
+    return groups.map(g => {
+      const gk = sq(g.key || '')
+      const tabs = (g.tabs || []).map(t => {
+        const key = String(t.tableName || t.key || '')
+        if (!key) return ''
+        return `            <div class="wb-nav-item" :class="{ active: activeNode === ${sq(key)} }" @click="selectNavNode(${sq(key)})">
+              <span>${attrEsc(t.label || t.moduleName || '')}</span>
+            </div>`
+      }).join('\n')
+      return `        <div class="wb-nav-group">
+          <div class="wb-nav-group-title" :class="{ expanded: expandedGroups[${gk}] !== false }" @click="toggleGroup(${gk})">
+            <span>${attrEsc(g.label || '')}</span>
+            <span class="wb-nav-caret">{{ expandedGroups[${gk}] === false ? '▸' : '▾' }}</span>
+          </div>
+          <div v-show="expandedGroups[${gk}] !== false" class="wb-nav-group-body">
+${tabs}
+          </div>
+        </div>`
+    }).join('\n')
+  }
+  if (singleSubMode) return ''
+  return (config.navSubModels || []).map(s => {
+    const key = String(s.tableName || s.key || '')
+    if (!key) return ''
+    return `        <div class="wb-nav-item" :class="{ active: activeNode === ${sq(key)} }" @click="selectNavNode(${sq(key)})">
+          <span>${attrEsc(s.moduleName || s.label || '')}</span>
+        </div>`
+  }).join('\n')
+}
+
+function categoryGroups(config) {
+  return (config.categoryMeta || []).filter(g => (g.tabs || []).some(t => t.tableName || t.key))
+}
+
+function tabKeyOf(tab) {
+  return String(tab?.tableName || tab?.key || '')
+}
+
+function initialCategoryKey(groups, node) {
+  const current = String(node || '')
+  for (const g of groups || []) {
+    if ((g.tabs || []).some(t => tabKeyOf(t) === current)) return g.key || ''
+  }
+  return current
+}
+
+function genFlatTopTabPanes(config, { lrEnabled, singleSubMode }) {
+  const panes = (singleSubMode ? [] : (config.navSubModels || [])).map(t => {
+    const key = tabKeyOf(t)
+    if (!key) return ''
+    return `<el-tab-pane label="${attrEsc(t.label || t.moduleName || '')}" name="${attrEsc(key)}" />`
+  }).filter(Boolean)
+  const lr = config.leftRight || {}
+  if (lrEnabled) panes.push(`<el-tab-pane label="${attrEsc(lr.leftModuleName || '列表')}" name="lr_panel" />`)
+  if (singleSubMode) {
+    const sub = (config.navSubModels || [])[0] || {}
+    panes.push(`<el-tab-pane label="${attrEsc(sub.moduleName || '')}" name="single_sub" />`)
+  }
+  return panes.join('\n          ')
+}
+
+function genGroupedTopTabs(config, { hasTopHeader, lrEnabled, singleSubMode }) {
+  const groups = categoryGroups(config)
+  const lr = config.leftRight || {}
+  const parentPanes = []
+  if (!hasTopHeader) parentPanes.push('<el-tab-pane :label="mainModuleName" name="main" />')
+  for (const g of groups) {
+    parentPanes.push(`<el-tab-pane label="${attrEsc(g.label || '')}" name="${attrEsc(g.key || '')}" />`)
+  }
+  if (lrEnabled) parentPanes.push(`<el-tab-pane label="${attrEsc(lr.leftModuleName || '列表')}" name="lr_panel" />`)
+  if (singleSubMode) {
+    const sub = (config.navSubModels || [])[0] || {}
+    parentPanes.push(`<el-tab-pane label="${attrEsc(sub.moduleName || '')}" name="single_sub" />`)
+  }
+  const childBlocks = groups.map(g => {
+    const panes = (g.tabs || []).map(t => {
+      const key = tabKeyOf(t)
+      if (!key) return ''
+      return `<el-tab-pane label="${attrEsc(t.label || t.moduleName || '')}" name="${attrEsc(key)}" />`
+    }).filter(Boolean).join('\n            ')
+    return `<el-tabs v-if="activeCategory === ${sq(g.key || '')}" v-model="activeNode" class="wb-top-child-tabs" @tab-change="selectNavNode">
+            ${panes}
+          </el-tabs>`
+  }).join('\n          ')
+  return `<el-tabs v-if="!soloMode" v-model="activeCategory" class="wb-top-tabs wb-top-parent-tabs" @tab-change="onParentTabChange">
+          ${parentPanes.join('\n          ')}
+        </el-tabs>
+          ${childBlocks}`
+}
+
+function genAdvancedDrawer(config) {
+  const blocks = (config.navSubModels || []).filter(s => !s.oneToOne).map(sub => {
+    const tn = esc(sub.tableName)
+    const fields = (sub.queryFields || []).map(f => `        <div class="wb-advanced-item">
+          ${genQueryInput(f, `subState['${tn}'].query`)}
+        </div>`).join('\n')
+    return `      <div v-if="advancedTable === '${tn}'" class="wb-advanced-body">
+${fields}
+        <div class="wb-advanced-actions">
+          <el-button type="primary" @click="runSubQuery('${tn}'); advancedVisible = false">查询</el-button>
+          <el-button @click="resetSubQuery('${tn}')">重置</el-button>
+        </div>
+      </div>`
+  }).join('\n')
+  if (!blocks) return ''
+  return `    <el-drawer v-model="advancedVisible" title="高级查询" direction="rtl" size="420px" destroy-on-close>
+${blocks}
+    </el-drawer>`
+}
+
+function leftListOpts(config, lrEnabled, singleSubMode) {
+  const lr = config.leftRight || {}
+  if (lrEnabled) {
+    return {
+      mode: 'left',
+      title: lr.leftModuleName || '',
+      tableName: lr.leftTableName || '',
+      columns: lr.leftColumns || []
+    }
+  }
+  const sub = (config.navSubModels || [])[0] || {}
+  return {
+    mode: 'sub',
+    title: sub.moduleName || '',
+    tableName: sub.tableName || '',
+    subTableName: sub.tableName || '',
+    columns: sub.columns || []
+  }
+}
+
+function genHeaderHtml(config) {
+  const rest = (config.infoFields || []).slice(1, 6)
+  const items = rest.map(f => `          <div class="wb-info-item">
+            <span class="wb-info-label">${attrEsc(f.columnComment || f.columnName)}：</span>
+            <span class="wb-info-value">{{ ${cellExpr(config.mainTableName, f, 'mainRecord')} }}</span>
+          </div>`).join('\n')
+  return `<div v-if="!soloMode" class="wb-header">
+      <div class="wb-header-bar">
+        <div class="wb-header-title-text">{{ headerTitle }}</div>
+        <div class="wb-header-fields">
+${items}
+        </div>
+      </div>
+    </div>`
+}
+
+function genTemplate(config, { hasTopHeader, hasLeftNav, hasTopNav, lrEnabled, singleSubMode }) {
+  const lr = config.leftRight || {}
+  const single = (config.navSubModels || [])[0] || {}
+  const cardOpts = leftListOpts(config, lrEnabled, singleSubMode)
+
+  let leftNav = ''
+  if (hasLeftNav) {
+    const listPanel = (lrEnabled || singleSubMode)
+      ? `<div class="wb-left-list-panel">${genLeftListBlock(cardOpts)}</div>`
+      : ''
+    const mainTab = hasTopHeader
+      ? ''
+      : `<div class="wb-nav-item" :class="{ active: activeNode === 'main' }" @click="selectNavNode('main')">
+          <span>{{ mainModuleName }}</span>
+        </div>`
+    leftNav = `
+      <div v-if="!soloMode" class="wb-left-nav">
+        ${mainTab}
+        ${genNavItems(config, { singleSubMode })}
+        ${listPanel}
+      </div>`
+  }
+
+  let topTabs = ''
+  if (hasTopNav) {
+    if (categoryGroups(config).length) {
+      topTabs = `
+        ${genGroupedTopTabs(config, { hasTopHeader, lrEnabled, singleSubMode })}`
+    } else {
+      const mainPane = hasTopHeader ? '' : '<el-tab-pane :label="mainModuleName" name="main" />'
+      topTabs = `
+        <el-tabs v-if="!soloMode" v-model="activeNode" class="wb-top-tabs" @tab-change="selectNavNode">
+          ${mainPane}
+          ${genFlatTopTabPanes(config, { lrEnabled, singleSubMode })}
+        </el-tabs>`
+    }
+  }
+
+  let lrPanel = ''
+  if (lrEnabled) {
+    const splitLeft = !hasLeftNav
+      ? `<div class="wb-lr-split"><div class="wb-lr-split-left">${genLeftListBlock(cardOpts)}</div><div class="wb-lr-split-right">`
+      : ''
+    const splitClose = !hasLeftNav ? `</div></div>` : ''
+    const rightName = attrEsc(lr.rightModuleName || lr.leftModuleName || '详情')
+    const rightTable = lr.rightTableName || ''
+    const leftTable = lr.leftTableName || ''
+    const rightTableHtml = rightTable
+      ? `<template v-if="selectedLeftId">
+            <el-table v-loading="rightLoading" :data="rightRows" style="width: 100%" border>
+${genTableColumnsHtml(rightTable, lr.rightColumns)}
+              <el-table-column label="操作" width="180" align="center" fixed="right">
+                <template #default="{ row }">
+                  <el-button v-if="modelPerms[${sq(rightTable)}]?.canEdit === 1" link type="primary" @click="openEditor('right', row, null, 'edit')">修改</el-button>
+                  <el-button v-if="modelPerms[${sq(rightTable)}]?.canView === 1" link type="primary" @click="openEditor('right', row, null, 'view')">查看</el-button>
+                  <el-button v-if="modelPerms[${sq(rightTable)}]?.canDelete === 1" link type="danger" @click="removeRow(${sq(rightTable)}, row.id, loadRightList)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination v-if="rightTotal > 0" class="wb-pager" layout="total, prev, pager, next"
+              :total="rightTotal" v-model:current-page="rightPage" :page-size="rightPageSize"
+              @current-change="loadRightList" />
+          </template>`
+      : ''
+    const leftDetailHtml = (!rightTable && leftTable)
+      ? `<template v-if="selectedLeftId">
+            <div class="wb-panel-head">
+              <span>${attrEsc(lr.leftModuleName || '')}详情</span>
+              <div class="wb-panel-actions">
+                <el-button v-if="modelPerms[${sq(leftTable)}]?.canEdit === 1 && isFormReadOnly(${sq(leftTable)})" type="primary" size="small" @click="startEditForm(${sq(leftTable)})">修改</el-button>
+                <template v-if="!isFormReadOnly(${sq(leftTable)})">
+                  <el-button size="small" @click="cancelEditLeftDetail">取消</el-button>
+                  <el-button v-if="modelPerms[${sq(leftTable)}]?.canEdit === 1" type="primary" size="small" :loading="leftDetailSaving" @click="saveLeftDetail">保存</el-button>
+                </template>
+              </div>
+            </div>
+            <el-form :model="leftDetailForm" label-width="160px" class="lc-table-form" :disabled="isFormReadOnly(${sq(leftTable)})">
+              <el-row>
+${genPcFormItemsHtml(leftTable, lr.leftModelId, lr.leftFormFields, 'leftDetailForm')}
+              </el-row>
+            </el-form>
+          </template>`
+      : ''
+    const addBtn = rightTable
+      ? `<el-button v-if="selectedLeftId && modelPerms[${sq(rightTable)}]?.canAdd === 1" type="primary" size="small" @click="openEditor('right', null)">添加</el-button>`
+      : ''
+    lrPanel = `
+        <div v-show="activeNode === 'lr_panel'" class="wb-tab-content wb-lr-right">
+          ${splitLeft}
+          <div class="wb-lr-right-head">
+            <span>${rightName}</span>
+            ${addBtn}
+          </div>
+          ${rightTableHtml}
+          ${leftDetailHtml}
+          <el-empty v-if="!selectedLeftId" description="请在左侧选择一条数据" :image-size="72" />
+          ${splitClose}
+        </div>`
+  }
+
+  let singleSubPanel = ''
+  if (singleSubMode) {
+    const splitLeft = !hasLeftNav
+      ? `<div class="wb-lr-split"><div class="wb-lr-split-left">${genLeftListBlock(cardOpts)}</div><div class="wb-lr-split-right">`
+      : ''
+    const splitClose = !hasLeftNav ? `</div></div>` : ''
+    const tn = single.tableName || ''
+    singleSubPanel = `
+        <div v-show="activeNode === 'single_sub'" class="wb-tab-content">
+          ${splitLeft}
+          <el-empty v-if="!selectedLeftId" description="请在左侧选择一条数据" :image-size="72" />
+          <template v-else>
+            <div class="wb-panel-head">
+              <span>${attrEsc(single.moduleName || '')}详情</span>
+              <div class="wb-panel-actions">
+                <el-button v-if="modelPerms[${sq(tn)}]?.canEdit === 1 && isFormReadOnly(${sq(tn)})" type="primary" size="small" @click="startEditForm(${sq(tn)})">修改</el-button>
+                <template v-if="!isFormReadOnly(${sq(tn)})">
+                  <el-button size="small" @click="cancelEditSingleDetail">取消</el-button>
+                  <el-button v-if="modelPerms[${sq(tn)}]?.canEdit === 1" type="primary" size="small" :loading="singleDetailSaving" @click="saveSingleDetail">保存</el-button>
+                </template>
+              </div>
+            </div>
+            <el-form :model="singleDetailForm" label-width="160px" class="lc-table-form" :disabled="isFormReadOnly(${sq(tn)})">
+              <el-row>
+${genPcFormItemsHtml(tn, single.id, single.formFields, 'singleDetailForm')}
+              </el-row>
+            </el-form>
+          </template>
+          ${splitClose}
+        </div>`
+  }
+
+  const header = hasTopHeader ? genHeaderHtml(config) : ''
+
+  return `<template>
+  <div class="wb-detail" :class="{ 'wb-solo': soloMode }">
+    ${header}
+    <div class="wb-body">
+      ${leftNav}
+      <div class="wb-content">
+        ${topTabs}
+        ${hasTopHeader ? '' : genMainFormPanel(config)}
+        ${singleSubMode ? '' : genSubPanels(config)}
         ${lrPanel}
         ${singleSubPanel}
       </div>
     </div>
 
-    <el-drawer v-model="advancedVisible" title="高级查询" direction="rtl" size="420px" destroy-on-close>
-      <div v-if="advancedSub" class="wb-advanced-body">
-        <div v-for="f in (advancedSub.queryFields || [])" :key="f.columnName" class="wb-advanced-item">
-          <el-date-picker v-if="f.componentType === 'date' || f.componentType === 'datetime'"
-            v-model="subState[advancedSub.tableName].query[f.columnName]" type="date" value-format="YYYY-MM-DD"
-            clearable :placeholder="'请选择' + f.columnComment" style="width: 100%" />
-          <el-select v-else-if="f.componentType === 'select' || f.componentType === 'radio' || f.componentType === 'switch'"
-            v-model="subState[advancedSub.tableName].query[f.columnName]" clearable :placeholder="'请选择' + f.columnComment" style="width: 100%">
-            <el-option label="全部" value="" />
-          </el-select>
-          <el-input v-else v-model="subState[advancedSub.tableName].query[f.columnName]" clearable
-            :placeholder="'请输入' + f.columnComment" />
-        </div>
-        <div class="wb-advanced-actions">
-          <el-button type="primary" @click="runSubQuery(advancedSub); advancedVisible = false">查询</el-button>
-          <el-button @click="resetSubQuery(advancedSub)">重置</el-button>
-        </div>
-      </div>
-    </el-drawer>
-
-    <el-dialog v-model="detailVisible" :title="detailTitle" width="82%" top="5vh" append-to-body destroy-on-close>
-      <el-form v-if="detailVisible" :model="detailForm" label-width="120px" class="wb-native-form" disabled>
-        <el-row :gutter="16">
-          <el-col v-for="f in detailFields" :key="f.columnName" :span="f.componentType === 'textarea' ? 24 : 12">
-            <el-form-item :label="f.columnComment">
-              <el-input v-model="detailForm[f.columnName]" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-      </el-form>
-    </el-dialog>
+    ${genAdvancedDrawer(config)}
 
     <el-dialog v-model="formOpen" :title="formTitle" width="80%" align-center draggable append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleFormDialogClose">
       <dynamic-renderer v-if="formOpen" :path="getFormPath()" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleFormSwitchMode" />
@@ -532,39 +692,185 @@ function genTemplate(config, { hasTopHeader, hasLeftNav, hasTopNav, lrEnabled, s
 </template>`
 }
 
-function genScript(config, flags) {
-  const infoFields = JSON.stringify(config.infoFields || [])
-  const mainFormFields = JSON.stringify(config.mainFormFields || [])
-  const navSubModels = JSON.stringify(config.navSubModels || [])
-  const categoryMeta = JSON.stringify(config.categoryMeta || [])
-  const leftRight = JSON.stringify(config.leftRight || { enabled: false })
-  const { hasTopHeader, lrEnabled, singleSubMode } = flags
-  const otoOptionFields = collectOneToOneOptionFields(config.navSubModels || [])
-  const optionsInit = otoOptionFields.map(o => `const ${o.refName} = ref([])`).join('\n')
-  const loadFormOptionsLogic = otoOptionFields.map(o => {
-    const f = o.field
-    if (f.componentType === 'relate-dept') {
-      return `  request({ url: '/system/user/deptTree', method: 'get' }).then(res => {
-    ${o.refName}.value = res.data
-  })`
-    }
-    if (isTextOptionType(f)) {
-      return buildTextOptionsAssign(f).replaceAll(`${f.columnName}Options`, o.refName)
-    }
-    return `  metadataStore.getCategoryTree('${o.tableName}_${f.columnName}', appId.value).then(data => {
-    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer', 'select-multiple'].includes('${f.componentType}')) {
-      ${o.refName}.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || [])
-    } else {
-      ${o.refName}.value = data || []
-    }
-  })`
+const UPLOAD_COMPONENT_TYPES = ['upload', 'image-upload', 'audio', 'video']
+
+function genNormalizeBranches(entries) {
+  return entries.map(({ tableName, fields }) => {
+    const switches = (fields || []).filter(f => f.componentType === 'switch').map(f => `    {
+      const v = form[${js(f.columnName)}]
+      form[${js(f.columnName)}] = (v === true || v === 1 || v === '1') ? '1' : '0'
+    }`).join('\n')
+    const uploads = (fields || []).filter(f => UPLOAD_COMPONENT_TYPES.includes(f.componentType)).map(f => `    {
+      const v = form[${js(f.columnName)}]
+      if (typeof v === 'string' && v) {
+        try { form[${js(f.columnName)}] = JSON.parse(v) } catch (e) { form[${js(f.columnName)}] = [] }
+      } else if (!v) {
+        form[${js(f.columnName)}] = []
+      }
+    }`).join('\n')
+    const submitUploads = (fields || []).filter(f => UPLOAD_COMPONENT_TYPES.includes(f.componentType)).map(f => `    if (Array.isArray(form[${js(f.columnName)}])) form[${js(f.columnName)}] = JSON.stringify(form[${js(f.columnName)}])`).join('\n')
+    return { tableName, switches, uploads, submitUploads }
+  }).filter(b => b.switches || b.uploads || b.submitUploads)
+}
+
+function genSubOfFn(subs) {
+  const branches = (subs || []).map(s => {
+    const keys = [s.tableName, s.key, s.moduleName, s.label, s.id].filter(v => v != null && v !== '')
+    const cond = [...new Set(keys.map(k => String(k)))].map(k => `k === ${js(k)}`).join(' || ')
+    return `  if (${cond}) return { tableName: ${js(s.tableName)}, moduleName: ${js(s.moduleName || '')}, id: ${js(s.id != null ? s.id : '')}, oneToOne: ${s.oneToOne ? 'true' : 'false'}, listServiceCode: ${js(s.listServiceCode || '')}, linkMode: ${js(s.linkMode || '')}, relateFieldName: ${js(s.relateFieldName || '')}, fkColumnName: ${js(s.fkColumnName || '')} }`
   }).join('\n')
+  return `function subOf(key) {
+  const k = String(key || '')
+${branches}
+  return null
+}`
+}
+
+function firstCategoryTabKey(groups) {
+  for (const g of groups || []) {
+    for (const t of g.tabs || []) {
+      const key = String(t.tableName || t.key || '')
+      if (key) return key
+    }
+  }
+  return ''
+}
+
+function genGroupKeyFn(categoryMeta) {
+  const lines = []
+  for (const g of categoryMeta || []) {
+    for (const t of g.tabs || []) {
+      const keys = [t.tableName, t.key, t.moduleName, t.label].filter(v => v != null && v !== '')
+      for (const k of keys) lines.push(`  if (k === ${js(k)}) return ${js(g.key || '')}`)
+    }
+  }
+  return `function groupKeyOf(node) {
+  const k = String(node || '')
+${lines.join('\n')}
+  return ''
+}`
+}
+
+function genDisplayOptionLoads(pairs) {
+  const seen = new Set()
+  const lines = []
+  for (const { tableName, field } of pairs) {
+    if (!tableName || !field || !isSelectType(field.componentType)) continue
+    const key = tableName + '.' + field.columnName
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (isTextOptionType(field)) {
+      lines.push(`  fieldOptions[${js(key)}] = parseTextOptions(${js(field.options || '')})`)
+      continue
+    }
+    const ct = field.componentType || ''
+    lines.push(`  try {
+    const data = await metadataStore.getCategoryTree(${js(tableName + '_' + field.columnName)}, appId.value)
+    fieldOptions[${js(key)}] = ['select', 'radio', 'checkbox', 'checkbox-group', 'transfer', 'select-multiple'].includes(${js(ct)})
+      ? ((data && data.length > 0 && data[0].children) ? data[0].children : (data || []))
+      : (data || [])
+  } catch (e) {
+    fieldOptions[${js(key)}] = []
+  }`)
+  }
+  return lines.join('\n')
+}
+
+function collectDisplayPairs(config, flags) {
+  const pairs = []
+  const push = (tableName, fields) => {
+    for (const f of fields || []) pairs.push({ tableName, field: f })
+  }
+  push(config.mainTableName, config.infoFields)
+  for (const sub of config.navSubModels || []) push(sub.tableName, sub.columns)
+  const lr = config.leftRight || {}
+  if (flags.lrEnabled) {
+    push(lr.leftTableName, lr.leftColumns)
+    push(lr.rightTableName, lr.rightColumns)
+  }
+  return pairs
+}
+
+function genScript(config, flags) {
+  const { hasTopHeader, lrEnabled, singleSubMode } = flags
+  const lr = config.leftRight || {}
+  const subs = config.navSubModels || []
+  const single = subs[0] || {}
+  const formOptionFields = collectOneToOneOptionFields(subs)
+  if (!hasTopHeader) formOptionFields.push(...collectOptionFields(config.mainTableName, config.mainFormFields))
+  if (lrEnabled) formOptionFields.push(...collectOptionFields(lr.leftTableName, lr.leftFormFields))
+  if (singleSubMode) formOptionFields.push(...collectOptionFields(single.tableName, single.formFields))
+  const seenOptionRefs = new Set()
+  const optionFields = formOptionFields.filter(o => {
+    if (!o?.refName || seenOptionRefs.has(o.refName)) return false
+    seenOptionRefs.add(o.refName)
+    return true
+  })
+  const optionsInit = optionFields.map(o => `const ${o.refName} = ref([])`).join('\n')
+  const loadFormOptionsLogic = optionFields.map(genOptionLoadSnippet).join('\n')
+  const normalizeEntries = [
+    { tableName: config.mainTableName, fields: config.mainFormFields },
+    ...subs.map(s => ({ tableName: s.tableName, fields: s.formFields })),
+    ...(lrEnabled ? [{ tableName: lr.leftTableName, fields: lr.leftFormFields }] : []),
+    ...(singleSubMode ? [{ tableName: single.tableName, fields: single.formFields }] : [])
+  ]
+  const normalizeBranches = genNormalizeBranches(normalizeEntries)
+  const loadBranches = normalizeBranches.map(b => `  if (tableName === ${js(b.tableName)}) {\n${b.switches}\n${b.uploads}\n  }`).join(' else ')
+  const submitBranches = normalizeBranches.map(b => `  if (tableName === ${js(b.tableName)}) {\n${b.submitUploads}\n  }`).join(' else ')
+  const permCalls = [
+    ...subs.filter(s => s.id && s.tableName).map(s => `loadPermForModel(${js(s.id)}, ${js(s.tableName)})`),
+    ...(lrEnabled && lr.leftModelId && lr.leftTableName ? [`loadPermForModel(${js(lr.leftModelId)}, ${js(lr.leftTableName)})`] : []),
+    ...(lrEnabled && lr.rightModelId && lr.rightTableName ? [`loadPermForModel(${js(lr.rightModelId)}, ${js(lr.rightTableName)})`] : [])
+  ]
+  const subStateInit = subs.map(s => `subState[${js(s.tableName)}] = { rows: [], total: 0, page: 1, pageSize: 10, loading: false, saving: false, form: {}, query: {} }
+subSelection[${js(s.tableName)}] = []`).join('\n')
+  const groupInit = (config.categoryMeta || []).map(g => `expandedGroups[${js(g.key || '')}] = true`).join('\n  ')
+  const firstInfo = (config.infoFields || [])[0]
+  const headerTitleExpr = firstInfo
+    ? `cellText(${js(config.mainTableName)}, ${js(firstInfo.columnName)}, ${js(firstInfo.componentType || '')}, mainRecord.value)`
+    : `''`
+  const groups = config.categoryMeta || []
+  const categoryTab = firstCategoryTabKey(groups)
+  const firstTab = groups.length
+    ? categoryTab
+    : String((subs[0] || {}).tableName || '')
+  // 无顶部时有主模块页签，优先选中主模块；否则再选分类节点
+  const defaultNode = !hasTopHeader
+    ? `'main'`
+    : (categoryTab
+      ? js(categoryTab)
+      : (singleSubMode ? `'single_sub'` : (firstTab ? js(firstTab) : (lrEnabled ? `'lr_panel'` : `'main'`))))
+  const topGroups = flags.hasTopNav ? categoryGroups(config) : []
+  const topCategoryMode = topGroups.length > 0
+  const defaultNodeValue = defaultNode.replace(/^['"]|['"]$/g, '')
+  const categoryScript = topCategoryMode
+    ? `const categoryChildren = { ${topGroups.map(g => `${js(g.key || '')}: [${(g.tabs || []).map(tabKeyOf).filter(Boolean).map(k => js(k)).join(', ')}]`).join(', ')} }
+const activeCategory = ref(${js(initialCategoryKey(topGroups, defaultNodeValue))})
+
+function onParentTabChange(key) {
+  const k = String(key || '')
+  const children = categoryChildren[k] || []
+  if (children.length) {
+    const current = String(activeNode.value || '')
+    selectNavNode(children.indexOf(current) >= 0 ? current : children[0])
+    return
+  }
+  selectNavNode(k)
+}
+
+function syncActiveCategory() {
+  const gk = groupKeyOf(activeNode.value)
+  activeCategory.value = gk || String(activeNode.value || '')
+}`
+    : ''
+  const syncCategoryCall = topCategoryMode ? '\n  syncActiveCategory()' : ''
+  const displayLoads = genDisplayOptionLoads(collectDisplayPairs(config, flags))
 
   return `<script setup>
 import { ref, computed, reactive, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Grid, Edit, Delete } from '@element-plus/icons-vue'
+import { Grid } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import useMetadataStore from '@/store/modules/metadata'
 
@@ -598,17 +904,31 @@ const soloMode = computed(() => {
   const v = Array.isArray(raw) ? raw[0] : raw
   return v === true || v === 1 || v === '1' || v === 'true'
 })
-const activeNode = ref(hasTopHeader ? '' : 'main')
+const activeNode = ref(${defaultNode})
+${categoryScript}
 const mainRecord = ref({})
 const mainForm = ref({})
 const mainSaving = ref(false)
-const infoFields = ${infoFields}
-const mainFormFields = ${mainFormFields}
-const navSubModels = ${navSubModels}
-const categoryMeta = ${categoryMeta}
-const leftRight = ${leftRight}
+const lrEnabled = ${lrEnabled ? 'true' : 'false'}
+const leftTableName = ${js(lr.leftTableName || '')}
+const leftModuleName = ${js(lr.leftModuleName || '')}
+const leftModelId = ${js(lr.leftModelId != null ? lr.leftModelId : '')}
+const leftListServiceCode = ${js(lr.leftListServiceCode || '')}
+const leftLinkMode = ${js(lr.leftLinkMode || '')}
+const leftRelateFieldName = ${js(lr.leftRelateFieldName || '')}
+const leftFkColumnName = ${js(lr.leftFkColumnName || '')}
+const rightTableName = ${js(lr.rightTableName || '')}
+const rightModuleName = ${js(lr.rightModuleName || '')}
+const rightModelId = ${js(lr.rightModelId != null ? lr.rightModelId : '')}
+const rightListServiceCode = ${js(lr.rightListServiceCode || '')}
+const rightLinkMode = ${js(lr.rightLinkMode || '')}
+const rightRelateFieldName = ${js(lr.rightRelateFieldName || '')}
+const rightFkColumnName = ${js(lr.rightFkColumnName || '')}
 const singleSubMode = ${singleSubMode ? 'true' : 'false'}
-const singleSub = navSubModels.length === 1 ? navSubModels[0] : null
+const singleSubTableName = ${js(singleSubMode ? (single.tableName || '') : '')}
+const singleSubModuleName = ${js(singleSubMode ? (single.moduleName || '') : '')}
+const singleSubListServiceCode = ${js(singleSubMode ? (single.listServiceCode || '') : '')}
+const hasListCards = lrEnabled || singleSubMode
 const selectedLeftId = ref(null)
 const expandedGroups = reactive({})
 const subState = reactive({})
@@ -634,36 +954,35 @@ const formId = ref(null)
 const formTableName = ref('')
 const formExtra = ref({})
 const advancedVisible = ref(false)
-const advancedSub = ref(null)
-const detailVisible = ref(false)
-const detailTitle = ref('查看详情')
-const detailForm = ref({})
-const detailFields = ref([])
+const advancedTable = ref('')
 
 const headerTitle = computed(() => {
-  const first = (infoFields || [])[0]
-  if (first) {
-    const v = displayFieldValue(first, mainRecord.value)
-    if (v !== null && v !== undefined && v !== '' && v !== '—') return v
-  }
+  const v = ${headerTitleExpr}
+  if (v !== null && v !== undefined && v !== '' && v !== '—') return v
   return workbenchName || mainModuleName
 })
-const headerInfoFields = computed(() => (infoFields || []).slice(1, 6))
 
 const fieldOptions = reactive({})
-const activeSub = computed(() => findSubByNode(activeNode.value))
-const activeSubState = computed(() => {
-  const sub = activeSub.value
-  if (!sub?.tableName) return { rows: [], total: 0, page: 1, pageSize: 10, loading: false, saving: false, form: {}, query: {} }
-  if (!subState[sub.tableName]) {
-    subState[sub.tableName] = {
-      rows: [], total: 0, page: 1, pageSize: 10, loading: false, saving: false,
-      form: {}, query: {}
-    }
-    subSelection[sub.tableName] = []
+${genSubOfFn(subs)}
+${genGroupKeyFn(config.categoryMeta)}
+
+function isKnownNode(key) {
+  const k = String(key || '')
+  if (!k) return false
+  if (k === 'main' || k === 'lr_panel' || k === 'single_sub') return true
+  return !!subOf(k)
+}
+
+function cellText(tableName, columnName, componentType, record) {
+  if (!record) return '—'
+  const raw = record[columnName]
+  if (raw === null || raw === undefined || raw === '') return '—'
+  if (SELECT_TYPES.includes(componentType)) {
+    const label = getLabel(fieldOptions[String(tableName) + '.' + String(columnName)] || [], raw)
+    return label == null || label === '' ? formatValue(raw) : label
   }
-  return subState[sub.tableName]
-})
+  return formatValue(raw)
+}
 
 function emptyPerm() {
   return { loaded: false, canView: 0, canAdd: 0, canEdit: 0, canDelete: 0, canImport: 0, canExport: 0 }
@@ -689,9 +1008,10 @@ function startEditForm(tableName) {
   formModes[tableName] = 'edit'
 }
 
-async function cancelEditForm(tableName, sub) {
+async function cancelEditForm(tableName) {
   formModes[tableName] = 'view'
-  if (sub) await loadSubForm(sub)
+  const sub = subOf(tableName)
+  if (sub?.oneToOne) await loadSubForm(tableName)
 }
 
 async function cancelEditMainForm() {
@@ -700,12 +1020,12 @@ async function cancelEditMainForm() {
 }
 
 async function cancelEditLeftDetail() {
-  if (leftRight.leftTableName) formModes[leftRight.leftTableName] = 'view'
+  if (leftTableName) formModes[leftTableName] = 'view'
   await loadLeftDetail()
 }
 
 async function cancelEditSingleDetail() {
-  if (singleSub?.tableName) formModes[singleSub.tableName] = 'view'
+  if (singleSubTableName) formModes[singleSubTableName] = 'view'
   await loadSingleDetail()
 }
 
@@ -736,28 +1056,18 @@ async function loadPermForModel(modelId, tableName) {
 }
 
 async function loadAllModelPermissions() {
-  const tasks = [loadPermForModel(mainModelId, mainTableName)]
-  for (const sub of navSubModels || []) {
-    if (sub?.id && sub?.tableName) tasks.push(loadPermForModel(sub.id, sub.tableName))
-  }
-  if (leftRight.enabled) {
-    if (leftRight.leftModelId && leftRight.leftTableName) {
-      tasks.push(loadPermForModel(leftRight.leftModelId, leftRight.leftTableName))
-    }
-    if (leftRight.rightModelId && leftRight.rightTableName) {
-      tasks.push(loadPermForModel(leftRight.rightModelId, leftRight.rightTableName))
-    }
-  }
-  await Promise.all(tasks)
+  await Promise.all([
+    loadPermForModel(mainModelId, mainTableName),
+    ${permCalls.join(',\n    ')}
+  ])
 }
 
-// 一对一表单项已改为 isFormReadOnly(表名)；保留同名函数供其它模板兼容
 function isReadOnly() {
-  const sub = activeSub.value
+  const sub = subOf(activeNode.value)
   if (sub?.oneToOne && sub.tableName) return isFormReadOnly(sub.tableName)
   if (activeNode.value === 'main') return isFormReadOnly(mainTableName)
-  if (activeNode.value === 'lr_panel' && leftRight.leftTableName) return isFormReadOnly(leftRight.leftTableName)
-  if (activeNode.value === 'single_sub' && singleSub?.tableName) return isFormReadOnly(singleSub.tableName)
+  if (activeNode.value === 'lr_panel' && leftTableName) return isFormReadOnly(leftTableName)
+  if (activeNode.value === 'single_sub' && singleSubTableName) return isFormReadOnly(singleSubTableName)
   return true
 }
 
@@ -821,57 +1131,23 @@ async function loadOneFieldOptions(tableName, field) {
 }
 
 async function loadAllFieldOptions() {
-  const tasks = []
-  for (const f of infoFields || []) tasks.push(loadOneFieldOptions(mainTableName, f))
-  for (const f of mainFormFields || []) tasks.push(loadOneFieldOptions(mainTableName, f))
-  for (const sub of navSubModels || []) {
-    for (const f of [...(sub.columns || []), ...(sub.formFields || []), ...(sub.queryFields || [])]) {
-      tasks.push(loadOneFieldOptions(sub.tableName, f))
-    }
-  }
-  if (leftRight.enabled) {
-    for (const f of [...(leftRight.leftColumns || []), ...(leftRight.leftFormFields || [])]) {
-      tasks.push(loadOneFieldOptions(leftRight.leftTableName, f))
-    }
-    for (const f of [...(leftRight.rightColumns || []), ...(leftRight.rightFormFields || [])]) {
-      tasks.push(loadOneFieldOptions(leftRight.rightTableName, f))
-    }
-  }
-  await Promise.all(tasks)
+${displayLoads || '  // no display select fields'}
   await loadOneToOneFormOptions()
 }
 
 async function loadOneToOneFormOptions() {
-${loadFormOptionsLogic || '  // no one-to-one select fields'}
+${loadFormOptionsLogic || '  // no pc-form select fields'}
 }
 
-function normalizeLoadedForm(sub, row) {
+function normalizeLoadedForm(tableName, row) {
   const form = { ...(row || {}) }
-  for (const f of (sub.formFields || [])) {
-    if (f.componentType === 'switch') {
-      const v = form[f.columnName]
-      form[f.columnName] = (v === true || v === 1 || v === '1') ? '1' : '0'
-      continue
-    }
-    if (!UPLOAD_TYPES.includes(f.componentType)) continue
-    const v = form[f.columnName]
-    if (typeof v === 'string' && v) {
-      try { form[f.columnName] = JSON.parse(v) } catch (e) { form[f.columnName] = [] }
-    } else if (!v) {
-      form[f.columnName] = []
-    }
-  }
+  ${loadBranches || '// no switch/upload fields'}
   return form
 }
 
-function normalizeSubmitForm(sub, row) {
+function normalizeSubmitForm(tableName, row) {
   const form = { ...(row || {}) }
-  for (const f of (sub.formFields || [])) {
-    if (!UPLOAD_TYPES.includes(f.componentType)) continue
-    if (Array.isArray(form[f.columnName])) {
-      form[f.columnName] = JSON.stringify(form[f.columnName])
-    }
-  }
+  ${submitBranches || '// no upload fields'}
   return form
 }
 
@@ -899,137 +1175,35 @@ function getLabel(options, value) {
   return getValueLabel(valArr)
 }
 
-function displayFieldValue(field, record, tableName = mainTableName) {
-  if (!field || !record) return '—'
-  const raw = record[field.columnName]
-  if (raw === null || raw === undefined || raw === '') return '—'
-  if (isSelectField(field)) {
-    const label = getLabel(fieldOptions[optionKey(tableName, field.columnName)] || [], raw)
-    return label == null || label === '' ? formatValue(raw) : label
-  }
-  return formatValue(raw)
-}
-
-function displayCell(field, row, tableName) {
-  return displayFieldValue(field, row, tableName || activeSub.value?.tableName || mainTableName)
-}
-
-const leftCardColumns = computed(() => {
-  if (leftRight.enabled) return leftRight.leftColumns || []
-  return singleSub?.columns || []
-})
-
-;(navSubModels || []).forEach(sub => {
-  subState[sub.tableName] = {
-    rows: [], total: 0, page: 1, pageSize: 10, loading: false, saving: false,
-    form: {}, query: {}
-  }
-  subSelection[sub.tableName] = []
-})
-
-const navGroups = computed(() => {
-  return (categoryMeta || []).map(g => ({
-    key: g.key,
-    label: g.label,
-    tabs: (g.tabs || []).map(t => ({
-      key: String(t.tableName || t.key || ''),
-      tableName: t.tableName,
-      label: t.label || t.moduleName
-    })).filter(t => t.key)
-  })).filter(g => g.tabs.length)
-})
-
-const flatTabs = computed(() => {
-  if (navGroups.value.length) {
-    const list = []
-    for (const g of navGroups.value) list.push(...g.tabs)
-    return list
-  }
-  return (navSubModels || []).map(s => ({
-    key: String(s.tableName || s.key),
-    tableName: s.tableName,
-    label: s.moduleName || s.label
-  }))
-})
-
-const validNodeKeys = computed(() => {
-  const keys = new Set()
-  if (!hasTopHeader) keys.add('main')
-  for (const t of flatTabs.value) {
-    keys.add(t.key)
-    if (t.tableName) keys.add(String(t.tableName))
-  }
-  for (const s of navSubModels || []) {
-    if (s.tableName) keys.add(String(s.tableName))
-    if (s.key) keys.add(String(s.key))
-  }
-  if (leftRight.enabled) keys.add('lr_panel')
-  if (singleSubMode) keys.add('single_sub')
-  return keys
-})
-
-function quickQueryFields(sub) {
-  return (sub.queryFields || []).slice(0, 4)
-}
-
-function findSubByNode(key) {
-  const k = String(key || '')
-  return (navSubModels || []).find(s =>
-    String(s.tableName) === k || String(s.key || '') === k || String(s.moduleName || '') === k || String(s.id || '') === k
-  ) || null
-}
-
-function isNavTabActive(tab) {
-  const k = String(activeNode.value || '')
-  if (!k || !tab) return false
-  return k === String(tab.key || '') || k === String(tab.tableName || '')
-}
-
-function isSubActive(sub) {
-  const k = String(activeNode.value || '')
-  if (!k || !sub) return false
-  return k === String(sub.tableName || '') || k === String(sub.key || '') || k === String(sub.moduleName || '') || k === String(sub.id || '')
-}
+${subStateInit}
 
 function selectNavNode(key) {
   const next = resolveNodeKey(key)
   activeNode.value = next
-  for (const g of categoryMeta || []) {
-    const hit = (g.tabs || []).some(t => {
-      const tk = String(t.tableName || t.key || '')
-      return tk === String(next) || String(t.key || '') === String(next) || String(t.moduleName || '') === String(next)
-    })
-    if (hit) expandedGroups[g.key] = true
-  }
+  const gk = groupKeyOf(next)
+  if (gk) expandedGroups[gk] = true${syncCategoryCall}
   refreshActivePanel()
 }
 
 function resolveNodeKey(raw) {
   if (!raw && raw !== 0) return defaultNodeKey()
   const key = String(raw)
-  if (validNodeKeys.value.has(key)) {
-    const sub = findSubByNode(key)
-    return sub ? String(sub.tableName || sub.key) : key
-  }
-  const byName = findSubByNode(key)
-  if (byName) return String(byName.tableName || byName.key)
-  if (leftRight.enabled && (key === leftRight.leftTableName || key === leftRight.leftModuleName)) return 'lr_panel'
-  if (singleSubMode && singleSub && (key === singleSub.tableName || key === singleSub.moduleName)) return 'single_sub'
+  const sub = subOf(key)
+  if (sub) return sub.tableName
+  if (lrEnabled && (key === leftTableName || key === leftModuleName || key === 'lr_panel')) return 'lr_panel'
+  if (singleSubMode && (key === singleSubTableName || key === singleSubModuleName || key === 'single_sub')) return 'single_sub'
+  if (key === 'main') return 'main'
   return defaultNodeKey()
 }
 
 function defaultNodeKey() {
-  if (!hasTopHeader) return 'main'
-  if (singleSubMode) return 'single_sub'
-  if (flatTabs.value.length) return flatTabs.value[0].key
-  if (leftRight.enabled) return 'lr_panel'
-  return 'main'
+  return ${defaultNode}
 }
 
 function applyRouteNode() {
   const raw = queryNode.value
   if (!raw) {
-    activeNode.value = defaultNodeKey()
+    activeNode.value = defaultNodeKey()${syncCategoryCall}
     refreshActivePanel()
     return
   }
@@ -1129,7 +1303,7 @@ async function loadMainRecord() {
     const res = await request({ url: '/lowCode/data/' + mainTableName + '/' + currentId.value, method: 'get' })
     if (res.code === 200 && res.data) {
       mainRecord.value = res.data
-      mainForm.value = { ...res.data }
+      mainForm.value = normalizeLoadedForm(mainTableName, res.data)
     }
   } catch (e) { console.error(e) }
 }
@@ -1142,7 +1316,7 @@ async function saveMainForm() {
   }
   mainSaving.value = true
   try {
-    const payload = { ...mainForm.value, id: currentId.value }
+    const payload = normalizeSubmitForm(mainTableName, { ...mainForm.value, id: currentId.value })
     const res = await request({ url: '/lowCode/data/' + mainTableName, method: 'put', data: payload })
     if (res.code === 200) {
       ElMessage.success('保存成功')
@@ -1162,7 +1336,12 @@ function cleanQuery(query) {
   return out
 }
 
-async function loadSubList(sub) {
+function asSub(tableName) {
+  return subOf(tableName)
+}
+
+async function loadSubList(tableName) {
+  const sub = asSub(tableName)
   if (!sub?.tableName) return
   const state = subState[sub.tableName]
   if (!state) return
@@ -1173,17 +1352,8 @@ async function loadSubList(sub) {
   }
   state.loading = true
   try {
-    let data
-    if (sub.listServiceCode) {
-      data = await fetchListByService(sub.listServiceCode, buildListServiceParams(currentId.value, state.query), state.page, state.pageSize)
-    } else {
-      // 无专用服务时仍走默认列表 + 中间表参数，禁止无条件查全表
-      const params = {
-        ...buildRelateQuery(sub.linkMode, sub.fkColumnName, sub.relateFieldName, currentId.value, mainTableName),
-        ...cleanQuery(state.query)
-      }
-      data = await fetchList(sub.tableName, params, state.page, state.pageSize)
-    }
+    // 子模块列表必须按关联主模块过滤，只走专用数据服务，禁止 /lowCode/data/.../list
+    const data = await fetchListByService(sub.listServiceCode, buildListServiceParams(currentId.value, state.query), state.page, state.pageSize)
     state.rows = data.rows
     state.total = data.total
   } catch (e) {
@@ -1193,12 +1363,13 @@ async function loadSubList(sub) {
   } finally { state.loading = false }
 }
 
-async function loadSubForm(sub) {
+async function loadSubForm(tableName) {
+  const sub = asSub(tableName)
   if (!sub?.tableName) return
   const state = subState[sub.tableName]
   if (!state) return
   if (!currentId.value) {
-    state.form = normalizeLoadedForm(sub, {})
+    state.form = normalizeLoadedForm(sub.tableName, {})
     return
   }
   state.loading = true
@@ -1212,23 +1383,24 @@ async function loadSubForm(sub) {
         ? (relRes.data[0].relateId || relRes.data[0].relate_id)
         : null
       if (!relateId) {
-        state.form = normalizeLoadedForm(sub, {})
+        state.form = normalizeLoadedForm(sub.tableName, {})
         return
       }
       const res = await request({ url: '/lowCode/data/' + sub.tableName + '/' + relateId, method: 'get' })
-      state.form = normalizeLoadedForm(sub, (res.code === 200 && res.data) ? res.data : {})
+      state.form = normalizeLoadedForm(sub.tableName, (res.code === 200 && res.data) ? res.data : {})
       return
     }
     const params = buildRelateQuery(sub.linkMode, sub.fkColumnName, sub.relateFieldName, currentId.value, mainTableName)
     const data = await fetchList(sub.tableName, params, 1, 1)
-    state.form = normalizeLoadedForm(sub, data.rows[0] || {})
+    state.form = normalizeLoadedForm(sub.tableName, data.rows[0] || {})
   } catch (e) {
     console.error(e)
-    state.form = normalizeLoadedForm(sub, {})
+    state.form = normalizeLoadedForm(sub.tableName, {})
   } finally { state.loading = false }
 }
 
-async function loadSubPanel(sub) {
+async function loadSubPanel(tableName) {
+  const sub = asSub(tableName)
   if (!sub?.tableName) return
   if (!subState[sub.tableName]) {
     subState[sub.tableName] = {
@@ -1238,11 +1410,12 @@ async function loadSubPanel(sub) {
     subSelection[sub.tableName] = []
   }
   formModes[sub.tableName] = 'view'
-  if (sub.oneToOne) await loadSubForm(sub)
-  else await loadSubList(sub)
+  if (sub.oneToOne) await loadSubForm(sub.tableName)
+  else await loadSubList(sub.tableName)
 }
 
-async function saveSubForm(sub) {
+async function saveSubForm(tableName) {
+  const sub = asSub(tableName)
   if (!sub?.tableName) return
   if (!hasPerm(sub.tableName, 'canEdit')) {
     ElMessage.warning('没有修改权限')
@@ -1252,7 +1425,7 @@ async function saveSubForm(sub) {
   if (!state) return
   state.saving = true
   try {
-    const payload = normalizeSubmitForm(sub, state.form)
+    const payload = normalizeSubmitForm(sub.tableName, state.form)
     const method = payload.id ? 'put' : 'post'
     if (!payload.id && sub.linkMode === 'fk' && sub.fkColumnName && currentId.value) {
       payload[sub.fkColumnName] = currentId.value
@@ -1261,48 +1434,51 @@ async function saveSubForm(sub) {
     if (res.code === 200) {
       ElMessage.success('保存成功')
       formModes[sub.tableName] = 'view'
-      await loadSubForm(sub)
+      await loadSubForm(sub.tableName)
       await loadMainRecord()
     }
   } catch (e) { console.error(e) }
   finally { state.saving = false }
 }
 
-function runSubQuery(sub) {
+function runSubQuery(tableName) {
+  const sub = asSub(tableName)
   if (!sub) return
   const state = subState[sub.tableName]
   if (state) state.page = 1
-  loadSubList(sub)
+  loadSubList(sub.tableName)
 }
 
-function resetSubQuery(sub) {
+function resetSubQuery(tableName) {
+  const sub = asSub(tableName)
   if (!sub) return
   const state = subState[sub.tableName]
   if (state) {
     state.query = {}
     state.page = 1
   }
-  loadSubList(sub)
+  loadSubList(sub.tableName)
 }
 
-function openAdvancedQuery(sub) {
-  advancedSub.value = sub
+function openAdvancedQuery(tableName) {
+  advancedTable.value = tableName
   advancedVisible.value = true
 }
 
-function onSubSelectionChange(sub, rows) {
-  subSelection[sub.tableName] = rows || []
+function onSubSelectionChange(tableName, rows) {
+  subSelection[tableName] = rows || []
 }
 
-function hasSingleSelection(sub) {
-  return (subSelection[sub.tableName] || []).length === 1
+function hasSingleSelection(tableName) {
+  return (subSelection[tableName] || []).length === 1
 }
 
-function hasSelection(sub) {
-  return (subSelection[sub.tableName] || []).length > 0
+function hasSelection(tableName) {
+  return (subSelection[tableName] || []).length > 0
 }
 
-async function removeSelected(sub) {
+async function removeSelected(tableName) {
+  const sub = asSub(tableName)
   if (!sub?.tableName) return
   if (!hasPerm(sub.tableName, 'canDelete')) {
     ElMessage.warning('没有删除权限')
@@ -1321,26 +1497,27 @@ async function removeSelected(sub) {
     if (res.code === 200) {
       ElMessage.success('删除成功')
       subSelection[sub.tableName] = []
-      await loadSubList(sub)
+      await loadSubList(sub.tableName)
     }
   } catch (e) {
     if (e !== 'cancel') console.error(e)
   }
 }
 
-function editSelected(sub) {
-  const row = (subSelection[sub.tableName] || [])[0]
+function editSelected(tableName) {
+  const row = (subSelection[tableName] || [])[0]
   if (!row) return
-  openEditor('sub', row, sub, 'edit')
+  openEditor('sub', row, tableName, 'edit')
 }
 
-function viewSelected(sub) {
-  const row = (subSelection[sub.tableName] || [])[0]
+function viewSelected(tableName) {
+  const row = (subSelection[tableName] || [])[0]
   if (!row) return
-  openEditor('sub', row, sub, 'view')
+  openEditor('sub', row, tableName, 'view')
 }
 
-function exportSubList(sub) {
+function exportSubList(tableName) {
+  const sub = asSub(tableName)
   if (!sub?.tableName) return
   if (!hasPerm(sub.tableName, 'canExport')) {
     ElMessage.warning('没有导出权限')
@@ -1361,35 +1538,25 @@ function exportSubList(sub) {
 
 async function openDetailView(tableName, row) {
   if (!tableName || !row?.id) return
-  const sub = (navSubModels || []).find(s => s.tableName === tableName)
+  const sub = subOf(tableName)
   if (sub) {
-    openEditor('sub', row, sub, 'view')
+    openEditor('sub', row, sub.tableName, 'view')
     return
   }
-  if (leftRight.rightTableName === tableName) {
+  if (rightTableName === tableName) {
     openEditor('right', row, null, 'view')
     return
   }
-  if (leftRight.leftTableName === tableName) {
+  if (leftTableName === tableName) {
     openEditor('left', row, null, 'view')
     return
   }
-  if (!hasPerm(tableName, 'canView')) {
-    ElMessage.warning('没有查看权限')
-    return
-  }
-  detailTitle.value = '查看详情'
-  detailFields.value = Object.keys(row).filter(k => k !== 'id').slice(0, 12).map(k => ({ columnName: k, columnComment: k, componentType: 'input' }))
-  detailForm.value = { ...row }
-  detailVisible.value = true
+  ElMessage.warning('没有查看权限')
 }
 
 async function loadLeftList() {
-  const tableName = leftRight.enabled ? leftRight.leftTableName : singleSub?.tableName
-  const serviceCode = leftRight.enabled ? leftRight.leftListServiceCode : singleSub?.listServiceCode
-  const linkMode = leftRight.enabled ? leftRight.leftLinkMode : singleSub?.linkMode
-  const fk = leftRight.enabled ? leftRight.leftFkColumnName : singleSub?.fkColumnName
-  const relate = leftRight.enabled ? leftRight.leftRelateFieldName : singleSub?.relateFieldName
+  const tableName = lrEnabled ? leftTableName : singleSubTableName
+  const serviceCode = lrEnabled ? leftListServiceCode : singleSubListServiceCode
   if (!tableName) return
   if (!currentId.value) {
     leftRows.value = []
@@ -1398,16 +1565,12 @@ async function loadLeftList() {
   }
   leftLoading.value = true
   try {
-    let data
-    if (serviceCode) {
-      data = await fetchListByService(serviceCode, buildListServiceParams(currentId.value, {}), leftPage.value, leftPageSize)
-    } else {
-      const params = buildRelateQuery(linkMode, fk, relate, currentId.value, mainTableName)
-      data = await fetchList(tableName, params, leftPage.value, leftPageSize)
-    }
+    const data = await fetchListByService(serviceCode, buildListServiceParams(currentId.value, {}), leftPage.value, leftPageSize)
     leftRows.value = data.rows
     leftTotal.value = data.total
-    if (!selectedLeftId.value && data.rows.length) {
+    // 当前就在左右列表/单子模块面板时，才自动选中第一条；否则保持分类节点选中
+    const leftPanelActive = activeNode.value === 'lr_panel' || activeNode.value === 'single_sub'
+    if (!selectedLeftId.value && data.rows.length && leftPanelActive) {
       onLeftRowClick(data.rows[0])
     }
   } catch (e) {
@@ -1418,31 +1581,19 @@ async function loadLeftList() {
 }
 
 async function loadRightList() {
-  if (!leftRight.rightTableName || !selectedLeftId.value) {
+  if (!rightTableName || !selectedLeftId.value) {
     rightRows.value = []
     rightTotal.value = 0
     return
   }
   rightLoading.value = true
   try {
-    let data
-    if (leftRight.rightListServiceCode) {
-      data = await fetchListByService(
-        leftRight.rightListServiceCode,
-        buildListServiceParams(selectedLeftId.value, {}),
-        rightPage.value,
-        rightPageSize
-      )
-    } else {
-      const params = buildRelateQuery(
-        leftRight.rightLinkMode,
-        leftRight.rightFkColumnName,
-        leftRight.rightRelateFieldName,
-        selectedLeftId.value,
-        leftRight.leftTableName
-      )
-      data = await fetchList(leftRight.rightTableName, params, rightPage.value, rightPageSize)
-    }
+    const data = await fetchListByService(
+      rightListServiceCode,
+      buildListServiceParams(selectedLeftId.value, {}),
+      rightPage.value,
+      rightPageSize
+    )
     rightRows.value = data.rows
     rightTotal.value = data.total
   } catch (e) {
@@ -1453,13 +1604,13 @@ async function loadRightList() {
 }
 
 async function loadLeftDetail() {
-  if (!selectedLeftId.value || !leftRight.leftTableName) {
+  if (!selectedLeftId.value || !leftTableName) {
     leftDetailForm.value = {}
     return
   }
   try {
-    const res = await request({ url: '/lowCode/data/' + leftRight.leftTableName + '/' + selectedLeftId.value, method: 'get' })
-    leftDetailForm.value = (res.code === 200 && res.data) ? { ...res.data } : {}
+    const res = await request({ url: '/lowCode/data/' + leftTableName + '/' + selectedLeftId.value, method: 'get' })
+    leftDetailForm.value = (res.code === 200 && res.data) ? normalizeLoadedForm(leftTableName, res.data) : {}
   } catch (e) {
     console.error(e)
     leftDetailForm.value = {}
@@ -1467,13 +1618,13 @@ async function loadLeftDetail() {
 }
 
 async function loadSingleDetail() {
-  if (!selectedLeftId.value || !singleSub?.tableName) {
+  if (!selectedLeftId.value || !singleSubTableName) {
     singleDetailForm.value = {}
     return
   }
   try {
-    const res = await request({ url: '/lowCode/data/' + singleSub.tableName + '/' + selectedLeftId.value, method: 'get' })
-    singleDetailForm.value = (res.code === 200 && res.data) ? { ...res.data } : {}
+    const res = await request({ url: '/lowCode/data/' + singleSubTableName + '/' + selectedLeftId.value, method: 'get' })
+    singleDetailForm.value = (res.code === 200 && res.data) ? normalizeLoadedForm(singleSubTableName, res.data) : {}
   } catch (e) {
     console.error(e)
     singleDetailForm.value = {}
@@ -1482,17 +1633,17 @@ async function loadSingleDetail() {
 
 async function saveLeftDetail() {
   if (!leftDetailForm.value?.id) return
-  if (!hasPerm(leftRight.leftTableName, 'canEdit')) {
+  if (!hasPerm(leftTableName, 'canEdit')) {
     ElMessage.warning('没有修改权限')
     return
   }
   leftDetailSaving.value = true
   try {
-    const payload = { ...leftDetailForm.value }
-    const res = await request({ url: '/lowCode/data/' + leftRight.leftTableName, method: 'put', data: payload })
+    const payload = normalizeSubmitForm(leftTableName, leftDetailForm.value)
+    const res = await request({ url: '/lowCode/data/' + leftTableName, method: 'put', data: payload })
     if (res.code === 200) {
       ElMessage.success('保存成功')
-      formModes[leftRight.leftTableName] = 'view'
+      formModes[leftTableName] = 'view'
       await loadLeftList()
       await loadLeftDetail()
     }
@@ -1501,18 +1652,18 @@ async function saveLeftDetail() {
 }
 
 async function saveSingleDetail() {
-  if (!singleDetailForm.value?.id || !singleSub?.tableName) return
-  if (!hasPerm(singleSub.tableName, 'canEdit')) {
+  if (!singleDetailForm.value?.id || !singleSubTableName) return
+  if (!hasPerm(singleSubTableName, 'canEdit')) {
     ElMessage.warning('没有修改权限')
     return
   }
   singleDetailSaving.value = true
   try {
-    const payload = { ...singleDetailForm.value }
-    const res = await request({ url: '/lowCode/data/' + singleSub.tableName, method: 'put', data: payload })
+    const payload = normalizeSubmitForm(singleSubTableName, singleDetailForm.value)
+    const res = await request({ url: '/lowCode/data/' + singleSubTableName, method: 'put', data: payload })
     if (res.code === 200) {
       ElMessage.success('保存成功')
-      formModes[singleSub.tableName] = 'view'
+      formModes[singleSubTableName] = 'view'
       await loadLeftList()
       await loadSingleDetail()
     }
@@ -1522,12 +1673,12 @@ async function saveSingleDetail() {
 
 function onLeftRowClick(row) {
   selectedLeftId.value = row?.id
-  if (leftRight.enabled && leftRight.leftTableName) formModes[leftRight.leftTableName] = 'view'
-  if (singleSub?.tableName) formModes[singleSub.tableName] = 'view'
-  if (leftRight.enabled) {
+  if (lrEnabled && leftTableName) formModes[leftTableName] = 'view'
+  if (singleSubTableName) formModes[singleSubTableName] = 'view'
+  if (lrEnabled) {
     selectNavNode('lr_panel')
     rightPage.value = 1
-    if (leftRight.rightTableName) loadRightList()
+    if (rightTableName) loadRightList()
     else loadLeftDetail()
   } else if (singleSubMode) {
     selectNavNode('single_sub')
@@ -1535,34 +1686,26 @@ function onLeftRowClick(row) {
   }
 }
 
-function leftCardValue(row, index) {
-  const cols = leftCardColumns.value || []
-  const col = cols[index]
-  if (!col || !row) return ''
-  const v = row[col.columnName]
-  return v == null ? '' : String(v)
-}
-
-function leftCardTagClass(row) {
-  const v = leftCardValue(row, 1)
-  if (/高|urgent|high/i.test(v)) return 'tag-high'
-  if (/中|important|medium/i.test(v)) return 'tag-mid'
-  if (/低|normal|low/i.test(v)) return 'tag-low'
+function leftCardTagClass(v) {
+  const s = v == null ? '' : String(v)
+  if (/高|urgent|high/i.test(s)) return 'tag-high'
+  if (/中|important|medium/i.test(s)) return 'tag-mid'
+  if (/低|normal|low/i.test(s)) return 'tag-low'
   return 'tag-default'
 }
 
-function leftCardProgress(row) {
-  const v = leftCardValue(row, 2)
-  if (!v) return ''
-  if (/%$/.test(v)) return v
-  if (/^\\d+(\\.\\d+)?$/.test(v)) return v + '%'
-  return v
+function leftCardProgress(v) {
+  const s = v == null ? '' : String(v)
+  if (!s) return ''
+  if (/%$/.test(s)) return s
+  if (/^\\d+(\\.\\d+)?$/.test(s)) return s + '%'
+  return s
 }
 
 async function removeLeftRow(row) {
   const id = row?.id
   if (!id) return
-  const tableName = leftRight.enabled ? leftRight.leftTableName : singleSub?.tableName
+  const tableName = lrEnabled ? leftTableName : singleSubTableName
   await removeRow(tableName, id, async () => {
     if (String(selectedLeftId.value) === String(id)) {
       selectedLeftId.value = null
@@ -1574,10 +1717,11 @@ async function removeLeftRow(row) {
   })
 }
 
-function openEditor(mode, row, sub, pageMode) {
+function openEditor(mode, row, tableNameArg, pageMode) {
   let tableName = ''
   let title = '编辑'
   const extra = { _panelMode: mode }
+  const sub = mode === 'sub' ? subOf(tableNameArg) : null
   if (mode === 'sub' && sub) {
     tableName = sub.tableName
     title = (row ? '修改' : '新增') + (sub.moduleName || '')
@@ -1590,32 +1734,44 @@ function openEditor(mode, row, sub, pageMode) {
         extra._relateMainTable = mainTableName
         extra._relateMainId = currentId.value
         extra._relateFieldName = sub.relateFieldName
+      } else if (sub.linkMode === 'reverse' && sub.relateFieldName) {
+        extra._reverseFieldName = sub.relateFieldName
+        extra._reverseRelateTable = mainTableName
+        extra._reverseRelateId = currentId.value
       }
     }
   } else if (mode === 'left') {
-    tableName = leftRight.leftTableName
-    title = (row ? '修改' : '新增') + (leftRight.leftModuleName || '')
+    tableName = leftTableName
+    title = (row ? '修改' : '新增') + (leftModuleName || '')
     if (!row && currentId.value) {
-      if (leftRight.leftLinkMode === 'fk' && leftRight.leftFkColumnName) {
-        extra._fkColumn = leftRight.leftFkColumnName
+      if (leftLinkMode === 'fk' && leftFkColumnName) {
+        extra._fkColumn = leftFkColumnName
         extra._fkValue = currentId.value
-      } else if (leftRight.leftLinkMode === 'relation' && leftRight.leftRelateFieldName) {
+      } else if (leftLinkMode === 'relation' && leftRelateFieldName) {
         extra._relateMainTable = mainTableName
         extra._relateMainId = currentId.value
-        extra._relateFieldName = leftRight.leftRelateFieldName
+        extra._relateFieldName = leftRelateFieldName
+      } else if (leftLinkMode === 'reverse' && leftRelateFieldName) {
+        extra._reverseFieldName = leftRelateFieldName
+        extra._reverseRelateTable = mainTableName
+        extra._reverseRelateId = currentId.value
       }
     }
   } else if (mode === 'right') {
-    tableName = leftRight.rightTableName
-    title = (row ? '修改' : '新增') + (leftRight.rightModuleName || '')
+    tableName = rightTableName
+    title = (row ? '修改' : '新增') + (rightModuleName || '')
     if (!row && selectedLeftId.value) {
-      if (leftRight.rightLinkMode === 'fk' && leftRight.rightFkColumnName) {
-        extra._fkColumn = leftRight.rightFkColumnName
+      if (rightLinkMode === 'fk' && rightFkColumnName) {
+        extra._fkColumn = rightFkColumnName
         extra._fkValue = selectedLeftId.value
-      } else if (leftRight.rightLinkMode === 'relation' && leftRight.rightRelateFieldName) {
-        extra._relateMainTable = leftRight.leftTableName
+      } else if (rightLinkMode === 'relation' && rightRelateFieldName) {
+        extra._relateMainTable = leftTableName
         extra._relateMainId = selectedLeftId.value
-        extra._relateFieldName = leftRight.rightRelateFieldName
+        extra._relateFieldName = rightRelateFieldName
+      } else if (rightLinkMode === 'reverse' && rightRelateFieldName) {
+        extra._reverseFieldName = rightRelateFieldName
+        extra._reverseRelateTable = leftTableName
+        extra._reverseRelateId = selectedLeftId.value
       }
     }
   }
@@ -1670,8 +1826,8 @@ function handleFormSwitchMode(mode, id) {
 async function reloadAfterForm(extra) {
   const ctx = extra || formExtra.value || {}
   if (ctx._panelMode === 'sub' && ctx._subTableName) {
-    const sub = (navSubModels || []).find(s => s.tableName === ctx._subTableName)
-    if (sub) await loadSubPanel(sub)
+    const sub = subOf(ctx._subTableName)
+    if (sub) await loadSubPanel(sub.tableName)
     if (singleSubMode) await loadLeftList()
   } else if (ctx._panelMode === 'left') {
     await loadLeftList()
@@ -1702,6 +1858,24 @@ async function handleFormSuccess(entryId) {
         })
       } catch (e) {
         console.error('绑定关联失败:', e)
+      }
+    }
+    // 反向：相关字段在子表，中间表 main=新建子记录，relate=当前父记录
+    if (extra._reverseFieldName && extra._reverseRelateTable && extra._reverseRelateId) {
+      try {
+        await request({
+          url: '/lowCode/data/relations/bind',
+          method: 'post',
+          data: {
+            mainTable: tableName,
+            mainId: entryId,
+            fieldName: extra._reverseFieldName,
+            relateTable: extra._reverseRelateTable,
+            relateIds: [extra._reverseRelateId]
+          }
+        })
+      } catch (e) {
+        console.error('绑定反向关联失败:', e)
       }
     }
     // fk：回写子/孙表外键列
@@ -1752,7 +1926,7 @@ function refreshActivePanel() {
   if (key === 'lr_panel') {
     loadLeftList()
     if (selectedLeftId.value) {
-      if (leftRight.rightTableName) loadRightList()
+      if (rightTableName) loadRightList()
       else loadLeftDetail()
     }
     return
@@ -1762,24 +1936,24 @@ function refreshActivePanel() {
     if (selectedLeftId.value) loadSingleDetail()
     return
   }
-  const sub = findSubByNode(key)
-  if (sub) loadSubPanel(sub)
+  const sub = subOf(key)
+  if (sub) loadSubPanel(sub.tableName)
 }
 
 watch(currentId, async () => {
   selectedLeftId.value = null
   await loadMainRecord()
-  if (leftRight.enabled || singleSubMode) await loadLeftList()
+  if (hasListCards) await loadLeftList()
   refreshActivePanel()
 })
 
 onMounted(async () => {
-  for (const g of categoryMeta || []) expandedGroups[g.key] = true
+  ${groupInit || '// no groups'}
   await loadAllModelPermissions()
   await loadAllFieldOptions()
   await loadMainRecord()
   applyRouteNode()
-  if (leftRight.enabled || singleSubMode) await loadLeftList()
+  if (hasListCards) await loadLeftList()
   refreshActivePanel()
 })
 <\/script>`
@@ -1824,16 +1998,15 @@ ${leftNavCss}.wb-left-list-head { display: flex; align-items: center; justify-co
 .wb-left-list-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: #303133; min-width: 0; }
 .wb-left-list-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-left-cards { display: flex; flex-direction: column; gap: 10px; min-height: 80px; }
-.wb-left-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 14px; cursor: pointer; transition: all .2s;
+.wb-left-card { position: relative; background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 12px 88px 12px 14px; cursor: pointer; transition: all .2s;
   margin: 0 2px; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
 .wb-left-card:hover { border-color: #c6e2ff; }
 .wb-left-card.active { background: #e6f4ff; border-color: #409eff; }
-.wb-left-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.wb-left-card-top { display: flex; align-items: flex-start; margin-bottom: 8px; }
 .wb-left-card-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: #303133; line-height: 1.4;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wb-left-card-ops { display: flex; align-items: center; gap: 8px; flex-shrink: 0; color: #c0c4cc; }
-.wb-left-card-op { cursor: pointer; font-size: 14px; }
-.wb-left-card-op:hover { color: #409eff; }
+.wb-left-card-ops { position: absolute; top: 8px; right: 8px; z-index: 1; display: flex; align-items: center; }
+.wb-left-card-ops .el-button { padding: 0 4px; height: 22px; }
 .wb-left-card-mid { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .wb-left-card-tag { display: inline-block; padding: 0 6px; height: 20px; line-height: 20px; border-radius: 3px; font-size: 12px; }
 .wb-left-card-tag.tag-high { background: #fef0f0; color: #f56c6c; }
@@ -1845,6 +2018,10 @@ ${leftNavCss}.wb-left-list-head { display: flex; align-items: center; justify-co
 .wb-content { flex: 1; min-width: 0; background: #fff; border-radius: 8px; padding: 12px 16px; overflow: auto;
   box-shadow: 0 2px 8px rgba(0,0,0,.06); }
 .wb-top-tabs { margin-bottom: 12px; }
+.wb-top-parent-tabs { margin-bottom: 0; }
+.wb-top-child-tabs { margin: 0 0 12px; padding: 0 8px; background: #f5f7fa; border-radius: 0 0 6px 6px; }
+.wb-top-child-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
+.wb-top-child-tabs :deep(.el-tabs__nav-wrap::after) { display: none; }
 .wb-tab-content { min-height: 200px; }
 .wb-panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-weight: 600; color: #303133; }
 .wb-panel-actions { display: flex; align-items: center; gap: 8px; }

@@ -15,16 +15,28 @@ import com.huidiandian.lowcode.domain.SysLcWorkbenchCategory;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.WorkbenchConfigDTO;
 import com.huidiandian.lowcode.mapper.SysLcDataServiceMapper;
+import com.huidiandian.lowcode.mapper.SysLcModelColumnMapper;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.lowcode.service.impl.helper.WorkPortalRelateHelper.WorkPortalRelateInfo;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -34,6 +46,8 @@ import java.util.Set;
  */
 @Component
 public class WorkbenchPageGenerator {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkbenchPageGenerator.class);
 
     private static final Set<String> EXCLUDE_SUMMARY_COMPONENTS = Set.of(
             "editor", "textarea", "upload", "image-upload", "file-upload",
@@ -50,7 +64,13 @@ public class WorkbenchPageGenerator {
     private WorkPortalRelateHelper relateHelper;
 
     @Autowired
+    private SysLcModelColumnMapper modelColumnMapper;
+
+    @Autowired
     private SysLcDataServiceMapper dataServiceMapper;
+
+    @Autowired
+    private RedisTemplate<Object, Object> redisTemplate;
 
     public Long generate(WorkbenchConfigDTO config, String vueSource) throws Exception {
         SysLcModelTable mainModel = modelService.getModelTableById(config.getMainModelId());
@@ -64,7 +84,7 @@ public class WorkbenchPageGenerator {
         String pageCode = "workbench_" + config.getId();
         String servicePrefix = "api_wb_" + config.getId();
 
-        // 先落库页面，再把数据服务 pageId 绑到生成页（配置侧不再维护业务规则关联）
+        // 先落库页面，再把数据服务按 pageId 绑到生成页
         SysLcPageSource pageSource = new SysLcPageSource();
         pageSource.setPageCode(pageCode);
         pageSource.setPageName(config.getWorkbenchName());
@@ -92,6 +112,8 @@ public class WorkbenchPageGenerator {
         publishDTO.setRoutePath("/dynamic/" + mainModel.getTableName() + "/" + pageCode);
         publishDTO.setTerminalType(LowCodeConstants.TERMINAL_PC);
         dynamicPageService.publishVersion(publishDTO);
+        // 事务提交后再清，避免并发请求把提交前的旧 SQL 重新写入缓存
+        refreshWorkbenchCacheAfterCommit(servicePrefix);
 
         return pageId;
     }
@@ -107,7 +129,7 @@ public class WorkbenchPageGenerator {
     }
 
     /**
-     * 为工作台各关联列表生成专用数据服务（走中间表 / 外键，不走默认 /lowCode/data 列表）。
+     * 为工作台各关联列表生成专用数据服务（正向/反向中间表或外键，不走默认 /lowCode/data 列表）。
      */
     private void createRelateListDataServices(WorkbenchConfigDTO config, SysLcModelTable mainModel,
                                               String prefix, Long pageId) {
@@ -148,10 +170,11 @@ public class WorkbenchPageGenerator {
         if (StringUtils.isEmpty(childTable) || childModelId == null) {
             return;
         }
-        if (!"relation".equals(linkMode) && !"fk".equals(linkMode)) {
+        if (!"relation".equals(linkMode) && !"fk".equals(linkMode) && !"reverse".equals(linkMode)) {
             return;
         }
-        if ("relation".equals(linkMode) && (StringUtils.isEmpty(relateField) || StringUtils.isEmpty(parentTable))) {
+        if (("relation".equals(linkMode) || "reverse".equals(linkMode))
+                && (StringUtils.isEmpty(relateField) || StringUtils.isEmpty(parentTable))) {
             return;
         }
         if ("fk".equals(linkMode) && StringUtils.isEmpty(fkColumn)) {
@@ -189,36 +212,53 @@ public class WorkbenchPageGenerator {
         StringBuilder sql = new StringBuilder();
         sql.append("SELECT x.* FROM `").append(childTable).append("` x WHERE x.del_flag = '0'");
         if ("relation".equals(linkMode)) {
-            // 主表关联字段：中间表 main=父表，relate_id=子表id
+            // 正向：相关字段在父表，中间表 main=父表，relate_id=子表id
             sql.append(" AND x.id IN (")
                     .append("SELECT r.relate_id FROM `sys_lc_data_relation` r ")
                     .append("WHERE r.main_table = '").append(escapeSql(parentTable)).append("' ")
                     .append("AND r.field_name = '").append(escapeSql(relateField)).append("' ")
-                    .append("AND CAST(r.main_id AS CHAR) = CAST(:mainId AS CHAR)")
+                    .append("AND CAST(r.main_id AS CHAR) = CAST(:mainId AS CHAR(64))")
+                    .append(')');
+        } else if ("reverse".equals(linkMode)) {
+            // 反向：相关字段在子表，中间表 main=子表，relate_id=父表id
+            sql.append(" AND x.id IN (")
+                    .append("SELECT r.main_id FROM `sys_lc_data_relation` r ")
+                    .append("WHERE r.main_table = '").append(escapeSql(childTable)).append("' ")
+                    .append("AND r.field_name = '").append(escapeSql(relateField)).append("' ")
+                    .append("AND r.relate_table = '").append(escapeSql(parentTable)).append("' ")
+                    .append("AND CAST(r.relate_id AS CHAR) = CAST(:mainId AS CHAR(64))")
                     .append(')');
         } else {
-            sql.append(" AND CAST(x.`").append(fkColumn).append("` AS CHAR) = CAST(:mainId AS CHAR)");
+            sql.append(" AND CAST(x.`").append(fkColumn).append("` AS CHAR) = CAST(:mainId AS CHAR(64))");
         }
         if (queryCols != null) {
             for (SysLcModelColumn c : queryCols) {
                 String name = c.getColumnName();
                 String ct = c.getComponentType() == null ? "" : c.getComponentType();
                 if ("select".equals(ct) || "radio".equals(ct) || "switch".equals(ct)
-                        || "cascader".equals(ct) || "tree-select".equals(ct)) {
-                    sql.append(" AND (IFNULL(:").append(name).append(", '') = '' OR x.`")
-                            .append(name).append("` = :").append(name).append(')');
-                } else if ("date".equals(ct) || "datetime".equals(ct) || "number".equals(ct)
+                        || "cascader".equals(ct) || "tree-select".equals(ct)
+                        || "date".equals(ct) || "datetime".equals(ct) || "number".equals(ct)
                         || "input-number".equals(ct)) {
-                    sql.append(" AND (IFNULL(:").append(name).append(", '') = '' OR x.`")
-                            .append(name).append("` = :").append(name).append(')');
+                    appendOptionalEquals(sql, name);
                 } else {
-                    sql.append(" AND (IFNULL(:").append(name).append(", '') = '' OR x.`")
-                            .append(name).append("` LIKE CONCAT('%', :").append(name).append(", '%'))");
+                    appendOptionalLike(sql, name);
                 }
             }
         }
         sql.append(" ORDER BY x.id DESC");
         return sql.toString();
+    }
+
+    /** 未传查询参数为 JDBC NULL，必须用 IS NULL，不能用 IFNULL(:p,'')。 */
+    private void appendOptionalEquals(StringBuilder sql, String name) {
+        sql.append(" AND (:").append(name).append(" IS NULL OR :").append(name)
+                .append(" = '' OR x.`").append(name).append("` = :").append(name).append(')');
+    }
+
+    private void appendOptionalLike(StringBuilder sql, String name) {
+        sql.append(" AND (:").append(name).append(" IS NULL OR :").append(name)
+                .append(" = '' OR x.`").append(name).append("` LIKE CONCAT('%', :")
+                .append(name).append(", '%'))");
     }
 
     private String buildRelateListReqParams(List<SysLcModelColumn> queryCols) {
@@ -266,6 +306,45 @@ public class WorkbenchPageGenerator {
         } else {
             dataServiceMapper.insertSysLcDataService(service);
         }
+    }
+
+    /**
+     * 重新生成后更新缓存：配置缓存（含双前缀 lcDataServiceCode）和接口结果缓存。
+     * 直写 Mapper 不走 @CacheEvict，不删的话接口会继续跑旧 SQL。
+     */
+    private void refreshWorkbenchCacheAfterCommit(String servicePrefix) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            refreshWorkbenchCache(servicePrefix);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                refreshWorkbenchCache(servicePrefix);
+            }
+        });
+    }
+
+    private void refreshWorkbenchCache(String servicePrefix) {
+        if (redisTemplate == null || StringUtils.isEmpty(servicePrefix)) {
+            return;
+        }
+        String pattern = "*" + servicePrefix + "*";
+        Set<Object> keys = new HashSet<>();
+        redisTemplate.execute((RedisCallback<Object>) connection -> {
+            ScanOptions options = ScanOptions.scanOptions().match(pattern).count(200).build();
+            try (Cursor<byte[]> cursor = connection.scan(options)) {
+                while (cursor.hasNext()) {
+                    keys.add(new String(cursor.next(), StandardCharsets.UTF_8));
+                }
+            }
+            return null;
+        });
+        if (keys.isEmpty()) {
+            return;
+        }
+        redisTemplate.delete(keys);
+        log.info("工作台重新生成后已更新缓存, prefix={}, count={}", servicePrefix, keys.size());
     }
 
     private JSONObject buildConfigJson(WorkbenchConfigDTO config, SysLcModelTable mainModel) {
@@ -491,7 +570,7 @@ public class WorkbenchPageGenerator {
         obj.put("columns", resolveListColumns(cols));
         obj.put("queryFields", resolveQueryFields(cols));
         obj.put("formFields", resolveFormFields(cols));
-        WorkPortalRelateInfo relate = relateHelper.resolveRelate(mainModel, model);
+        WorkPortalRelateInfo relate = resolveListRelate(mainModel, model);
         boolean oneToOne = false;
         if (relate != null) {
             obj.put("related", true);
@@ -507,9 +586,8 @@ public class WorkbenchPageGenerator {
             obj.put("fkColumnName", "");
             obj.put("oneToOne", false);
         }
-        // 列表子模块专用数据服务编码（一对一表单不走列表服务）
-        if (!oneToOne && relate != null
-                && ("relation".equals(relate.getLinkMode()) || "fk".equals(relate.getLinkMode()))) {
+        // 列表一律走关联主模块的专用数据服务，不走默认 /list（一对一表单除外）
+        if (!oneToOne && isListServiceLink(relate)) {
             obj.put("listServiceCode", servicePrefix + "_list_" + model.getTableName());
         } else {
             obj.put("listServiceCode", "");
@@ -556,12 +634,12 @@ public class WorkbenchPageGenerator {
         meta.put("leftQueryFields", resolveQueryFields(leftCols));
         meta.put("leftFormFields", resolveFormFields(leftCols));
 
-        WorkPortalRelateInfo leftRelate = relateHelper.resolveRelate(mainModel, leftModel);
+        WorkPortalRelateInfo leftRelate = resolveListRelate(mainModel, leftModel);
         if (leftRelate != null) {
             meta.put("leftLinkMode", leftRelate.getLinkMode());
             meta.put("leftRelateFieldName", leftRelate.getRelateFieldName());
             meta.put("leftFkColumnName", leftRelate.getFkColumnName());
-            if ("relation".equals(leftRelate.getLinkMode()) || "fk".equals(leftRelate.getLinkMode())) {
+            if (isListServiceLink(leftRelate)) {
                 meta.put("leftListServiceCode", servicePrefix + "_list_" + leftModel.getTableName());
             } else {
                 meta.put("leftListServiceCode", "");
@@ -580,12 +658,12 @@ public class WorkbenchPageGenerator {
                 meta.put("rightColumns", resolveListColumns(rightCols));
                 meta.put("rightQueryFields", resolveQueryFields(rightCols));
                 meta.put("rightFormFields", resolveFormFields(rightCols));
-                WorkPortalRelateInfo rightRelate = relateHelper.resolveRelate(leftModel, rightModel);
+                WorkPortalRelateInfo rightRelate = resolveListRelate(leftModel, rightModel);
                 if (rightRelate != null) {
                     meta.put("rightLinkMode", rightRelate.getLinkMode());
                     meta.put("rightRelateFieldName", rightRelate.getRelateFieldName());
                     meta.put("rightFkColumnName", rightRelate.getFkColumnName());
-                    if ("relation".equals(rightRelate.getLinkMode()) || "fk".equals(rightRelate.getLinkMode())) {
+                    if (isListServiceLink(rightRelate)) {
                         meta.put("rightListServiceCode",
                                 servicePrefix + "_list_" + rightModel.getTableName() + "_p_" + leftModel.getTableName());
                     } else {
@@ -657,6 +735,92 @@ public class WorkbenchPageGenerator {
             }
         }
         return arr;
+    }
+
+    /**
+     * 配置页左右列表候选：门户关联（正向中间表 / 物理外键）加上子表 input-relate 指向当前模块的反向关联。
+     * 与 {@link #resolveListRelate} 同一套规则，供右侧孙模块下拉使用。
+     */
+    public List<SysLcModelTable> listRelatedListModels(Long modelId) {
+        if (modelId == null) {
+            return new ArrayList<>();
+        }
+        SysLcModelTable parent = modelService.getModelTableById(modelId);
+        if (parent == null || StringUtils.isEmpty(parent.getTableName())) {
+            return new ArrayList<>();
+        }
+        Map<Long, SysLcModelTable> result = new LinkedHashMap<>();
+        List<SysLcModelTable> portalRelated = relateHelper.listRelatedSubModels(modelId);
+        if (portalRelated != null) {
+            for (SysLcModelTable model : portalRelated) {
+                if (model != null && model.getId() != null) {
+                    result.put(model.getId(), model);
+                }
+            }
+        }
+        List<Long> reverseIds = modelColumnMapper.selectTableIdsByInputRelate(parent.getTableName());
+        if (reverseIds == null) {
+            return new ArrayList<>(result.values());
+        }
+        for (Long id : reverseIds) {
+            if (id == null || modelId.equals(id) || result.containsKey(id)) {
+                continue;
+            }
+            SysLcModelTable model = modelService.getModelTableById(id);
+            if (model != null) {
+                result.put(id, model);
+            }
+        }
+        return new ArrayList<>(result.values());
+    }
+
+    /**
+     * 工作台列表关联：在门户关联（正向中间表 / 物理外键）之外，补上子表 input-relate 指向父表的反向关联。
+     * 不改 {@link WorkPortalRelateHelper#resolveRelate}，避免把反向相关字段算进工作门户子模块。
+     */
+    private WorkPortalRelateInfo resolveListRelate(SysLcModelTable parent, SysLcModelTable child) {
+        WorkPortalRelateInfo relate = relateHelper.resolveRelate(parent, child);
+        if (relate != null || parent == null || child == null) {
+            return relate;
+        }
+        List<SysLcModelColumn> cols = modelService.selectModelColumnList(child.getId());
+        if (cols == null) {
+            return null;
+        }
+        for (SysLcModelColumn col : cols) {
+            if (!"input-relate".equals(col.getComponentType()) || !matchesRelateTarget(col.getRelate(), parent.getTableName())) {
+                continue;
+            }
+            WorkPortalRelateInfo info = new WorkPortalRelateInfo();
+            info.setSubModelId(child.getId());
+            info.setSubTableName(child.getTableName());
+            info.setSubModuleName(child.getModuleName());
+            info.setLinkMode("reverse");
+            info.setRelateFieldName(col.getColumnName());
+            info.setRelateFieldComment(col.getColumnComment());
+            return info;
+        }
+        return null;
+    }
+
+    private boolean isListServiceLink(WorkPortalRelateInfo relate) {
+        if (relate == null) {
+            return false;
+        }
+        String mode = relate.getLinkMode();
+        return "relation".equals(mode) || "fk".equals(mode) || "reverse".equals(mode);
+    }
+
+    private boolean matchesRelateTarget(String relate, String tableName) {
+        if (StringUtils.isEmpty(relate) || StringUtils.isEmpty(tableName)) {
+            return false;
+        }
+        for (String part : relate.split(",")) {
+            if (tableName.equals(part.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String escapeSql(String s) {

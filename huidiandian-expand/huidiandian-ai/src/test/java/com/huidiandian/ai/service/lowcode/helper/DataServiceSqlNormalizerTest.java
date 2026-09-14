@@ -57,6 +57,18 @@ class DataServiceSqlNormalizerTest {
     }
 
     @Test
+    void normalize_fixesPreparedCastAndIfNull() {
+        String bad = "SELECT x.* FROM `lc_kcsq` x WHERE x.del_flag = '0' "
+                + "AND CAST(r.relate_id AS CHAR) = CAST(:mainId AS CHAR) "
+                + "AND (IFNULL(:title, '') = '' OR x.`title` LIKE CONCAT('%', :title, '%'))";
+        String fixed = DataServiceSqlNormalizer.normalize(bad);
+        assertTrue(fixed.contains("CAST(:mainId AS CHAR(64))"), fixed);
+        assertFalse(fixed.matches("(?i).*CAST\\(:mainId AS CHAR\\).*"), fixed);
+        assertTrue(fixed.contains("CASE WHEN :title IS NULL THEN '' ELSE :title END"), fixed);
+        assertFalse(fixed.contains("IFNULL(:title"), fixed);
+    }
+
+    @Test
     void normalize_fixesNamedParamSpaces() {
         String bad = "INSERT INTO sys_lc_data_relation (main_table, main_id, field_name, relate_table, relate_id, sort_order) "
                 + "VALUES ('lc_jcxxtbjd', : main_id, 'xccpjdcgqk_id', 'lc_xccpjdcgqk', : relate_id, 1)";

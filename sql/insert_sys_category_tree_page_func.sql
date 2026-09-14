@@ -26,4 +26,4 @@ INSERT INTO `sys_category_tree` (`id`, `category_type`, `parent_id`, `ancestors`
 VALUES (2245, 'page_func_type', 2239, '0,2239', '数据管理', 'manage', 0, '0', NULL, '', '2026-03-18 22:53:18', '', NULL);
 
 INSERT INTO `sys_category_tree` (`id`, `category_type`, `parent_id`, `ancestors`, `node_name`, `node_value`, `order_num`, `status`, `ext_data`, `create_by`, `create_time`, `update_by`, `update_time`)
-VALUES (2246, 'lc_cs_category_id', 2245, '0,2,2245', '类别分类', NULL, 0, '0', NULL, '', '2026-03-18 22:53:18', '', NULL);
+VALUES (2246, 'page_func_type', 2239, '0,2239', '工作台', 'workbench', 6, '0', NULL, 'admin', '2026-03-16 06:29:08', '', NULL);

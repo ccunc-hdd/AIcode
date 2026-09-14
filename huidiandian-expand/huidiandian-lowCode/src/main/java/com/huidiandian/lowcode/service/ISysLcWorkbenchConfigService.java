@@ -1,5 +1,6 @@
 package com.huidiandian.lowcode.service;
 
+import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcWorkbenchConfig;
 import com.huidiandian.lowcode.dto.WorkbenchConfigDTO;
 
@@ -21,4 +22,9 @@ public interface ISysLcWorkbenchConfigService {
     Long generateWorkbench(Long configId, String vueSource) throws Exception;
 
     Object buildConfigJson(Long configId);
+
+    /**
+     * 左右列表可选模块：含正向关联与子表 input-relate 反向关联。
+     */
+    List<SysLcModelTable> listRelatedListModels(Long modelId);
 }
