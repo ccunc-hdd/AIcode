@@ -96,13 +96,13 @@ const baseConstantRoutes = [
   },
   {
     path: '/user',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : import('@/layout/index.vue'),
     hidden: true,
     redirect: 'noredirect',
     children: [
       {
         path: 'profile',
-        component: () => import('@/views/pc/system/user/profile/index'),
+        component: () => isMobile() ? import('@/views/mobile/system/user/profile/index.vue') : import('@/views/pc/system/user/profile/index'),
         name: 'Profile',
         meta: { title: '个人中心', icon: 'user' }
       }

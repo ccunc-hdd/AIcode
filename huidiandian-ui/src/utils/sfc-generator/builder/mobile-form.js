@@ -1,26 +1,52 @@
 import { UPLOAD_COMPONENTS, isSelectType, DATE_FORMAT_COMPONENTS, isTextOptionType, buildTextOptionsAssign } from '../config';
 import { mapToVantTag } from '../mapping/mobile-vant';
 
+/** 块级字段：说明字段(remark)为分组标题、富文本(editor)为整行独立块，不装载进 cell 列表（对齐电脑端） */
+const BLOCK_COMPONENTS = ['remark', 'editor'];
+
+/** 移动端文件类字段：通用上传（upload/image-upload）+ 视频/音频（自定义播放器列表） */
+const MOBILE_FILE_COMPONENTS = [...UPLOAD_COMPONENTS, 'video', 'audio'];
+/** 视频/音频字段：详情回显时非纯数字 id（历史文本值）按名称展示，不生成无效播放器 url */
+const MEDIA_COMPONENTS = ['video', 'audio'];
+
 function genTemplate(table, columns) {
-  const formItems = columns
-    .filter(col => col.columnCategory === "business")
-    .map(col => `        ${mapToVantTag(col, table.tableName, table.id)}`)
-    .join('\n');
+  const businessCols = columns.filter(col => col.columnCategory === "business");
+
+  // 逐列编排：普通字段装入 van-cell-group；块级字段(说明/富文本)独立成块，避免被渲染成普通输入框
+  const blocks = [];
+  let cellBuffer = [];
+  const flushCells = () => {
+    if (cellBuffer.length > 0) {
+      blocks.push(`      <van-cell-group inset class="form-group">
+${cellBuffer.join('\n')}
+      </van-cell-group>`);
+      cellBuffer = [];
+    }
+  };
+  businessCols.forEach(col => {
+    const html = mapToVantTag(col, table.tableName, table.id);
+    if (BLOCK_COMPONENTS.includes(col.componentType)) {
+      flushCells();
+      blocks.push(`      ${html}`);
+    } else {
+      cellBuffer.push(`        ${html}`);
+    }
+  });
+  flushCells();
+  const formItems = blocks.join('\n');
 
   return `<template>
   <div class="mobile-form-container">
     <van-nav-bar :title="modeText" left-arrow @click-left="onBack" />
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh" style="min-height: calc(100vh - 46px);">
       <van-form @submit="onSubmit" class="custom-form">
-      <van-cell-group inset class="form-group">
 ${formItems}
-      </van-cell-group>
       <div style="margin: 16px;" v-if="canSubmit">
         <van-button round block type="primary" native-type="submit" :loading="submitLoading">提交</van-button>
       </div>
       </van-form>
     </van-pull-refresh>
-    <van-image-preview v-model:show="showPreview" :images="previewImages" />
+    <van-image-preview v-model:show="showPreview" :images="previewImages" teleport="body" />
     <van-dialog v-model:show="errorVisible" title="提示" :message="errorMsg" theme="round-button" />
   </div>
 </template>`;
@@ -28,6 +54,10 @@ ${formItems}
 
 function genScript(table, columns) {
   const businessCols = columns.filter(col => col.columnCategory === "business");
+
+  // 省市区数据包仅在存在 city-select 字段时引入（避免无用 import 导致编译解析失败）
+  const hasCitySelect = businessCols.some(col => col.componentType === 'city-select');
+  const areaDataImport = hasCitySelect ? `import { areaList } from '@vant/area-data';\n` : '';
 
   const optionsInit = businessCols
     .filter(col => isSelectType(col.componentType) || DATE_FORMAT_COMPONENTS.includes(col.componentType) || col.componentType === 'city-select')
@@ -41,9 +71,11 @@ function genScript(table, columns) {
     })
     .join('\n');
 
+  // 说明字段仅作分组标题展示，不加入表单模型（对齐电脑端）
   const formFields = businessCols
+    .filter(col => col.componentType !== 'remark')
     .map(col => {
-      const defaultValue = ['upload', 'image-upload'].includes(col.componentType) ? '[]' : 'undefined';
+      const defaultValue = MOBILE_FILE_COMPONENTS.includes(col.componentType) ? '[]' : 'undefined';
       return `  ${col.columnName}: ${defaultValue},`;
     })
     .join('\n');
@@ -62,19 +94,29 @@ function genScript(table, columns) {
     .join('\n');
 
   const parseFilesLogic = columns
-    .filter(col => UPLOAD_COMPONENTS.includes(col.componentType))
-    .map(col => `    const ${col.columnName}Files = parseFiles(row.${col.columnName});
-    for (const f of ${col.columnName}Files) {
-      if (f.id) {
+    .filter(col => MOBILE_FILE_COMPONENTS.includes(col.componentType))
+    .map(col => {
+      const bodyLogic = MEDIA_COMPONENTS.includes(col.componentType)
+        ? `      if (f.id && /^\\d+$/.test(String(f.id))) {
+        f.url = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?id=' + f.id;
+      } else if (f.id) {
+        f.name = f.name || String(f.id);
+      }
+`
+        : `      if (f.id) {
         f.url = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?id=' + f.id;
       }
-${['image-upload'].includes(col.componentType) ? `      f.isImage = true;\n` : ''}      f.status = 'done';
+${['image-upload'].includes(col.componentType) ? `      f.isImage = true;\n` : ''}`;
+      return `    const ${col.columnName}Files = parseFiles(row.${col.columnName});
+    for (const f of ${col.columnName}Files) {
+${bodyLogic}      f.status = 'done';
     }
-    row.${col.columnName} = ${col.columnName}Files;`)
+    row.${col.columnName} = ${col.columnName}Files;`;
+    })
     .join('\n');
 
   const submitLogic = columns
-    .filter(col => UPLOAD_COMPONENTS.includes(col.componentType))
+    .filter(col => MOBILE_FILE_COMPONENTS.includes(col.componentType))
     .map(col => `    if (Array.isArray(postData.${col.columnName})) {
       postData.${col.columnName} = postData.${col.columnName}.map(f => f.id || f).filter(Boolean).join(',');
     }`)
@@ -88,8 +130,7 @@ import { useRoute, useRouter } from 'vue-router';
 import * as vant from 'vant';
 import request from '@/utils/request';
 import useMetadataStore from '@/store/modules/metadata';
-import { areaList } from '@vant/area-data';
-
+${areaDataImport}
 const props = defineProps({
   id: { type: [String, Number], default: undefined },
   mode: { type: String, default: undefined }
@@ -343,6 +384,158 @@ function genStyle() {
 .form-group {
   margin-top: 12px !important;
 }
+/* 说明字段：分组标题（对齐电脑端分组头：左侧竖条 + 圆形图标 + 标题） */
+.form-remark-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 16px 0;
+  padding: 10px 12px;
+  background: linear-gradient(90deg, #eef3fb 0%, #f5f8fc 100%);
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+}
+.form-remark-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: #1989fa;
+}
+.form-remark-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #1989fa;
+  color: #fff;
+  font-size: 13px;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+.form-remark-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #323233;
+}
+/* 富文本字段：整行独立块（对齐电脑端：只读渲染富文本，编辑使用 Editor） */
+.form-editor-field {
+  margin: 12px 16px 0;
+  padding: 12px 16px;
+  background: #fff;
+  border-radius: 8px;
+}
+.form-editor-label {
+  font-size: 14px;
+  color: #646566;
+  margin-bottom: 8px;
+  line-height: 20px;
+}
+.editor-content-view {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 60px;
+  font-size: 14px;
+  color: #323233;
+  line-height: 1.75;
+  word-break: break-word;
+}
+.editor-content-view :deep(img) {
+  max-width: 100%;
+  height: auto;
+}
+.editor-content-view :deep(a) {
+  color: #1989fa;
+  text-decoration: underline;
+}
+.editor-content-view :deep(blockquote) {
+  border-left: 4px solid #ccc;
+  margin: 5px 0;
+  padding-left: 16px;
+}
+.editor-content-view :deep(pre),
+.editor-content-view :deep(.ql-code-block-container) {
+  margin: 5px 0;
+  padding: 5px 10px;
+  background-color: #23241f;
+  color: #f8f8f2;
+  border-radius: 3px;
+  font-family: Monaco, Courier New, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+.editor-content-view :deep(.ql-size-small) { font-size: 0.75em; }
+.editor-content-view :deep(.ql-size-large) { font-size: 1.5em; }
+.editor-content-view :deep(.ql-size-huge) { font-size: 2.5em; }
+.editor-content-view :deep(.ql-font-serif) { font-family: Georgia, Times New Roman, serif; }
+.editor-content-view :deep(.ql-font-monospace) { font-family: Monaco, Courier New, monospace; }
+.editor-content-view :deep(.ql-font-songti) { font-family: "SimSun", "宋体", "Songti SC", serif; }
+.editor-content-view :deep(.ql-font-fangsong) { font-family: "FangSong", "仿宋", "STFangsong", serif; }
+.editor-content-view :deep(.ql-font-kaiti) { font-family: "KaiTi", "楷体", "STKaiti", serif; }
+.editor-content-view :deep(.ql-font-heiti) { font-family: "SimHei", "黑体", "Heiti SC", sans-serif; }
+.editor-content-view :deep(.ql-font-yahei) { font-family: "Microsoft YaHei", "微软雅黑", "PingFang SC", sans-serif; }
+.editor-content-view :deep(.ql-align-center) { text-align: center; }
+.editor-content-view :deep(.ql-align-right) { text-align: right; }
+.editor-content-view :deep(.ql-align-justify) { text-align: justify; }
+/* 列表（Quill 2：ol + li[data-list]，符号由 li 内 span.ql-ui 伪元素承载） */
+.editor-content-view :deep(ol),
+.editor-content-view :deep(ul) {
+  padding-left: 1.5em;
+}
+.editor-content-view :deep(li[data-list]) {
+  list-style-type: none;
+  padding-left: 1.5em;
+  position: relative;
+  counter-reset: list-1 list-2 list-3;
+}
+.editor-content-view :deep(li[data-list] > .ql-ui)::before {
+  display: inline-block;
+  margin-left: -1.5em;
+  margin-right: 0.3em;
+  text-align: right;
+  white-space: nowrap;
+  width: 1.2em;
+}
+.editor-content-view :deep(li[data-list="bullet"] > .ql-ui)::before { content: '\\2022'; }
+.editor-content-view :deep(li[data-list="checked"] > .ql-ui)::before { content: '\\2611'; }
+.editor-content-view :deep(li[data-list="unchecked"] > .ql-ui)::before { content: '\\2610'; }
+.editor-content-view :deep(li[data-list="ordered"]) { counter-increment: list-0; }
+.editor-content-view :deep(li[data-list="ordered"] > .ql-ui)::before { content: counter(list-0, decimal) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-1) { counter-increment: list-1; counter-reset: list-2 list-3; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-1 > .ql-ui)::before { content: counter(list-1, lower-alpha) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-2) { counter-increment: list-2; counter-reset: list-3; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-2 > .ql-ui)::before { content: counter(list-2, lower-roman) '. '; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-3) { counter-increment: list-3; }
+.editor-content-view :deep(li[data-list="ordered"].ql-indent-3 > .ql-ui)::before { content: counter(list-3, decimal) '. '; }
+/* 缩进（li 的 padding 规则须保持在 li[data-list] 基础规则之后，避免被基础 padding 覆盖） */
+.editor-content-view :deep(.ql-indent-1) { padding-left: 3em; }
+.editor-content-view :deep(.ql-indent-2) { padding-left: 6em; }
+.editor-content-view :deep(.ql-indent-3) { padding-left: 9em; }
+.editor-content-view :deep(li.ql-indent-1) { padding-left: 4.5em; }
+.editor-content-view :deep(li.ql-indent-2) { padding-left: 7.5em; }
+.editor-content-view :deep(li.ql-indent-3) { padding-left: 10.5em; }
+.editor-content-view :deep(.ql-color-white) { color: #fff; }
+.editor-content-view :deep(.ql-color-red) { color: #e60000; }
+.editor-content-view :deep(.ql-color-orange) { color: #f90; }
+.editor-content-view :deep(.ql-color-yellow) { color: #ff0; }
+.editor-content-view :deep(.ql-color-green) { color: #008a00; }
+.editor-content-view :deep(.ql-color-blue) { color: #06c; }
+.editor-content-view :deep(.ql-color-purple) { color: #93f; }
+.editor-content-view :deep(.ql-bg-black) { background-color: #000; }
+.editor-content-view :deep(.ql-bg-red) { background-color: #e60000; }
+.editor-content-view :deep(.ql-bg-orange) { background-color: #f90; }
+.editor-content-view :deep(.ql-bg-yellow) { background-color: #ff0; }
+.editor-content-view :deep(.ql-bg-green) { background-color: #008a00; }
+.editor-content-view :deep(.ql-bg-blue) { background-color: #06c; }
+.editor-content-view :deep(.ql-bg-purple) { background-color: #93f; }
+.editor-content-view :deep(.ql-video) { display: block; max-width: 100%; }
+.editor-content-view :deep(.ql-video.ql-align-center) { margin: 0 auto; }
+.editor-content-view :deep(.ql-video.ql-align-right) { margin: 0 0 0 auto; }
 .mobile-file-list {
   margin-top: 10px;
 }

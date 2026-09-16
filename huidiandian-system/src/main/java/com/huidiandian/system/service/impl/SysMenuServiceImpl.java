@@ -224,8 +224,10 @@ public class SysMenuServiceImpl implements ISysMenuService {
             router.setPath(getRouterPath(menu));
             router.setComponent(getComponent(menu));
             router.setQuery(menu.getQuery());
-            router.setMeta(new MetaVo(menu.getMenuName(), menu.getIcon(), StringUtils.equals("1", menu.getIsCache()),
-                    menu.getPath()));
+            MetaVo metaVo = new MetaVo(menu.getMenuName(), menu.getIcon(), StringUtils.equals("1", menu.getIsCache()),
+                    menu.getPath());
+            metaVo.setIsMobile(menu.getIsMobile());
+            router.setMeta(metaVo);
             List<SysMenu> cMenus = menu.getChildren();
             if (StringUtils.isNotEmpty(cMenus) && UserConstants.TYPE_DIR.equals(menu.getMenuType())) {
                 router.setAlwaysShow(true);
@@ -238,13 +240,17 @@ public class SysMenuServiceImpl implements ISysMenuService {
                 children.setPath(menu.getPath());
                 children.setComponent(menu.getComponent());
                 children.setName(getRouteName(menu.getRouteName(), menu.getPath()));
-                children.setMeta(new MetaVo(menu.getMenuName(), menu.getIcon(),
-                        StringUtils.equals("1", menu.getIsCache()), menu.getPath()));
+                MetaVo childMeta = new MetaVo(menu.getMenuName(), menu.getIcon(),
+                        StringUtils.equals("1", menu.getIsCache()), menu.getPath());
+                childMeta.setIsMobile(menu.getIsMobile());
+                children.setMeta(childMeta);
                 children.setQuery(menu.getQuery());
                 childrenList.add(children);
                 router.setChildren(childrenList);
             } else if (menu.getParentId().intValue() == MENU_ROOT_ID && isInnerLink(menu)) {
-                router.setMeta(new MetaVo(menu.getMenuName(), menu.getIcon()));
+                MetaVo innerLinkMeta = new MetaVo(menu.getMenuName(), menu.getIcon());
+                innerLinkMeta.setIsMobile(menu.getIsMobile());
+                router.setMeta(innerLinkMeta);
                 router.setPath("/");
                 List<RouterVo> childrenList = new ArrayList<RouterVo>();
                 RouterVo children = new RouterVo();
@@ -252,7 +258,9 @@ public class SysMenuServiceImpl implements ISysMenuService {
                 children.setPath(routerPath);
                 children.setComponent(UserConstants.INNER_LINK);
                 children.setName(getRouteName(menu.getRouteName(), routerPath));
-                children.setMeta(new MetaVo(menu.getMenuName(), menu.getIcon(), menu.getPath()));
+                MetaVo innerChildMeta = new MetaVo(menu.getMenuName(), menu.getIcon(), menu.getPath());
+                innerChildMeta.setIsMobile(menu.getIsMobile());
+                children.setMeta(innerChildMeta);
                 childrenList.add(children);
                 router.setChildren(childrenList);
             }

@@ -219,6 +219,35 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     }
 
     /**
+     * 补充特殊列表展示形式所需的展示字段。
+     * 时间轴/日历/甘特图依赖 display_time_field、画廊/图文依赖 display_image_field，
+     * 这两个字段未勾选"列表显示"(isList) 时不会出现在 SELECT 列中，导致前端拿不到渲染数据。
+     * 仅从本表合法字段集合中补充，防止 SQL 注入。
+     */
+    private List<SysLcModelColumn> mergeDisplayFields(List<SysLcModelColumn> listColumns,
+            List<SysLcModelColumn> allColumns, SysLcModelTable table) {
+        Set<String> displayFields = new HashSet<>();
+        if (StringUtils.isNotEmpty(table.getDisplayTimeField())) {
+            displayFields.add(table.getDisplayTimeField());
+        }
+        if (StringUtils.isNotEmpty(table.getDisplayImageField())) {
+            displayFields.add(table.getDisplayImageField());
+        }
+        if (displayFields.isEmpty()) {
+            return listColumns;
+        }
+        Set<String> existingNames = listColumns.stream().map(SysLcModelColumn::getColumnName)
+                .collect(Collectors.toSet());
+        List<SysLcModelColumn> result = new ArrayList<>(listColumns);
+        for (SysLcModelColumn col : allColumns) {
+            if (displayFields.contains(col.getColumnName()) && !existingNames.contains(col.getColumnName())) {
+                result.add(col);
+            }
+        }
+        return result;
+    }
+
+    /**
      * 过滤出安全合法的字段键值对，防止 SQL 注入或传入未知字段报错
      */
     private Map<String, Object> filterValidColumns(Long modelId, Map<String, Object> data, String pageType) {
@@ -350,6 +379,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         // 列表展示列与查询条件列分开：SELECT 用 isList，WHERE 用本表全部字段（不限 isQuery）
         List<SysLcModelColumn> listColumns = getColumnsByPageType(modelId, "list");
         List<SysLcModelColumn> filterColumns = getListQueryFilterColumns(modelId);
+        // 特殊展示形式（时间轴/日历/甘特图的时间字段、画廊/图文的图片字段）即使未勾选"列表显示"也需返回
+        listColumns = mergeDisplayFields(listColumns, filterColumns, table);
 
         Map<String, Object> safeParams = filterValidColumnsByList(filterColumns, queryParams);
 

@@ -51,6 +51,12 @@ public class ModuleRelateCheckVO implements Serializable {
     /** 是否满足自动配置选项卡条件(关联字段>=2且全部未开启选项卡) */
     private boolean autoConfig;
 
+    /** 列表展示形式（table/timeline/calendar/gantt/gallery/image-text/text-only/card/collapse） */
+    private String listDisplayType;
+
+    /** 左树字段名称（已设置左树显示的字段，未设置时为空） */
+    private String leftTreeField;
+
     public Long getModuleId() {
         return moduleId;
     }
@@ -153,5 +159,21 @@ public class ModuleRelateCheckVO implements Serializable {
 
     public void setAutoConfig(boolean autoConfig) {
         this.autoConfig = autoConfig;
+    }
+
+    public String getListDisplayType() {
+        return listDisplayType;
+    }
+
+    public void setListDisplayType(String listDisplayType) {
+        this.listDisplayType = listDisplayType;
+    }
+
+    public String getLeftTreeField() {
+        return leftTreeField;
+    }
+
+    public void setLeftTreeField(String leftTreeField) {
+        this.leftTreeField = leftTreeField;
     }
 }

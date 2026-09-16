@@ -21,6 +21,8 @@ import com.huidiandian.sysintro.domain.dto.WorkflowSaveDTO;
 import com.huidiandian.sysintro.domain.vo.AutoConfigTabModuleVO;
 import com.huidiandian.sysintro.domain.vo.AutoConfigTabResultVO;
 import com.huidiandian.sysintro.domain.vo.FieldGroupSaveResultVO;
+import com.huidiandian.sysintro.domain.vo.LeftImageCheckVO;
+import com.huidiandian.sysintro.domain.vo.LeftImageConfigResultVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeCheckVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeConfigResultVO;
 import com.huidiandian.sysintro.domain.vo.ModuleFieldBriefVO;
@@ -102,6 +104,19 @@ public class SysIntroServiceImpl implements ISysIntroService {
 
     /** 远程数据源类型：选项来自分类树（字段设计页「左树显示」开关仅对 remote 字段可见） */
     private static final String REMOTE_OPTION_TYPE = "remote";
+
+    /** 需要配置图片字段的列表展示形式（与字段设计页 IMAGE_DISPLAY_TYPES 一致：画廊/图文/卡片/折叠面板） */
+    private static final Set<String> IMAGE_DISPLAY_TYPES =
+            Set.of("gallery", "image-text", "card", "collapse");
+
+    /** 支持视频字段的列表展示形式（与字段设计页 VIDEO_FIELD_MODES 一致） */
+    private static final Set<String> VIDEO_FIELD_MODES = Set.of("card", "collapse");
+
+    /** 图片上传组件类型 */
+    private static final String IMAGE_COMPONENT_TYPE = "image-upload";
+
+    /** 视频组件类型 */
+    private static final String VIDEO_COMPONENT_TYPE = "video";
 
     @Override
     public List<ModuleInfoVO> getModuleList() {
@@ -571,6 +586,40 @@ public class SysIntroServiceImpl implements ISysIntroService {
     }
 
     @Override
+    public List<LeftImageCheckVO> getLeftImageCheckList() {
+        List<LeftImageCheckVO> result = scanLeftImageCandidates();
+        // 按模块排序号排序
+        result.sort(Comparator.comparing(LeftImageCheckVO::getOrderNum,
+                Comparator.nullsLast(Integer::compareTo)));
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LeftImageConfigResultVO configLeftImage(List<Long> moduleIds) {
+        if (moduleIds == null || moduleIds.isEmpty()) {
+            throw new IllegalArgumentException("请至少选择一个模块");
+        }
+        Set<Long> selectedIds = new HashSet<>(moduleIds);
+        // 与当前扫描结果取交集：仅配置「仍在弹窗清单中且当前仍满足左图字段配置条件」的模块
+        List<LeftImageCheckVO> configured = scanLeftImageCandidates().stream()
+                .filter(vo -> selectedIds.contains(vo.getModuleId()))
+                .toList();
+        for (LeftImageCheckVO vo : configured) {
+            // 图片字段存于模型表的 display_image_field 列，按模块更新
+            SysLcModelTable update = new SysLcModelTable();
+            update.setId(vo.getModuleId());
+            update.setDisplayImageField(vo.getColumnName());
+            modelService.updateModelTable(update);
+            log.info("模块 [{}] 的字段 [{}] 已设置为图片字段", vo.getModuleName(), vo.getColumnComment());
+        }
+        LeftImageConfigResultVO result = new LeftImageConfigResultVO();
+        result.setModuleCount(configured.size());
+        result.setItems(configured);
+        return result;
+    }
+
+    @Override
     public Map<String, Integer> getStepProgress() {
         Map<String, Integer> progress = new HashMap<>();
         String value = configService.selectConfigByKey(STEP_PROGRESS_CONFIG_KEY);
@@ -976,6 +1025,62 @@ public class SysIntroServiceImpl implements ISysIntroService {
         return nodeCountMap;
     }
 
+    /**
+     * 扫描业务模块：为每个列表展示形式需要图片（画廊/图文/卡片/折叠面板）但未配置图片字段的模块，
+     * 挑选第一个图片上传类业务字段（卡片/折叠面板可为视频字段，与字段设计页「图片/视频字段」口径一致）
+     */
+    private List<LeftImageCheckVO> scanLeftImageCandidates() {
+        Map<String, SysLcModelTable> moduleMap = loadModuleTableMap();
+        Map<Long, List<SysLcModelColumn>> columnsByTable = loadColumnsGroupByTable();
+        Map<Long, String> categoryNameMap = loadCategoryNameMap();
+
+        List<LeftImageCheckVO> result = new ArrayList<>();
+        for (SysLcModelTable table : moduleMap.values()) {
+            // 与模块列表口径一致：过滤内置系统分类
+            if (Long.valueOf(343400000000000001L).equals(table.getCategoryId())) {
+                continue;
+            }
+            // 列表展示形式不需要图片的模块跳过（与字段设计页图片字段可见条件一致）
+            if (!IMAGE_DISPLAY_TYPES.contains(table.getListDisplayType())) {
+                continue;
+            }
+            // 模块已配置图片字段时跳过
+            if (StringUtils.isNotEmpty(table.getDisplayImageField())) {
+                continue;
+            }
+            // 卡片/折叠面板额外支持视频字段；画廊/图文仅支持图片上传字段
+            List<String> allowedTypes = VIDEO_FIELD_MODES.contains(table.getListDisplayType())
+                    ? List.of(IMAGE_COMPONENT_TYPE, VIDEO_COMPONENT_TYPE)
+                    : List.of(IMAGE_COMPONENT_TYPE);
+            // 按表单渲染顺序（sort_order 升序）筛选第一个可用的媒体类业务字段
+            List<SysLcModelColumn> candidates = columnsByTable
+                    .getOrDefault(table.getId(), Collections.emptyList())
+                    .stream()
+                    .filter(c -> COLUMN_CATEGORY_BUSINESS.equals(c.getColumnCategory()))
+                    .filter(c -> allowedTypes.contains(c.getComponentType()))
+                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder,
+                            Comparator.nullsLast(Integer::compareTo)))
+                    .toList();
+            if (candidates.isEmpty()) {
+                continue;
+            }
+            SysLcModelColumn column = candidates.get(0);
+            LeftImageCheckVO vo = new LeftImageCheckVO();
+            vo.setModuleId(table.getId());
+            vo.setModuleName(table.getModuleName());
+            vo.setTableName(table.getTableName());
+            vo.setSubsystemName(categoryNameMap.getOrDefault(table.getCategoryId(), "未分类"));
+            vo.setOrderNum(table.getOrderNum());
+            vo.setListDisplayType(table.getListDisplayType());
+            vo.setColumnName(column.getColumnName());
+            vo.setColumnComment(StringUtils.isNotEmpty(column.getColumnComment())
+                    ? column.getColumnComment() : column.getColumnName());
+            vo.setComponentType(column.getComponentType());
+            result.add(vo);
+        }
+        return result;
+    }
+
     /** 扫描全部业务模块的字段，统计关联字段与页签字段 */
     private List<RelateCheckInfo> scanRelateInfo(Map<String, SysLcModelTable> moduleMap,
             Map<Long, List<SysLcModelColumn>> columnsByTable, Map<Long, String> categoryNameMap) {
@@ -989,6 +1094,11 @@ public class SysIntroServiceImpl implements ISysIntroService {
                     categoryNameMap.getOrDefault(table.getCategoryId(), "未分类"));
             List<SysLcModelColumn> columns = columnsByTable.getOrDefault(table.getId(), Collections.emptyList());
             for (SysLcModelColumn column : columns) {
+                // 左树显示字段（同一模块仅允许一个）
+                if (Integer.valueOf(1).equals(column.getIsTree())) {
+                    info.leftTreeField = StringUtils.isNotEmpty(column.getColumnComment())
+                            ? column.getColumnComment() : column.getColumnName();
+                }
                 if (!COLUMN_CATEGORY_BUSINESS.equals(column.getColumnCategory())) {
                     continue;
                 }
@@ -1019,6 +1129,8 @@ public class SysIntroServiceImpl implements ISysIntroService {
         vo.setSubsystemId(table.getCategoryId());
         vo.setModuleComment(table.getTableComment());
         vo.setOrderNum(table.getOrderNum());
+        vo.setListDisplayType(table.getListDisplayType());
+        vo.setLeftTreeField(info.leftTreeField);
 
         // 关联模块信息（字段名 -> 目标模块）
         Set<String> relateModuleSet = new LinkedHashSet<>();
@@ -1069,6 +1181,9 @@ public class SysIntroServiceImpl implements ISysIntroService {
 
         /** 配置为选项卡显示的字段 */
         private final List<SysLcModelColumn> tabColumns = new ArrayList<>();
+
+        /** 左树显示字段名称（未设置时为空） */
+        private String leftTreeField;
 
         private RelateCheckInfo(SysLcModelTable table, String subsystemName) {
             this.table = table;

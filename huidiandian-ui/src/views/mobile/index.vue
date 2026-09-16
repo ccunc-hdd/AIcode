@@ -9,26 +9,30 @@
             <h2 class="user-name">{{ userStore.nickName }}</h2>
           </div>
           <div class="action-icons">
-            <van-badge :content="0" color="#F43F5E">
+            <van-badge :content="unreadCount" :max="99" :show-zero="false" color="#F43F5E">
               <van-icon name="bell" size="22" color="#fff" />
             </van-badge>
             <van-image round width="40" height="40" :src="userStore.avatar" class="header-avatar" />
           </div>
         </div>
 
-        <!-- Hero Card -->
+        <!-- Hero Card: 通用数据统计 -->
         <div class="hero-card">
           <div class="card-bg">
             <img src="@/assets/images/mobile-dashboard-hero.png" alt="Hero" />
           </div>
           <div class="card-content">
-            <div class="stat-main">
-              <span class="stat-label">当前应用空间</span>
-              <span class="stat-value">{{ currentAppName ||"惠点点智能开发平台"}}</span>
+            <div class="stat-col" @click="goToMoreTodo">
+              <span class="stat-value">{{ todoTotal }}</span>
+              <span class="stat-label">待办工作</span>
             </div>
-            <div class="stat-sub">
-              <p>资源项: {{ permissionStore.sidebarRouters.length }}</p>
-              <!-- <van-button size="mini" plain round hair-line class="card-btn" @click="showAppSwitcher = true">切换应用</van-button> -->
+            <div class="stat-col" @click="goToMoreMessage">
+              <span class="stat-value">{{ unreadCount }}</span>
+              <span class="stat-label">未读消息</span>
+            </div>
+            <div class="stat-col" @click="goToMoreNotice">
+              <span class="stat-value">{{ noticeUnreadCount }}</span>
+              <span class="stat-label">未读公告</span>
             </div>
           </div>
         </div>
@@ -37,66 +41,183 @@
 
     <!-- Main Content -->
     <main class="dashboard-main">
-      <!-- Notice Section -->
-      <section class="section">
-        <van-notice-bar mode="link" left-icon="volume-o" background="rgba(59, 130, 246, 0.05)" color="#3B82F6"
-          text="新版本 v1.5.0 已发布，新增移动端低代码预览功能。" class="custom-notice" />
-      </section>
-
-      <!-- Quick Actions -->
+      <!-- 常用功能 -->
       <section class="section">
         <div class="section-header">
           <h3 class="section-title">常用功能</h3>
-          <span class="section-more" @click="showAllMenus = true">全部</span>
+          <div class="section-tools">
+            <span class="section-more" @click="showSettingsPopup = true">
+              <van-icon name="setting-o" /> 设置
+            </span>
+            <span class="section-more" @click="showAllMenus = true">全部</span>
+          </div>
         </div>
         <div class="apps-grid">
-          <div class="app-item" v-for="item in quickApps" :key="item.name" @click="handleAppClick(item)">
-            <div class="app-icon-wrap" :style="{ background: item.bg }">
-              <svg-icon :icon-class="item.icon" style="font-size: 24px; color: #fff" />
+          <div class="app-item" v-for="(item, index) in currentFunctions" :key="item.id" @click="handleNavClick(item)">
+            <div class="app-icon-wrap" :style="{ background: gradients[index % gradients.length] }">
+              <svg-icon :icon-class="item.icon || 'form'" style="font-size: 24px; color: #fff" />
             </div>
             <span class="app-name">{{ item.name }}</span>
           </div>
         </div>
+        <div v-if="currentFunctions.length === 0" class="empty-tip">暂无常用功能，点击右上角设置添加</div>
       </section>
 
-      <!-- System Stats -->
+      <!-- 通知公告 -->
       <section class="section">
         <div class="section-header">
-          <h3 class="section-title">系统状态</h3>
+          <h3 class="section-title">通知公告</h3>
+          <span class="section-more" @click="goToMoreNotice">更多</span>
         </div>
-        <div class="stats-row">
-          <div class="stat-card">
-            <div class="stat-icon-wrap b-blue">
-              <van-icon name="shield-check" />
-            </div>
-            <div class="stat-info">
-              <span class="s-val">{{ userStore.roles.length }}</span>
-              <span class="s-lbl">权限角色</span>
-            </div>
+        <div class="card-list">
+          <div class="notice-item" v-for="notice in noticeList" :key="notice.id" @click="viewNoticeDetail(notice)">
+            <div class="notice-title">{{ notice.title }}</div>
+            <div class="notice-date">{{ notice.publishDate }}</div>
           </div>
-          <div class="stat-card">
-            <div class="stat-icon-wrap b-green">
-              <van-icon name="cluster-o" />
-            </div>
-            <div class="stat-info">
-              <span class="s-val">99.8%</span>
-              <span class="s-lbl">系统可用性</span>
-            </div>
-          </div>
+          <div v-if="noticeList.length === 0" class="empty-tip">暂无公告</div>
         </div>
       </section>
 
-      <!-- Recent Activity -->
+      <!-- 消息提醒 -->
       <section class="section">
         <div class="section-header">
-          <h3 class="section-title">最近动态</h3>
+          <div class="section-title-wrap">
+            <h3 class="section-title">消息提醒</h3>
+            <van-badge v-if="unreadCount > 0" :content="unreadCount" :max="99" />
+          </div>
+          <span class="section-more" @click="goToMoreMessage">更多</span>
         </div>
-        <div class="activity-list">
-          <van-cell title="模型字段更新" label="10分钟前 · 系统底层更新" icon="records" is-link />
-          <van-cell title="流转日志审核" label="1小时前 · 流程管理" icon="todo-list-o" is-link />
+        <div class="card-list">
+          <div class="msg-item" :class="{ 'msg-unread': !msg.isRead }" v-for="msg in messageList" :key="msg.id"
+            @click="viewMessageDetail(msg)">
+            <van-icon :name="getMessageTypeIcon(msg.type)" class="msg-icon" />
+            <div class="msg-body">
+              <div class="msg-head">
+                <span class="msg-sender">{{ msg.senderName || '系统' }}</span>
+                <span v-if="msg.priority && msg.priority !== 'normal'" class="msg-priority"
+                  :class="'tag-' + msg.priority">{{ msg.priorityText }}</span>
+              </div>
+              <div class="msg-summary">{{ msg.summary }}</div>
+              <div class="msg-time">{{ msg.receiveTime }}</div>
+            </div>
+          </div>
+          <div v-if="messageList.length === 0" class="empty-tip">暂无消息</div>
+          <van-button v-if="unreadCount > 0" size="small" plain round type="primary" block class="mark-read-btn"
+            @click="markAllAsRead">全部标为已读</van-button>
+        </div>
+      </section>
+
+      <!-- 待办工作 -->
+      <section class="section">
+        <div class="section-header">
+          <div class="section-title-wrap">
+            <h3 class="section-title">待办工作</h3>
+            <van-badge v-if="todoTotal > 0" :content="todoTotal" :max="99" />
+          </div>
+          <span class="section-more" @click="goToMoreTodo">更多</span>
+        </div>
+        <div class="card-list">
+          <div class="todo-item" v-for="todo in todoList" :key="todo.id">
+            <div class="todo-head">
+              <div class="todo-name">{{ todo.name }}</div>
+              <van-button size="mini" type="primary" class="todo-handle-btn" @click="handleFlowTask(todo)">办理</van-button>
+            </div>
+            <div class="todo-meta">
+              <van-tag plain :type="getPriorityType(todo.priority)">{{ todo.priorityText }}</van-tag>
+              <span class="todo-source">{{ todo.source }}</span>
+              <span class="todo-date">{{ todo.planDate }}</span>
+            </div>
+          </div>
+          <div v-if="todoList.length === 0" class="empty-tip">暂无待办</div>
+          <div class="pagination-bar" v-if="todoTotal > pageSize">
+            <van-button size="mini" :disabled="currentPage <= 1" @click="prevPage">上一页</van-button>
+            <span class="page-info">{{ currentPage }}/{{ totalPages }}</span>
+            <van-button size="mini" :disabled="currentPage >= totalPages" @click="nextPage">下一页</van-button>
+          </div>
         </div>
       </section>
     </main>
+
+    <!-- 常用功能设置弹窗 -->
+    <van-popup v-model:show="showSettingsPopup" position="bottom" round class="settings-popup">
+      <div class="settings-panel">
+        <div class="panel-header">
+          <h3>个性化设置</h3>
+          <van-icon name="cross" @click="showSettingsPopup = false" />
+        </div>
+        <div class="settings-body">
+          <div class="settings-section">
+            <h4 class="settings-title">全部功能列表</h4>
+            <div class="settings-grid">
+              <div v-for="func in allFunctions" :key="func.id" class="settings-item"
+                :class="{ selected: isSelected(func.id), disabled: selectedFunctions.length >= 8 && !isSelected(func.id) }"
+                @click="toggleFunction(func)">
+                <svg-icon :icon-class="func.icon || 'form'" class="settings-icon" />
+                <span class="settings-name">{{ func.name }}</span>
+                <van-icon v-if="isSelected(func.id)" name="success" class="settings-check" />
+              </div>
+            </div>
+          </div>
+          <div class="settings-section">
+            <h4 class="settings-title">常用功能栏（已选 {{ selectedFunctions.length }}/8）</h4>
+            <div class="settings-grid">
+              <div v-for="func in selectedFunctions" :key="func.id" class="settings-item selected">
+                <svg-icon :icon-class="func.icon || 'form'" class="settings-icon" />
+                <span class="settings-name">{{ func.name }}</span>
+                <van-icon name="cross" class="settings-remove" @click.stop="removeFunction(func.id)" />
+              </div>
+              <div v-if="selectedFunctions.length === 0" class="empty-tip">请从上方添加功能</div>
+            </div>
+          </div>
+        </div>
+        <div class="settings-footer">
+          <van-button block plain round type="primary" @click="resetToDefault">恢复默认</van-button>
+          <van-button block round type="primary" @click="saveSettings">保存</van-button>
+        </div>
+      </div>
+    </van-popup>
+
+    <!-- 通知公告预览弹窗 -->
+    <van-popup v-model:show="noticePreviewVisible" position="bottom" round class="preview-popup">
+      <div class="preview-panel">
+        <div class="panel-header">
+          <h3 class="preview-title">{{ noticePreviewTitle }}</h3>
+          <van-icon name="cross" @click="noticePreviewVisible = false" />
+        </div>
+        <div class="preview-meta">
+          <van-tag plain :type="noticePreviewType === '1' ? 'warning' : 'success'">
+            {{ noticePreviewType === '1' ? '通知' : '公告' }}
+          </van-tag>
+          <span class="preview-info"><van-icon name="user-o" /> {{ noticePreviewCreateBy }}</span>
+          <span class="preview-info"><van-icon name="clock-o" /> {{ noticePreviewCreateTime }}</span>
+        </div>
+        <div class="preview-content" v-html="noticePreviewContent"></div>
+      </div>
+    </van-popup>
+
+    <!-- 消息详情预览弹窗 -->
+    <van-popup v-model:show="msgPreviewVisible" position="bottom" round class="preview-popup" @closed="fetchInbox">
+      <div class="preview-panel">
+        <div class="panel-header">
+          <h3 class="preview-title">{{ msgPreviewData.subject || '消息详情' }}</h3>
+          <van-icon name="cross" @click="msgPreviewVisible = false" />
+        </div>
+        <div class="preview-meta">
+          <span v-if="msgPreviewData.priority" class="msg-priority" :class="'tag-' + msgPreviewData.priority">{{ msgPriorityText }}</span>
+          <span v-if="msgPreviewData.typeText" class="msg-type-tag">{{ msgPreviewData.typeText }}</span>
+          <span v-if="msgPreviewData.senderName" class="preview-info"><van-icon name="user-o" /> {{ msgPreviewData.senderName }}</span>
+          <span v-if="msgPreviewData.createTime" class="preview-info"><van-icon name="clock-o" /> {{ msgPreviewData.createTime }}</span>
+        </div>
+        <div v-if="msgPreviewData.attachments && msgPreviewData.attachments.length > 0" class="preview-attachments">
+          <span v-for="att in msgPreviewData.attachments" :key="att.id" class="attachment-item">
+            <van-icon name="description" /> {{ att.fileName }}
+          </span>
+        </div>
+        <div class="preview-content">
+          <p style="white-space: pre-wrap;">{{ msgPreviewData.content || '暂无内容' }}</p>
+        </div>
+      </div>
+    </van-popup>
 
     <!-- All Menus Popup -->
     <van-popup v-model:show="showAllMenus" position="bottom" round closeable class="all-menus-popup">
@@ -167,7 +288,12 @@ import usePermissionStore from '@/store/modules/permission'
 import useSettingsStore from '@/store/modules/settings'
 import { getAppPath } from '@/utils/huidiandian'
 import { listActiveApp } from '@/api/system/app'
-import { showToast } from 'vant'
+import { listNoticeTop, markNoticeRead, getNotice } from '@/api/system/notice'
+import { listInbox, markAllRead as markAllAsReadApi, markAsRead, getMessage } from '@/api/system/message'
+import { toDoPage } from '@/api/flow/execute'
+import { getAdminRouters } from '@/api/menu'
+import { getPortalConfig, savePortalConfig } from '@/api/system/user'
+import { showToast, showSuccessToast, showFailToast } from 'vant'
 
 const baseApi = import.meta.env.VITE_APP_BASE_API
 const router = useRouter()
@@ -187,47 +313,327 @@ const gradients = [
   'linear-gradient(135deg, #8B5CF6, #A78BFA)'
 ]
 
-const currentAppName = computed(() => {
-  if (currentAppId.value === 'main' || !currentAppId.value) {
-    return settingsStore.systemName || '系统主管理端'
+// 手机端菜单过滤：仅展示「手机端=是」的菜单（父级勾选后子级一并展示）
+function filterMobileRouters(routes, parentMobile) {
+  const result = []
+  for (const route of routes) {
+    if (route.hidden) continue
+    const isMobile = parentMobile || route.meta?.isMobile === '0'
+    if (route.children && route.children.length > 0) {
+      const children = filterMobileRouters(route.children, isMobile)
+      if (children.length > 0) {
+        result.push({ ...route, children })
+      }
+    } else if (isMobile) {
+      result.push(route)
+    }
   }
-  const app = activeApps.value.find(a => a.appKey === currentAppId.value)
-  return app ? app.appName : currentAppId.value
-})
+  return result
+}
 
-const quickApps = computed(() => {
-  const routers = permissionStore.sidebarRouters.filter(r => !r.hidden && r.children && r.children.length > 0)
-  if (routers.length === 0) return []
-
-  // 取第一个目录的前四个子菜单
-  const firstDir = routers[1]
-  return firstDir.children.slice(0, 4).map((child, index) => {
-    let fullPath = child.path
-    if (!fullPath.startsWith('/')) {
-      fullPath = (firstDir.path + '/' + child.path).replace(/\/+/g, '/')
-    }
-    return {
-      name: child.meta?.title || '未命名',
-      icon: child.meta?.icon || 'apps-o',
-      bg: gradients[index % gradients.length],
-      path: fullPath
-    }
-  })
-})
-
-// 过滤出有子节点的菜单组作为平铺展示
+// 过滤出有子节点的菜单组作为平铺展示（仅手机端已配置的页面）
 const menuGroups = computed(() => {
-  return permissionStore.sidebarRouters.filter(item => !item.hidden && item.children && item.children.length > 0)
+  return filterMobileRouters(permissionStore.sidebarRouters).filter(item => item.children && item.children.length > 0)
 })
+
+// ===== 常用功能（与管理端首页共用个性化配置） =====
+const allFunctions = ref([])
+const selectedFunctions = ref([])
+const currentFunctions = ref([])
+const showSettingsPopup = ref(false)
+
+// 扁平化路由树为函数列表
+function flattenRouters(routes, parentPath) {
+  const result = []
+  for (const route of routes) {
+    if (route.hidden) continue
+    const absPath = route.path.startsWith('/')
+      ? route.path
+      : (parentPath + '/' + route.path).replace(/\/+/g, '/')
+    if (route.children && route.children.length > 0) {
+      result.push(...flattenRouters(route.children, absPath))
+    } else {
+      const comp = route.component
+      if (comp && comp !== 'ParentView' && comp !== 'Layout' && comp !== 'InnerLink') {
+        result.push({
+          id: route.name || absPath,
+          name: route.meta?.title || route.path.split('/').pop() || '未命名',
+          icon: route.meta?.icon || 'form',
+          path: absPath
+        })
+      }
+    }
+  }
+  return result
+}
+
+function loadMenuFunctions() {
+  let routes = permissionStore.sidebarRouters
+  if (routes && routes.length > 0) {
+    processRoutes(routes)
+  } else {
+    getAdminRouters().then(res => {
+      processRoutes(res.data || [])
+    }).catch(() => {})
+  }
+}
+
+function processRoutes(routes) {
+  const flat = flattenRouters(filterMobileRouters(routes), '')
+  // 去重
+  const seen = new Set()
+  allFunctions.value = flat.filter(f => {
+    if (seen.has(f.id)) return false
+    seen.add(f.id)
+    return true
+  })
+  loadSavedSettings()
+}
+
+function loadSavedSettings() {
+  getPortalConfig().then(res => {
+    const configJson = res.configJson
+    if (configJson) {
+      try {
+        const ids = JSON.parse(configJson)
+        selectedFunctions.value = allFunctions.value.filter(f => ids.includes(f.id))
+        currentFunctions.value = [...selectedFunctions.value]
+        return
+      } catch (e) {}
+    }
+    // 默认取前5个
+    selectedFunctions.value = allFunctions.value.slice(0, 5)
+    currentFunctions.value = [...selectedFunctions.value]
+  }).catch(() => {
+    // API 失败时兜底：取前5个
+    selectedFunctions.value = allFunctions.value.slice(0, 5)
+    currentFunctions.value = [...selectedFunctions.value]
+  })
+}
+
+const isSelected = (id) => {
+  return selectedFunctions.value.some(f => f.id === id)
+}
+
+const toggleFunction = (func) => {
+  if (selectedFunctions.value.length >= 8 && !isSelected(func.id)) {
+    showToast('最多只能选择8个功能')
+    return
+  }
+  if (isSelected(func.id)) {
+    selectedFunctions.value = selectedFunctions.value.filter(f => f.id !== func.id)
+  } else {
+    selectedFunctions.value.push(func)
+  }
+}
+
+const removeFunction = (id) => {
+  selectedFunctions.value = selectedFunctions.value.filter(f => f.id !== id)
+}
+
+const resetToDefault = () => {
+  selectedFunctions.value = allFunctions.value.slice(0, 5)
+  showToast('已恢复默认配置')
+}
+
+const saveSettings = () => {
+  currentFunctions.value = [...selectedFunctions.value]
+  const configJson = JSON.stringify(selectedFunctions.value.map(f => f.id))
+  savePortalConfig({ configJson }).then(() => {
+    showSettingsPopup.value = false
+    showSuccessToast('设置已保存')
+  }).catch(() => {
+    showFailToast('保存配置失败')
+  })
+}
+
+// ===== 通知公告 =====
+const noticeList = ref([])
+// 顶部统计卡：公告未读数
+const noticeUnreadCount = ref(0)
+const noticePreviewVisible = ref(false)
+const noticePreviewTitle = ref('')
+const noticePreviewContent = ref('')
+const noticePreviewType = ref('')
+const noticePreviewCreateBy = ref('')
+const noticePreviewCreateTime = ref('')
+
+const viewNoticeDetail = (notice) => {
+  markNoticeRead(notice.id).then(() => {
+    // 未读公告点开后同步递减统计卡未读数
+    if (!notice.isRead) {
+      notice.isRead = true
+      if (noticeUnreadCount.value > 0) noticeUnreadCount.value--
+    }
+  }).catch(() => {})
+  getNotice(notice.id).then(res => {
+    const data = res.data
+    noticePreviewTitle.value = data.noticeTitle
+    noticePreviewContent.value = data.noticeContent
+    noticePreviewType.value = data.noticeType
+    noticePreviewCreateBy.value = data.createBy
+    noticePreviewCreateTime.value = data.createTime
+    noticePreviewVisible.value = true
+  })
+}
+
+// ===== 消息提醒 =====
+const messageList = ref([])
+const unreadCount = ref(0)
+const msgPreviewVisible = ref(false)
+const msgPreviewData = ref({})
+
+const msgPriorityText = computed(() => {
+  const map = { normal: '普通', important: '重要', urgent: '紧急' }
+  return map[msgPreviewData.value.priority] || msgPreviewData.value.priority || '普通'
+})
+
+const getMessageTypeIcon = (type) => {
+  const icons = {
+    system: 'setting-o',
+    cooperation: 'friends-o',
+    approval: 'passed'
+  }
+  return icons[type] || 'bell'
+}
+
+const fetchInbox = () => {
+  listInbox({ pageNum: 1, pageSize: 5, filter: 'unread' }).then(res => {
+    const rows = res.rows || []
+    unreadCount.value = res.total || 0
+    const priorityMap = { normal: '普通', important: '重要', urgent: '紧急' }
+    const typeMap = { system: '系统消息', cooperation: '协作消息', approval: '审批消息', personal: '个人消息' }
+    messageList.value = rows.map(m => ({
+      id: m.id,
+      type: ['system', 'cooperation', 'approval'].includes(m.messageType) ? m.messageType : 'system',
+      subject: m.subject || m.summary || '',
+      summary: m.summary || m.subject || '',
+      senderName: m.senderName || '',
+      priority: m.priority || 'normal',
+      priorityText: m.priorityText || priorityMap[m.priority] || '普通',
+      typeText: m.typeText || typeMap[m.messageType] || '',
+      receiveTime: m.createTime || '',
+      isRead: m.isRead !== undefined ? m.isRead : false
+    }))
+  }).catch(() => {})
+}
+
+const viewMessageDetail = (msg) => {
+  markAsRead([msg.id]).catch(() => {})
+  getMessage(msg.id).then(res => {
+    const data = res.data
+    msgPreviewData.value = {
+      ...data,
+      subject: data.subject || msg.subject || msg.summary || '',
+      content: data.content || (data.params && data.params.content) || '',
+      priority: data.priority || msg.priority || 'normal',
+      senderName: data.senderName || msg.senderName || '',
+      createTime: data.createTime || msg.receiveTime || '',
+      typeText: msg.typeText || '',
+      attachments: data.attachments || (data.params && data.params.attachments) || []
+    }
+    msgPreviewVisible.value = true
+  })
+}
+
+const markAllAsRead = () => {
+  markAllAsReadApi().then(() => {
+    messageList.value.forEach(m => { m.isRead = true })
+    showSuccessToast('已全部标记为已读')
+  }).catch(() => {
+    showFailToast('标记已读失败')
+  })
+}
+
+// ===== 待办工作 =====
+const todoList = ref([])
+const todoTotal = ref(0)
+const currentPage = ref(1)
+const pageSize = 5
+const totalPages = computed(() => Math.ceil(todoTotal.value / pageSize))
+
+const fetchTodoPage = () => {
+  toDoPage({ pageNum: currentPage.value, pageSize: pageSize }).then(res => {
+    const rows = res.rows || []
+    todoList.value = rows.map(t => {
+      const pMap = { '0': 'low', '1': 'medium', '2': 'high', '3': 'urgent' }
+      const ptMap = { '0': '低', '1': '中', '2': '高', '3': '紧急' }
+      return {
+        id: t.id,
+        name: t.nodeName || t.flowName || '',
+        source: t.flowName || '工作流',
+        priority: pMap[t.flowStatus] || 'medium',
+        priorityText: ptMap[t.flowStatus] || '中',
+        planDate: t.createTime ? t.createTime.substring(0, 10) : ''
+      }
+    })
+    todoTotal.value = res.total || 0
+  }).catch(() => {})
+}
+
+const getPriorityType = (priority) => {
+  const types = { high: 'danger', urgent: 'danger', medium: 'warning', low: 'primary' }
+  return types[priority] || 'primary'
+}
+
+// 移动端无内嵌审批组件，跳转待办列表页办理
+const handleFlowTask = () => {
+  router.push(getAppPath('/flow/todo'))
+}
+
+const prevPage = () => {
+  if (currentPage.value > 1) {
+    currentPage.value--
+    fetchTodoPage()
+  }
+}
+
+const nextPage = () => {
+  if (currentPage.value < totalPages.value) {
+    currentPage.value++
+    fetchTodoPage()
+  }
+}
+
+const goToMoreNotice = () => {
+  router.push(getAppPath('/system/noticeList'))
+}
+
+const goToMoreMessage = () => {
+  router.push(getAppPath('/system/messageCenter'))
+}
+
+const goToMoreTodo = () => {
+  router.push(getAppPath('/flow/todo'))
+}
+
+// ===== 数据加载与导航 =====
+const fetchData = () => {
+  listNoticeTop().then(res => {
+    noticeList.value = (res.data || []).slice(0, 5).map(n => ({
+      id: n.id,
+      title: n.noticeTitle,
+      publishDate: n.createTime ? n.createTime.substring(0, 10) : '',
+      isRead: n.isRead
+    }))
+    noticeUnreadCount.value = res.unreadCount || 0
+  }).catch(() => {})
+
+  fetchInbox()
+  fetchTodoPage()
+}
 
 onMounted(() => {
   // 获取系统名称配置
   settingsStore.getSystemName()
-  
+
   // 只有处于主应用时才请求应用列表
   if (!sessionStorage.getItem('App-Id')) {
     fetchApps()
   }
+
+  loadMenuFunctions()
+  fetchData()
 })
 
 const fetchApps = () => {
@@ -258,9 +664,9 @@ const switchApp = (app) => {
   })
 }
 
-const handleAppClick = (app) => {
-  if (app.path) {
-    router.push(getAppPath(app.path))
+const handleNavClick = (item) => {
+  if (item.path) {
+    router.push(getAppPath(item.path))
   }
 }
 
@@ -268,7 +674,7 @@ const navigateTo = (parent, child) => {
   showAllMenus.value = false
   let path = child.path
   if (!path.startsWith('/')) {
-    path = (parent.path + '/' + child.path).replace(/\/+/g, '/')
+    path = (parent.path + '/' + path).replace(/\/+/g, '/')
   }
   router.push(getAppPath(path))
 }
@@ -352,42 +758,34 @@ const navigateTo = (parent, child) => {
   .card-content {
     position: relative;
     z-index: 2;
-    padding: 24px;
+    padding: 24px 16px;
     height: 100%;
     display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+    align-items: center;
     color: #fff;
 
-    .stat-label {
-      font-size: 13px;
-      opacity: 0.8;
-      font-weight: 600;
-    }
-
-    .stat-value {
-      display: block;
-      font-size: 32px;
-      font-weight: 800;
-      margin-top: 4px;
-    }
-
-    .stat-sub {
+    .stat-col {
+      flex: 1;
       display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
 
-      p {
-        font-size: 11px;
-        margin: 0;
-        opacity: 0.8;
+      &:active {
+        opacity: 0.7;
       }
 
-      .card-btn {
-        background: rgba(255, 255, 255, 0.2);
-        border: rgba(255, 255, 255, 0.4);
-        color: #fff;
-        padding: 0 10px;
+      .stat-value {
+        font-size: 32px;
+        font-weight: 800;
+        line-height: 1;
+      }
+
+      .stat-label {
+        font-size: 13px;
+        opacity: 0.8;
+        font-weight: 600;
       }
     }
   }
@@ -408,6 +806,12 @@ const navigateTo = (parent, child) => {
     margin-bottom: 16px;
     padding: 0 4px;
 
+    .section-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
     .section-title {
       font-size: 18px;
       font-weight: 800;
@@ -415,19 +819,21 @@ const navigateTo = (parent, child) => {
       margin: 0;
     }
 
+    .section-tools {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
     .section-more {
       font-size: 13px;
       color: #3B82F6;
       font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 2px;
     }
   }
-}
-
-.custom-notice {
-  border-radius: 12px;
-  overflow: hidden;
-  font-weight: 500;
-  height: 36px;
 }
 
 /* App Grid */
@@ -461,102 +867,393 @@ const navigateTo = (parent, child) => {
       font-size: 11px;
       font-weight: 700;
       color: #64748B;
+      text-align: center;
+      line-height: 1.2;
+      word-break: break-all;
     }
   }
 }
 
-/* Stats Row */
-.stats-row {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-
-  .stat-card {
-    background: #fff;
-    border-radius: 20px;
-    padding: 20px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
-
-    .stat-icon-wrap {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 18px;
-
-      &.b-blue {
-        background: #EFF6FF;
-        color: #3B82F6;
-      }
-
-      &.b-green {
-        background: #ECFDF5;
-        color: #10B981;
-      }
-    }
-
-    .s-val {
-      display: block;
-      font-size: 16px;
-      font-weight: 800;
-      color: #1E293B;
-    }
-
-    .s-lbl {
-      font-size: 10px;
-      font-weight: 600;
-      color: #94A3B8;
-      text-transform: uppercase;
-    }
-  }
-}
-
-/* Activity List */
-.activity-list {
+/* Card List 通用卡片列表 */
+.card-list {
+  background: #fff;
   border-radius: 20px;
-  overflow: hidden;
+  padding: 4px 16px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
+}
 
-  :deep(.van-cell) {
-    padding: 16px 20px;
+.empty-tip {
+  padding: 24px 0;
+  text-align: center;
+  font-size: 12px;
+  color: #94A3B8;
+}
 
-    .van-cell__title {
+/* 通知公告 */
+.notice-item {
+  padding: 14px 0;
+  border-bottom: 1px solid #F1F5F9;
+
+  &:last-of-type {
+    border-bottom: none;
+  }
+
+  &:active {
+    opacity: 0.7;
+  }
+
+  .notice-title {
+    font-size: 14px;
+    color: #1E293B;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .notice-date {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #94A3B8;
+  }
+}
+
+/* 消息提醒 */
+.msg-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid #F1F5F9;
+
+  &:last-of-type {
+    border-bottom: none;
+  }
+
+  &.msg-unread {
+    .msg-icon {
+      color: #3B82F6;
+    }
+
+    .msg-summary {
       font-weight: 700;
       color: #1E293B;
     }
+  }
 
-    .van-cell__label {
-      font-weight: 500;
+  .msg-icon {
+    font-size: 20px;
+    color: #94A3B8;
+    margin-top: 2px;
+    flex-shrink: 0;
+  }
+
+  .msg-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .msg-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .msg-sender {
+    font-size: 13px;
+    font-weight: 700;
+    color: #334155;
+  }
+
+  .msg-summary {
+    margin-top: 4px;
+    font-size: 13px;
+    color: #475569;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .msg-time {
+    margin-top: 4px;
+    font-size: 11px;
+    color: #94A3B8;
+  }
+}
+
+.msg-priority {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+
+  &.tag-urgent { background: #FCE4EC; color: #F44336; }
+  &.tag-important { background: #FFF3E0; color: #FF9800; }
+  &.tag-normal { background: #E8F5E9; color: #4CAF50; }
+}
+
+.msg-type-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  background: #E3F2FD;
+  color: #1976D2;
+}
+
+.mark-read-btn {
+  margin: 10px 0 14px;
+}
+
+/* 待办工作 */
+.todo-item {
+  padding: 14px 0;
+  border-bottom: 1px solid #F1F5F9;
+
+  &:last-of-type {
+    border-bottom: none;
+  }
+
+  .todo-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .todo-name {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1E293B;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .todo-handle-btn {
+    flex-shrink: 0;
+  }
+
+  .todo-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+
+    .todo-source {
+      font-size: 12px;
+      color: #64748B;
+      background: #F1F5F9;
+      padding: 2px 6px;
+      border-radius: 3px;
     }
 
-    .van-icon {
-      color: #3B82F6;
-      font-size: 20px;
-      margin-right: 8px;
+    .todo-date {
+      margin-left: auto;
+      font-size: 12px;
+      color: #94A3B8;
     }
   }
 }
 
-/* Tabbar */
-.custom-tabbar {
-  height: 70px;
-  border-top-left-radius: 24px;
-  border-top-right-radius: 24px;
-  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.03);
+.pagination-bar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0 14px;
 
-  :deep(.van-tabbar-item__icon) {
-    font-size: 22px;
-    margin-bottom: 4px;
+  .page-info {
+    font-size: 13px;
+    color: #64748B;
+  }
+}
+
+/* 个性化设置 / 预览弹窗 通用面板 */
+.settings-popup {
+  height: 80vh;
+  background-color: #F8FAFC !important;
+}
+
+.preview-popup {
+  height: 80vh;
+  background-color: #F8FAFC !important;
+}
+
+.settings-panel,
+.preview-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px 20px 12px;
+  flex-shrink: 0;
+
+  h3 {
+    font-size: 18px;
+    font-weight: 800;
+    color: #1E293B;
+    margin: 0;
   }
 
-  :deep(.van-tabbar-item__text) {
+  .van-icon {
+    font-size: 20px;
+    color: #94A3B8;
+  }
+}
+
+.preview-panel {
+  .preview-title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-right: 12px;
+  }
+}
+
+.settings-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 20px;
+
+  .settings-section {
+    margin-bottom: 24px;
+  }
+
+  .settings-title {
+    font-size: 13px;
     font-weight: 700;
-    font-size: 11px;
+    color: #64748B;
+    margin: 0 0 12px;
+  }
+
+  .settings-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .settings-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+    background: #fff;
+    border-radius: 12px;
+    border: 2px solid transparent;
+    transition: all 0.2s;
+
+    &.selected {
+      border-color: #3B82F6;
+      background: #EFF6FF;
+    }
+
+    &.disabled {
+      opacity: 0.5;
+    }
+
+    .settings-icon {
+      font-size: 18px;
+      color: #3B82F6;
+      flex-shrink: 0;
+    }
+
+    .settings-name {
+      flex: 1;
+      font-size: 13px;
+      font-weight: 600;
+      color: #334155;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .settings-check {
+      color: #3B82F6;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+
+    .settings-remove {
+      color: #F43F5E;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+  }
+}
+
+.settings-footer {
+  display: flex;
+  gap: 12px;
+  padding: 12px 20px calc(20px + env(safe-area-inset-bottom));
+  flex-shrink: 0;
+}
+
+/* 预览弹窗内容 */
+.preview-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 20px 12px;
+  font-size: 12px;
+  color: #94A3B8;
+  flex-shrink: 0;
+
+  .preview-info {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
+
+.preview-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 20px 12px;
+  flex-shrink: 0;
+
+  .attachment-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    background: #fff;
+    border-radius: 6px;
+    font-size: 12px;
+    color: #334155;
+  }
+}
+
+.preview-content {
+  flex: 1;
+  overflow-y: auto;
+  margin: 0 20px calc(20px + env(safe-area-inset-bottom));
+  padding: 16px;
+  background: #fff;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.85;
+  color: #2D3748;
+  word-break: break-word;
+
+  img {
+    max-width: 100%;
+    border-radius: 4px;
+  }
+
+  p {
+    margin: 0 0 1em;
   }
 }
 

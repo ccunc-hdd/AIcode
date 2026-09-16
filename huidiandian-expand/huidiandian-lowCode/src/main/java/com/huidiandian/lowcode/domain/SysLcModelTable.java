@@ -57,8 +57,14 @@ public class SysLcModelTable implements Serializable {
     /** 选项卡位置（top上方 right右侧 bottom下方 left左侧） */
     private String tabPosition = "top";
 
-    /** 列表页展示形式（table表格 image-text图文 text-only题文 gallery画廊 card卡片 collapse折叠面板 timeline时间轴 calendar日历 gantt甘特图） */
+    /** 列表页展示形式（table常规 timeline时间轴 calendar日历 gantt甘特图 gallery画廊 image-text图文 text-only题文 tree树 card卡片 collapse折叠面板） */
     private String listDisplayType = "table";
+
+    /** 时间轴/日历/甘特图展示形式对应的时间字段（列名） */
+    private String displayTimeField;
+
+    /** 画廊/图文展示形式对应的图片字段（列名） */
+    private String displayImageField;
 
     // Getters and Setters
 
@@ -92,6 +98,22 @@ public class SysLcModelTable implements Serializable {
 
     public void setListDisplayType(String listDisplayType) {
         this.listDisplayType = listDisplayType;
+    }
+
+    public String getDisplayTimeField() {
+        return displayTimeField;
+    }
+
+    public void setDisplayTimeField(String displayTimeField) {
+        this.displayTimeField = displayTimeField;
+    }
+
+    public String getDisplayImageField() {
+        return displayImageField;
+    }
+
+    public void setDisplayImageField(String displayImageField) {
+        this.displayImageField = displayImageField;
     }
 
     public String getCategoryType() {
@@ -215,6 +237,8 @@ public class SysLcModelTable implements Serializable {
                 ", isWorkflowEnabled='" + isWorkflowEnabled + '\'' +
                 ", tabPosition='" + tabPosition + '\'' +
                 ", listDisplayType='" + listDisplayType + '\'' +
+                ", displayTimeField='" + displayTimeField + '\'' +
+                ", displayImageField='" + displayImageField + '\'' +
                 '}';
     }
 }

@@ -1,167 +1,76 @@
 <template>
-  <div class="m-portal-layout">
-    <!-- 配置化头部：存在「游客端手机端头部模板」时整体替换默认顶栏 -->
+  <div class="m-portal-container">
+    <!-- 配置化头部：当前应用存在「游客端手机端头部模板」时整体替换默认品牌条（无配置/加载失败自动回退） -->
     <component :is="headerComp" v-if="headerComp" />
-    <!-- 默认顶栏（无配置/加载失败回退） -->
-    <van-nav-bar
-      v-else
-      :title="siteTitle"
-      fixed
-      placeholder
-      safe-area-inset-top
-      class="m-portal-navbar"
-    >
-      <template #left>
-        <div class="m-logo" @click="goHome">
-          <img src="/logo.svg" alt="Logo" class="m-logo-img" />
-          <span class="m-logo-text">慧点点</span>
-        </div>
-      </template>
-      <template #right>
-        <template v-if="isLoggedIn">
-          <van-button size="mini" type="primary" round class="mgr-8" @click="handleEnterWorkbench">工作台</van-button>
-          <van-image round width="28" height="28" :src="userStore.avatar" @click="showUserSheet = true" />
-        </template>
-        <van-button v-else size="mini" type="primary" round @click="showLogin = true">登录</van-button>
-      </template>
-    </van-nav-bar>
-
-    <!-- 登录弹层 -->
-    <van-popup v-model:show="showLogin" position="bottom" round :style="{ minHeight: '52%' }">
-      <div class="m-login-sheet">
-        <div class="m-login-title">登录账户</div>
-        <van-form @submit="handlePortalLogin">
-          <van-cell-group inset>
-            <van-field
-              v-model="loginForm.username"
-              name="username"
-              label="账号"
-              placeholder="手机号 / 邮箱 / 账号"
-              :rules="[{ required: true, message: '请输入账号' }]"
-            />
-            <van-field
-              v-model="loginForm.password"
-              type="password"
-              name="password"
-              label="密码"
-              placeholder="请输入密码"
-              :rules="[{ required: true, message: '请输入密码' }]"
-            />
-            <van-field
-              v-if="captchaEnabled"
-              v-model="loginForm.code"
-              name="code"
-              label="验证码"
-              placeholder="验证码"
-              :rules="[{ required: true, message: '请输入验证码' }]"
-            >
-              <template #button>
-                <img v-if="codeUrl" :src="codeUrl" class="m-captcha" alt="验证码" @click="getCode" />
-              </template>
-            </van-field>
-          </van-cell-group>
-          <div class="m-login-actions">
-            <van-button round block type="primary" native-type="submit" :loading="loading">登录</van-button>
-          </div>
-        </van-form>
+    <!-- 默认品牌条（官网兜底） -->
+    <header v-else class="m-default-header">
+      <div class="m-default-inner">
+        <span class="m-default-logo"><i class="fa-solid fa-graduation-cap"></i></span>
+        <span class="m-default-name">{{ siteName || '在线学习' }}</span>
       </div>
-    </van-popup>
+    </header>
 
-    <!-- 已登录用户操作 -->
-    <van-action-sheet
-      v-model:show="showUserSheet"
-      :actions="userActions"
-      cancel-text="取消"
-      close-on-click-action
-      @select="handleUserAction"
-    />
-
-    <!-- 主内容 -->
-    <main class="m-portal-main" :class="{ 'has-config-header': !!headerComp }">
-      <!-- 游客端首页模板 -->
+    <!-- 主内容区 -->
+    <main class="m-portal-main">
+      <!-- 游客端首页模板：/portal 直接渲染首页模板（栏目数据动态展示） -->
       <div v-if="isHome && (homeComp || homeLoading)" class="m-portal-home">
         <component :is="homeComp" v-if="homeComp" />
-        <div v-else class="m-portal-home-loading" />
+        <!-- 首页模板加载中骨架（避免首屏白屏闪烁） -->
+        <div v-else class="m-home-loading">
+          <div class="m-loading-line tall"></div>
+          <div class="m-loading-line"></div>
+          <div class="m-loading-line"></div>
+        </div>
       </div>
-      <!-- 无首页模板时的轻量兜底 -->
-      <div v-else-if="isHome && !homeComp && !homeLoading && !headerComp" class="m-portal-fallback">
-        <h1>{{ siteTitle || '欢迎访问' }}</h1>
-        <p>游客端首页模板未配置或加载失败</p>
-        <van-button type="primary" round @click="showLogin = true">登录</van-button>
+      <!-- 首页但未配置首页模板：占位提示 -->
+      <div v-else-if="isHome && !homeLoading && !homeComp" class="m-portal-empty">
+        <i class="fa-regular fa-folder-open"></i>
+        <p>首页模板未配置</p>
       </div>
-      <!-- 子路由内容页（列表/表单等仅内容区，头底由本壳渲染） -->
-      <div v-else class="m-portal-content">
+      <!-- 非首页：子路由页面（内容页/注册页等） -->
+      <div v-else class="m-inner-page">
         <router-view v-slot="{ Component }">
-          <transition name="m-fade" mode="out-in">
-            <component :is="Component" />
-          </transition>
+          <component :is="Component" />
         </router-view>
       </div>
     </main>
 
-    <!-- 配置化底部 -->
+    <!-- 配置化底部：当前应用存在「游客端手机端底部模板」时所有页面统一使用（含内容页） -->
     <component :is="footerComp" v-if="footerComp" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, shallowRef, onMounted } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
-import useUserStore from '@/store/modules/user'
-import usePermissionStore from '@/store/modules/permission'
-import useAppStore from '@/store/modules/app'
-import useTagsViewStore from '@/store/modules/tagsView'
-import { getAppPath } from '@/utils/huidiandian'
-import { getCodeImg } from '@/api/login'
-import { getConfigKey } from '@/api/system/config'
-import { showToast, showConfirmDialog } from 'vant'
+import { useRoute } from 'vue-router'
 
-const router = useRouter()
 const route = useRoute()
-const userStore = useUserStore()
-const permissionStore = usePermissionStore()
-const appStore = useAppStore()
 
-const showLogin = ref(false)
-const showUserSheet = ref(false)
-const loading = ref(false)
-const captchaEnabled = ref(true)
-const codeUrl = ref('')
-const siteTitle = ref('慧点点')
-
-const loginForm = ref({
-  username: '',
-  password: '',
-  rememberMe: false,
-  code: '',
-  uuid: ''
-})
-
+// 基于路由路径判断是否为首页（与电脑端门户壳判断方式一致）
 const isHome = computed(() => {
   const path = route.path
   return path === '/portal' || path === '/portal/' || path.endsWith('/portal') || path.endsWith('/portal/')
 })
-const isLoggedIn = computed(() => !!userStore.token && userStore.nickName)
 
-const userActions = [
-  { name: '个人中心', key: 'profile' },
-  { name: '退出登录', key: 'logout', color: '#ee0a24' }
-]
-
-// 游客端手机端头部/底部/首页模板（与 visitorConfig 中 MOBILE_*_PREVIEW_PATH 一致）
+// ===== 游客端手机端头部/底部/首页模板：运行时按当前应用配置动态引用（无配置/加载失败自动回退默认样式） =====
+// 模板 registry 记录存在于应用库（如 db_nlqp2t），其他应用无记录时接口返回失败 -> 回退默认样式，互不影响
 const headerComp = shallowRef(null)
 const footerComp = shallowRef(null)
 const homeComp = shallowRef(null)
-const homeLoading = ref(true)
+const homeLoading = ref(true) // 首页模板加载中（避免首屏白屏闪烁）
+const siteName = ref('')
 const TEMPLATE_CATEGORY_ID = '343400000000000001'
+// 手机端模板 registry 路由前缀：/mobile/dynamic/{category}/{pageCode}（与电脑端 /dynamic/ 区分）
+const MOBILE_ROUTE_PREFIX = '/mobile/dynamic/' + TEMPLATE_CATEGORY_ID + '/'
 const apiUrl = (path) => (window.__HC_API_URL__ ? window.__HC_API_URL__(path) : path)
 
-// 本地手机端头部模板探测（调试）：匹配 mobile/dynamic/{任意目录}/visitor_header_m01.vue
+// 本地头部模板探测（调试）：匹配 mobile/dynamic/{任意目录}/visitor_header_m01.vue，供 loadHeaderTemplate 本地优先加载
 const localHeaderMods = import.meta.glob('@/views/mobile/dynamic/*/visitor_header_m01.vue')
 
+// 加载远程模板组件：registry 取产物入口 -> import -> module federation get（async 返回工厂）-> 取 default；并注入产物样式
 const loadRemoteTemplate = async (pageCode, target) => {
   try {
-    const resp = await fetch(apiUrl('/api/lowcode/page/registry?route=/mobile/dynamic/' + TEMPLATE_CATEGORY_ID + '/' + pageCode))
+    const resp = await fetch(apiUrl('/api/lowcode/page/registry?route=' + MOBILE_ROUTE_PREFIX + pageCode))
     const json = await resp.json()
     const entryUrl = json && json.data && (json.data.remoteUrl || json.data.url)
     if (!entryUrl) throw new Error('registry 未返回产物地址')
@@ -169,6 +78,7 @@ const loadRemoteTemplate = async (pageCode, target) => {
     const baseUrl = remoteUrl.substring(0, remoteUrl.lastIndexOf('/') + 1)
     const mod = await import(/* @vite-ignore */ remoteUrl + '?t=' + Date.now())
     if (!mod || !mod.get) throw new Error('无效的远程模块入口')
+    // 注入产物样式（同目录 page.css，忽略查询参数去重）
     const cssUrl = baseUrl + 'page.css?t=' + Date.now()
     const cssPath = cssUrl.split('?')[0]
     if (![...document.querySelectorAll('link')].some(l => l.href.split('?')[0] === cssPath)) {
@@ -184,10 +94,12 @@ const loadRemoteTemplate = async (pageCode, target) => {
     if (!comp) throw new Error('产物中未找到 Page 组件')
     target.value = comp
   } catch (e) {
-    console.warn('手机端游客模板加载失败，回退默认样式 [' + pageCode + ']', e)
+    // 无配置/加载失败属预期回退路径，仅警告不打扰
+    console.warn('游客端手机端模板加载失败，回退默认样式 [' + pageCode + ']', e)
   }
 }
 
+// 加载游客端手机端头部模板：本地优先（调试用）——本地存在 mobile/dynamic/{categoryId}/visitor_header_m01.vue 时直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
 const loadHeaderTemplate = async () => {
   const localKey = Object.keys(localHeaderMods).find(k => k.endsWith('/' + TEMPLATE_CATEGORY_ID + '/visitor_header_m01.vue'))
   if (localKey) {
@@ -202,167 +114,128 @@ const loadHeaderTemplate = async () => {
   loadRemoteTemplate('visitor_header_m01', headerComp)
 }
 
-onMounted(() => {
-  getCode()
-  getConfigKey('sys.visitor.siteName').then(res => {
-    if (res && res.msg) siteTitle.value = res.msg
-  }).catch(() => {})
+// 读默认品牌条的站点名称（匿名 config 接口，无模板兜底时使用）
+const loadSiteName = async () => {
+  try {
+    const resp = await fetch(apiUrl('/system/config/configKey/sys.visitor.siteName'))
+    const json = await resp.json()
+    if (json.code === 200 && json.msg && json.msg !== 'false') siteName.value = json.msg
+  } catch (e) { /* 配置缺失时使用默认文案 */ }
+}
 
+onMounted(() => {
+  // 并行加载游客端手机端头部/底部/首页模板（无配置时 loadRemoteTemplate 内部回退，不影响默认展示）；头部优先本地文件（调试）
   loadHeaderTemplate()
   loadRemoteTemplate('visitor_footer_m01', footerComp)
   loadRemoteTemplate('visitor_home_m01', homeComp).finally(() => {
     homeLoading.value = false
   })
+  loadSiteName()
 })
-
-function getCode() {
-  getCodeImg().then(res => {
-    captchaEnabled.value = res.captchaEnabled === undefined ? true : res.captchaEnabled
-    if (captchaEnabled.value) {
-      codeUrl.value = 'data:image/gif;base64,' + res.img
-      loginForm.value.uuid = res.uuid
-    }
-  })
-}
-
-function handlePortalLogin() {
-  loading.value = true
-  userStore.login(loginForm.value).then(async () => {
-    showLogin.value = false
-    loading.value = false
-    showToast('登录成功')
-    await userStore.getInfo()
-    await permissionStore.generateRoutes('portal')
-  }).catch(() => {
-    loading.value = false
-    if (captchaEnabled.value) getCode()
-  })
-}
-
-function handleEnterWorkbench() {
-  appStore.setContext({ appKey: appStore.appKey, terminal: 'admin' })
-  permissionStore.generateRoutes('admin').then(() => {
-    useTagsViewStore().delAllViews()
-    router.push(getAppPath('/index'))
-  })
-}
-
-function handleUserAction(action) {
-  if (action.key === 'profile') {
-    appStore.setContext({ appKey: appStore.appKey, terminal: 'user' })
-    permissionStore.generateRoutes('user').then(() => {
-      useTagsViewStore().delAllViews()
-      router.push(getAppPath('/user-mode'))
-    })
-  } else if (action.key === 'logout') {
-    showConfirmDialog({
-      title: '提示',
-      message: '确定注销并退出系统吗？'
-    }).then(async () => {
-      await userStore.logOut()
-      appStore.setContext({ appKey: appStore.appKey, terminal: 'portal' })
-      await permissionStore.generateRoutes('portal')
-    }).catch(() => {})
-  }
-}
-
-function goHome() {
-  router.push(getAppPath('/portal'))
-}
 </script>
 
 <style lang="scss" scoped>
-.m-portal-layout {
-  min-height: 100vh;
-  background: #f5f7fa;
-  color: #1e293b;
-}
-
-.m-portal-navbar {
-  :deep(.van-nav-bar__left) {
-    padding-left: 8px;
-  }
-}
-
-.m-logo {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  .m-logo-img {
-    width: 22px;
-    height: 22px;
-  }
-  .m-logo-text {
-    font-size: 15px;
-    font-weight: 700;
-    color: #1e293b;
-  }
-}
-
-.m-portal-main {
-  min-height: calc(100vh - 46px);
-
-  &.has-config-header {
-    min-height: 100vh;
-  }
-}
-
-.m-portal-home,
-.m-portal-home-loading {
+.m-portal-container {
   min-height: 100vh;
   background: #f0f5fa;
+  display: flex;
+  flex-direction: column;
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
 }
 
-.m-portal-fallback {
-  padding: 80px 24px;
-  text-align: center;
-  h1 {
-    font-size: 22px;
-    font-weight: 700;
-    margin-bottom: 12px;
-  }
-  p {
-    color: #94a3b8;
-    font-size: 14px;
-    margin-bottom: 24px;
-  }
+/* 默认品牌条（未配置化头部时的兜底） */
+.m-default-header {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  height: 52px;
+  background: linear-gradient(135deg, #0a1e3c 0%, #0f2a52 50%, #1a3a6c 100%);
+  box-shadow: 0 2px 12px rgba(10, 30, 60, 0.25);
 }
 
-.m-portal-content {
-  width: 100%;
-  min-height: calc(100vh - 46px);
-  overflow: auto;
+.m-default-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0 16px;
+  justify-content: center;
 }
 
-.m-login-sheet {
-  padding: 24px 16px 32px;
-  .m-login-title {
-    text-align: center;
-    font-size: 18px;
-    font-weight: 700;
-    margin-bottom: 16px;
-  }
-  .m-login-actions {
-    margin: 24px 16px 0;
-  }
+.m-default-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3a7bd5, #00d2ff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 15px;
 }
 
-.m-captcha {
-  height: 32px;
-  border-radius: 4px;
-  cursor: pointer;
+.m-default-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 0.5px;
 }
 
-.mgr-8 {
-  margin-right: 8px;
+/* 主内容区：撑满剩余高度，避免底部模板贴顶 */
+.m-portal-main {
+  flex: 1;
+  min-height: 0;
 }
 
-.m-fade-enter-active,
-.m-fade-leave-active {
-  transition: opacity 0.25s ease;
+.m-portal-home {
+  min-height: 100%;
 }
-.m-fade-enter-from,
-.m-fade-leave-to {
-  opacity: 0;
+
+.m-inner-page {
+  min-height: 300px;
+}
+
+/* 首页模板加载骨架 */
+.m-home-loading {
+  padding: 12px;
+}
+
+.m-loading-line {
+  height: 68px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  background: linear-gradient(90deg, #e4ecf4 25%, #f1f6fa 50%, #e4ecf4 75%);
+  background-size: 200% 100%;
+  animation: m-portal-shimmer 1.4s infinite;
+}
+
+.m-loading-line.tall {
+  height: 190px;
+  border-radius: 12px;
+}
+
+@keyframes m-portal-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* 首页未配置模板占位 */
+.m-portal-empty {
+  padding: 60px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #9db4c8;
+}
+
+.m-portal-empty i {
+  font-size: 36px;
+}
+
+.m-portal-empty p {
+  margin: 0;
+  font-size: 14px;
+  color: #7a8a9a;
 }
 </style>
