@@ -11,7 +11,7 @@
  Target Server Version : 80028 (8.0.28)
  File Encoding         : 65001
 
- Date: 14/09/2026 21:47:42
+ Date: 16/09/2026 14:18:37
 */
 
 SET NAMES utf8mb4;
@@ -6272,7 +6272,9 @@ CREATE TABLE `sys_lc_model_table`  (
   `table_category` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'business' COMMENT '表类型（system 系统模块，business 业务模块）',
   `order_num` int NULL DEFAULT NULL COMMENT '排序号',
   `tab_position` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'top' COMMENT '选项卡位置(top/right/bottom/left)',
-  `list_display_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'table' COMMENT '列表页展示形式（table表格 image-text图文 text-only题文 gallery画廊 card卡片 collapse折叠面板 timeline时间轴 calendar日历 gantt甘特图）',
+  `list_display_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'table' COMMENT '列表页展示形式（table常规 timeline时间轴 calendar日历 gantt甘特图 gallery画廊 image-text图文 text-only题文 tree树 card卡片 collapse折叠面板）',
+  `display_time_field` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '时间轴/日历/甘特图对应时间字段（列名）',
+  `display_image_field` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '画廊/图文对应图片字段（列名）',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_table_name`(`table_name` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1905151443000000002 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码模型表元数据' ROW_FORMAT = DYNAMIC;
@@ -6280,19 +6282,19 @@ CREATE TABLE `sys_lc_model_table`  (
 -- ----------------------------
 -- Records of sys_lc_model_table
 -- ----------------------------
-INSERT INTO `sys_lc_model_table` VALUES (343400000000000100, 343400000000000001, 'sys_category_tree', '全局通用多类别树形明细表', '全局通用多类别树形明细表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 1, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000002100, 343400000000000001, 'sys_dept', '部门表', '部门表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 3, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000005100, 343400000000000001, 'sys_file', '通用文件附件表', '通用文件附件表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 6, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000011100, 343400000000000001, 'sys_lc_data_relation', '低代码数据关联中间表', '低代码数据关联中间表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 12, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000029100, 343400000000000001, 'sys_message', '消息发送表', '消息发送表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 30, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000032100, 343400000000000001, 'sys_message_recipient', '消息收件人表', '消息收件人表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 33, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000035100, 343400000000000001, 'sys_notice', '通知公告表', '通知公告表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 36, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000036100, 343400000000000001, 'sys_notice_read', '公告已读记录表', '公告已读记录表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 37, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000038100, 343400000000000001, 'sys_post', '岗位信息表', '岗位信息表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 39, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000039100, 343400000000000001, 'sys_role', '角色信息表', '角色信息表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 40, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (343400000000045100, 343400000000000001, 'sys_user_role', '用户和角色关联表', '用户和角色关联表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 46, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (349110370654359552, 301760433780559872, 'lc_nrfb', '内容发布', '1', 'admin', '2026-08-21 16:39:59', 'admin', '2026-08-22 09:08:33', '0', NULL, '0', 'business', 2, 'top', 'table');
-INSERT INTO `sys_lc_model_table` VALUES (1905151443000000001, 301760433780559872, 'sys_user', '用户信息', '用户信息表', 'admin', '2026-05-15 06:49:47', 'admin', '2026-05-15 06:49:47', '0', NULL, '0', 'system', NULL, 'top', 'table');
+INSERT INTO `sys_lc_model_table` VALUES (343400000000000100, 343400000000000001, 'sys_category_tree', '全局通用多类别树形明细表', '全局通用多类别树形明细表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 1, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (343400000000002100, 343400000000000001, 'sys_dept', '部门表', '部门表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 3, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (343400000000005100, 343400000000000001, 'sys_file', '通用文件附件表', '通用文件附件表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 6, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (343400000000011100, 343400000000000001, 'sys_lc_data_relation', '低代码数据关联中间表', '低代码数据关联中间表', 'admin', '2026-08-04 15:46:36', 'admin', '2026-08-04 15:46:36', '0', NULL, '0', 'system', 12, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (343400000000029100, 343400000000000001, 'sys_message', '消息发送表', '消息发送表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 30, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (343400000000032100, 343400000000000001, 'sys_message_recipient', '消息收件人表', '消息收件人表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 33, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (343400000000035100, 343400000000000001, 'sys_notice', '通知公告表', '通知公告表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 36, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (343400000000036100, 343400000000000001, 'sys_notice_read', '公告已读记录表', '公告已读记录表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 37, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (343400000000038100, 343400000000000001, 'sys_post', '岗位信息表', '岗位信息表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 39, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (343400000000039100, 343400000000000001, 'sys_role', '角色信息表', '角色信息表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 40, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (343400000000045100, 343400000000000001, 'sys_user_role', '用户和角色关联表', '用户和角色关联表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 46, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (349110370654359552, 301760433780559872, 'lc_nrfb', '内容发布', '1', 'admin', '2026-08-21 16:39:59', 'admin', '2026-08-22 09:08:33', '0', NULL, '0', 'business', 2, 'top', 'table', NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (1905151443000000001, 301760433780559872, 'sys_user', '用户信息', '用户信息表', 'admin', '2026-05-15 06:49:47', 'admin', '2026-05-15 06:49:47', '0', NULL, '0', 'system', NULL, 'top', 'table', NULL, NULL);
 
 -- ----------------------------
 -- Table structure for sys_lc_page_optimize_session

@@ -12,6 +12,9 @@
         <button class="relate-btn" @click="openLeftTreeConfig">
           <el-icon><List /></el-icon> 配置左树字段
         </button>
+        <button class="relate-btn" @click="openLeftImageConfig">
+          <el-icon><Picture /></el-icon> 配置左图字段
+        </button>
       </div>
     </div>
 
@@ -34,6 +37,9 @@
           </template>
         </el-table-column>
         <el-table-column prop="subsystemName" label="模块分类" min-width="110" />
+        <el-table-column label="列表类型" width="100" align="center">
+          <template #default="{ row }">{{ listTypeLabel(row.listDisplayType) }}</template>
+        </el-table-column>
         <el-table-column label="关联模块" min-width="200" align="center">
           <template #default="{ row }">
             <el-tooltip
@@ -74,6 +80,14 @@
               </span>
             </el-tooltip>
             <span v-else class="empty-text">0 个</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="左树字段" width="100" align="center">
+          <template #default="{ row }">
+            <el-tooltip v-if="row.leftTreeField" :content="'左树字段：' + row.leftTreeField" placement="top" effect="dark">
+              <el-tag type="success" size="small" effect="light">已配置</el-tag>
+            </el-tooltip>
+            <el-tag v-else type="info" size="small" effect="light">未配置</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="110" align="center" fixed="right">
@@ -129,6 +143,52 @@
         <el-button type="primary" :loading="leftTreeConfiguring" :disabled="leftTreeList.length === 0" @click="confirmLeftTreeConfig">确认配置</el-button>
       </template>
     </el-dialog>
+
+    <!-- 配置左图字段确认弹窗 -->
+    <el-dialog
+      v-model="leftImageOpen"
+      title="配置左图字段"
+      width="820px"
+      append-to-body
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="将为以下列表展示形式需要图片（画廊/图文/卡片/折叠面板）且未配置图片字段的模块，把第一个图片上传字段（卡片/折叠面板可为视频字段）设置为图片字段"
+        style="margin-bottom: 12px"
+      />
+      <el-table v-loading="leftImageLoading" :data="leftImageList" border stripe max-height="420">
+        <el-table-column type="index" label="序号" width="60" align="center" />
+        <el-table-column prop="moduleName" label="模块名称" min-width="140" />
+        <el-table-column prop="subsystemName" label="模块分类" min-width="110" />
+        <el-table-column label="列表类型" width="100" align="center">
+          <template #default="{ row }">{{ listTypeLabel(row.listDisplayType) }}</template>
+        </el-table-column>
+        <el-table-column label="左图字段" min-width="160">
+          <template #default="{ row }">
+            <span>{{ row.columnComment }}</span>
+            <span style="color: #909399; font-size: 12px; margin-left: 4px">{{ row.columnName }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="组件" width="100" align="center">
+          <template #default="{ row }">{{ componentLabel(row.componentType) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="80" align="center" fixed="right">
+          <template #default="{ row, $index }">
+            <el-button link type="danger" size="small" @click="removeLeftImageRow($index, row)">移除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div v-if="leftImageList.length === 0" style="text-align: center; color: #909399; font-size: 13px; margin-top: 10px">
+        已移除全部模块，如需配置请重新打开弹窗
+      </div>
+      <template #footer>
+        <el-button @click="leftImageOpen = false">取 消</el-button>
+        <el-button type="primary" :loading="leftImageConfiguring" :disabled="leftImageList.length === 0" @click="confirmLeftImageConfig">确认配置</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -136,7 +196,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Link, List, MagicStick, View } from '@element-plus/icons-vue'
+import { Link, List, MagicStick, Picture, View } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import { getAppPath } from '@/utils/huidiandian'
 
@@ -240,10 +300,28 @@ const COMPONENT_TYPE_LABELS = {
   select: '下拉选择',
   radio: '单选',
   cascader: '级联选择',
-  'tree-select': '树选择'
+  'tree-select': '树选择',
+  'image-upload': '图片上传',
+  video: '视频'
 }
 function componentLabel(type) {
   return COMPONENT_TYPE_LABELS[type] || type || '-'
+}
+
+// 列表展示形式中文名
+const LIST_TYPE_LABELS = {
+  table: '常规',
+  timeline: '时间轴',
+  calendar: '日历',
+  gantt: '甘特图',
+  gallery: '画廊',
+  'image-text': '图文',
+  'text-only': '题文',
+  card: '卡片',
+  collapse: '折叠面板'
+}
+function listTypeLabel(type) {
+  return LIST_TYPE_LABELS[type] || type || '常规'
 }
 
 /** 打开左树字段配置弹窗：先查询待配置的模块与字段清单 */
@@ -298,6 +376,68 @@ async function confirmLeftTreeConfig() {
     ElMessage.error('配置左树字段失败')
   } finally {
     leftTreeConfiguring.value = false
+  }
+}
+
+// ===================== 配置左图字段（批量规则配置） =====================
+
+const leftImageOpen = ref(false)
+const leftImageLoading = ref(false)
+const leftImageConfiguring = ref(false)
+const leftImageList = ref([])
+
+/** 打开左图字段配置弹窗：先查询待配置的模块与字段清单 */
+async function openLeftImageConfig() {
+  leftImageLoading.value = true
+  try {
+    const res = await request({
+      url: '/sysintro/module/image/check/list',
+      method: 'get'
+    })
+    if (res.code === 200 && res.data && res.data.length > 0) {
+      leftImageList.value = res.data
+      leftImageOpen.value = true
+    } else {
+      ElMessage.info(res.code === 200
+        ? '列表展示形式需要图片的模块均已配置图片字段，或当前没有可配置的图片/视频字段'
+        : (res.msg || '获取左图字段检查列表失败'))
+    }
+  } catch (error) {
+    console.error('获取左图字段检查列表失败:', error)
+    ElMessage.error('获取左图字段检查列表失败')
+  } finally {
+    leftImageLoading.value = false
+  }
+}
+
+/** 弹窗内移除模块：确认配置时仅对剩余模块生效 */
+function removeLeftImageRow(index, row) {
+  leftImageList.value.splice(index, 1)
+  ElMessage.info(`已移除「${row.moduleName}」，确认配置时将跳过该模块`)
+}
+
+/** 确认批量配置左图字段 */
+async function confirmLeftImageConfig() {
+  leftImageConfiguring.value = true
+  try {
+    const res = await request({
+      url: '/sysintro/module/image/config',
+      method: 'post',
+      data: leftImageList.value.map(r => r.moduleId)
+    })
+    if (res.code === 200) {
+      const count = res.data && res.data.moduleCount != null ? res.data.moduleCount : leftImageList.value.length
+      ElMessage.success(`已为 ${count} 个模块配置图片字段`)
+      leftImageOpen.value = false
+      leftImageList.value = []
+    } else {
+      ElMessage.error(res.msg || '配置左图字段失败')
+    }
+  } catch (error) {
+    console.error('配置左图字段失败:', error)
+    ElMessage.error('配置左图字段失败')
+  } finally {
+    leftImageConfiguring.value = false
   }
 }
 

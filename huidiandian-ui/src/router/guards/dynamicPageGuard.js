@@ -13,7 +13,6 @@ import { bumpRedirect, stripRdFromQuery } from './redirectCounter'
 const loadedDynamicPages = new Set()
 const localPcPages = import.meta.glob('../../views/pc/dynamic/**/*.vue')
 const localMobilePages = import.meta.glob('../../views/mobile/dynamic/**/*.vue')
-const localPages = { ...localPcPages, ...localMobilePages }
 
 export async function runDynamicPageGuard(to, from) {
   console.log('[DynamicPageGuard] ENTER runDynamicPageGuard with to.path:', to.path, 'isRouteNotFound:', isRouteNotFound(to))
@@ -62,8 +61,14 @@ export async function runDynamicPageGuard(to, from) {
     const segments = pageSubPath.split('/')
     const lastSegment = segments[segments.length - 1]
 
-    const localKeys = Object.keys(localPages)
-    const targetKey = localKeys.find(key =>
+    // 同名页面可能同时存在于 pc 与 mobile 目录：/mobile/dynamic/... 必须优先命中 mobile 目录，
+    // 否则会因 pc 键排在前面先命中 pc 版本，导致移动端渲染电脑端页面（反之亦然）
+    const isMobilePath = to.path.includes('/mobile/dynamic/')
+    const primaryKeys = Object.keys(isMobilePath ? localMobilePages : localPcPages)
+    const fallbackKeys = Object.keys(isMobilePath ? localPcPages : localMobilePages)
+    const targetKey = primaryKeys.find(key =>
+      key.endsWith('/' + pageSubPath + '.vue')
+    ) || fallbackKeys.find(key =>
       key.endsWith('/' + pageSubPath + '.vue')
     )
 
@@ -76,7 +81,7 @@ export async function runDynamicPageGuard(to, from) {
 
       pageTitle = lastSegment
       try {
-        const module = await localPages[targetKey]()
+        const module = await (localPcPages[targetKey] || localMobilePages[targetKey])()
         LocalComponent = module.default || module
       } catch (err) {
         console.error('[DynamicPageGuard] Failed to load local component:', err)

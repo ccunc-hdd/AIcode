@@ -5,6 +5,8 @@ import com.huidiandian.sysintro.domain.dto.GenerateTestDataDTO;
 import com.huidiandian.sysintro.domain.dto.WorkflowSaveDTO;
 import com.huidiandian.sysintro.domain.vo.AutoConfigTabResultVO;
 import com.huidiandian.sysintro.domain.vo.FieldGroupSaveResultVO;
+import com.huidiandian.sysintro.domain.vo.LeftImageCheckVO;
+import com.huidiandian.sysintro.domain.vo.LeftImageConfigResultVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeCheckVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeConfigResultVO;
 import com.huidiandian.sysintro.domain.vo.ModuleFieldGroupCheckVO;
@@ -116,6 +118,23 @@ public interface ISysIntroService {
      * @return 配置结果
      */
     LeftTreeConfigResultVO configLeftTree(List<Long> columnIds);
+
+    /**
+     * 获取左图（图片）字段配置检查列表：对列表展示形式需要图片（画廊/图文/卡片/折叠面板）
+     * 但尚未配置图片字段的模块，返回其第一个媒体类字段（供弹窗确认后批量配置）
+     *
+     * @return 待配置图片字段的模块清单
+     */
+    List<LeftImageCheckVO> getLeftImageCheckList();
+
+    /**
+     * 批量配置左图（图片）字段：仅对提交清单中、当前仍满足条件（模块未配置图片字段、
+     * 列表展示形式需要图片、存在媒体类字段）的模块，将第一个媒体类字段设置为图片字段
+     *
+     * @param moduleIds 弹窗确认后拟配置的模块ID清单（可手动移除部分模块）
+     * @return 配置结果
+     */
+    LeftImageConfigResultVO configLeftImage(List<Long> moduleIds);
 
     /**
      * 获取向导各步骤的完成进度（来自系统参数表 sys_config）

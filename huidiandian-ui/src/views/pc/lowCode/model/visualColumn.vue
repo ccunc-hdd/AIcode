@@ -347,22 +347,37 @@
                                 </el-form-item>
                                 <el-form-item label="列表展示形式" prop="listDisplayType">
                                     <el-select v-model="moduleForm.listDisplayType" style="width:100%" :disabled="!canConfigListDisplay">
-                                        <el-option label="表格（默认）" value="table" />
-                                        <el-option label="图文" value="image-text" :disabled="!canConfigImageText" />
+                                        <el-option label="常规" value="table" />
+                                        <el-option label="时间轴" value="timeline" />
+                                        <el-option label="日历" value="calendar" />
+                                        <el-option label="甘特图" value="gantt" />
+                                        <el-option label="画廊" value="gallery" />
+                                        <el-option label="图文" value="image-text" />
                                         <el-option label="题文" value="text-only" />
-                                        <el-option label="画廊" value="gallery" :disabled="!canConfigGallery" />
-                                        <el-option label="卡片" value="card" :disabled="!canConfigCard" />
+<!--                                        <el-option label="树" value="tree" />-->
+                                        <el-option label="卡片" value="card" />
                                         <el-option label="折叠面板" value="collapse" />
-                                        <el-option label="时间轴" value="timeline" :disabled="!canConfigTimeline" />
-                                        <el-option label="日历" value="calendar" :disabled="!canConfigCalendar" />
-                                        <el-option label="甘特图" value="gantt" :disabled="!canConfigGantt" />
                                     </el-select>
                                     <div v-if="!canConfigListDisplay" style="margin-top:4px;font-size:12px;color:#909399;">
                                         请先保存模块后再配置列表展示形式
                                     </div>
-                                    <div v-if="canConfigListDisplay && hasDisabledOptions" style="margin-top:4px;font-size:12px;color:#e6a23c;">
-                                        灰色选项需要满足特定字段条件才能启用
-                                    </div>
+                                </el-form-item>
+                                <el-form-item label="时间字段" prop="displayTimeField"
+                                    v-if="canConfigListDisplay && TIME_DISPLAY_TYPES.includes(moduleForm.listDisplayType)">
+                                    <el-select v-model="moduleForm.displayTimeField" style="width:100%" clearable
+                                        placeholder="请选择对应时间字段" no-data-text="当前模块暂无日期选择字段">
+                                        <el-option v-for="field in timeFieldOptions" :key="field.columnName"
+                                            :label="field.columnComment" :value="field.columnName" />
+                                    </el-select>
+                                </el-form-item>
+                                <el-form-item :label="allowVideoField ? '图片/视频字段' : '图片字段'" prop="displayImageField"
+                                    v-if="canConfigListDisplay && IMAGE_DISPLAY_TYPES.includes(moduleForm.listDisplayType)">
+                                    <el-select v-model="moduleForm.displayImageField" style="width:100%" clearable
+                                        :placeholder="allowVideoField ? '请选择对应图片或视频字段' : '请选择对应图片字段'"
+                                        :no-data-text="allowVideoField ? '当前模块暂无图片/视频字段' : '当前模块暂无图片上传字段'">
+                                        <el-option v-for="field in imageFieldOptions" :key="field.columnName"
+                                            :label="field.columnComment" :value="field.columnName" />
+                                    </el-select>
                                 </el-form-item>
                             </el-form>
                             <div class="module-form-footer">
@@ -453,34 +468,25 @@ const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree
 // 支持左树显示的组件类型
 const TREE_DISPLAY_COMPONENTS = ["select", "radio", "cascader", "tree-select"];
 
-// 列表展示形式相关的字段类型判断
-/** 模块是否存在已保存的字段中图片上传类型 */
-const hasImageField = computed(() => fields.value.some(f => f.componentType === 'image-upload'));
-/** 模块是否存在已保存的字段中视频类型 */
-const hasVideoField = computed(() => fields.value.some(f => f.componentType === 'video'));
-/** 模块是否存在已保存的字段中选择/单选类型 */
-const hasOptionField = computed(() => fields.value.some(f => ['select', 'radio', 'checkbox', 'checkbox-group', 'cascader', 'tree-select'].includes(f.componentType)));
-/** 模块是否存在已保存的字段中日期选择类型 */
-const hasDateField = computed(() => fields.value.some(f => ['time-picker'].includes(f.componentType)));
+// 列表页展示形式中需要选择时间字段的样式
+const TIME_DISPLAY_TYPES = ['timeline', 'calendar', 'gantt'];
+
+// 列表页展示形式中需要选择图片字段的样式（卡片/折叠面板需显式配置，未配置则不展示图片）
+const IMAGE_DISPLAY_TYPES = ['gallery', 'image-text', 'card', 'collapse'];
+
+// 支持选择视频字段的展示形式（画廊/图文仅支持图片字段）
+const VIDEO_FIELD_MODES = ['card', 'collapse'];
 
 /** 模块是否已保存（有ID才可配置展示形式） */
 const canConfigListDisplay = computed(() => !!moduleForm.value.id);
-/** 图文：存在图片字段 */
-const canConfigImageText = computed(() => hasImageField.value);
-/** 画廊：存在图片或视频字段 */
-const canConfigGallery = computed(() => hasImageField.value || hasVideoField.value);
-/** 卡片：存在选项/单选字段 */
-const canConfigCard = computed(() => hasOptionField.value);
-/** 时间轴：存在日期选择字段 */
-const canConfigTimeline = computed(() => hasDateField.value);
-/** 日历：存在日期选择字段 */
-const canConfigCalendar = computed(() => hasDateField.value);
-/** 甘特图：存在日期选择字段 */
-const canConfigGantt = computed(() => hasDateField.value);
-/** 是否有灰显的选项（需要满足特定字段条件才能启用） */
-const hasDisabledOptions = computed(() => {
-    if (!canConfigListDisplay.value) return false;
-    return !canConfigImageText.value || !canConfigGallery.value || !canConfigCard.value || !canConfigTimeline.value || !canConfigCalendar.value || !canConfigGantt.value;
+/** 时间字段候选（已保存的日期选择类字段） */
+const timeFieldOptions = computed(() => fields.value.filter(f => f.componentType === 'date-picker'));
+/** 当前展示形式是否支持视频字段 */
+const allowVideoField = computed(() => VIDEO_FIELD_MODES.includes(moduleForm.value.listDisplayType));
+/** 图片字段候选（已保存的图片上传字段；卡片/折叠面板额外支持视频字段） */
+const imageFieldOptions = computed(() => {
+    const types = allowVideoField.value ? ['image-upload', 'video'] : ['image-upload'];
+    return fields.value.filter(f => types.includes(f.componentType));
 });
 
 /** 根据组件类型获取默认列宽 */
@@ -530,7 +536,9 @@ const moduleForm = ref({
     flowCode: undefined,
     isWorkflowEnabled: '0',
     tabPosition: 'top',
-    listDisplayType: 'table'
+    listDisplayType: 'table',
+    displayTimeField: '',
+    displayImageField: ''
 });
 const moduleFormRef = ref(null);
 const moduleSubmitting = ref(false);
@@ -577,7 +585,9 @@ watch(modelTable, (val) => {
             flowCode: val.flowCode,
             isWorkflowEnabled: val.isWorkflowEnabled || '0',
             tabPosition: val.tabPosition || 'top',
-            listDisplayType: val.listDisplayType || 'table'
+            listDisplayType: val.listDisplayType || 'table',
+            displayTimeField: val.displayTimeField || '',
+            displayImageField: val.displayImageField || ''
         };
     }
 }, { immediate: true, deep: true });
@@ -1172,7 +1182,18 @@ function submitModuleForm() {
     proxy.$refs["moduleFormRef"].validate(valid => {
         if (valid) {
             moduleSubmitting.value = true;
-            updateModelTable(moduleForm.value).then(response => {
+            const payload = { ...moduleForm.value };
+            // 与列表展示形式无关的字段配置不落库，避免残留旧值
+            if (!TIME_DISPLAY_TYPES.includes(payload.listDisplayType)) {
+                payload.displayTimeField = '';
+            }
+            if (!IMAGE_DISPLAY_TYPES.includes(payload.listDisplayType)) {
+                payload.displayImageField = '';
+            } else if (!imageFieldOptions.value.some(f => f.columnName === payload.displayImageField)) {
+                // 展示形式切换后原字段不再适用（如视频字段切到画廊/图文）时清除，避免残留
+                payload.displayImageField = '';
+            }
+            updateModelTable(payload).then(response => {
                 proxy.$modal.msgSuccess("模块信息修改成功");
                 moduleSubmitting.value = false;
                 // 重新加载模型信息

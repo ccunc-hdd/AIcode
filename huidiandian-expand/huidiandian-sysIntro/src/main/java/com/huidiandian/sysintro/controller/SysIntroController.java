@@ -6,6 +6,8 @@ import com.huidiandian.sysintro.domain.dto.FieldGroupSaveDTO;
 import com.huidiandian.sysintro.domain.dto.GenerateTestDataDTO;
 import com.huidiandian.sysintro.domain.dto.WorkflowSaveDTO;
 import com.huidiandian.sysintro.domain.vo.FieldGroupSaveResultVO;
+import com.huidiandian.sysintro.domain.vo.LeftImageCheckVO;
+import com.huidiandian.sysintro.domain.vo.LeftImageConfigResultVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeCheckVO;
 import com.huidiandian.sysintro.domain.vo.LeftTreeConfigResultVO;
 import com.huidiandian.sysintro.domain.vo.ModuleFieldGroupCheckVO;
@@ -137,6 +139,36 @@ public class SysIntroController extends BaseController {
             return success(result);
         } catch (Exception e) {
             return error("配置左树字段失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 获取左图（图片）字段配置检查列表：列表展示形式需要图片（画廊/图文/卡片/折叠面板）
+     * 但未配置图片字段的模块及其将配置的字段（供弹窗确认）
+     */
+    @GetMapping("/image/check/list")
+    public AjaxResult leftImageCheckList() {
+        try {
+            List<LeftImageCheckVO> list = sysIntroService.getLeftImageCheckList();
+            return success(list);
+        } catch (Exception e) {
+            return error("获取左图字段检查列表失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 批量配置左图（图片）字段：仅对提交清单中的模块，将第一个媒体类字段设置为图片字段
+     *
+     * @param moduleIds 弹窗确认后拟配置的模块ID清单（可手动移除部分模块）
+     * @return 操作结果
+     */
+    @PostMapping("/image/config")
+    public AjaxResult configLeftImage(@RequestBody List<Long> moduleIds) {
+        try {
+            LeftImageConfigResultVO result = sysIntroService.configLeftImage(moduleIds);
+            return success(result);
+        } catch (Exception e) {
+            return error("配置左图字段失败: " + e.getMessage());
         }
     }
 
