@@ -31,6 +31,9 @@ public class PromptReqVo {
     /** 已选择模型IDs（逗号分隔） */
     private String selectedModelIds;
 
+    /** 角色ID（智配权限等场景注入当前角色名称） */
+    private String roleId;
+
     public String getId() {
         return id;
     }
@@ -93,5 +96,13 @@ public class PromptReqVo {
 
     public void setSelectedModelIds(String selectedModelIds) {
         this.selectedModelIds = selectedModelIds;
+    }
+
+    public String getRoleId() {
+        return roleId;
+    }
+
+    public void setRoleId(String roleId) {
+        this.roleId = roleId;
     }
 }

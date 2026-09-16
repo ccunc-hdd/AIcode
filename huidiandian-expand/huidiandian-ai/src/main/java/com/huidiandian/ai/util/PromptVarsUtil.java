@@ -135,6 +135,26 @@ public class PromptVarsUtil {
      */
     public String replaceAll(String content, String nodeId, String moduleId,
             String templateId, String columnId, String dataId, String dataServiceId, String selectedModelIds) {
+        return replaceAll(content, nodeId, moduleId, templateId, columnId, dataId, dataServiceId, selectedModelIds, null);
+    }
+
+    /**
+     * 根据全部参数批量替换提示词内容中的占位符
+     *
+     * @param content          原始提示词内容
+     * @param nodeId           子系统ID（可为空）
+     * @param moduleId         模块ID（可为空）
+     * @param templateId       模板页面ID（可为空）
+     * @param columnId         字段ID（可为空）
+     * @param dataId           数据编号（可为空）
+     * @param dataServiceId    数据服务ID（可为空）
+     * @param selectedModelIds 已选模型IDs（可为空）
+     * @param roleId           角色ID（可为空，用于当前角色名称）
+     * @return 替换后的内容
+     */
+    public String replaceAll(String content, String nodeId, String moduleId,
+            String templateId, String columnId, String dataId, String dataServiceId, String selectedModelIds,
+            String roleId) {
         if (content == null || content.isEmpty()) {
             return "";
         }
@@ -156,6 +176,7 @@ public class PromptVarsUtil {
             content = safeReplace("{menus}", content, this::replaceMenus);
             content = safeReplace("{recommend_relate}", content, this::replaceRecommendRelate);
             content = safeReplace("{thirdparty_api_docs}", content, this::replaceThirdpartyApiDocs);
+            content = safeReplace("{current_role_name}", content, c -> replaceCurrentRoleName(c, roleId));
 
             // nodeId 相关
             Long nid = null;
@@ -445,6 +466,30 @@ public class PromptVarsUtil {
                         .map(r -> r.getRoleName() + "(" + r.getRoleKey() + ")")
                         .collect(Collectors.joining("；"));
         return replaceVal(content, "{roles}", value);
+    }
+
+    /** {current_role_name} 当前角色名称 */
+    public String replaceCurrentRoleName(String content, String roleId) {
+        String roleName = "";
+        if (StringUtils.isNotEmpty(roleId)) {
+            try {
+                SysRole role = roleService.selectRoleById(Long.valueOf(roleId));
+                if (role != null && role.getRoleName() != null) {
+                    roleName = role.getRoleName();
+                }
+            } catch (Exception e) {
+                // ignore
+            }
+        }
+        String replaced = replaceVal(content, "{current_role_name}", roleName);
+        // 兼容模板中字面量「XXX(当前角色名称)」写法
+        if (StringUtils.isNotEmpty(roleName) && replaced.contains("XXX(当前角色名称)")) {
+            replaced = replaced.replace("XXX(当前角色名称)", roleName);
+        }
+        if (StringUtils.isNotEmpty(roleName) && replaced.contains("XXX")) {
+            replaced = replaced.replace("XXX", roleName);
+        }
+        return replaced;
     }
 
     /** {menus} 当前系统管理端菜单（从 sys_menu 表实时读取） */

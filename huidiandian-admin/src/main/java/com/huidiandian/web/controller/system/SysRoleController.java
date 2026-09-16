@@ -30,6 +30,7 @@ import com.huidiandian.system.domain.SysUserRole;
 import com.huidiandian.system.service.ISysDeptService;
 import com.huidiandian.system.service.ISysRoleService;
 import com.huidiandian.system.service.ISysUserService;
+import com.huidiandian.ai.service.RoleSmartAuthService;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 
@@ -56,6 +57,9 @@ public class SysRoleController extends BaseController {
 
     @Autowired
     private ISysDeptService deptService;
+
+    @Autowired
+    private RoleSmartAuthService roleSmartAuthService;
 
     @PreAuthorize("@ss.hasPermi('system:role:list')")
     @GetMapping("/list")
@@ -237,5 +241,17 @@ public class SysRoleController extends BaseController {
         ajax.put("checkedKeys", deptService.selectDeptListByRoleId(id));
         ajax.put("depts", deptService.selectDeptTreeList(new SysDept()));
         return ajax;
+    }
+
+    /**
+     * 角色智配权限：执行提示词模板后覆盖写入菜单权限
+     */
+    @PreAuthorize("@ss.hasPermi('system:role:edit')")
+    @Log(title = "角色智配权限", businessType = BusinessType.UPDATE)
+    @PostMapping("/smartAuth/{roleId}")
+    public AjaxResult smartAuth(@PathVariable Long roleId) {
+        roleService.checkRoleDataScope(roleId);
+        int count = roleSmartAuthService.smartAuth(roleId);
+        return success("智配权限成功，已分配 " + count + " 个菜单");
     }
 }

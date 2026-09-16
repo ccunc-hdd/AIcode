@@ -206,6 +206,20 @@ const baseDynamicRoutes = [
     ]
   },
   {
+    path: '/system/role-portal',
+    component: Layout,
+    hidden: true,
+    permissions: ['system:role:edit'],
+    children: [
+      {
+        path: 'config/:roleId(\\d+)',
+        component: () => import('@/views/pc/system/role/workPortal'),
+        name: 'RoleWorkPortal',
+        meta: { title: '角色工作门户', activeMenu: '/system/role' }
+      }
+    ]
+  },
+  {
     path: '/system/dict-data',
     component: Layout,
     hidden: true,

@@ -288,6 +288,24 @@ public class SysRoleServiceImpl implements ISysRoleService
     }
 
     /**
+     * 覆盖写入角色菜单权限（不修改角色其它字段）
+     */
+    @Override
+    @Transactional
+    public int authRoleMenus(Long roleId, Long[] menuIds)
+    {
+        roleMenuMapper.deleteRoleMenuByRoleId(roleId);
+        if (menuIds == null || menuIds.length == 0)
+        {
+            return 1;
+        }
+        SysRole role = new SysRole();
+        role.setId(roleId);
+        role.setMenuIds(menuIds);
+        return insertRoleMenu(role);
+    }
+
+    /**
      * 新增角色菜单信息
      * 
      * @param role 角色对象

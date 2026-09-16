@@ -207,7 +207,7 @@ const TAG_GROUP_RULES = [
     { key: 'target_data', label: '业务数据', match: (v) => v.startsWith('{target_data') },
     { key: 'data_service', label: '数据服务', match: (v) => v.includes('data_service') || v.includes('date_service') },
     { key: 'selected', label: '已选模块', match: (v) => v.startsWith('{selected_') },
-    { key: 'system', label: '系统配置', match: (v) => ['{rules}', '{roles}', '{menus}'].includes(v) },
+    { key: 'system', label: '系统配置', match: (v) => ['{rules}', '{roles}', '{menus}', '{current_role_name}'].includes(v) },
     { key: 'thirdparty', label: '第三方', match: (v) => v.startsWith('{thirdparty') },
     { key: 'other', label: '其他', match: () => true }
 ];

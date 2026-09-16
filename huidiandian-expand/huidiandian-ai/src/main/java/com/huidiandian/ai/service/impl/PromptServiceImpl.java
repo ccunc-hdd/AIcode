@@ -297,7 +297,8 @@ public class PromptServiceImpl implements IPromptService {
         }
         return promptVarsUtil.replaceAll(prompt.getContent(),
                 vo.getNodeId(), vo.getModuleId(), vo.getTemplateId(),
-                vo.getColumnId(), vo.getDataId(), vo.getDataServiceId(), vo.getSelectedModelIds());
+                vo.getColumnId(), vo.getDataId(), vo.getDataServiceId(), vo.getSelectedModelIds(),
+                vo.getRoleId());
     }
     @Override
     public void syncFromMaster() {

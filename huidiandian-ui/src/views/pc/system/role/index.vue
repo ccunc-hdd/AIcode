@@ -13,10 +13,12 @@
           <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
         </el-select>
       </el-form-item>
+      <!-- 时间查询条件已按需求注释
       <el-form-item class="is-range">
         <el-date-picker v-model="dateRange" value-format="YYYY-MM-DD" type="daterange" range-separator="-"
           start-placeholder="开始日期" end-placeholder="结束日期"></el-date-picker>
       </el-form-item>
+      -->
     </el-form>
 
     <div class="lc-operation-toolbar mb8">
@@ -68,9 +70,19 @@
             @change="handleStatusChange(scope.row)"></el-switch>
         </template>
       </el-table-column>
+      <!-- 创建时间列已按需求注释
       <el-table-column label="创建时间" align="left" prop="createTime" width="180">
         <template #default="scope">
           <span>{{ parseTime(scope.row.createTime) }}</span>
+        </template>
+      </el-table-column>
+      -->
+      <el-table-column label="操作" align="left" width="200" fixed="right">
+        <template #default="scope">
+          <el-button v-if="scope.row.id !== 1" link type="primary" @click="handleSmartAuth(scope.row)"
+            v-hasPermi="['system:role:edit']">智配权限</el-button>
+          <el-button v-if="scope.row.id !== 1" link type="primary" @click="handleWorkPortal(scope.row)"
+            v-hasPermi="['system:role:edit']">工作门户</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -170,7 +182,7 @@
 </template>
 
 <script setup name="Role">
-import { addRole, changeRoleStatus, dataScope, delRole, getRole, listRole, updateRole, deptTreeSelect } from "@/api/system/role"
+import { addRole, changeRoleStatus, dataScope, delRole, getRole, listRole, updateRole, deptTreeSelect, smartAuthRole } from "@/api/system/role"
 import { roleMenuTreeselect, treeselect as menuTreeselect } from "@/api/system/menu"
 import { getAppPath } from "@/utils/huidiandian";
 import ModelPermissions from "./modelPermissions.vue"
@@ -235,7 +247,8 @@ const { queryParams, form, rules } = toRefs(data)
 /** 查询角色列表 */
 function getList() {
   loading.value = true
-  listRole(proxy.addDateRange(queryParams.value, dateRange.value)).then(response => {
+  // 时间条件已按需求注释：不再传 dateRange
+  listRole(queryParams.value).then(response => {
     roleList.value = response.rows
     total.value = response.total
     loading.value = false
@@ -250,9 +263,33 @@ function handleQuery() {
 
 /** 重置按钮操作 */
 function resetQuery() {
-  dateRange.value = []
+  // dateRange.value = []
   proxy.resetForm("queryRef")
   handleQuery()
+}
+
+/** 智配权限 */
+function handleSmartAuth(row) {
+  if (!row || row.id === 1) {
+    return
+  }
+  proxy.$modal.confirm('确认为角色「' + row.roleName + '」执行智配权限？将覆盖该角色现有菜单权限。').then(() => {
+    proxy.$modal.loading('正在智配权限，请稍候...')
+    return smartAuthRole(row.id)
+  }).then(() => {
+    proxy.$modal.closeLoading()
+    proxy.$modal.msgSuccess('智配权限成功')
+  }).catch(() => {
+    proxy.$modal.closeLoading()
+  })
+}
+
+/** 工作门户 */
+function handleWorkPortal(row) {
+  if (!row || row.id === 1) {
+    return
+  }
+  router.push(getAppPath('/system/role-portal/config/' + row.id + '?roleName=' + encodeURIComponent(row.roleName || '')))
 }
 
 /** 删除按钮操作 */

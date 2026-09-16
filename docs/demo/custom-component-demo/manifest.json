@@ -1,8 +1,0 @@
-{
-  "componentCode": "demo_custom_component",
-  "componentName": "示例自定义组件",
-  "category": "advanced",
-  "description": "这是一个用于演示前后端联动的低代码自定义组件示例",
-  "icon": "Star",
-  "backendType": "GROOVY"
-}

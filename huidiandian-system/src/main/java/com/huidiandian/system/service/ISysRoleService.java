@@ -130,6 +130,15 @@ public interface ISysRoleService
     public int authDataScope(SysRole role);
 
     /**
+     * 覆盖写入角色菜单权限（不修改角色其它字段）
+     *
+     * @param roleId  角色ID
+     * @param menuIds 菜单ID列表
+     * @return 结果
+     */
+    public int authRoleMenus(Long roleId, Long[] menuIds);
+
+    /**
      * 通过角色ID删除角色
      * 
      * @param roleId 角色ID

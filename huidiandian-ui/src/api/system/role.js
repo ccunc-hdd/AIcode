@@ -117,3 +117,12 @@ export function deptTreeSelect(id) {
     method: 'get'
   })
 }
+
+// 角色智配权限
+export function smartAuthRole(roleId) {
+  return request({
+    url: '/system/role/smartAuth/' + roleId,
+    method: 'post',
+    timeout: 120000
+  })
+}

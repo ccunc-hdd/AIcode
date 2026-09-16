@@ -1,0 +1,408 @@
+package com.huidiandian.lowcode.service.impl.helper;
+
+import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.common.core.domain.entity.SysMenu;
+import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
+import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.domain.SysLcRoleWorkPortal;
+import com.huidiandian.lowcode.domain.SysLcRoleWorkPortalStat;
+import com.huidiandian.lowcode.dto.PagePublishDTO;
+import com.huidiandian.lowcode.dto.RoleWorkPortalConfigDTO;
+import com.huidiandian.lowcode.mapper.SysLcDataServiceMapper;
+import com.huidiandian.lowcode.mapper.SysLcRoleWorkPortalMapper;
+import com.huidiandian.lowcode.service.ISysLcModelService;
+import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+import com.huidiandian.system.service.ISysMenuService;
+import com.huidiandian.system.service.ISysRoleService;
+
+/**
+ * 角色工作门户发布器：数据服务 + Vue 页面 + 「我的工作门户」菜单并赋权角色。
+ */
+@Component
+public class RoleWorkPortalPageGenerator {
+
+    private static final String DIR_PERMS = "system:myWorkPortal:dir";
+    private static final String[] CHART_TYPES = { "bar", "line", "pie" };
+
+    @Autowired
+    private SysLcDynamicPageService dynamicPageService;
+
+    @Autowired
+    private SysLcDataServiceMapper dataServiceMapper;
+
+    @Autowired
+    private ISysLcModelService modelService;
+
+    @Autowired
+    private WorkPortalRelateHelper relateHelper;
+
+    @Autowired
+    private ISysMenuService menuService;
+
+    @Autowired
+    private ISysRoleService roleService;
+
+    @Autowired
+    private SysLcRoleWorkPortalMapper portalMapper;
+
+    public Long generate(RoleWorkPortalConfigDTO config, String vueSource) throws Exception {
+        if (config == null || config.getId() == null) {
+            throw new ServiceException("配置不存在");
+        }
+        JSONObject configJson = buildConfigJson(config);
+        String pageCode = "rwp_" + config.getId();
+        String servicePrefix = "api_rwp_" + config.getId();
+
+        createDataServices(config, configJson, servicePrefix);
+
+        if (StringUtils.isEmpty(vueSource)) {
+            vueSource = RoleWorkPortalVueBuilder.build(configJson);
+        }
+
+        Long firstModelId = null;
+        JSONArray mainModels = configJson.getJSONArray("mainModels");
+        if (mainModels != null && !mainModels.isEmpty()) {
+            firstModelId = mainModels.getJSONObject(0).getLong("id");
+        }
+
+        SysLcPageSource pageSource = new SysLcPageSource();
+        pageSource.setPageCode(pageCode);
+        pageSource.setPageName(config.getPortalName());
+        pageSource.setVueSource(vueSource);
+        pageSource.setStatus("0");
+        pageSource.setTerminalType(LowCodeConstants.TERMINAL_PC);
+        pageSource.setModelId(firstModelId);
+        pageSource.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_DATA_DETAIL);
+        pageSource.setPageType("list");
+        pageSource.setPageDescription("角色工作门户：" + config.getPortalName());
+        // 使用 data_detail 功能类型，避免 publishVersion 异步再挂一份自动菜单；
+        // 菜单统一由本生成器挂到「我的工作门户」目录下。
+        if (config.getPageId() != null) {
+            pageSource.setId(config.getPageId());
+        }
+        dynamicPageService.saveSource(pageSource);
+        Long pageId = pageSource.getId();
+
+        // 数据服务绑定 pageId
+        bindPageIdToServices(servicePrefix, pageId, configJson);
+
+        String routePath = "/dynamic/role_portal/" + pageCode;
+        PagePublishDTO publishDTO = new PagePublishDTO();
+        publishDTO.setPageCode(pageCode);
+        publishDTO.setModelId(firstModelId);
+        publishDTO.setVersionNum(dynamicPageService.getNextVersion(
+                pageCode, LowCodeConstants.TERMINAL_PC, firstModelId));
+        publishDTO.setRoutePath(routePath);
+        publishDTO.setTerminalType(LowCodeConstants.TERMINAL_PC);
+        dynamicPageService.publishVersion(publishDTO);
+
+        Long dirMenuId = getOrCreateMyPortalDirectory();
+        Long pageMenuId = createOrUpdatePortalMenu(config, routePath, dirMenuId, pageCode, firstModelId);
+        assignMenusToRole(config.getRoleId(), dirMenuId, pageMenuId);
+
+        SysLcRoleWorkPortal update = new SysLcRoleWorkPortal();
+        update.setId(config.getId());
+        update.setPageId(pageId);
+        update.setMenuId(pageMenuId);
+        update.setPublishStatus("1");
+        portalMapper.update(update);
+        config.setPageId(pageId);
+        config.setMenuId(pageMenuId);
+
+        return pageId;
+    }
+
+    public JSONObject buildConfigJson(RoleWorkPortalConfigDTO config) {
+        JSONObject root = new JSONObject();
+        root.put("portalId", config.getId());
+        root.put("roleId", config.getRoleId());
+        root.put("portalName", config.getPortalName());
+        root.put("servicePrefix", "api_rwp_" + config.getId());
+
+        JSONArray quickMenus = new JSONArray();
+        JSONArray quickIds = parseArray(config.getQuickMenuIds());
+        for (int i = 0; i < quickIds.size(); i++) {
+            Long menuId = quickIds.getLong(i);
+            SysMenu menu = menuService.selectMenuById(menuId);
+            if (menu == null) {
+                continue;
+            }
+            JSONObject item = new JSONObject();
+            item.put("id", menu.getId());
+            item.put("label", menu.getMenuName());
+            item.put("path", normalizeMenuPath(menu.getPath()));
+            quickMenus.add(item);
+        }
+        root.put("quickMenus", quickMenus);
+        root.put("quickCount", quickMenus.size());
+
+        JSONArray mainModels = new JSONArray();
+        JSONArray modelIds = parseArray(config.getMainModelIds());
+        String prefix = "api_rwp_" + config.getId();
+        for (int i = 0; i < modelIds.size() && i < 3; i++) {
+            Long modelId = modelIds.getLong(i);
+            SysLcModelTable model = modelService.getModelTableById(modelId);
+            if (model == null) {
+                continue;
+            }
+            JSONObject m = new JSONObject();
+            m.put("id", model.getId());
+            m.put("moduleName", model.getModuleName());
+            m.put("tableName", model.getTableName());
+            m.put("serviceCode", prefix + "_list_" + model.getTableName());
+            m.put("listFields", relateHelper.buildListFields(model));
+            m.put("listPath", "/dynamic/" + model.getTableName() + "/list");
+            mainModels.add(m);
+        }
+        root.put("mainModels", mainModels);
+
+        JSONArray stats = new JSONArray();
+        List<SysLcRoleWorkPortalStat> statList = config.getStats();
+        if (statList != null) {
+            int idx = 0;
+            for (SysLcRoleWorkPortalStat stat : statList) {
+                SysLcModelTable model = modelService.getModelTableById(stat.getModelId());
+                if (model == null) {
+                    continue;
+                }
+                JSONObject s = new JSONObject();
+                s.put("id", stat.getId());
+                s.put("name", stat.getName());
+                s.put("remark", stat.getRemark());
+                s.put("modelId", stat.getModelId());
+                s.put("modelName", model.getModuleName());
+                s.put("tableName", model.getTableName());
+                s.put("statType", stat.getStatType());
+                s.put("columnName", stat.getColumnName());
+                s.put("orderNum", stat.getOrderNum());
+                s.put("indicatorCode", prefix + "_ind_" + idx);
+                s.put("chartCode", prefix + "_chart_" + idx);
+                s.put("chartType", CHART_TYPES[idx % CHART_TYPES.length]);
+                stats.add(s);
+                idx++;
+            }
+        }
+        root.put("stats", stats);
+        return root;
+    }
+
+    private void createDataServices(RoleWorkPortalConfigDTO config, JSONObject configJson, String prefix) {
+        JSONArray mainModels = configJson.getJSONArray("mainModels");
+        if (mainModels != null) {
+            for (int i = 0; i < mainModels.size(); i++) {
+                JSONObject m = mainModels.getJSONObject(i);
+                SysLcModelTable model = modelService.getModelTableById(m.getLong("id"));
+                if (model == null) {
+                    continue;
+                }
+                String sql = relateHelper.buildStandaloneListSql(model);
+                String reqParams = relateHelper.buildStandaloneListReqParams(model);
+                upsertDataService(m.getString("serviceCode"), "角色门户列表-" + model.getModuleName(),
+                        sql, reqParams, model.getId(), null);
+            }
+        }
+
+        JSONArray stats = configJson.getJSONArray("stats");
+        if (stats == null) {
+            return;
+        }
+        for (int i = 0; i < stats.size(); i++) {
+            JSONObject s = stats.getJSONObject(i);
+            String table = s.getString("tableName");
+            String column = s.getString("columnName");
+            String statType = s.getString("statType");
+            Long modelId = s.getLong("modelId");
+
+            String indSql;
+            String chartSql;
+            if ("number".equals(statType)) {
+                indSql = "SELECT COALESCE(SUM(`" + column + "`), 0) AS value FROM `" + table
+                        + "` WHERE del_flag = '0'";
+                chartSql = "SELECT DATE_FORMAT(create_time, '%Y-%m-%d') AS name, "
+                        + "COALESCE(SUM(`" + column + "`), 0) AS value FROM `" + table
+                        + "` WHERE del_flag = '0' AND create_time >= DATE_SUB(CURDATE(), INTERVAL 9 DAY) "
+                        + "GROUP BY DATE_FORMAT(create_time, '%Y-%m-%d') ORDER BY name ASC";
+            } else {
+                indSql = "SELECT COUNT(1) AS value FROM `" + table + "` WHERE del_flag = '0'";
+                chartSql = "SELECT CAST(`" + column + "` AS CHAR) AS name, COUNT(1) AS value FROM `" + table
+                        + "` WHERE del_flag = '0' GROUP BY `" + column + "` ORDER BY value DESC";
+            }
+            upsertDataService(s.getString("indicatorCode"), "角色门户指标-" + s.getString("name"),
+                    indSql, null, modelId, null);
+            upsertDataService(s.getString("chartCode"), "角色门户图表-" + s.getString("name"),
+                    chartSql, null, modelId, null);
+        }
+    }
+
+    private void bindPageIdToServices(String prefix, Long pageId, JSONObject configJson) {
+        JSONArray mainModels = configJson.getJSONArray("mainModels");
+        if (mainModels != null) {
+            for (int i = 0; i < mainModels.size(); i++) {
+                String code = mainModels.getJSONObject(i).getString("serviceCode");
+                updateServicePageId(code, pageId);
+            }
+        }
+        JSONArray stats = configJson.getJSONArray("stats");
+        if (stats != null) {
+            for (int i = 0; i < stats.size(); i++) {
+                JSONObject s = stats.getJSONObject(i);
+                updateServicePageId(s.getString("indicatorCode"), pageId);
+                updateServicePageId(s.getString("chartCode"), pageId);
+            }
+        }
+    }
+
+    private void updateServicePageId(String code, Long pageId) {
+        if (StringUtils.isEmpty(code)) {
+            return;
+        }
+        SysLcDataService existing = dataServiceMapper.selectSysLcDataServiceByCode(code);
+        if (existing != null) {
+            existing.setPageId(pageId);
+            existing.setUpdateTime(new Date());
+            dataServiceMapper.updateSysLcDataService(existing);
+        }
+    }
+
+    private void upsertDataService(String code, String name, String sql, String reqParamsJson, Long modelId,
+            Long pageId) {
+        SysLcDataService existing = dataServiceMapper.selectSysLcDataServiceByCode(code);
+        SysLcDataService service = existing != null ? existing : new SysLcDataService();
+        if (existing == null) {
+            service.setId(IdUtils.getSnowflakeId());
+            service.setCreateTime(new Date());
+        }
+        service.setCode(code);
+        service.setName(name);
+        service.setType("2");
+        service.setCustomSql(sql);
+        service.setReqParamsJson(reqParamsJson);
+        service.setStatus("0");
+        service.setDelFlag("0");
+        service.setModelId(modelId);
+        service.setPageId(pageId);
+        service.setUpdateTime(new Date());
+        if (existing != null) {
+            dataServiceMapper.updateSysLcDataService(service);
+        } else {
+            dataServiceMapper.insertSysLcDataService(service);
+        }
+    }
+
+    private Long getOrCreateMyPortalDirectory() {
+        SysMenu query = new SysMenu();
+        query.setPerms(DIR_PERMS);
+        List<SysMenu> list = menuService.selectMenuList(query, 1L);
+        if (list != null) {
+            for (SysMenu m : list) {
+                if (DIR_PERMS.equals(m.getPerms())) {
+                    return m.getId();
+                }
+            }
+        }
+        SysMenu menu = new SysMenu();
+        menu.setMenuName("我的工作门户");
+        menu.setParentId(0L);
+        menu.setOrderNum(2);
+        menu.setPath("my-work-portal");
+        menu.setComponent(null);
+        menu.setMenuType("M");
+        menu.setVisible("0");
+        menu.setStatus("0");
+        menu.setPerms(DIR_PERMS);
+        menu.setIcon("dashboard");
+        menu.setIsFrame("1");
+        menu.setIsCache("0");
+        menu.setDisplayRange("0");
+        menuService.insertMenu(menu);
+        return menu.getId();
+    }
+
+    private Long createOrUpdatePortalMenu(RoleWorkPortalConfigDTO config, String routePath, Long parentId,
+            String pageCode, Long modelId) {
+        String perms = "lowcode:page:rwp:" + config.getId() + ":" + pageCode;
+        SysMenu query = new SysMenu();
+        query.setPerms(perms);
+        List<SysMenu> list = menuService.selectMenuList(query, 1L);
+        SysMenu menu = null;
+        if (list != null) {
+            for (SysMenu m : list) {
+                if (perms.equals(m.getPerms())) {
+                    menu = m;
+                    break;
+                }
+            }
+        }
+        boolean isNew = menu == null;
+        if (isNew) {
+            menu = new SysMenu();
+            menu.setMenuType("C");
+            menu.setOrderNum(1);
+            menu.setIcon("guide");
+            menu.setIsFrame("1");
+            menu.setIsCache("0");
+            menu.setDisplayRange("0");
+        }
+        menu.setMenuName(config.getPortalName());
+        menu.setParentId(parentId);
+        menu.setPath(routePath);
+        menu.setComponent("lowCode/dynamicPage/renderer");
+        menu.setPerms(perms);
+        menu.setStatus("0");
+        menu.setVisible("0");
+        if (isNew) {
+            menuService.insertMenu(menu);
+        } else {
+            menuService.updateMenu(menu);
+        }
+        return menu.getId();
+    }
+
+    private void assignMenusToRole(Long roleId, Long dirMenuId, Long pageMenuId) {
+        List<Long> existing = menuService.selectMenuListByRoleId(roleId);
+        Set<Long> merged = new LinkedHashSet<>();
+        if (existing != null) {
+            merged.addAll(existing);
+        }
+        if (dirMenuId != null) {
+            merged.add(dirMenuId);
+        }
+        if (pageMenuId != null) {
+            merged.add(pageMenuId);
+        }
+        roleService.authRoleMenus(roleId, merged.toArray(new Long[0]));
+    }
+
+    private String normalizeMenuPath(String path) {
+        if (StringUtils.isEmpty(path)) {
+            return "";
+        }
+        return path.startsWith("/") ? path : "/" + path;
+    }
+
+    private JSONArray parseArray(String json) {
+        if (StringUtils.isEmpty(json)) {
+            return new JSONArray();
+        }
+        try {
+            return JSON.parseArray(json);
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+}

@@ -1,983 +1,755 @@
 <template>
-  <div class="training-workbench">
-    <el-row :gutter="20">
-      <el-col :span="5" class="left-panel">
-        <div class="tab-container">
-          <div :class="['tab-item', { active: activeStage === 'base' }]" @click="switchStage('base')">
-            <el-icon><DataBoard /></el-icon>
-            <span>基础数据</span>
-          </div>
-          <div
-            v-for="s in (portalConfig.bizStages || [])"
-            :key="s.id"
-            :class="['tab-item', { active: activeStage === s.id }]"
-            @click="switchStage(s.id)"
-          >
-            <el-icon><Setting /></el-icon>
-            <span>{{ s.stageName }}</span>
+  <div class="xygzmh-portal">
+    <!-- 左栏 -->
+    <div class="portal-left">
+      <div class="quick-panel">
+        <div class="panel-title">快捷入口</div>
+        <div class="quick-grid">
+          <div v-for="entry in quickEntries" :key="entry.label" class="quick-item" @click="go(entry.path)">
+            <el-icon class="quick-icon"><component :is="entry.icon" /></el-icon>
+            <span class="quick-label">{{ entry.label }}</span>
           </div>
         </div>
-      </el-col>
+      </div>
 
-      <el-col :span="19" class="right-panel">
-        <!-- 基础数据 -->
-        <div v-show="activeStage === 'base'" class="tab-content">
-          <div v-if="(portalConfig.baseOtherModules || []).length" class="section-block">
-            <div class="section-header">
-              <el-icon><Folder /></el-icon>
-              <span>其他模块</span>
+      <el-tabs v-model="leftTab" class="left-tabs">
+        <el-tab-pane label="消息提醒" name="message">
+          <div class="msg-list">
+            <div v-for="m in messageList" :key="m.id" class="msg-item" @click="openMessage(m)">
+              <div class="msg-subject">{{ m.subject }}</div>
+              <div class="msg-meta">
+                <el-tag size="small" type="info">{{ messageTypeLabel(m) }}</el-tag>
+                <span class="msg-meta-item">{{ m.sender_name || '' }}</span>
+                <span class="msg-meta-item">{{ m.create_time || '' }}</span>
+              </div>
+              <div class="msg-summary">{{ m.summary || '' }}</div>
             </div>
-            <div class="stats-card-grid">
-              <div
-                v-for="(m, idx) in (portalConfig.baseOtherModules || [])"
-                :key="m.id"
-                class="stats-card"
-                @click="openModuleListPage(m)"
-              >
-                <div class="stats-icon" :style="{ background: statsGradients[idx % statsGradients.length] }">
-                  <el-icon><Folder /></el-icon>
-                </div>
-                <div class="stats-content">
-                  <h3>{{ m.moduleName }}</h3>
-                </div>
-                <div class="stats-arrow">
-                  <el-icon><ArrowRight /></el-icon>
-                </div>
+            <el-empty v-if="!messageList.length" description="暂无消息" :image-size="60" />
+          </div>
+          <el-pagination
+            v-if="messageTotal > messageQuery.pageSize"
+            layout="prev, pager, next, total"
+            :total="messageTotal"
+            :page-size="messageQuery.pageSize"
+            :current-page="messageQuery.pageNum"
+            small
+            @current-change="onMessagePage"
+          />
+        </el-tab-pane>
+
+        <el-tab-pane label="通知公告" name="notice">
+          <div class="notice-list">
+            <div v-for="n in noticeList" :key="n.id" class="notice-item" @click="go('/dynamic/lc_tzgg/form?id=' + n.id)">
+              <div class="notice-title">{{ n.title }}</div>
+              <div class="notice-meta">
+                <el-tag size="small">{{ label('lc_tzgg_urgency', n.urgency) }}</el-tag>
+                <span class="notice-meta-item">{{ n.source_dept || '' }}</span>
+                <span class="notice-meta-item">{{ n.create_time || '' }}</span>
               </div>
             </div>
+            <el-empty v-if="!noticeList.length" description="暂无公告" :image-size="60" />
           </div>
-          <div class="section-block">
-            <div class="section-header">
-              <el-icon><DataBoard /></el-icon>
-              <span>课程管理列表</span>
-            </div>
-            <el-form
-              v-if="(portalConfig.queryFields || []).length"
-              :model="baseQuery"
-              inline
-              class="toolbar"
-            >
-              <el-form-item v-for="f in portalConfig.queryFields" :key="f.columnName" :label="f.columnComment">
-                <el-input
-                  v-model="baseQuery[f.columnName]"
-                  clearable
-                  placeholder="请输入"
-                  @keyup.enter="searchBaseList"
-                />
-              </el-form-item>
-              <el-form-item>
-                <el-button type="primary" icon="Search" @click="searchBaseList">搜索</el-button>
-                <el-button icon="Refresh" @click="resetBaseQuery">重置</el-button>
-              </el-form-item>
-            </el-form>
-            <div class="operation-toolbar mb8">
-              <el-button v-if="hasPerm(portalConfig.mainTableName, 'canAdd')" type="primary" plain icon="Plus" @click="handleBaseAdd">添加</el-button>
-              <el-button v-if="hasPerm(portalConfig.mainTableName, 'canEdit')" type="success" plain icon="Edit" :disabled="baseSingle" @click="handleBaseUpdate()">修改</el-button>
-              <el-button v-if="hasPerm(portalConfig.mainTableName, 'canDelete')" type="danger" plain icon="Delete" :disabled="baseMultiple" @click="handleBaseDelete">删除</el-button>
-            </div>
-            <el-table
-              v-loading="baseLoading"
-              :data="baseRows"
-              border
-              style="width: 100%"
-              @selection-change="handleBaseSelectionChange"
-            >
-              <el-table-column type="selection" width="55" align="center" />
-              <el-table-column type="index" label="序号" width="55" align="center" />
-              <el-table-column
-                v-for="c in (portalConfig.listFields || [])"
-                :key="c.columnName"
-                :prop="c.columnName"
-                :label="c.columnComment"
-                min-width="120"
-                show-overflow-tooltip
-              />
-              <el-table-column label="操作" width="160" align="center" fixed="right">
-                <template #default="scope">
-                  <el-button v-if="hasPerm(portalConfig.mainTableName, 'canEdit')" link type="primary" @click="handleBaseUpdate(scope.row)">修改</el-button>
-                  <el-button v-if="hasPerm(portalConfig.mainTableName, 'canDelete')" link type="primary" @click="handleBaseDelete(scope.row)">删除</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-            <pagination
-              v-if="baseTotal > 0"
-              :total="baseTotal"
-              v-model:page="basePageNum"
-              v-model:limit="basePageSize"
-              @pagination="loadBaseList"
-            />
-          </div>
+          <el-pagination
+            v-if="noticeTotal > noticeQuery.pageSize"
+            layout="prev, pager, next, total"
+            :total="noticeTotal"
+            :page-size="noticeQuery.pageSize"
+            :current-page="noticeQuery.pageNum"
+            small
+            @current-change="onNoticePage"
+          />
+        </el-tab-pane>
+      </el-tabs>
+    </div>
+
+    <!-- 右栏 -->
+    <div class="portal-right">
+      <div class="indicator-row">
+        <div v-for="card in indicatorCards" :key="card.key" class="indicator-card" @click="go(card.path)">
+          <div class="indicator-value">{{ indicator[card.key] }}</div>
+          <div class="indicator-name">{{ card.name }}</div>
         </div>
+      </div>
 
-        <!-- 业务阶段 -->
-        <div
-          v-for="s in (portalConfig.bizStages || [])"
-          :key="'biz-' + s.id"
-          v-show="activeStage === s.id"
-          class="tab-content"
-        >
-          <div v-if="(s.otherModels || []).length" class="section-block">
-            <div class="section-header">
-              <el-icon><Folder /></el-icon>
-              <span>其他模块</span>
-            </div>
-            <div class="stats-card-grid">
-              <div
-                v-for="(m, idx) in (s.otherModels || [])"
-                :key="m.id"
-                class="stats-card"
-                @click="openModuleListPage(m)"
-              >
-                <div class="stats-icon" :style="{ background: statsGradients[idx % statsGradients.length] }">
-                  <el-icon><Folder /></el-icon>
-                </div>
-                <div class="stats-content">
-                  <h3>{{ m.moduleName }}</h3>
-                </div>
-                <div class="stats-arrow">
-                  <el-icon><ArrowRight /></el-icon>
-                </div>
+      <el-tabs v-model="rightTab" class="right-tabs">
+        <el-tab-pane label="我的课程" name="course">
+          <div class="card-list">
+            <div v-for="c in courseList" :key="c.fp_id" class="info-card">
+              <div class="card-title">{{ c.course_title }}</div>
+              <el-progress :percentage="pct(c.learn_progress)" :stroke-width="8" />
+              <div class="card-row">已学 {{ c.learned_duration || 0 }} / 课程 {{ c.course_duration || 0 }}</div>
+              <div class="card-row">上次学习：{{ c.last_study_time || '—' }}</div>
+              <div class="card-row">状态：{{ label('lc_kcfp_category_id', c.category_id) }}</div>
+              <div class="card-actions">
+                <el-button type="primary" size="small" @click="go('/dynamic/347962374252269568/xyzxxxym_1847_0?id=' + c.course_id)">进入学习</el-button>
+                <el-button size="small" @click="go('/dynamic/lc_zjfp/list?course_id=' + c.course_id + '&title=' + userId)">章节列表</el-button>
               </div>
             </div>
+            <el-empty v-if="!courseList.length" description="暂无课程" />
           </div>
+          <el-pagination
+            v-if="courseTotal > courseQuery.pageSize"
+            layout="prev, pager, next, total"
+            :total="courseTotal"
+            :page-size="courseQuery.pageSize"
+            :current-page="courseQuery.pageNum"
+            @current-change="onCoursePage"
+          />
+        </el-tab-pane>
 
-          <div class="section-block">
-            <div class="section-header">
-              <el-icon><DataBoard /></el-icon>
-              <span>课程管理列表</span>
-            </div>
-            <el-form
-              v-if="s.showMainQuery === '1' && (portalConfig.queryFields || []).length"
-              :model="ensureCardQuery(s)"
-              inline
-              class="toolbar"
-            >
-              <el-form-item v-for="f in portalConfig.queryFields" :key="f.columnName" :label="f.columnComment">
-                <el-input
-                  v-model="ensureCardQuery(s)[f.columnName]"
-                  clearable
-                  placeholder="请输入"
-                  @keyup.enter="searchBizCards(s)"
-                />
-              </el-form-item>
-              <el-form-item>
-                <el-button type="primary" @click="searchBizCards(s)">搜索</el-button>
-                <el-button @click="resetBizQuery(s)">重置</el-button>
-              </el-form-item>
-            </el-form>
-
-            <div v-loading="cardLoading[s.id]" class="card-grid">
-              <div v-for="row in cardData[s.id] || []" :key="row.id" class="class-card">
-                <div class="card-header">
-                  <span class="class-name">{{ getCardTitle(row) }}</span>
-                  <el-tag
-                    v-if="portalConfig.firstSelectField"
-                    size="small"
-                    type="primary"
-                    class="select-field-tag"
-                  >{{ formatFirstSelect(row) }}</el-tag>
-                </div>
-                <div class="card-body">
-                  <div
-                    v-for="f in cardBodyFields()"
-                    :key="f.columnName"
-                    class="info-row"
-                  >
-                    <span class="label">{{ f.columnComment }}：</span>
-                    <span class="value">{{ row[f.columnName] ?? '—' }}</span>
-                  </div>
-                </div>
-                <div v-if="s.subModels && s.subModels.length" class="card-footer">
-                  <el-button
-                    v-for="sm in s.subModels"
-                    :key="sm.id"
-                    size="small"
-                    :type="getBtnType(sm)"
-                    plain
-                    @click="openSubModule(s, sm, row)"
-                  >
-                    {{ sm.moduleName }}
-                    <el-badge :value="getSubCount(row, sm)" :max="99" class="btn-badge" />
-                  </el-button>
-                </div>
-                <div v-if="(s.subModels || []).length" class="progress-section">
-                  <div class="progress-label">
-                    <span>工作进度</span>
-                    <span class="progress-value">{{ getProgressLabel(row, s) }}</span>
-                  </div>
-                  <el-progress :percentage="calcProgress(row, s)" :stroke-width="8" :show-text="false" />
-                </div>
+        <el-tab-pane label="我的培训" name="train">
+          <div class="card-list">
+            <div v-for="t in trainList" :key="t.pf_id" class="info-card">
+              <div class="card-title">{{ t.train_title }}</div>
+              <el-progress :percentage="pct(t.finish_progress)" :stroke-width="8" />
+              <div class="card-row">培训时间：{{ t.pxb_start_date || '—' }} ~ {{ t.pxb_end_date || '—' }}</div>
+              <div class="card-row">分配方式：{{ label('lc_pxbfp_assign_type', t.assign_type) }}</div>
+              <div class="card-row">状态：{{ label('lc_pxbfp_category_id', t.category_id) }}</div>
+              <div class="card-actions">
+                <el-button type="primary" size="small" @click="go('/dynamic/lc_pxb/form?id=' + t.train_id)">培训详情</el-button>
               </div>
-              <el-empty
-                v-if="!(cardData[s.id] || []).length && !cardLoading[s.id]"
-                description="暂无数据"
-              />
             </div>
-
-            <pagination
-              v-if="s.showMainPagination === '1' && cardPagination[s.id]?.total > 0"
-              :total="cardPagination[s.id].total"
-              v-model:page="cardPagination[s.id].pageNum"
-              v-model:limit="cardPagination[s.id].pageSize"
-              @pagination="() => loadBizCards(s)"
-            />
+            <el-empty v-if="!trainList.length" description="暂无培训" />
           </div>
-        </div>
-      </el-col>
-    </el-row>
+          <el-pagination
+            v-if="trainTotal > trainQuery.pageSize"
+            layout="prev, pager, next, total"
+            :total="trainTotal"
+            :page-size="trainQuery.pageSize"
+            :current-page="trainQuery.pageNum"
+            @current-change="onTrainPage"
+          />
+        </el-tab-pane>
 
-    <!-- 基础数据主模块表单（非 lc 组件） -->
-    <el-dialog
-      v-model="baseFormOpen"
-      :title="baseFormTitle"
-      width="80%"
-      align-center
-      draggable
-      append-to-body
-      destroy-on-close
-      class="modal-dialog"
-      :show-close="false"
-      @close="baseFormOpen = false"
-    >
-      <dynamic-renderer
-        v-if="baseFormOpen"
-        :path="'/dynamic/' + portalConfig.mainTableName + '/form'"
-        :mode="baseFormMode"
-        :id="baseFormId"
-        @success="handleBaseFormSuccess"
-        @switch-mode="(m) => baseFormMode = m"
-      />
-    </el-dialog>
+        <el-tab-pane label="我的考试" name="exam">
+          <div class="card-list">
+            <div v-for="e in examList" :key="e.ke_id" class="info-card">
+              <div class="card-title">{{ e.room_title }}</div>
+              <div class="card-row">考试时间：{{ e.start_time || '—' }} ~ {{ e.end_time || '—' }}</div>
+              <div class="card-row">状态：{{ label('lc_kskcfp_category_id', e.category_id) }}</div>
+              <div class="card-row">是否交卷：{{ flagTrue(e.submit_flag) ? '已交卷' : '未交卷' }}</div>
+              <div class="card-row">成绩：{{ e.score ?? '—' }}</div>
+              <div class="card-actions">
+                <el-button type="primary" size="small" @click="go('/dynamic/lc_kcgl/form?id=' + e.room_id)">考场详情</el-button>
+                <el-button v-if="flagTrue(e.submit_flag)" size="small" @click="go('/dynamic/lc_djjl/list?ksid=' + userId)">答卷记录</el-button>
+              </div>
+            </div>
+            <el-empty v-if="!examList.length" description="暂无考试" />
+          </div>
+          <el-pagination
+            v-if="examTotal > examQuery.pageSize"
+            layout="prev, pager, next, total"
+            :total="examTotal"
+            :page-size="examQuery.pageSize"
+            :current-page="examQuery.pageNum"
+            @current-change="onExamPage"
+          />
+        </el-tab-pane>
+
+        <el-tab-pane label="统计分析" name="stats">
+          <div class="charts-grid">
+            <div v-for="(meta, i) in chartMeta" :key="meta.code" class="chart-box">
+              <div class="chart-title">{{ meta.title }}</div>
+              <div :ref="el => setChartRef(i, el)" class="chart-canvas"></div>
+            </div>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, watch, onMounted } from 'vue'
-import request from '@/utils/request'
+import { ref, reactive, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { DataBoard, Setting, Folder, ArrowRight } from '@element-plus/icons-vue'
-import useMetadataStore from '@/store/modules/metadata'
+import * as echarts from 'echarts'
+import {
+  Reading, EditPen, Tickets, CircleCheck, Notebook,
+  ChatDotRound, Document, Files, AlarmClock
+} from '@element-plus/icons-vue'
+import request from '@/utils/request'
 
 const router = useRouter()
-const metadataStore = useMetadataStore()
-const appId = ref(sessionStorage.getItem('App-Id'))
-const activeStage = ref('base')
-const portalConfig = ref({"portalName":"test","mainTableName":"lc_kc","mainModelName":"课程管理","mainModelId":"1","listFields":[{"columnName":"title","columnComment":"课程名称"}],"queryFields":[{"columnName":"title","columnComment":"课程名称","componentType":"input"}],"firstSelectField":{"columnName":"status","columnComment":"状态","componentType":"select","optionType":"text","options":"1:进行中,2:已完成"},"baseOtherModules":[{"id":"3","tableName":"lc_zj","moduleName":"课程章节"},{"id":"4","tableName":"lc_xxbj","moduleName":"学习笔记"}],"bizStages":[{"id":"11","stageName":"进行中","serviceCode":"api_wp_demo_biz_1","showMainPagination":"1","showMainQuery":"1","subLinkType":"1","workbenchRoute":"/dynamic/lc_kc/workbench","subModels":[{"id":"3","tableName":"lc_zj","moduleName":"课程章节","listServiceCode":"api_wp_demo_sub_lc_zj","relateFieldName":"chapter_ids","columns":[{"columnName":"title","columnComment":"章节"}],"queryFields":[]}],"otherModels":[{"id":"4","tableName":"lc_xxbj","moduleName":"学习笔记"}]}]})
-const cardData = reactive({})
-const cardLoading = reactive({})
-const cardPagination = reactive({})
-const cardQuery = reactive({})
-const modelPerms = reactive({})
-const firstSelectOptions = ref([])
-const statsGradients = ["linear-gradient(135deg, #667eea 0%, #764ba2 100%)","linear-gradient(135deg, #f093fb 0%, #f5576c 100%)","linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)","linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)"]
 
-const baseRows = ref([])
-const baseLoading = ref(false)
-const baseTotal = ref(0)
-const basePageNum = ref(1)
-const basePageSize = ref(10)
-const baseQuery = reactive({"title":""})
-const baseIds = ref([])
-const baseSingle = ref(true)
-const baseMultiple = ref(true)
-const baseFormOpen = ref(false)
-const baseFormTitle = ref('')
-const baseFormMode = ref('add')
-const baseFormId = ref(undefined)
+const leftTab = ref('message')
+const rightTab = ref('course')
+const userId = ref(null)
 
-const btnTypes = ['primary', 'success', 'warning', 'danger', 'info']
-function getBtnType(sm) { return btnTypes[Math.abs(hashCode(sm.moduleName || '')) % btnTypes.length] }
-function hashCode(str) { let h = 0; for (let i = 0; i < str.length; i++) h = ((h << 5) - h) + str.charCodeAt(i); return h }
+const quickEntries = [
+  { label: '我的课程', path: '/dynamic/lc_kcfp/list', icon: Reading },
+  { label: '我的培训', path: '/dynamic/lc_pxbfp/list', icon: EditPen },
+  { label: '我的考试', path: '/dynamic/lc_kskcfp/list', icon: Tickets },
+  { label: '错题本', path: '/dynamic/lc_ctgl/list', icon: CircleCheck },
+  { label: '学习笔记', path: '/dynamic/lc_xxbj/list', icon: Notebook },
+  { label: '学习讨论', path: '/dynamic/lc_xxtl/list', icon: ChatDotRound },
+  { label: '课程申请', path: '/dynamic/lc_kcsq/list', icon: Document },
+  { label: '培训班申请', path: '/dynamic/lc_pxbsq/list', icon: Files },
+  { label: '考场申请', path: '/dynamic/lc_zxkskcsq/list', icon: AlarmClock }
+]
 
-function normalizePortalListResult(res) {
-  if (!res) {
-    return { rows: [], total: 0 }
+const indicator = reactive({ course_count: 0, train_count: 0, exam_count: 0, credit: 0 })
+const indicatorCards = [
+  { key: 'course_count', name: '我的课程数', path: '/dynamic/lc_kcfp/list' },
+  { key: 'train_count', name: '我的培训班数', path: '/dynamic/lc_pxbfp/list' },
+  { key: 'exam_count', name: '待考试数', path: '/dynamic/lc_kskcfp/list' },
+  { key: 'credit', name: '已获学分', path: '/dynamic/lc_pxbfp/list' }
+]
+
+const categoryMaps = reactive({})
+const CATEGORY_TYPES = [
+  'lc_tzgg_urgency', 'lc_kcfp_category_id', 'lc_kc_category_id',
+  'lc_pxbfp_category_id', 'lc_pxbfp_assign_type', 'lc_kskcfp_category_id',
+  'lc_pxb_category_id', 'lc_stgl_category_id'
+]
+
+const messageList = ref([])
+const messageTotal = ref(0)
+const messageQuery = reactive({ pageNum: 1, pageSize: 10 })
+
+const noticeList = ref([])
+const noticeTotal = ref(0)
+const noticeQuery = reactive({ pageNum: 1, pageSize: 10 })
+
+const courseList = ref([])
+const courseTotal = ref(0)
+const courseQuery = reactive({ pageNum: 1, pageSize: 6 })
+
+const trainList = ref([])
+const trainTotal = ref(0)
+const trainQuery = reactive({ pageNum: 1, pageSize: 6 })
+
+const examList = ref([])
+const examTotal = ref(0)
+const examQuery = reactive({ pageNum: 1, pageSize: 6 })
+
+const chartRefs = []
+const chartInstances = []
+let statsLoaded = false
+
+const chartMeta = [
+  { code: 'api_xygzmh_chart_course_status', type: 'bar', title: '我的课程状态分布', mapper: rows => mapCategoryRows(rows, 'lc_kcfp_category_id') },
+  { code: 'api_xygzmh_chart_course_duration_trend', type: 'line', title: '近12个月课程学习时长趋势', mapper: mapTrendRows },
+  { code: 'api_xygzmh_chart_course_category', type: 'pie', title: '我的课程分类占比', mapper: rows => mapCategoryRows(rows, 'lc_kc_category_id') },
+  { code: 'api_xygzmh_chart_train_progress', type: 'bar', title: '我的培训完成进度分布', mapper: rows => mapNamedRows(rows, 'progress_range') },
+  { code: 'api_xygzmh_chart_train_trend', type: 'line', title: '近12个月培训完成数趋势', mapper: mapTrendRows },
+  { code: 'api_xygzmh_chart_train_category', type: 'pie', title: '我的培训分类占比', mapper: rows => mapCategoryRows(rows, 'lc_pxb_category_id') },
+  { code: 'api_xygzmh_chart_exam_status', type: 'bar', title: '我的考试状态分布', mapper: rows => mapNamedRows(rows, 'status_name') },
+  { code: 'api_xygzmh_chart_exam_score', type: 'line', title: '近12个月考试成绩趋势', mapper: mapTrendRows },
+  { code: 'api_xygzmh_chart_wrong_category', type: 'pie', title: '错题分类占比', mapper: rows => mapCategoryRows(rows, 'lc_stgl_category_id') },
+  { code: 'api_xygzmh_chart_overview', type: 'bar', title: '我的学习数据量概览', mapper: mapOverviewRows }
+]
+
+function go(path) {
+  if (!path) return
+  router.push(path)
+}
+
+function pct(v) {
+  const n = Number(v)
+  if (isNaN(n)) return 0
+  return Math.min(100, Math.max(0, Math.round(n)))
+}
+
+function flagTrue(v) {
+  return v === '1' || v === 1 || v === true
+}
+
+function label(categoryType, id) {
+  if (id === null || id === undefined || id === '') return '—'
+  const m = categoryMaps[categoryType] || {}
+  return m[id] || id
+}
+
+async function loadCategoryMap(categoryType) {
+  try {
+    const res = await request({ url: '/system/categoryTree/tree', method: 'get', params: { categoryType } })
+    const data = (res && res.data) || []
+    let list = []
+    if (Array.isArray(data)) {
+      list = data[0] && Array.isArray(data[0].children) ? data[0].children : data
+    }
+    const map = {}
+    ;(list || []).forEach(item => { map[item.id] = item.label })
+    categoryMaps[categoryType] = map
+  } catch (e) {
+    categoryMaps[categoryType] = {}
   }
-  let payload = res
-  if (res.data != null && (Array.isArray(res.data) || Array.isArray(res.data.rows) || res.data.total != null)) {
-    payload = res.data
+}
+
+async function ds(code, params) {
+  const res = await request({ url: '/api/lc/data-service/' + code, method: 'post', data: params || {} })
+  if (res && res.code === 200) {
+    const data = res.data
+    if (Array.isArray(data)) return data
+    if (data && Array.isArray(data.rows)) return data.rows
+    if (Array.isArray(res.rows)) return res.rows
+    return data ? [data] : []
   }
+  return []
+}
+
+async function dsList(code, params) {
+  const res = await request({ url: '/api/lc/data-service/' + code, method: 'post', data: params || {} })
   let rows = []
-  if (Array.isArray(payload)) {
-    rows = payload
-  } else if (Array.isArray(payload?.rows)) {
-    rows = payload.rows
-  } else if (Array.isArray(res.rows)) {
-    rows = res.rows
+  let total = 0
+  if (res && res.code === 200) {
+    const data = res.data
+    if (Array.isArray(data)) {
+      rows = data
+      total = data.length
+    } else if (data && Array.isArray(data.rows)) {
+      rows = data.rows
+      total = Number(data.total || 0)
+    } else if (Array.isArray(res.rows)) {
+      rows = res.rows
+      total = Number(res.total || 0)
+    }
   }
-  rows = rows.filter(r => r != null)
-  const total = Array.isArray(payload)
-    ? rows.length
-    : (Number(payload?.total ?? res.total) || rows.length || 0)
   return { rows, total }
 }
 
-function emptyPerm() {
-  return { loaded: false, canView: 0, canAdd: 0, canEdit: 0, canDelete: 0, canImport: 0, canExport: 0 }
+function mapCategoryRows(rows, categoryType) {
+  return (rows || []).map(r => ({ name: label(categoryType, r.category_id), value: Number(r.value ?? 0) }))
 }
 
-function hasPerm(tableName, key) {
-  if (!tableName) return false
-  const p = modelPerms[tableName]
-  return !!(p && p.loaded && Number(p[key]) === 1)
+function mapNamedRows(rows, nameField) {
+  return (rows || []).map(r => ({ name: r[nameField], value: Number(r.value ?? 0) }))
 }
 
-async function loadPermForModel(modelId, tableName) {
-  if (!modelId || !tableName) return
-  if (!modelPerms[tableName]) modelPerms[tableName] = emptyPerm()
-  try {
-    const res = await request({
-      url: '/lowCode/modelRole/currentUserInfo/' + modelId,
-      method: 'get'
-    })
-    if (res.code === 200 && res.data) {
-      const p = modelPerms[tableName]
-      ;['canView', 'canAdd', 'canEdit', 'canDelete', 'canImport', 'canExport'].forEach(k => {
-        if (res.data[k] !== undefined && res.data[k] !== null) {
-          p[k] = Number(res.data[k]) === 1 ? 1 : 0
-        }
-      })
-      if (res.data.canList != null && res.data.canView == null) {
-        p.canView = Number(res.data.canList) === 1 ? 1 : 0
-      }
-    }
-  } catch (e) {
-    console.error('加载模块权限失败:', e)
-  } finally {
-    modelPerms[tableName].loaded = true
-  }
+function mapTrendRows(rows) {
+  return (rows || []).map(r => ({ name: r.month, value: Number(r.value ?? 0) }))
 }
 
-/** 仅加载主模块权限，供基础列表按钮校验使用 */
-async function loadAllModelPermissions() {
-  const cfg = portalConfig.value || {}
-  if (cfg.mainModelId && cfg.mainTableName) {
-    await loadPermForModel(cfg.mainModelId, cfg.mainTableName)
-  }
+function mapOverviewRows(rows) {
+  const r = (rows && rows[0]) || {}
+  return [
+    { name: '我的课程数', value: Number(r.course_count ?? 0) },
+    { name: '我的培训班数', value: Number(r.train_count ?? 0) },
+    { name: '我的考场分配数', value: Number(r.exam_count ?? 0) },
+    { name: '我的错题数', value: Number(r.wrong_count ?? 0) },
+    { name: '我的申请数', value: Number(r.apply_count ?? 0) }
+  ]
 }
 
-function switchStage(id) {
-  activeStage.value = id
+function renderBar(dom, title, rows) {
+  if (!dom) return
+  const chart = echarts.init(dom)
+  chart.setOption({
+    title: { text: title, left: 'center', top: 0, textStyle: { fontSize: 13 } },
+    tooltip: { trigger: 'axis' },
+    grid: { left: 40, right: 16, top: 36, bottom: 24 },
+    xAxis: { type: 'category', data: rows.map(r => r.name), axisLabel: { interval: 0, rotate: rows.length > 4 ? 20 : 0 } },
+    yAxis: { type: 'value', minInterval: 1 },
+    series: [{ type: 'bar', data: rows.map(r => r.value), barMaxWidth: 36, label: { show: true, position: 'top' } }]
+  })
+  chartInstances.push(chart)
 }
 
-function getSubCount(row, sm) {
-  if (!row || !sm) return 0
-  const field = sm.countField || ('wp_cnt_' + sm.id)
-  return Number(row[field] || 0)
+function renderLine(dom, title, rows) {
+  if (!dom) return
+  const chart = echarts.init(dom)
+  chart.setOption({
+    title: { text: title, left: 'center', top: 0, textStyle: { fontSize: 13 } },
+    tooltip: { trigger: 'axis' },
+    grid: { left: 40, right: 16, top: 36, bottom: 24 },
+    xAxis: { type: 'category', data: rows.map(r => r.name), boundaryGap: false },
+    yAxis: { type: 'value' },
+    series: [{ type: 'line', data: rows.map(r => r.value), smooth: true, areaStyle: { opacity: 0.08 } }]
+  })
+  chartInstances.push(chart)
 }
 
-function parseTextOptions(text) {
-  if (!text) return []
-  try {
-    const parsed = JSON.parse(text)
-    if (Array.isArray(parsed)) {
-      return parsed.map(item => {
-        if (item == null) return null
-        if (typeof item !== 'object') {
-          const id = String(item)
-          return { id, label: id, name: id }
-        }
-        const id = item.id ?? item.value ?? ''
-        const label = item.label || item.name || String(id)
-        const node = { id, label, name: item.name || label }
-        if (Array.isArray(item.children) && item.children.length) {
-          node.children = parseTextOptions(JSON.stringify(item.children))
-        }
-        return node
-      }).filter(Boolean)
-    }
-  } catch (e) { /* ignore */ }
-  return String(text).split(',').map(item => {
-    const parts = item.split(':')
-    const id = (parts[0] || '').trim()
-    const label = (parts.length > 1 ? parts.slice(1).join(':') : parts[0] || '').trim()
-    return { id, label, name: label }
-  }).filter(o => o.id !== '' || o.label !== '')
+function renderPie(dom, title, rows) {
+  if (!dom) return
+  const chart = echarts.init(dom)
+  chart.setOption({
+    title: { text: title, left: 'center', top: 0, textStyle: { fontSize: 13 } },
+    tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+    legend: { bottom: 0, type: 'scroll' },
+    series: [{ type: 'pie', radius: ['30%', '58%'], center: ['50%', '50%'], data: rows.map(r => ({ name: r.name, value: r.value })), label: { formatter: '{b}: {d}%' } }]
+  })
+  chartInstances.push(chart)
 }
 
-function getLabel(options, value) {
-  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value
-  let valArr = value
-  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
-    try { valArr = JSON.parse(value) } catch (e) { valArr = value }
-  }
-  const getValueLabel = (val) => {
-    const stack = [...options]
-    while (stack.length > 0) {
-      const node = stack.pop()
-      if (!node || typeof node !== 'object') continue
-      if (String(node.id ?? node.value) === String(val)) return node.name || node.label
-      if (Array.isArray(node.children) && node.children.length > 0) {
-        for (const child of node.children) {
-          if (child != null) stack.push(child)
-        }
-      }
-    }
-    return val
-  }
-  if (Array.isArray(valArr)) return valArr.map(v => getValueLabel(v)).join(', ')
-  return getValueLabel(valArr)
+function setChartRef(i, el) {
+  if (el) chartRefs[i] = el
 }
 
-function getCardTitleField() {
-  const fields = portalConfig.value.listFields || []
-  const sel = portalConfig.value.firstSelectField?.columnName
-  return fields.find(f => f.columnName !== sel) || fields[0] || null
-}
-
-function getCardTitle(row) {
-  const f = getCardTitleField()
-  if (!f || !row) return '—'
-  const v = row[f.columnName]
-  return v === null || v === undefined || v === '' ? '—' : v
-}
-
-function cardBodyFields() {
-  const fields = portalConfig.value.listFields || []
-  const sel = portalConfig.value.firstSelectField?.columnName
-  const titleCol = getCardTitleField()?.columnName
-  return fields.filter(f => f.columnName !== sel && f.columnName !== titleCol)
-}
-
-function formatFirstSelect(row) {
-  const field = portalConfig.value.firstSelectField
-  if (!field || !row) return '—'
-  const raw = row[field.columnName]
-  if (raw === null || raw === undefined || raw === '') return '—'
-  const nameVal = row[field.columnName + 'Name']
-  if (nameVal !== null && nameVal !== undefined && nameVal !== '') return nameVal
-  const label = getLabel(firstSelectOptions.value || [], raw)
-  return label === null || label === undefined || label === '' ? String(raw) : label
-}
-
-async function loadFirstSelectOptions() {
-  const field = portalConfig.value.firstSelectField
-  if (!field?.columnName) {
-    firstSelectOptions.value = []
-    return
-  }
-  const optionType = String(field.optionType || '').trim().toLowerCase()
-  if (optionType === 'text') {
-    firstSelectOptions.value = parseTextOptions(field.options || '')
-    return
-  }
-  try {
-    const tableName = portalConfig.value.mainTableName
-    const data = await metadataStore.getCategoryTree(tableName + '_' + field.columnName, appId.value)
-    const ct = field.componentType || ''
-    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer', 'select-multiple'].includes(ct)) {
-      firstSelectOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || [])
-    } else {
-      firstSelectOptions.value = data || []
-    }
-  } catch (e) {
-    console.error('加载选择类字段选项失败', e)
-    firstSelectOptions.value = []
-  }
-}
-
-function calcProgress(row, stage) {
-  const subs = stage.subModels || []
-  if (!subs.length) return 0
-  let filled = 0
-  for (const sm of subs) {
-    if (getSubCount(row, sm) > 0) filled++
-  }
-  return Math.round((filled / subs.length) * 100)
-}
-
-function getProgressLabel(row, stage) {
-  const subs = stage.subModels || []
-  if (!subs.length) return ''
-  let filled = 0
-  for (const sm of subs) {
-    if (getSubCount(row, sm) > 0) filled++
-  }
-  return filled + ' / ' + subs.length
-}
-
-function ensurePagination(stage) {
-  if (!cardPagination[stage.id]) {
-    cardPagination[stage.id] = { pageNum: 1, pageSize: 10, total: 0 }
-  }
-  return cardPagination[stage.id]
-}
-
-function ensureCardQuery(stage) {
-  if (!cardQuery[stage.id]) {
-    cardQuery[stage.id] = {}
-    for (const f of portalConfig.value.queryFields || []) {
-      cardQuery[stage.id][f.columnName] = ''
-    }
-  }
-  return cardQuery[stage.id]
-}
-
-function searchBizCards(stage) {
-  const pg = cardPagination[stage.id]
-  if (pg) pg.pageNum = 1
-  loadBizCards(stage)
-}
-
-function resetBizQuery(stage) {
-  const q = ensureCardQuery(stage)
-  for (const k of Object.keys(q)) q[k] = ''
-  searchBizCards(stage)
-}
-
-async function loadBizCards(stage) {
-  if (!stage) return
-  if (stage.showMainQuery === '1') ensureCardQuery(stage)
-  cardLoading[stage.id] = true
-  try {
-    const pg = ensurePagination(stage)
-    const params = stage.showMainPagination === '1' ? { pageNum: pg.pageNum, pageSize: pg.pageSize } : {}
-    if (stage.showMainQuery === '1') Object.assign(params, cardQuery[stage.id] || {})
-    const res = await request({ url: '/api/lc/data-service/' + stage.serviceCode, method: 'get', params })
-    const normalized = normalizePortalListResult(res)
-    cardData[stage.id] = normalized.rows
-    if (stage.showMainPagination === '1') pg.total = normalized.total
-  } catch (e) {
-    console.error('加载业务阶段数据失败', e)
-    cardData[stage.id] = []
-    if (stage.showMainPagination === '1') {
-      const pg = ensurePagination(stage)
-      pg.total = 0
-    }
-  } finally { cardLoading[stage.id] = false }
-}
-
-async function loadBaseList() {
-  baseLoading.value = true
-  try {
-    const params = { pageNum: basePageNum.value, pageSize: basePageSize.value, ...baseQuery }
-    const res = await request({
-      url: '/lowCode/data/' + portalConfig.value.mainTableName + '/list',
-      method: 'get',
-      params
-    })
-    if (res.code === 200) {
-      baseRows.value = res.rows || []
-      baseTotal.value = res.total || 0
-    } else {
-      baseRows.value = []
-      baseTotal.value = 0
-    }
-  } catch (e) {
-    console.error('加载主模块列表失败', e)
-    baseRows.value = []
-    baseTotal.value = 0
-  } finally {
-    baseLoading.value = false
-  }
-}
-
-function searchBaseList() {
-  basePageNum.value = 1
-  loadBaseList()
-}
-
-function resetBaseQuery() {
-  for (const k of Object.keys(baseQuery)) baseQuery[k] = ''
-  searchBaseList()
-}
-
-function handleBaseSelectionChange(selection) {
-  baseIds.value = selection.map(item => item.id)
-  baseSingle.value = selection.length !== 1
-  baseMultiple.value = !selection.length
-}
-
-function handleBaseAdd() {
-  if (!hasPerm(portalConfig.value.mainTableName, 'canAdd')) {
-    ElMessage.warning('没有新增权限')
-    return
-  }
-  baseFormTitle.value = '添加' + (portalConfig.value.mainModelName || '')
-  baseFormMode.value = 'add'
-  baseFormId.value = undefined
-  baseFormOpen.value = true
-}
-
-function handleBaseUpdate(row) {
-  if (!hasPerm(portalConfig.value.mainTableName, 'canEdit')) {
-    ElMessage.warning('没有修改权限')
-    return
-  }
-  const id = row?.id || baseIds.value[0]
-  if (!id) return
-  baseFormTitle.value = '修改' + (portalConfig.value.mainModelName || '')
-  baseFormMode.value = 'edit'
-  baseFormId.value = id
-  baseFormOpen.value = true
-}
-
-function handleBaseDelete(row) {
-  if (!hasPerm(portalConfig.value.mainTableName, 'canDelete')) {
-    ElMessage.warning('没有删除权限')
-    return
-  }
-  const ids = row?.id ? [row.id] : baseIds.value
-  if (!ids.length) return
-  ElMessageBox.confirm('是否确认删除选中的数据？').then(() => {
-    return request({
-      url: '/lowCode/data/' + portalConfig.value.mainTableName + '/' + ids.join(','),
-      method: 'delete'
-    })
-  }).then(() => {
-    ElMessage.success('删除成功')
-    loadBaseList()
-  }).catch(() => {})
-}
-
-function handleBaseFormSuccess() {
-  baseFormOpen.value = false
-  loadBaseList()
-}
-
-function openModuleListPage(m) {
-  if (!m?.tableName) return
-  router.push('/dynamic/' + m.tableName + '/list')
-}
-
-function openSubModule(stage, subModel, row) {
-  if (!subModel || !row?.id) return
-  if (!stage?.workbenchRoute) {
-    ElMessage.warning('请先为该业务阶段配置工作台页面')
-    return
-  }
-  const node = subModel.tableName || subModel.moduleName
-  if (!node) {
-    ElMessage.warning('子模块信息不完整，无法打开工作台页签')
-    return
-  }
-  const query = { id: row.id, node }
-  // 子模块数据：solo 模式，只显示当前子模块页签内容
-  if (String(stage.subLinkType) === '1') {
-    query.only = '1'
-  }
-  router.push({
-    path: stage.workbenchRoute,
-    query
+async function loadStatsCharts() {
+  if (statsLoaded) return
+  if (!userId.value) return
+  statsLoaded = true
+  const params = { userId: userId.value }
+  const all = await Promise.all(chartMeta.map(m => ds(m.code, params)))
+  await nextTick()
+  all.forEach((rows, i) => {
+    const meta = chartMeta[i]
+    const data = meta.mapper(rows)
+    if (meta.type === 'bar') renderBar(chartRefs[i], meta.title, data)
+    else if (meta.type === 'line') renderLine(chartRefs[i], meta.title, data)
+    else renderPie(chartRefs[i], meta.title, data)
   })
 }
 
-watch(activeStage, (val) => {
-  if (val === 'base') {
-    loadBaseList()
-    return
+function resolveBizType(bizType) {
+  const bt = String(bizType || '')
+  if (/exam|考试|考场|kcgl|kskcfp/i.test(bt)) return { label: '考试提醒', route: '/dynamic/lc_kcgl/form' }
+  if (/score|成绩|djjl|cj/i.test(bt)) return { label: '成绩发布提醒', route: '/dynamic/lc_djjl/form' }
+  if (/train|培训|pxb|pxbfp/i.test(bt)) return { label: '培训班开班提醒', route: '/dynamic/lc_pxb/form' }
+  if (/course|课程|kcfp|kc/i.test(bt)) return { label: '课程分配提醒', route: '/dynamic/lc_kc/form' }
+  return { label: '消息提醒', route: '' }
+}
+
+function messageTypeLabel(m) {
+  return resolveBizType(m.biz_type || m.message_type).label
+}
+
+function openMessage(m) {
+  const info = resolveBizType(m.biz_type)
+  if (!info.route) return
+  let id = ''
+  try {
+    if (m.biz_data) {
+      const d = typeof m.biz_data === 'string' ? JSON.parse(m.biz_data) : m.biz_data
+      id = d.id || d.businessId || d.main_id || d.room_id || d.course_id || d.train_id || d.kcid || ''
+    }
+  } catch (e) {
+    id = ''
   }
-  const stage = (portalConfig.value.bizStages || []).find(s => String(s.id) === String(val))
-  if (stage) loadBizCards(stage)
+  if (id) {
+    router.push(info.route + '?id=' + id)
+  } else {
+    router.push(info.route)
+  }
+}
+
+async function loadUser() {
+  try {
+    const res = await request({ url: '/getInfo', method: 'get' })
+    const user = (res && (res.user || res.data)) || {}
+    userId.value = user.id || null
+    return !!userId.value
+  } catch (e) {
+    return false
+  }
+}
+
+async function loadIndicator() {
+  const rows = await ds('api_xygzmh_indicator', { userId: userId.value })
+  const r = (rows && rows[0]) || {}
+  indicator.course_count = Number(r.course_count ?? 0)
+  indicator.train_count = Number(r.train_count ?? 0)
+  indicator.exam_count = Number(r.exam_count ?? 0)
+  indicator.credit = Number(r.credit ?? 0)
+}
+
+async function loadNotice() {
+  const { rows, total } = await dsList('api_xygzmh_notice', { pageNum: noticeQuery.pageNum, pageSize: noticeQuery.pageSize })
+  noticeList.value = rows
+  noticeTotal.value = total
+}
+
+async function loadMessage() {
+  try {
+    const res = await request({ url: '/system/message/inbox', method: 'get', params: { pageNum: messageQuery.pageNum, pageSize: messageQuery.pageSize } })
+    if (res && res.code === 200) {
+      const data = res.data
+      let rows = []
+      let total = 0
+      if (Array.isArray(data)) {
+        rows = data
+        total = data.length
+      } else if (data && Array.isArray(data.rows)) {
+        rows = data.rows
+        total = Number(data.total || 0)
+      } else if (Array.isArray(res.rows)) {
+        rows = res.rows
+        total = Number(res.total || 0)
+      }
+      messageList.value = rows
+      messageTotal.value = total
+    }
+  } catch (e) {}
+}
+
+async function loadCourse() {
+  const { rows, total } = await dsList('api_xygzmh_course', { userId: userId.value, pageNum: courseQuery.pageNum, pageSize: courseQuery.pageSize })
+  courseList.value = rows
+  courseTotal.value = total
+}
+
+async function loadTrain() {
+  const { rows, total } = await dsList('api_xygzmh_train', { userId: userId.value, pageNum: trainQuery.pageNum, pageSize: trainQuery.pageSize })
+  trainList.value = rows
+  trainTotal.value = total
+}
+
+async function loadExam() {
+  const { rows, total } = await dsList('api_xygzmh_exam', { userId: userId.value, pageNum: examQuery.pageNum, pageSize: examQuery.pageSize })
+  examList.value = rows
+  examTotal.value = total
+}
+
+function onMessagePage(p) {
+  messageQuery.pageNum = p
+  loadMessage()
+}
+
+function onNoticePage(p) {
+  noticeQuery.pageNum = p
+  loadNotice()
+}
+
+function onCoursePage(p) {
+  courseQuery.pageNum = p
+  loadCourse()
+}
+
+function onTrainPage(p) {
+  trainQuery.pageNum = p
+  loadTrain()
+}
+
+function onExamPage(p) {
+  examQuery.pageNum = p
+  loadExam()
+}
+
+function resizeCharts() {
+  chartInstances.forEach(c => c.resize())
+}
+
+watch(rightTab, (val) => {
+  if (val === 'stats') {
+    nextTick(() => loadStatsCharts())
+  }
 })
 
 onMounted(async () => {
-  await Promise.all([loadAllModelPermissions(), loadFirstSelectOptions()])
-  if (activeStage.value === 'base') loadBaseList()
+  CATEGORY_TYPES.forEach(t => loadCategoryMap(t))
+  const ok = await loadUser()
+  if (ok) {
+    loadIndicator()
+    loadNotice()
+    loadMessage()
+    loadCourse()
+    loadTrain()
+    loadExam()
+    if (rightTab.value === 'stats') loadStatsCharts()
+  }
+  window.addEventListener('resize', resizeCharts)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', resizeCharts)
+  chartInstances.forEach(c => c.dispose())
 })
 </script>
 
 <style scoped>
-.training-workbench {
-  padding: 20px;
-  min-height: calc(100vh - 120px);
+.xygzmh-portal {
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  min-height: 100vh;
+  box-sizing: border-box;
   background: #f5f7fa;
 }
 
-.left-panel {
-  background: #fff;
-  border-radius: 8px;
-  padding: 20px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-  height: fit-content;
-  position: sticky;
-  top: 20px;
+.portal-left {
+  width: 320px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.tab-container {
+.portal-right {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
 }
 
-.tab-item {
-  display: flex;
-  align-items: center;
+.quick-panel,
+.left-tabs,
+.right-tabs {
+  background: #fff;
+  border-radius: 8px;
+  padding: 12px 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.panel-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: #303133;
+}
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
-  padding: 15px 20px;
+}
+
+.quick-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.3s;
-  background: #f5f7fa;
-  font-size: 15px;
-  color: #606266;
+  transition: background 0.2s;
 }
 
-.tab-item:hover {
+.quick-item:hover {
   background: #ecf5ff;
+}
+
+.quick-icon {
+  font-size: 22px;
   color: #409eff;
 }
 
-.tab-item.active {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: #fff;
-  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
-}
-
-.tab-item .el-icon {
-  font-size: 18px;
-}
-
-.right-panel {
-  min-height: 600px;
-}
-
-.tab-content {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.section-block {
-  background: #fff;
-  border-radius: 8px;
-  padding: 20px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-}
-
-.section-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 15px;
-  border-bottom: 1px solid #ebeef5;
-  margin-bottom: 15px;
-}
-
-.section-header .el-icon {
-  color: #667eea;
-  font-size: 18px;
-}
-
-.section-header span {
-  font-size: 16px;
-  font-weight: 600;
-  color: #303133;
-}
-
-.toolbar {
-  margin-bottom: 15px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 10px;
-}
-
-.operation-toolbar {
-  margin-bottom: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mb8 {
-  margin-bottom: 8px;
-}
-
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-  gap: 20px;
-}
-
-.class-card {
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  padding: 15px;
-  transition: all 0.3s;
-  background: #fff;
-  display: flex;
-  flex-direction: column;
-}
-
-.class-card:hover {
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-  border-color: #c0c4cc;
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px dashed #ebeef5;
-}
-
-.class-name {
-  font-size: 15px;
-  font-weight: 600;
-  color: #303133;
-  flex: 1;
-  margin-right: 10px;
-}
-
-.select-field-tag {
-  flex-shrink: 0;
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.card-body {
-  margin-bottom: 12px;
-  flex: 1;
-}
-
-.info-row {
-  display: flex;
-  align-items: center;
-  margin-bottom: 8px;
-  font-size: 14px;
-}
-
-.info-row .label {
-  color: #909399;
-  min-width: 80px;
-}
-
-.info-row .value {
+.quick-label {
+  font-size: 12px;
   color: #606266;
-  flex: 1;
 }
 
-.card-footer {
+.msg-list,
+.notice-list {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-top: 10px;
-  border-top: 1px solid #ebeef5;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.btn-badge {
-  margin-left: 4px;
+.msg-item,
+.notice-item {
+  border-bottom: 1px solid #f0f0f0;
+  padding-bottom: 10px;
+  cursor: pointer;
 }
 
-:deep(.el-button .el-badge__content) {
-  line-height: 16px;
-  font-size: 11px;
+.msg-item:hover .msg-subject,
+.notice-item:hover .notice-title {
+  color: #409eff;
 }
 
-.progress-section {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid #f0f0f0;
+.msg-subject,
+.notice-title {
+  font-size: 13px;
+  color: #303133;
+  font-weight: 500;
 }
 
-.progress-label {
+.msg-meta,
+.notice-meta {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  gap: 8px;
+  margin-top: 4px;
   font-size: 12px;
   color: #909399;
 }
 
-.progress-value {
-  color: #409eff;
-  font-weight: 600;
+.msg-summary {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #909399;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.stats-card-grid {
+.indicator-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.indicator-card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 20px 16px;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  transition: transform 0.2s;
+}
+
+.indicator-card:hover {
+  transform: translateY(-2px);
+}
+
+.indicator-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: #409eff;
+}
+
+.indicator-name {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #606266;
+}
+
+.card-list {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
+  gap: 16px;
 }
 
-.stats-card {
-  display: flex;
-  align-items: center;
-  padding: 20px;
-  border-radius: 10px;
+.info-card {
   background: #fff;
   border: 1px solid #ebeef5;
-  cursor: pointer;
-  transition: all 0.3s;
+  border-radius: 8px;
+  padding: 16px;
 }
 
-.stats-card:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
-}
-
-.stats-icon {
-  width: 60px;
-  height: 60px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: 20px;
-  color: #fff;
-}
-
-.stats-icon .el-icon {
-  font-size: 28px;
-  color: #fff;
-}
-
-.stats-content {
-  flex: 1;
-}
-
-.stats-content h3 {
-  margin: 0 0 5px;
-  font-size: 16px;
+.card-title {
+  font-size: 15px;
+  font-weight: 600;
   color: #303133;
+  margin-bottom: 10px;
 }
 
-.stats-content p {
-  margin: 0;
+.card-row {
   font-size: 13px;
-  color: #909399;
+  color: #606266;
+  margin-top: 6px;
 }
 
-.stats-arrow {
-  color: #c0c4cc;
-  font-size: 20px;
+.card-actions {
+  margin-top: 12px;
+  display: flex;
+  gap: 8px;
 }
 
-:deep(.modal-dialog) {
-  .el-dialog {
-    height: 95vh;
-    display: flex;
-    flex-direction: column;
-  }
-  .el-dialog__body {
-    flex: 1;
-    padding: 0 16px 16px;
-    overflow: auto;
-  }
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
 }
 
-:deep(.el-table) {
+.chart-box {
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.chart-title {
   font-size: 13px;
+  color: #303133;
+  text-align: center;
+  margin-bottom: 4px;
 }
 
-:deep(.el-table th) {
-  background: #f5f7fa !important;
-}
-
-@media (max-width: 1200px) {
-  .card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  }
-  .stats-card-grid {
-    grid-template-columns: 1fr;
-  }
+.chart-canvas {
+  width: 100%;
+  height: 260px;
 }
 </style>
