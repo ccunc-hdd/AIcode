@@ -46,16 +46,24 @@
             <el-table-column label="创建时间" align="center" prop="createTime" width="170">
                 <template #default="scope">{{ parseTime(scope.row.createTime) }}</template>
             </el-table-column>
-            <el-table-column label="操作" align="center" width="340" fixed="right">
+            <el-table-column label="操作" align="center" width="220" fixed="right">
                 <template #default="scope">
                     <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
                         v-hasPermi="['lowcode:workbench:edit']">配置</el-button>
-                    <el-button link type="primary" icon="Promotion" @click="handleGenerate(scope.row)"
-                        v-hasPermi="['lowcode:workbench:generate']">生成</el-button>
-                    <el-button link type="primary" icon="Cpu" @click="handleGoWrite(scope.row)"
-                        v-hasPermi="['lowcode:workbench:edit']">代码编写</el-button>
-                    <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
-                        v-hasPermi="['lowcode:workbench:remove']">删除</el-button>
+                    <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
+                    <el-dropdown style="margin: 0 10px; vertical-align: middle;">
+                        <el-button link type="primary" icon="DArrowRight">更多</el-button>
+                        <template #dropdown>
+                            <el-dropdown-menu>
+                                <el-dropdown-item icon="Promotion" @click="handleGenerate(scope.row)"
+                                    v-hasPermi="['lowcode:workbench:generate']">生成</el-dropdown-item>
+                                <el-dropdown-item icon="Cpu" @click="handleGoWrite(scope.row)"
+                                    v-hasPermi="['lowcode:workbench:edit']">代码编写</el-dropdown-item>
+                                <el-dropdown-item icon="Delete" @click="handleDelete(scope.row)"
+                                    v-hasPermi="['lowcode:workbench:remove']" style="color: #f56c6c;">删除</el-dropdown-item>
+                            </el-dropdown-menu>
+                        </template>
+                    </el-dropdown>
                 </template>
             </el-table-column>
         </el-table>
@@ -220,6 +228,7 @@ import {
     listWorkbenchRelatedModels
 } from '@/api/lowCode/workbench'
 import { listPortalModels, listPortalSubModels } from '@/api/lowCode/workPortal'
+import { getPageSource } from '@/api/lowCode/dynamicPage'
 import { getAppPath } from '@/utils/huidiandian'
 import { buildWorkbenchSfcTemplate } from '@/utils/sfcGenerator'
 
@@ -426,6 +435,23 @@ function handleAdd() {
     open.value = true
 }
 
+/** 解析模块 ID 数组：雪花 ID 必须以字符串保留，避免 JSON 数字丢精度 */
+function parseModelIdArray(jsonStr) {
+    if (!jsonStr) {
+        return []
+    }
+    try {
+        const quoted = String(jsonStr).replace(/([{,\[\s])(-?\d{15,})(?=\s*[,\]}])/g, '$1"$2"')
+        const arr = JSON.parse(quoted)
+        if (!Array.isArray(arr)) {
+            return []
+        }
+        return arr.map(v => (v === null || v === undefined || v === '' ? '' : String(v))).filter(Boolean)
+    } catch {
+        return []
+    }
+}
+
 function handleUpdate(row) {
     const id = row.id || ids.value[0]
     getWorkbench(id).then(res => {
@@ -435,7 +461,7 @@ function handleUpdate(row) {
         data.categories = (data.categories || []).map(c => ({
             ...c,
             _tabKey: ++categoryTabKeySeed,
-            subModelIdArr: c.subModelIds ? JSON.parse(c.subModelIds) : []
+            subModelIdArr: parseModelIdArray(c.subModelIds)
         }))
         form.value = data
         if (data.mainModelId) onMainModelChange(data.mainModelId, true)
@@ -461,7 +487,7 @@ function submitForm() {
         const data = { ...form.value }
         data.categories = (data.categories || []).map(c => {
             const item = { ...c }
-            item.subModelIds = JSON.stringify(item.subModelIdArr || [])
+            item.subModelIds = JSON.stringify((item.subModelIdArr || []).map(id => String(id)).filter(Boolean))
             delete item.subModelIdArr
             delete item._tabKey
             return item
@@ -505,6 +531,37 @@ function handleGoWrite(row) {
         return
     }
     router.push(getAppPath(`/ai/write/${row.pageId}`))
+}
+
+async function handlePreview(row) {
+    if (!row.pageId || row.publishStatus !== '1') {
+        proxy.$modal.msgWarning('请先生成工作台页面后再预览')
+        return
+    }
+    proxy.$modal.loading('正在打开预览...')
+    try {
+        const res = await getPageSource(row.pageId, true)
+        const page = res.data
+        if (!page?.pageCode) {
+            proxy.$modal.msgWarning('页面信息不完整，请重新生成后再预览')
+            return
+        }
+        const moduleName = page.modelTableName || 'module'
+        let routePath = `/dynamic/${moduleName}/${page.pageCode}`
+        if (page.terminalType === 'mobile') {
+            routePath = `/mobile${routePath}`
+        }
+        const appId = sessionStorage.getItem('App-Id')
+        if (appId) {
+            routePath = `/app/${appId}${routePath}`
+        }
+        window.open(window.location.origin + routePath, '_blank')
+    } catch (e) {
+        console.error('工作台预览失败', e)
+        proxy.$modal.msgError('预览失败，请稍后重试')
+    } finally {
+        proxy.$modal.closeLoading()
+    }
 }
 
 getList()

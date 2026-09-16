@@ -1417,21 +1417,66 @@ async function loadSubPanel(tableName) {
 async function saveSubForm(tableName) {
   const sub = asSub(tableName)
   if (!sub?.tableName) return
-  if (!hasPerm(sub.tableName, 'canEdit')) {
+  const state = subState[sub.tableName]
+  if (!state) return
+  const payload = normalizeSubmitForm(sub.tableName, state.form)
+  const isNew = !payload.id
+  if (isNew) {
+    if (!hasPerm(sub.tableName, 'canAdd') && !hasPerm(sub.tableName, 'canEdit')) {
+      ElMessage.warning('没有新增权限')
+      return
+    }
+  } else if (!hasPerm(sub.tableName, 'canEdit')) {
     ElMessage.warning('没有修改权限')
     return
   }
-  const state = subState[sub.tableName]
-  if (!state) return
   state.saving = true
   try {
-    const payload = normalizeSubmitForm(sub.tableName, state.form)
-    const method = payload.id ? 'put' : 'post'
-    if (!payload.id && sub.linkMode === 'fk' && sub.fkColumnName && currentId.value) {
+    const method = isNew ? 'post' : 'put'
+    if (isNew && sub.linkMode === 'fk' && sub.fkColumnName && currentId.value) {
       payload[sub.fkColumnName] = currentId.value
     }
     const res = await request({ url: '/lowCode/data/' + sub.tableName, method, data: payload })
     if (res.code === 200) {
+      const entryId = payload.id || (res.data != null && typeof res.data === 'object' ? res.data.id : res.data)
+      // 一对一新增：中间表关联（relation/reverse）需显式 bind，否则刷新后 loadSubForm 查不到
+      if (isNew && entryId && currentId.value) {
+        if (sub.linkMode === 'relation' && sub.relateFieldName) {
+          try {
+            await request({
+              url: '/lowCode/data/relations/bind',
+              method: 'post',
+              data: {
+                mainTable: mainTableName,
+                mainId: currentId.value,
+                fieldName: sub.relateFieldName,
+                relateTable: sub.tableName,
+                relateIds: [entryId]
+              }
+            })
+          } catch (e) {
+            console.error('绑定一对一关联失败:', e)
+            ElMessage.warning('子模块已保存，但与主模块绑定失败')
+          }
+        } else if (sub.linkMode === 'reverse' && sub.relateFieldName) {
+          try {
+            await request({
+              url: '/lowCode/data/relations/bind',
+              method: 'post',
+              data: {
+                mainTable: sub.tableName,
+                mainId: entryId,
+                fieldName: sub.relateFieldName,
+                relateTable: mainTableName,
+                relateIds: [currentId.value]
+              }
+            })
+          } catch (e) {
+            console.error('绑定一对一反向关联失败:', e)
+            ElMessage.warning('子模块已保存，但与主模块绑定失败')
+          }
+        }
+      }
       ElMessage.success('保存成功')
       formModes[sub.tableName] = 'view'
       await loadSubForm(sub.tableName)
@@ -1945,6 +1990,10 @@ watch(currentId, async () => {
   await loadMainRecord()
   if (hasListCards) await loadLeftList()
   refreshActivePanel()
+})
+
+watch(queryNode, () => {
+  applyRouteNode()
 })
 
 onMounted(async () => {

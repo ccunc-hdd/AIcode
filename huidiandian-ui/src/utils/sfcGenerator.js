@@ -2,7 +2,7 @@ export { buildSfcTemplate, buildFormItemsHtml, buildFormItemHtml } from './sfc-g
 export { buildListSfcTemplate, buildSubListSfcTemplate, isSubTableModel, buildListSfcFromParts } from './sfc-generator/builder/pc-list';
 export { buildWorkbenchDetailSfcTemplate } from './sfc-generator/builder/pc-workbench-detail';
 export { buildWorkbenchSfcTemplate } from './sfc-generator/builder/pc-workbench';
-export { buildWorkPortalSfcTemplate } from './sfc-generator/builder/pc-work-portal';
+export { buildWorkPortalSfcTemplate } from './sfc-generator/builder/pc-work-portal' // 无「基础数据」页签，仅按 bizStages 生成;
 export { buildAgentListSfcTemplate, buildAgentListSfcFromModelColumns } from './sfc-generator/builder/pc-list-agent';
 export { buildListDisplaySfc } from './sfc-generator/builder/pc-list-display';
 export { buildMobileSfcTemplate } from './sfc-generator/builder/mobile-form';

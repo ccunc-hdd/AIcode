@@ -45,14 +45,24 @@
             <el-table-column label="创建时间" align="center" prop="createTime" width="170">
                 <template #default="scope">{{ parseTime(scope.row.createTime) }}</template>
             </el-table-column>
-            <el-table-column label="操作" align="center" width="240" fixed="right">
+            <el-table-column label="操作" align="center" width="220" fixed="right">
                 <template #default="scope">
                     <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
                         v-hasPermi="['lowcode:workPortal:edit']">配置</el-button>
-                    <el-button link type="primary" icon="Promotion" @click="handleGenerate(scope.row)"
-                        v-hasPermi="['lowcode:workPortal:generate']">生成页面</el-button>
-                    <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
-                        v-hasPermi="['lowcode:workPortal:remove']">删除</el-button>
+                    <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
+                    <el-dropdown style="margin: 0 10px; vertical-align: middle;">
+                        <el-button link type="primary" icon="DArrowRight">更多</el-button>
+                        <template #dropdown>
+                            <el-dropdown-menu>
+                                <el-dropdown-item icon="Promotion" @click="handleGenerate(scope.row)"
+                                    v-hasPermi="['lowcode:workPortal:generate']">生成页面</el-dropdown-item>
+                                <el-dropdown-item icon="Cpu" @click="handleGoWrite(scope.row)"
+                                    v-hasPermi="['lowcode:workPortal:edit']">代码编写</el-dropdown-item>
+                                <el-dropdown-item icon="Delete" @click="handleDelete(scope.row)"
+                                    v-hasPermi="['lowcode:workPortal:remove']" style="color: #f56c6c;">删除</el-dropdown-item>
+                            </el-dropdown-menu>
+                        </template>
+                    </el-dropdown>
                 </template>
             </el-table-column>
         </el-table>
@@ -286,10 +296,14 @@ import {
     delWorkPortal, generateWorkPortalPage, getPortalConfigJson, listPortalModels, listPortalSubModels,
     listPortalPages
 } from '@/api/lowCode/workPortal'
+import { getPageSource } from '@/api/lowCode/dynamicPage'
 import { listModelColumnWithParam } from '@/api/lowCode/model'
 import { buildWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
+import { getAppPath } from '@/utils/huidiandian'
 import { getCurrentInstance, reactive, ref, toRefs, computed, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 
+const router = useRouter()
 const modelMetaCache = reactive({})
 
 function modelIdKey(id) {
@@ -584,25 +598,27 @@ function onMainModelChange(mainModelId) {
         modelOptions.value = []
         pageOptions.value = []
         mainModelColumns.value = []
-        return
+        return Promise.resolve()
     }
-    listPortalSubModels(mainModelId).then(res => {
-        subModelOptions.value = res.data || []
-        cacheModelList(subModelOptions.value)
-    })
-    listPortalModels().then(res => {
-        modelOptions.value = res.data || []
-        cacheModelList(modelOptions.value)
-    })
-    listPortalPages(mainModelId, 'workbench').then(res => {
-        pageOptions.value = res.data || []
-    })
-    loadMainModelColumns(mainModelId)
+    return Promise.all([
+        listPortalSubModels(mainModelId).then(res => {
+            subModelOptions.value = res.data || []
+            cacheModelList(subModelOptions.value)
+        }),
+        listPortalModels().then(res => {
+            modelOptions.value = res.data || []
+            cacheModelList(modelOptions.value)
+        }),
+        listPortalPages(mainModelId, 'workbench').then(res => {
+            pageOptions.value = res.data || []
+        }),
+        loadMainModelColumns(mainModelId)
+    ])
 }
 
 function loadMainModelColumns(mainModelId) {
     mainModelColumns.value = []
-    listModelColumnWithParam({ tableId: mainModelId }).then(res => {
+    return listModelColumnWithParam({ tableId: mainModelId }).then(res => {
         mainModelColumns.value = res.data?.records || res.rows || res.data || []
     })
 }
@@ -629,10 +645,17 @@ function resetFormData() {
 }
 
 function parseStageIds(jsonStr) {
-    if (!jsonStr) return []
+    if (!jsonStr) {
+        return []
+    }
     try {
-        const arr = JSON.parse(jsonStr)
-        return arr.map(v => typeof v === 'number' ? v : Number(v))
+        // 雪花 ID 超过 JS 安全整数，未加引号的数字 JSON.parse 会丢精度，先转成字符串再解析
+        const quoted = String(jsonStr).replace(/([{,\[\s])(-?\d{15,})(?=\s*[,\]}])/g, '$1"$2"')
+        const arr = JSON.parse(quoted)
+        if (!Array.isArray(arr)) {
+            return []
+        }
+        return arr.map(v => modelIdKey(v)).filter(Boolean)
     } catch {
         return []
     }
@@ -672,7 +695,7 @@ function handleAdd() {
 function handleUpdate(row) {
     resetFormData()
     const id = row.id || ids.value[0]
-    getWorkPortal(id).then(res => {
+    getWorkPortal(id).then(async res => {
         const data = res.data
         form.value = {
             ...data,
@@ -684,7 +707,7 @@ function handleUpdate(row) {
             }))
         }
         activeBizStageTab.value = form.value.bizStages[0] ? String(form.value.bizStages[0]._tabKey) : ''
-        onMainModelChange(form.value.mainModelId)
+        await onMainModelChange(form.value.mainModelId)
         activeStep.value = 0
         open.value = true
         title.value = '修改通用工作门户配置'
@@ -743,8 +766,8 @@ function buildSubmitData() {
         const { subModelIdList, otherModelIdList, _tabKey, ...rest } = s
         return {
             ...rest,
-            subModelIds: JSON.stringify(subModelIdList || []),
-            otherModelIds: JSON.stringify(otherModelIdList || [])
+            subModelIds: JSON.stringify((subModelIdList || []).map(id => modelIdKey(id)).filter(Boolean)),
+            otherModelIds: JSON.stringify((otherModelIdList || []).map(id => modelIdKey(id)).filter(Boolean))
         }
     })
     return payload
@@ -774,6 +797,45 @@ function handleDelete(row) {
         getList()
         proxy.$modal.msgSuccess('删除成功')
     }).catch(() => {})
+}
+
+function handleGoWrite(row) {
+    if (!row.pageId) {
+        proxy.$modal.msgWarning('请先生成工作门户页面后再进行代码编写')
+        return
+    }
+    router.push(getAppPath(`/ai/write/${row.pageId}`))
+}
+
+async function handlePreview(row) {
+    if (!row.pageId || row.publishStatus !== '1') {
+        proxy.$modal.msgWarning('请先生成工作门户页面后再预览')
+        return
+    }
+    proxy.$modal.loading('正在打开预览...')
+    try {
+        const res = await getPageSource(row.pageId, true)
+        const page = res.data
+        if (!page?.pageCode) {
+            proxy.$modal.msgWarning('页面信息不完整，请重新生成后再预览')
+            return
+        }
+        const moduleName = page.modelTableName || 'module'
+        let routePath = `/dynamic/${moduleName}/${page.pageCode}`
+        if (page.terminalType === 'mobile') {
+            routePath = `/mobile${routePath}`
+        }
+        const appId = sessionStorage.getItem('App-Id')
+        if (appId) {
+            routePath = `/app/${appId}${routePath}`
+        }
+        window.open(window.location.origin + routePath, '_blank')
+    } catch (e) {
+        console.error('工作门户预览失败', e)
+        proxy.$modal.msgError('预览失败，请稍后重试')
+    } finally {
+        proxy.$modal.closeLoading()
+    }
 }
 
 function handleGenerate(row) {

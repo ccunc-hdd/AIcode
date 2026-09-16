@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 工作门户关联解析与 SQL 构建辅助类。
@@ -82,6 +83,18 @@ public class WorkPortalRelateHelper {
                 info.setLinkMode("fk");
                 info.setFkColumnName(col.getColumnName());
                 return info;
+            }
+            // 反向：子表 input-relate 指向主表，走中间表（main=子表）
+            for (SysLcModelColumn col : subColumns) {
+                if (!isRelationComponent(col.getComponentType())) {
+                    continue;
+                }
+                if (matchesRelateTarget(col.getRelate(), mainModel.getTableName())) {
+                    info.setLinkMode("reverse");
+                    info.setRelateFieldName(col.getColumnName());
+                    info.setRelateFieldComment(col.getColumnComment());
+                    return info;
+                }
             }
         }
         return null;
@@ -182,6 +195,7 @@ public class WorkPortalRelateHelper {
             item.put("columnName", col.getColumnName());
             item.put("columnComment", StringUtils.isNotEmpty(col.getColumnComment())
                     ? col.getColumnComment() : col.getColumnName());
+            item.put("componentType", col.getComponentType());
             arr.add(item);
             count++;
             if (count >= 6) {
@@ -195,6 +209,46 @@ public class WorkPortalRelateHelper {
             arr.add(idField);
         }
         return arr;
+    }
+
+    /**
+     * 主模块第一个选择类字段（按列顺序），用于业务阶段卡片右上角展示。
+     */
+    public JSONObject resolveFirstSelectField(SysLcModelTable mainModel) {
+        if (mainModel == null || mainModel.getId() == null) {
+            return null;
+        }
+        List<SysLcModelColumn> columns = modelService.selectModelColumnList(mainModel.getId());
+        if (columns == null) {
+            return null;
+        }
+        for (SysLcModelColumn col : columns) {
+            if (!isSelectComponentType(col.getComponentType())) {
+                continue;
+            }
+            if (StringUtils.isEmpty(col.getColumnName())) {
+                continue;
+            }
+            JSONObject item = new JSONObject();
+            item.put("columnName", col.getColumnName());
+            item.put("columnComment", StringUtils.isNotEmpty(col.getColumnComment())
+                    ? col.getColumnComment() : col.getColumnName());
+            item.put("componentType", col.getComponentType());
+            item.put("optionType", col.getOptionType());
+            item.put("options", col.getOptions());
+            return item;
+        }
+        return null;
+    }
+
+    private boolean isSelectComponentType(String componentType) {
+        if (StringUtils.isEmpty(componentType)) {
+            return false;
+        }
+        if (LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(componentType)) {
+            return true;
+        }
+        return "select-multiple".equals(componentType) || "dept".equals(componentType);
     }
 
     /**
@@ -308,16 +362,27 @@ public class WorkPortalRelateHelper {
     private void appendSubModelCountExpr(StringBuilder sql, SysLcModelTable mainModel, JSONObject sm) {
         String linkMode = sm.getString("linkMode");
         String subTable = sm.getString("tableName");
+        String relateField = sm.getString("relateFieldName");
         if ("fk".equals(linkMode) && StringUtils.isNotEmpty(sm.getString("fkColumnName"))
                 && StringUtils.isNotEmpty(subTable)) {
             sql.append("(SELECT COUNT(1) FROM `").append(subTable).append("` s WHERE s.`")
                     .append(sm.getString("fkColumnName")).append("` = t.`id` AND s.del_flag = '0')");
             return;
         }
-        if (StringUtils.isNotEmpty(sm.getString("relateFieldName"))) {
+        if ("reverse".equals(linkMode) && StringUtils.isNotEmpty(relateField)
+                && StringUtils.isNotEmpty(subTable)) {
             sql.append("(SELECT COUNT(1) FROM `sys_lc_data_relation` r WHERE r.main_table = '")
-                    .append(mainModel.getTableName()).append("' AND r.main_id = t.id AND r.field_name = '")
-                    .append(sm.getString("relateFieldName")).append("')");
+                    .append(escapeSql(subTable)).append("' AND r.field_name = '")
+                    .append(escapeSql(relateField)).append("' AND r.relate_table = '")
+                    .append(escapeSql(mainModel.getTableName()))
+                    .append("' AND CAST(r.relate_id AS CHAR) = CAST(t.id AS CHAR(64)))");
+            return;
+        }
+        if (StringUtils.isNotEmpty(relateField)) {
+            // 正向关联：中间表 main=主表
+            sql.append("(SELECT COUNT(1) FROM `sys_lc_data_relation` r WHERE r.main_table = '")
+                    .append(escapeSql(mainModel.getTableName())).append("' AND r.main_id = t.id AND r.field_name = '")
+                    .append(escapeSql(relateField)).append("')");
             return;
         }
         sql.append('0');
@@ -360,6 +425,160 @@ public class WorkPortalRelateHelper {
     }
 
     /**
+     * 其他模块全表列表 SQL（不含主模块过滤）。
+     */
+    public String buildStandaloneListSql(SysLcModelTable model) {
+        List<SysLcModelColumn> queryCols = filterQueryColumns(modelService.selectModelColumnList(model.getId()));
+        StringBuilder sql = new StringBuilder();
+        sql.append("SELECT x.* FROM `").append(model.getTableName()).append("` x WHERE x.del_flag = '0'");
+        appendOptionalQueryConditions(sql, queryCols);
+        sql.append(" ORDER BY x.id DESC");
+        return sql.toString();
+    }
+
+    /**
+     * 子模块按主模块关联过滤的列表 SQL（参数 mainId）。
+     * relation/reverse 走 sys_lc_data_relation 中间表；fk 走子表物理外键。
+     * 无法解析关联时返回空结果 SQL，禁止退化为全表查询。
+     */
+    public String buildRelateListSql(SysLcModelTable mainModel, SysLcModelTable subModel, JSONObject subMeta) {
+        if (subModel == null || StringUtils.isEmpty(subModel.getTableName())) {
+            return "SELECT 1 WHERE 1 = 0";
+        }
+        String childTable = subModel.getTableName();
+        if (mainModel == null || subMeta == null || !isRelateListLink(subMeta)) {
+            return "SELECT x.* FROM `" + childTable + "` x WHERE 1 = 0";
+        }
+        String linkMode = subMeta.getString("linkMode");
+        String relateField = subMeta.getString("relateFieldName");
+        String fkColumn = subMeta.getString("fkColumnName");
+        List<SysLcModelColumn> queryCols = filterQueryColumns(modelService.selectModelColumnList(subModel.getId()));
+        StringBuilder sql = new StringBuilder();
+        sql.append("SELECT x.* FROM `").append(childTable).append("` x WHERE x.del_flag = '0'");
+        if ("relation".equals(linkMode) && StringUtils.isNotEmpty(relateField)
+                && StringUtils.isNotEmpty(mainModel.getTableName())) {
+            // 正向：相关字段在主表，中间表 main=主表，relate_id=子表 id
+            sql.append(" AND x.id IN (")
+                    .append("SELECT r.relate_id FROM `sys_lc_data_relation` r ")
+                    .append("WHERE r.main_table = '").append(escapeSql(mainModel.getTableName())).append("' ")
+                    .append("AND r.field_name = '").append(escapeSql(relateField)).append("' ")
+                    .append("AND CAST(r.main_id AS CHAR) = CAST(:mainId AS CHAR(64))")
+                    .append(')');
+        } else if ("reverse".equals(linkMode) && StringUtils.isNotEmpty(relateField)
+                && StringUtils.isNotEmpty(mainModel.getTableName())) {
+            // 反向：相关字段在子表，中间表 main=子表，relate_id=主表 id
+            sql.append(" AND x.id IN (")
+                    .append("SELECT r.main_id FROM `sys_lc_data_relation` r ")
+                    .append("WHERE r.main_table = '").append(escapeSql(childTable)).append("' ")
+                    .append("AND r.field_name = '").append(escapeSql(relateField)).append("' ")
+                    .append("AND r.relate_table = '").append(escapeSql(mainModel.getTableName())).append("' ")
+                    .append("AND CAST(r.relate_id AS CHAR) = CAST(:mainId AS CHAR(64))")
+                    .append(')');
+        } else if ("fk".equals(linkMode) && StringUtils.isNotEmpty(fkColumn)) {
+            sql.append(" AND CAST(x.`").append(fkColumn)
+                    .append("` AS CHAR) = CAST(:mainId AS CHAR(64))");
+        } else {
+            return "SELECT x.* FROM `" + childTable + "` x WHERE 1 = 0";
+        }
+        appendOptionalQueryConditions(sql, queryCols);
+        sql.append(" ORDER BY x.id DESC");
+        return sql.toString();
+    }
+
+    public String buildStandaloneListReqParams(SysLcModelTable model) {
+        return buildListReqParams(false, filterQueryColumns(modelService.selectModelColumnList(model.getId())));
+    }
+
+    public String buildRelateListReqParams(SysLcModelTable subModel) {
+        return buildListReqParams(true, filterQueryColumns(modelService.selectModelColumnList(subModel.getId())));
+    }
+
+    public boolean isRelateListLink(JSONObject subMeta) {
+        if (subMeta == null) {
+            return false;
+        }
+        String linkMode = subMeta.getString("linkMode");
+        if ("relation".equals(linkMode) || "reverse".equals(linkMode)) {
+            return StringUtils.isNotEmpty(subMeta.getString("relateFieldName"));
+        }
+        if ("fk".equals(linkMode)) {
+            return StringUtils.isNotEmpty(subMeta.getString("fkColumnName"));
+        }
+        return false;
+    }
+
+    private List<SysLcModelColumn> filterQueryColumns(List<SysLcModelColumn> cols) {
+        if (cols == null) {
+            return new ArrayList<>();
+        }
+        return cols.stream()
+                .filter(c -> c.getIsQuery() != null && c.getIsQuery() == 1
+                        && StringUtils.isNotEmpty(c.getColumnName())
+                        && !"id".equalsIgnoreCase(c.getColumnName()))
+                .collect(Collectors.toList());
+    }
+
+    private void appendOptionalQueryConditions(StringBuilder sql, List<SysLcModelColumn> queryCols) {
+        if (queryCols == null) {
+            return;
+        }
+        for (SysLcModelColumn c : queryCols) {
+            String name = c.getColumnName();
+            String ct = c.getComponentType() == null ? "" : c.getComponentType();
+            if ("select".equals(ct) || "radio".equals(ct) || "switch".equals(ct)
+                    || "cascader".equals(ct) || "tree-select".equals(ct)
+                    || "date".equals(ct) || "datetime".equals(ct) || "number".equals(ct)
+                    || "input-number".equals(ct)) {
+                appendOptionalEquals(sql, name);
+            } else {
+                appendOptionalLike(sql, name);
+            }
+        }
+    }
+
+    private void appendOptionalEquals(StringBuilder sql, String name) {
+        sql.append(" AND (:").append(name).append(" IS NULL OR :").append(name)
+                .append(" = '' OR x.`").append(name).append("` = :").append(name).append(')');
+    }
+
+    private void appendOptionalLike(StringBuilder sql, String name) {
+        sql.append(" AND (:").append(name).append(" IS NULL OR :").append(name)
+                .append(" = '' OR x.`").append(name).append("` LIKE CONCAT('%', :")
+                .append(name).append(", '%'))");
+    }
+
+    private String buildListReqParams(boolean includeMainId, List<SysLcModelColumn> queryCols) {
+        JSONArray arr = new JSONArray();
+        if (includeMainId) {
+            JSONObject mainId = new JSONObject();
+            mainId.put("name", "mainId");
+            mainId.put("type", "Long");
+            mainId.put("required", true);
+            mainId.put("description", "主模块记录ID");
+            arr.add(mainId);
+        }
+        if (queryCols != null) {
+            for (SysLcModelColumn c : queryCols) {
+                JSONObject p = new JSONObject();
+                p.put("name", c.getColumnName());
+                p.put("type", "String");
+                p.put("required", false);
+                p.put("description", StringUtils.isNotEmpty(c.getColumnComment())
+                        ? c.getColumnComment() : c.getColumnName());
+                arr.add(p);
+            }
+        }
+        return arr.toJSONString();
+    }
+
+    private String escapeSql(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("'", "''");
+    }
+
+    /**
      * enrich 子模块元数据（含关联字段）。
      */
     public JSONArray enrichSubModels(SysLcModelTable mainModel, JSONArray subModelIds) {
@@ -378,6 +597,8 @@ public class WorkPortalRelateHelper {
             m.put("tableName", model.getTableName());
             m.put("moduleName", model.getModuleName());
             m.put("countField", "wp_cnt_" + model.getId());
+            m.put("columns", buildListFields(model));
+            m.put("queryFields", buildQueryFields(model));
             WorkPortalRelateInfo relate = resolveRelate(mainModel, model);
             if (relate != null) {
                 m.put("linkMode", relate.getLinkMode());

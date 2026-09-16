@@ -41,7 +41,7 @@ CREATE TABLE `sys_lc_work_portal_biz_stage` (
 
 -- 菜单：通用工作门户配置（挂在低代码 ID=5 下）
  
-INSERT INTO `sys_menu` VALUES (290, '通用工作门户配置', 5, 6, 'workPortal', 'lowCode/workPortal/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:workPortal:list', 'guide', 'admin', NOW(), 'admin', NOW(), '通用工作门户配置管理', '0');
+INSERT INTO `sys_menu` VALUES (290, '通用工作门户', 5, 6, 'workPortal', 'lowCode/workPortal/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:workPortal:list', 'guide', 'admin', NOW(), 'admin', NOW(), '通用工作门户配置管理', '0');
 INSERT INTO `sys_menu` VALUES (291, '门户配置查询', 290, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workPortal:query', '#', 'admin', NOW(), '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (292, '门户配置新增', 290, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workPortal:add', '#', 'admin', NOW(), '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (293, '门户配置修改', 290, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workPortal:edit', '#', 'admin', NOW(), '', NULL, '', '0');

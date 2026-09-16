@@ -9,22 +9,20 @@ import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
-import com.huidiandian.lowcode.domain.SysLcPageRegistry;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcWorkPortalBizStage;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.WorkPortalConfigDTO;
 import com.huidiandian.lowcode.mapper.SysLcDataServiceMapper;
-import com.huidiandian.lowcode.mapper.SysLcPageRegistryMapper;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
-import com.huidiandian.system.domain.SysCategoryTree;
-import com.huidiandian.system.service.ISysCategoryTreeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -46,13 +44,7 @@ public class WorkPortalPageGenerator {
     private ISysLcModelService modelService;
 
     @Autowired
-    private ISysCategoryTreeService categoryTreeService;
-
-    @Autowired
     private WorkPortalRelateHelper relateHelper;
-
-    @Autowired
-    private SysLcPageRegistryMapper pageRegistryMapper;
 
     public Long generate(WorkPortalConfigDTO config, String vueSource) throws Exception {
         SysLcModelTable mainModel = modelService.getModelTableById(config.getMainModelId());
@@ -63,40 +55,47 @@ public class WorkPortalPageGenerator {
             throw new ServiceException("页面源码不能为空，请由前端生成器构建 vueSource 后提交");
         }
 
-        Long workPortalNodeId = resolveWorkPortalNodeId();
         String pageCode = "wp_" + config.getId();
         String servicePrefix = "api_wp_" + config.getId();
 
-        createConfigDataService(config, mainModel, servicePrefix);
+        // 先落库页面（挂主模块），再只生成业务阶段列表数据服务并绑定 pageId
+        // 配置已写入 vueSource，不再落 _config 型数据服务
+        SysLcPageSource pageSource = buildPageSource(config, mainModel, pageCode, vueSource);
+        dynamicPageService.saveSource(pageSource);
+        Long pageId = pageSource.getId();
+
+        removeUnusedConfigDataService(servicePrefix);
+        Set<String> createdServiceCodes = new HashSet<>();
         if (config.getBizStages() != null) {
             for (SysLcWorkPortalBizStage stage : config.getBizStages()) {
-                createBizStageDataService(mainModel, stage, servicePrefix);
+                createBizStageDataService(mainModel, stage, servicePrefix, pageId);
+                createStageSubModuleListServices(mainModel, stage, servicePrefix, pageId, createdServiceCodes);
+                createStageOtherModuleListServices(stage, servicePrefix, pageId, createdServiceCodes);
             }
         }
 
-        SysLcPageSource pageSource = buildPageSource(config, mainModel, workPortalNodeId, pageCode, vueSource);
-        dynamicPageService.saveSource(pageSource);
-
         PagePublishDTO publishDTO = new PagePublishDTO();
         publishDTO.setPageCode(pageCode);
-        publishDTO.setVersionNum(resolveNextVersion(pageCode, workPortalNodeId));
-        publishDTO.setRoutePath("/dynamic/" + workPortalNodeId + "/" + pageCode);
+        publishDTO.setModelId(mainModel.getId());
+        publishDTO.setVersionNum(dynamicPageService.getNextVersion(
+                pageCode, LowCodeConstants.TERMINAL_PC, mainModel.getId()));
+        publishDTO.setRoutePath("/dynamic/" + mainModel.getTableName() + "/" + pageCode);
         publishDTO.setTerminalType(LowCodeConstants.TERMINAL_PC);
-        publishDTO.setPageCategory(String.valueOf(workPortalNodeId));
         dynamicPageService.publishVersion(publishDTO);
 
-        return pageSource.getId();
+        return pageId;
     }
 
     private SysLcPageSource buildPageSource(WorkPortalConfigDTO config, SysLcModelTable mainModel,
-            Long workPortalNodeId, String pageCode, String vueSource) {
+            String pageCode, String vueSource) {
         SysLcPageSource pageSource = new SysLcPageSource();
         pageSource.setPageCode(pageCode);
         pageSource.setPageName(config.getPortalName());
         pageSource.setVueSource(vueSource);
         pageSource.setStatus("0");
         pageSource.setTerminalType(LowCodeConstants.TERMINAL_PC);
-        pageSource.setPageCategory(workPortalNodeId);
+        pageSource.setModelId(mainModel.getId());
+        pageSource.setPageCategory(mainModel.getCategoryId());
         pageSource.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_PORTAL);
         pageSource.setPageType("list");
         pageSource.setPageDescription("通用工作门户：" + config.getPortalName());
@@ -106,21 +105,12 @@ public class WorkPortalPageGenerator {
         return pageSource;
     }
 
-    private Long resolveWorkPortalNodeId() {
-        SysCategoryTree query = new SysCategoryTree();
-        query.setNodeValue("work_portal");
-        query.setCategoryType(LowCodeConstants.CATEGORY_TYPE_MODULE);
-        List<SysCategoryTree> list = categoryTreeService.selectSysCategoryTreeList(query);
-        if (list == null || list.isEmpty()) {
-            throw new ServiceException("未找到工作门户分类节点，请先初始化分类树");
+    /** 历史遗留的配置型数据服务已无调用方，重新生成时清理 */
+    private void removeUnusedConfigDataService(String prefix) {
+        SysLcDataService existing = dataServiceMapper.selectSysLcDataServiceByCode(prefix + "_config");
+        if (existing != null && existing.getId() != null) {
+            dataServiceMapper.deleteSysLcDataServiceById(existing.getId());
         }
-        return list.get(0).getId();
-    }
-
-    private void createConfigDataService(WorkPortalConfigDTO config, SysLcModelTable mainModel, String prefix) {
-        JSONObject cfg = buildConfigJson(config, mainModel);
-        upsertDataService(prefix + "_config", "工作门户配置-" + config.getPortalName(),
-                "SELECT '" + escapeSql(cfg.toJSONString()) + "' AS config_json", null);
     }
 
     public JSONObject buildConfigJsonPublic(WorkPortalConfigDTO config, SysLcModelTable mainModel) {
@@ -137,8 +127,10 @@ public class WorkPortalPageGenerator {
         root.put("mainModelId", mainModel.getId());
         root.put("listFields", relateHelper.buildListFields(mainModel));
         root.put("queryFields", relateHelper.buildQueryFields(mainModel));
-        root.put("baseOtherModules", resolveBaseOtherModules(config, mainModel));
+        root.put("firstSelectField", relateHelper.resolveFirstSelectField(mainModel));
+        root.put("baseOtherModules", resolveBaseOtherModules(config));
 
+        String servicePrefix = "api_wp_" + config.getId();
         JSONArray bizArr = new JSONArray();
         List<SysLcWorkPortalBizStage> bizStages = config.getBizStages();
         if (bizStages != null) {
@@ -149,6 +141,8 @@ public class WorkPortalPageGenerator {
                     .collect(Collectors.toList());
             for (SysLcWorkPortalBizStage stage : bizStages) {
                 JSONArray subModelIds = parseJsonArray(stage.getSubModelIds());
+                JSONArray subModels = relateHelper.enrichSubModels(mainModel, subModelIds);
+                enrichSubModelServiceCodes(subModels, servicePrefix);
                 JSONObject item = new JSONObject();
                 item.put("id", stage.getId());
                 item.put("stageName", stage.getStageName());
@@ -159,9 +153,9 @@ public class WorkPortalPageGenerator {
                 item.put("subLinkType", stage.getSubLinkType());
                 item.put("workbenchPageId", stage.getWorkbenchPageId());
                 item.put("workbenchRoute", relateHelper.resolvePageRoute(stage.getWorkbenchPageId()));
-                item.put("serviceCode", "api_wp_" + config.getId() + "_biz_" + stage.getId());
-                item.put("subModels", relateHelper.enrichSubModels(mainModel, subModelIds));
-                item.put("otherModels", resolveModelMeta(parseJsonArray(stage.getOtherModelIds())));
+                item.put("serviceCode", servicePrefix + "_biz_" + stage.getId());
+                item.put("subModels", subModels);
+                item.put("otherModels", resolveOtherModelMeta(parseJsonArray(stage.getOtherModelIds()), servicePrefix));
                 bizArr.add(item);
             }
         }
@@ -169,12 +163,59 @@ public class WorkPortalPageGenerator {
         return root;
     }
 
-    private JSONArray resolveBaseOtherModules(WorkPortalConfigDTO config, SysLcModelTable mainModel) {
-        Set<Long> excludeIds = relateHelper.collectBizSubModelIds(config.getBizStages());
-        return relateHelper.buildBaseOtherModules(mainModel, excludeIds);
+    /**
+     * 基础数据页顶部「其他模块」：汇总各业务阶段已选的子模块与其他模块（按模型 ID 去重，保持配置顺序）。
+     */
+    private JSONArray resolveBaseOtherModules(WorkPortalConfigDTO config) {
+        JSONArray result = new JSONArray();
+        Set<Long> seen = new LinkedHashSet<>();
+        List<SysLcWorkPortalBizStage> bizStages = config.getBizStages();
+        if (bizStages == null) {
+            return result;
+        }
+        for (SysLcWorkPortalBizStage stage : bizStages) {
+            appendUniqueModuleCards(result, seen, parseJsonArray(stage.getSubModelIds()));
+            appendUniqueModuleCards(result, seen, parseJsonArray(stage.getOtherModelIds()));
+        }
+        return result;
     }
 
-    private JSONArray resolveModelMeta(JSONArray modelIds) {
+    private void appendUniqueModuleCards(JSONArray result, Set<Long> seen, JSONArray modelIds) {
+        if (modelIds == null || modelIds.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < modelIds.size(); i++) {
+            Long modelId = modelIds.getLong(i);
+            if (modelId == null || !seen.add(modelId)) {
+                continue;
+            }
+            SysLcModelTable model = modelService.getModelTableById(modelId);
+            if (model == null) {
+                continue;
+            }
+            JSONObject m = new JSONObject();
+            m.put("id", model.getId());
+            m.put("tableName", model.getTableName());
+            m.put("moduleName", model.getModuleName());
+            result.add(m);
+        }
+    }
+
+    private void enrichSubModelServiceCodes(JSONArray subModels, String servicePrefix) {
+        if (subModels == null) {
+            return;
+        }
+        for (int i = 0; i < subModels.size(); i++) {
+            JSONObject sm = subModels.getJSONObject(i);
+            if (relateHelper.isRelateListLink(sm)) {
+                sm.put("listServiceCode", servicePrefix + "_sub_" + sm.getString("tableName"));
+            } else {
+                sm.put("listServiceCode", "");
+            }
+        }
+    }
+
+    private JSONArray resolveOtherModelMeta(JSONArray modelIds, String servicePrefix) {
         JSONArray arr = new JSONArray();
         if (modelIds == null) {
             return arr;
@@ -187,7 +228,9 @@ public class WorkPortalPageGenerator {
                 m.put("id", model.getId());
                 m.put("tableName", model.getTableName());
                 m.put("moduleName", model.getModuleName());
-                m.put("listRoute", "/dynamic/" + model.getTableName() + "/list");
+                m.put("listServiceCode", servicePrefix + "_other_" + model.getTableName());
+                m.put("columns", relateHelper.buildListFields(model));
+                m.put("queryFields", relateHelper.buildQueryFields(model));
                 arr.add(m);
             }
         }
@@ -205,13 +248,65 @@ public class WorkPortalPageGenerator {
         }
     }
 
-    private void createBizStageDataService(SysLcModelTable mainModel, SysLcWorkPortalBizStage stage, String prefix) {
+    private void createBizStageDataService(SysLcModelTable mainModel, SysLcWorkPortalBizStage stage,
+            String prefix, Long pageId) {
         String code = prefix + "_biz_" + stage.getId();
         String sql = relateHelper.buildBizStageSql(mainModel, stage, parseJsonArray(stage.getSubModelIds()));
-        upsertDataService(code, "工作门户业务阶段-" + stage.getStageName(), sql, null);
+        upsertDataService(code, "工作门户业务阶段-" + stage.getStageName(), sql, null, null, pageId);
     }
 
-    private void upsertDataService(String code, String name, String sql, Long pageId) {
+    private void createStageSubModuleListServices(SysLcModelTable mainModel, SysLcWorkPortalBizStage stage,
+            String prefix, Long pageId, Set<String> createdServiceCodes) {
+        JSONArray subModels = relateHelper.enrichSubModels(mainModel, parseJsonArray(stage.getSubModelIds()));
+        if (subModels == null) {
+            return;
+        }
+        for (int i = 0; i < subModels.size(); i++) {
+            JSONObject sm = subModels.getJSONObject(i);
+            if (!relateHelper.isRelateListLink(sm)) {
+                continue;
+            }
+            String tableName = sm.getString("tableName");
+            String code = prefix + "_sub_" + tableName;
+            if (!createdServiceCodes.add(code)) {
+                continue;
+            }
+            SysLcModelTable subModel = modelService.getModelTableById(sm.getLong("id"));
+            if (subModel == null) {
+                continue;
+            }
+            String sql = relateHelper.buildRelateListSql(mainModel, subModel, sm);
+            String reqParams = relateHelper.buildRelateListReqParams(subModel);
+            upsertDataService(code, "工作门户子模块-" + sm.getString("moduleName"), sql, reqParams,
+                    subModel.getId(), pageId);
+        }
+    }
+
+    private void createStageOtherModuleListServices(SysLcWorkPortalBizStage stage, String prefix, Long pageId,
+            Set<String> createdServiceCodes) {
+        JSONArray modelIds = parseJsonArray(stage.getOtherModelIds());
+        if (modelIds == null) {
+            return;
+        }
+        for (int i = 0; i < modelIds.size(); i++) {
+            Long modelId = modelIds.getLong(i);
+            SysLcModelTable model = modelService.getModelTableById(modelId);
+            if (model == null) {
+                continue;
+            }
+            String code = prefix + "_other_" + model.getTableName();
+            if (!createdServiceCodes.add(code)) {
+                continue;
+            }
+            String sql = relateHelper.buildStandaloneListSql(model);
+            String reqParams = relateHelper.buildStandaloneListReqParams(model);
+            upsertDataService(code, "工作门户其他模块-" + model.getModuleName(), sql, reqParams,
+                    model.getId(), pageId);
+        }
+    }
+
+    private void upsertDataService(String code, String name, String sql, String reqParamsJson, Long modelId,
+            Long pageId) {
         SysLcDataService existing = dataServiceMapper.selectSysLcDataServiceByCode(code);
         SysLcDataService service = existing != null ? existing : new SysLcDataService();
         if (existing == null) {
@@ -222,8 +317,10 @@ public class WorkPortalPageGenerator {
         service.setName(name);
         service.setType("2");
         service.setCustomSql(sql);
+        service.setReqParamsJson(reqParamsJson);
         service.setStatus("0");
         service.setDelFlag("0");
+        service.setModelId(modelId);
         service.setPageId(pageId);
         service.setUpdateTime(new Date());
         if (existing != null) {
@@ -231,28 +328,5 @@ public class WorkPortalPageGenerator {
         } else {
             dataServiceMapper.insertSysLcDataService(service);
         }
-    }
-
-    private String escapeSql(String s) {
-        return s.replace("'", "''");
-    }
-
-    private String resolveNextVersion(String pageCode, Long pageCategory) {
-        SysLcPageRegistry registry = pageRegistryMapper.selectByPageCode(
-                pageCode, LowCodeConstants.TERMINAL_PC, null, String.valueOf(pageCategory));
-        if (registry == null || StringUtils.isEmpty(registry.getCurrentVersion())) {
-            return "1.0.0";
-        }
-        String current = registry.getCurrentVersion();
-        String[] parts = current.split("\\.");
-        try {
-            int patch = Integer.parseInt(parts[parts.length - 1]) + 1;
-            if (parts.length >= 3) {
-                return parts[0] + "." + parts[1] + "." + patch;
-            }
-        } catch (NumberFormatException ignored) {
-            // fall through
-        }
-        return current + ".1";
     }
 }

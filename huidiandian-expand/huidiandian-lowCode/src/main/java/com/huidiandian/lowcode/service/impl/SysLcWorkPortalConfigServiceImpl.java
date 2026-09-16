@@ -194,6 +194,16 @@ public class SysLcWorkPortalConfigServiceImpl implements ISysLcWorkPortalConfigS
 
     @Override
     public List<SysLcPageSource> listPages(Long categoryId, Long mainModelId, String type) {
+        // 工作台生成页只写 model_id + page_function_type，不写 page_category
+        if ("workbench".equals(type)) {
+            if (mainModelId == null) {
+                return new ArrayList<>();
+            }
+            SysLcPageSource query = new SysLcPageSource();
+            query.setModelId(mainModelId);
+            query.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_WORKBENCH);
+            return dynamicPageService.selectSourceList(query);
+        }
         Long resolvedCategoryId = categoryId;
         if (resolvedCategoryId == null && mainModelId != null) {
             SysLcModelTable model = modelService.getModelTableById(mainModelId);
@@ -206,9 +216,6 @@ public class SysLcWorkPortalConfigServiceImpl implements ISysLcWorkPortalConfigS
         }
         SysLcPageSource query = new SysLcPageSource();
         query.setPageCategory(resolvedCategoryId);
-        if ("workbench".equals(type)) {
-            query.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_WORKBENCH);
-        }
         return dynamicPageService.selectSourceList(query);
     }
 }
