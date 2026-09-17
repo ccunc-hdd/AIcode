@@ -379,6 +379,17 @@
                                             :label="field.columnComment" :value="field.columnName" />
                                     </el-select>
                                 </el-form-item>
+                                <el-form-item label="手机版内容页" prop="mobileFormStyle">
+                                    <el-select v-model="moduleForm.mobileFormStyle" style="width:100%">
+                                        <el-option label="一行一字段且标题带背景" value="single-bg" />
+                                        <el-option label="两行一字段且标题带背景" value="double-bg" />
+                                        <el-option label="一行一字段且标题无背景" value="single-plain" />
+                                        <el-option label="两行一字段且标题无背景" value="double-plain" />
+                                    </el-select>
+                                    <div style="margin-top:4px;font-size:12px;color:#909399;">
+                                        控制手机端内容页（新增/修改/详情）字段标签的布局与样式
+                                    </div>
+                                </el-form-item>
                             </el-form>
                             <div class="module-form-footer">
                                 <el-button type="primary" size="small" @click="submitModuleForm" :loading="moduleSubmitting">保存模块信息</el-button>
@@ -538,7 +549,8 @@ const moduleForm = ref({
     tabPosition: 'top',
     listDisplayType: 'table',
     displayTimeField: '',
-    displayImageField: ''
+    displayImageField: '',
+    mobileFormStyle: 'single-plain'
 });
 const moduleFormRef = ref(null);
 const moduleSubmitting = ref(false);
@@ -587,7 +599,8 @@ watch(modelTable, (val) => {
             tabPosition: val.tabPosition || 'top',
             listDisplayType: val.listDisplayType || 'table',
             displayTimeField: val.displayTimeField || '',
-            displayImageField: val.displayImageField || ''
+            displayImageField: val.displayImageField || '',
+            mobileFormStyle: val.mobileFormStyle || 'single-plain'
         };
     }
 }, { immediate: true, deep: true });

@@ -256,13 +256,14 @@ function handleLogin() {
 }
 
 function handleAppChange(val) {
-  // val 即为 appKey；切换后刷新验证码（与目标库配置一致）
+  // val 即为 appKey；切换后刷新验证码与系统名称（与目标库配置一致）
   if (val) {
     sessionStorage.setItem('App-Id', val)
   } else {
     sessionStorage.removeItem('App-Id')
   }
   getCode()
+  getSystemName()
 }
 
 function getAppList() {
