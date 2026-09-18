@@ -260,6 +260,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, QuestionFilled, View } from '@element-plus/icons-vue'
 import { marked } from 'marked'
 import { savePageSource, publishPageVersion, listPageSource } from '@/api/lowCode/dynamicPage'
+import { buildDynamicPageRoutePath } from '@/utils/dynamicPageRoute'
 import { getPrompt } from '@/api/ai/prompt'
 import request from '@/utils/request'
 import {
@@ -1295,14 +1296,9 @@ function applyQuickMessage(text) {
   }
 }
 
-/** 与预览/发布一致：/dynamic/{module}/{pageCode}，mobile 加前缀 */
+/** 与预览/发布一致：角色门户固定 /dynamic/role_portal/{pageCode} */
 function buildPageRoutePath(row) {
-  const moduleName = row?.modelTableName || row?.pageCategory || 'common'
-  let routePath = `/dynamic/${moduleName}/${row?.pageCode || ''}`
-  if (row?.terminalType === 'mobile') {
-    routePath = `/mobile${routePath}`
-  }
-  return routePath
+  return buildDynamicPageRoutePath(row || {})
 }
 
 function formatRouteInsertText(item) {
@@ -1475,11 +1471,7 @@ async function handlePreview() {
   previewing.value = true
   addLog('正在编译测试版并准备预览...', 'info')
   try {
-    const moduleName = page.modelTableName || page.pageCategory || 'common'
-    let routePath = `/dynamic/${moduleName}/${page.pageCode}`
-    if (page.terminalType === 'mobile') {
-      routePath = `/mobile${routePath}`
-    }
+    const routePath = buildDynamicPageRoutePath(page)
     const res = await publishPageVersion({
       pageCode: page.pageCode,
       terminalType: page.terminalType,

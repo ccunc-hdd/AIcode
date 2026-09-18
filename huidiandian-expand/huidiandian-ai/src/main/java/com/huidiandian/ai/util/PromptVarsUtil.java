@@ -468,28 +468,53 @@ public class PromptVarsUtil {
         return replaceVal(content, "{roles}", value);
     }
 
-    /** {current_role_name} 当前角色名称 */
+    /** {current_role_name} 当前角色上下文（名称 + 权限字符 + 备注） */
     public String replaceCurrentRoleName(String content, String roleId) {
-        String roleName = "";
+        String roleDesc = "";
         if (StringUtils.isNotEmpty(roleId)) {
             try {
                 SysRole role = roleService.selectRoleById(Long.valueOf(roleId));
-                if (role != null && role.getRoleName() != null) {
-                    roleName = role.getRoleName();
+                if (role != null) {
+                    roleDesc = buildRoleDesc(role);
                 }
             } catch (Exception e) {
                 // ignore
             }
         }
-        String replaced = replaceVal(content, "{current_role_name}", roleName);
+        String replaced = replaceVal(content, "{current_role_name}", roleDesc);
         // 兼容模板中字面量「XXX(当前角色名称)」写法
-        if (StringUtils.isNotEmpty(roleName) && replaced.contains("XXX(当前角色名称)")) {
-            replaced = replaced.replace("XXX(当前角色名称)", roleName);
+        if (StringUtils.isNotEmpty(roleDesc) && replaced.contains("XXX(当前角色名称)")) {
+            replaced = replaced.replace("XXX(当前角色名称)", roleDesc);
         }
-        if (StringUtils.isNotEmpty(roleName) && replaced.contains("XXX")) {
-            replaced = replaced.replace("XXX", roleName);
+        if (StringUtils.isNotEmpty(roleDesc) && replaced.contains("XXX")) {
+            replaced = replaced.replace("XXX", roleDesc);
         }
         return replaced;
+    }
+
+    /**
+     * 组装角色描述，供模型按职责差异化分配菜单。
+     * 示例：业务管理员（权限字符：biz_admin；职责：负责业务数据审核）
+     */
+    private String buildRoleDesc(SysRole role) {
+        String name = role.getRoleName() != null ? role.getRoleName() : "";
+        StringBuilder sb = new StringBuilder(name);
+        boolean hasKey = StringUtils.isNotEmpty(role.getRoleKey());
+        boolean hasRemark = StringUtils.isNotEmpty(role.getRemark());
+        if (hasKey || hasRemark) {
+            sb.append("（");
+            if (hasKey) {
+                sb.append("权限字符：").append(role.getRoleKey());
+            }
+            if (hasKey && hasRemark) {
+                sb.append("；");
+            }
+            if (hasRemark) {
+                sb.append("职责：").append(role.getRemark());
+            }
+            sb.append("）");
+        }
+        return sb.toString();
     }
 
     /** {menus} 当前系统管理端菜单（从 sys_menu 表实时读取） */
@@ -508,13 +533,13 @@ public class PromptVarsUtil {
         return replaceVal(content, "{menus}", sb.toString());
     }
 
-    /** 递归构建菜单树文本 */
+    /** 递归构建菜单树文本（含 id，供智配权限按真实菜单回写） */
     private void buildMenuTreeText(List<SysMenu> nodes, StringBuilder sb, String indent) {
         if (nodes == null || nodes.isEmpty()) {
             return;
         }
         for (SysMenu node : nodes) {
-            sb.append(indent).append("- ").append(node.getMenuName());
+            sb.append(indent).append("- [").append(node.getId()).append("] ").append(node.getMenuName());
             if ("M".equals(node.getMenuType())) {
                 sb.append(" (目录)");
             } else if ("C".equals(node.getMenuType())) {

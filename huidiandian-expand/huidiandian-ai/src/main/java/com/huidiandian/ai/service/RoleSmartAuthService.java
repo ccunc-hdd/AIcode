@@ -33,8 +33,11 @@ public class RoleSmartAuthService {
     /** 主应用「角色智配权限」提示词 ID */
     public static final Long SMART_AUTH_PROMPT_ID = 350819779176697856L;
 
-    private static final String SYSTEM_PROMPT = "你是权限分配助手。请严格按用户提示词要求输出结果，"
-            + "最终必须给出可解析的 JSON，包含 menuIds 数组（菜单ID列表）。不要输出无关解释。";
+    private static final String SYSTEM_PROMPT = "你是权限分配助手。请严格按用户提示词要求输出结果。"
+            + "必须根据当前角色的名称、权限字符与职责，差异化分配菜单，禁止给不同业务角色分配完全相同的全量菜单。"
+            + "系统角色（如系统管理员、安全保密员、审计员等）侧重管理/审计类菜单；业务角色仅分配与其职责相关的业务菜单及所属目录。"
+            + "id 必须来自菜单列表中的真实 id，禁止编造。"
+            + "最终只输出 JSON 数组：[{\"id\":数字,\"name\":\"名称\",\"type\":\"目录|菜单\"}]，不要输出无关解释。";
 
     @Autowired
     private IPromptService promptService;

@@ -1,16 +1,17 @@
 <template>
-  <div class="app-container role-work-portal">
+  <div :class="dialogMode ? 'role-work-portal is-dialog' : 'app-container role-work-portal'">
     <div class="lc-operation-toolbar mb8">
-      <el-button icon="Back" @click="goBack">返回</el-button>
+      <el-button v-if="!dialogMode" icon="Back" @click="goBack">返回</el-button>
       <el-button type="primary" icon="Check" :loading="saving" @click="handleSave">保存配置</el-button>
       <el-button type="success" icon="Promotion" :loading="generating" @click="handleGenerate">生成工作门户</el-button>
+      <el-button icon="EditPen" :disabled="!canWrite" @click="handleGoWrite">代码编写</el-button>
       <el-button icon="View" :disabled="!canPreview" @click="handlePreview">预览</el-button>
     </div>
 
     <el-form ref="formRef" :model="form" :rules="rules" label-width="120px" v-loading="loading">
       <el-card shadow="never" class="mb16">
         <template #header>
-          <span>基础配置（角色：{{ roleName }}）</span>
+          <span>基础配置（角色：{{ displayRoleName }}）</span>
         </template>
         <el-row :gutter="16">
           <el-col :span="12">
@@ -27,18 +28,23 @@
             <el-form-item label="快捷菜单" prop="quickMenuIdList">
               <el-select v-model="form.quickMenuIdList" multiple filterable placeholder="选择 3/4/6/8/9 个菜单"
                 style="width: 100%">
-                <el-option v-for="m in menuOptions" :key="m.id" :label="m.menuName" :value="m.id" />
+                <el-option v-for="m in menuOptions" :key="idKey(m.id)" :label="m.menuName" :value="idKey(m.id)" />
               </el-select>
               <div class="form-tip">已选 {{ form.quickMenuIdList.length }} 个，仅允许 3、4、6、8 或 9 个</div>
             </el-form-item>
           </el-col>
           <el-col :span="24">
             <el-form-item label="主要模块" prop="mainModelIdList">
-              <el-select v-model="form.mainModelIdList" multiple filterable placeholder="选择 1~3 个模块"
-                style="width: 100%">
-                <el-option v-for="m in modelOptions" :key="m.id" :label="m.moduleName + ' (' + m.tableName + ')'"
-                  :value="m.id" />
-              </el-select>
+              <div class="wp-model-select-row">
+                <div class="wp-selected-model-tags">
+                  <el-tag v-for="m in selectedMainModels" :key="idKey(m.id)" size="small" closable
+                    @close="removeMainModel(m.id)">
+                    {{ m.moduleName }} ({{ m.tableName }})
+                  </el-tag>
+                  <span v-if="!form.mainModelIdList.length" class="wp-model-placeholder">请选择 1~3 个模块</span>
+                </div>
+                <el-button icon="Search" @click="openMainModelDialog" />
+              </div>
               <div class="form-tip">已选 {{ form.mainModelIdList.length }} 个，至少 1 个、最多 3 个</div>
             </el-form-item>
           </el-col>
@@ -47,71 +53,130 @@
 
       <el-card shadow="never">
         <template #header>
-          <div class="stat-header">
-            <span>统计分析</span>
-            <el-button type="primary" plain icon="Plus" @click="addStat">新增统计项</el-button>
-          </div>
+          <span>统计分析</span>
         </template>
-        <div v-for="(stat, index) in form.stats" :key="stat._key" class="stat-row">
-          <el-row :gutter="12">
-            <el-col :span="5">
-              <el-form-item label="名称">
-                <el-input v-model="stat.name" placeholder="模块名+字段名" />
-              </el-form-item>
-            </el-col>
-            <el-col :span="5">
-              <el-form-item label="备注">
-                <el-input v-model="stat.remark" placeholder="模块名+统计方式+字段名" />
-              </el-form-item>
-            </el-col>
-            <el-col :span="4">
-              <el-form-item label="选择模块">
-                <el-select v-model="stat.modelId" filterable placeholder="模块" style="width: 100%"
-                  @change="() => onStatModelChange(stat)">
-                  <el-option v-for="m in modelOptions" :key="m.id" :label="m.moduleName" :value="m.id" />
-                </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :span="4">
-              <el-form-item label="统计方式">
-                <el-select v-model="stat.statType" placeholder="方式" style="width: 100%"
-                  @change="() => onStatTypeChange(stat)">
-                  <el-option label="分类统计" value="category" />
-                  <el-option label="数量统计" value="number" />
-                </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :span="4">
-              <el-form-item label="选择字段">
-                <el-select v-model="stat.columnName" filterable placeholder="字段" style="width: 100%"
-                  @change="() => fillStatNames(stat)">
-                  <el-option v-for="f in getStatFields(stat)" :key="f.columnName"
-                    :label="(f.columnComment || f.columnName)" :value="f.columnName" />
-                </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :span="2" class="stat-actions">
-              <el-button link type="danger" @click="removeStat(index)">删除</el-button>
-            </el-col>
-          </el-row>
+        <div class="stat-tabs-bar">
+          <el-button type="primary" icon="Plus" class="stat-add-btn" @click="addStat">新增统计项</el-button>
+          <el-tabs v-if="form.stats.length" v-model="activeStatTab" type="card" closable class="stat-tabs"
+            @tab-remove="handleStatTabRemove">
+            <el-tab-pane v-for="(stat, index) in form.stats" :key="stat._key"
+              :label="getStatTabLabel(stat, index)" :name="String(stat._key)">
+              <el-row :gutter="16">
+                <el-col :span="12">
+                  <el-form-item label="名称">
+                    <el-input v-model="stat.name" placeholder="模块名+字段名" />
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="备注">
+                    <el-input v-model="stat.remark" placeholder="模块名+统计方式+字段名" />
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="选择模块">
+                    <el-select v-model="stat.modelId" filterable placeholder="请选择模块" style="width: 100%"
+                      @change="() => onStatModelChange(stat)">
+                      <el-option v-for="m in selectedMainModels" :key="idKey(m.id)" :label="m.moduleName"
+                        :value="idKey(m.id)" />
+                    </el-select>
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="统计方式">
+                    <el-select v-model="stat.statType" placeholder="请选择统计方式" style="width: 100%"
+                      @change="() => onStatTypeChange(stat)">
+                      <el-option label="分类统计" value="category" />
+                      <el-option label="数量统计" value="number" />
+                    </el-select>
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="选择字段">
+                    <el-select v-model="stat.columnName" filterable clearable placeholder="请选择字段"
+                      style="width: 100%" @change="() => fillStatNames(stat)" @visible-change="(open) => open && onStatFieldDropdownOpen(stat)">
+                      <el-option v-for="f in getStatFields(stat)" :key="f.columnName"
+                        :label="(f.columnComment || f.columnName) + (f.columnComment ? ' (' + f.columnName + ')' : '')"
+                        :value="f.columnName" />
+                    </el-select>
+                  </el-form-item>
+                </el-col>
+              </el-row>
+            </el-tab-pane>
+          </el-tabs>
+          <el-empty v-else description="暂无统计分析，可点击「新增统计项」" :image-size="60" />
         </div>
-        <el-empty v-if="!form.stats.length" description="暂无统计分析，可点击新增或保存前使用默认字段" :image-size="60" />
       </el-card>
     </el-form>
+
+    <!-- 选择主要模块（多选，最多 3 个） -->
+    <el-dialog title="选择主要模块" v-model="mainModelDialogOpen" width="800px" append-to-body destroy-on-close>
+      <el-form :model="mainModelQuery" inline @submit.prevent>
+        <el-form-item label="模块名称">
+          <el-input v-model="mainModelQuery.moduleName" placeholder="请输入模块名称" clearable
+            @keyup.enter="filterMainModelList" />
+        </el-form-item>
+        <el-form-item label="表名称">
+          <el-input v-model="mainModelQuery.tableName" placeholder="请输入表名称" clearable
+            @keyup.enter="filterMainModelList" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" icon="Search" @click="filterMainModelList">搜索</el-button>
+          <el-button icon="Refresh" @click="resetMainModelQuery">重置</el-button>
+        </el-form-item>
+      </el-form>
+      <el-table ref="mainModelTableRef" v-loading="mainModelDialogLoading" :data="mainModelPagedList"
+        :row-key="row => idKey(row.id)" @selection-change="handleMainModelSelectionChange">
+        <el-table-column type="selection" width="55" align="center" reserve-selection />
+        <el-table-column label="模块名称" prop="moduleName" min-width="160" show-overflow-tooltip />
+        <el-table-column label="表名称" prop="tableName" min-width="160" show-overflow-tooltip />
+        <el-table-column label="描述" prop="tableComment" min-width="160" show-overflow-tooltip />
+      </el-table>
+      <pagination v-show="mainModelDialogTotal > 0" :total="mainModelDialogTotal"
+        v-model:page="mainModelDialogPage" v-model:limit="mainModelDialogPageSize"
+        @pagination="updateMainModelPagedList" />
+      <template #footer>
+        <el-button type="primary" @click="confirmMainModelSelect">确 定</el-button>
+        <el-button @click="mainModelDialogOpen = false">取 消</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup name="RoleWorkPortal">
-import { getRoleWorkPortalByRole, getRoleWorkPortalDefaults, saveRoleWorkPortal, generateRoleWorkPortal } from '@/api/lowCode/roleWorkPortal'
+import { getRoleWorkPortalByRole, getRoleWorkPortalDefaults, saveRoleWorkPortal, generateRoleWorkPortal, getRoleWorkPortalConfigJson } from '@/api/lowCode/roleWorkPortal'
+import { listPortalModels } from '@/api/lowCode/workPortal'
+import { listModelColumnWithParam } from '@/api/lowCode/model'
 import { getPageSource } from '@/api/lowCode/dynamicPage'
 import { getAppPath } from '@/utils/huidiandian'
+import { buildDynamicPageRoutePath } from '@/utils/dynamicPageRoute'
+import { buildRoleWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
+
+const SELECT_COMPONENT_TYPES = new Set([
+  'select', 'radio', 'checkbox', 'checkbox-group', 'cascader', 'switch', 'select-multiple'
+])
+const NUMBER_COMPONENT_TYPES = new Set(['number', 'input-number'])
+
+const props = defineProps({
+  /** 弹窗模式传入的角色 ID；未传则从路由读取 */
+  roleId: { type: [Number, String], default: undefined },
+  roleName: { type: String, default: '' },
+  /** 是否作为弹窗内容（隐藏返回按钮） */
+  dialogMode: { type: Boolean, default: false }
+})
+
+const emit = defineEmits(['close'])
 
 const { proxy } = getCurrentInstance()
 const route = useRoute()
 const router = useRouter()
 
-const roleId = computed(() => Number(route.params.roleId))
-const roleName = ref(route.query.roleName ? decodeURIComponent(String(route.query.roleName)) : '')
+const resolvedRoleId = computed(() => {
+  if (props.roleId !== undefined && props.roleId !== null && props.roleId !== '') {
+    return props.roleId
+  }
+  return route.params.roleId
+})
+const displayRoleName = ref(props.roleName || (route.query.roleName ? decodeURIComponent(String(route.query.roleName)) : ''))
 const loading = ref(false)
 const saving = ref(false)
 const generating = ref(false)
@@ -121,6 +186,22 @@ const menuOptions = ref([])
 const modelOptions = ref([])
 const modelFields = ref({})
 
+const mainModelDialogOpen = ref(false)
+const mainModelDialogLoading = ref(false)
+const mainModelListAll = ref([])
+const mainModelFilteredList = ref([])
+const mainModelPagedList = ref([])
+const mainModelDialogTotal = ref(0)
+const mainModelDialogPage = ref(1)
+const mainModelDialogPageSize = ref(10)
+const selectedDialogModelIds = ref([])
+const restoringMainModelSelection = ref(false)
+const mainModelQuery = reactive({
+  moduleName: undefined,
+  tableName: undefined
+})
+const activeStatTab = ref('')
+
 const form = reactive({
   id: undefined,
   roleId: undefined,
@@ -129,6 +210,25 @@ const form = reactive({
   quickMenuIdList: [],
   mainModelIdList: [],
   stats: []
+})
+
+/** Long 经 Jackson 序列化为字符串，选项 value 与 v-model 必须同为字符串才能显示 label */
+function idKey(v) {
+  return v === undefined || v === null || v === '' ? '' : String(v)
+}
+
+function isSameModelId(a, b) {
+  return idKey(a) === idKey(b)
+}
+
+const selectedMainModels = computed(() => {
+  return (form.mainModelIdList || []).map(id => {
+    const m = modelOptions.value.find(x => isSameModelId(x.id, id))
+    if (m) {
+      return m
+    }
+    return { id, moduleName: '未知模块', tableName: idKey(id) }
+  })
 })
 
 const validateQuickMenus = (rule, value, callback) => {
@@ -155,13 +255,15 @@ const rules = {
 }
 
 const canPreview = computed(() => pageId.value && publishStatus.value === '1')
+const canWrite = computed(() => !!pageId.value)
 
 function goBack() {
   router.push(getAppPath('/system/role'))
 }
 
 function modelNameOf(modelId) {
-  const m = modelOptions.value.find(x => x.id === modelId)
+  const key = idKey(modelId)
+  const m = modelOptions.value.find(x => idKey(x.id) === key)
   return m ? m.moduleName : ''
 }
 
@@ -173,8 +275,54 @@ function fieldCommentOf(stat) {
 
 function getStatFields(stat) {
   if (!stat.modelId || !stat.statType) return []
-  const fields = modelFields.value[stat.modelId] || modelFields.value[String(stat.modelId)] || {}
+  const key = idKey(stat.modelId)
+  const fields = modelFields.value[key] || {}
   return stat.statType === 'number' ? (fields.numberFields || []) : (fields.selectFields || [])
+}
+
+function classifyModelColumns(columns) {
+  const selectFields = []
+  const numberFields = []
+  ;(columns || []).forEach(col => {
+    if (!col?.columnName || col.delFlag === '2') {
+      return
+    }
+    const ct = col.componentType || ''
+    const columnType = (col.columnType || '').toLowerCase()
+    const field = {
+      columnName: col.columnName,
+      columnComment: col.columnComment,
+      componentType: ct
+    }
+    if (SELECT_COMPONENT_TYPES.has(ct)) {
+      selectFields.push(field)
+    } else if (
+      NUMBER_COMPONENT_TYPES.has(ct)
+      || columnType.includes('int')
+      || columnType.includes('decimal')
+      || columnType.includes('numeric')
+    ) {
+      numberFields.push(field)
+    }
+  })
+  return { selectFields, numberFields }
+}
+
+async function ensureModelFields(modelId, force = false) {
+  const key = idKey(modelId)
+  if (!key) {
+    return
+  }
+  if (!force && modelFields.value[key]
+    && ((modelFields.value[key].selectFields || []).length || (modelFields.value[key].numberFields || []).length)) {
+    return
+  }
+  const res = await listModelColumnWithParam({ tableId: modelId })
+  const columns = res.data?.records || res.rows || res.data || []
+  modelFields.value = {
+    ...modelFields.value,
+    [key]: classifyModelColumns(columns)
+  }
 }
 
 function fillStatNames(stat) {
@@ -187,53 +335,275 @@ function fillStatNames(stat) {
   }
 }
 
-function onStatModelChange(stat) {
+async function onStatModelChange(stat) {
   stat.columnName = undefined
   fillStatNames(stat)
+  if (stat.modelId) {
+    try {
+      await ensureModelFields(stat.modelId)
+    } catch (e) {
+      console.warn('加载模块字段失败', e)
+    }
+  }
 }
 
-function onStatTypeChange(stat) {
+async function onStatTypeChange(stat) {
   stat.columnName = undefined
   fillStatNames(stat)
+  if (stat.modelId) {
+    try {
+      await ensureModelFields(stat.modelId)
+    } catch (e) {
+      console.warn('加载模块字段失败', e)
+    }
+  }
+}
+
+async function onStatFieldDropdownOpen(stat) {
+  if (!stat?.modelId) {
+    proxy.$modal.msgWarning('请先选择模块')
+    return
+  }
+  if (!stat.statType) {
+    proxy.$modal.msgWarning('请先选择统计方式')
+    return
+  }
+  try {
+    await ensureModelFields(stat.modelId)
+    if (!getStatFields(stat).length) {
+      proxy.$modal.msgWarning(stat.statType === 'number'
+        ? '当前模块暂无可用的数量统计字段'
+        : '当前模块暂无可用的分类统计字段')
+    }
+  } catch (e) {
+    console.warn('加载模块字段失败', e)
+    proxy.$modal.msgError('加载字段列表失败')
+  }
 }
 
 function addStat() {
+  const key = 'stat_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)
+  const modelId = form.mainModelIdList[0]
   form.stats.push({
-    _key: Date.now() + '_' + Math.random(),
+    _key: key,
     name: '',
     remark: '',
-    modelId: form.mainModelIdList[0],
+    modelId,
     statType: 'category',
     columnName: undefined,
     orderNum: form.stats.length
   })
+  activeStatTab.value = key
+  if (modelId) {
+    ensureModelFields(modelId).catch(() => {})
+  }
 }
 
-function removeStat(index) {
-  form.stats.splice(index, 1)
+function getStatTabLabel(stat, index) {
+  if (stat.name) {
+    return stat.name
+  }
+  return '统计项' + (index + 1)
+}
+
+function handleStatTabRemove(tabName) {
+  const idx = form.stats.findIndex(s => String(s._key) === String(tabName))
+  if (idx < 0) {
+    return
+  }
+  form.stats.splice(idx, 1)
+  if (!form.stats.length) {
+    activeStatTab.value = ''
+    return
+  }
+  const next = form.stats[Math.min(idx, form.stats.length - 1)]
+  activeStatTab.value = String(next._key)
+}
+
+function removeMainModel(modelId) {
+  form.mainModelIdList = form.mainModelIdList.filter(id => !isSameModelId(id, modelId))
+  form.stats.forEach(s => {
+    if (isSameModelId(s.modelId, modelId)) {
+      s.modelId = form.mainModelIdList[0]
+      s.columnName = undefined
+    }
+  })
+}
+
+async function openMainModelDialog() {
+  mainModelDialogLoading.value = true
+  selectedDialogModelIds.value = [...(form.mainModelIdList || [])]
+  mainModelQuery.moduleName = undefined
+  mainModelQuery.tableName = undefined
+  restoringMainModelSelection.value = true
+  mainModelDialogOpen.value = true
+  try {
+    const modelsRes = await listPortalModels()
+    const allModels = normalizeModelOptions(modelsRes.data)
+    // 合并进 modelOptions，保证已选标签与统计下拉能解析名称
+    const merged = new Map()
+    ;[...modelOptions.value, ...allModels].forEach(m => merged.set(idKey(m.id), m))
+    modelOptions.value = Array.from(merged.values())
+    mainModelListAll.value = allModels.length ? allModels : modelOptions.value
+    filterMainModelList()
+  } catch (e) {
+    console.error(e)
+    if (modelOptions.value.length) {
+      mainModelListAll.value = modelOptions.value
+      filterMainModelList()
+    } else {
+      proxy.$modal.msgError('加载模块列表失败')
+      mainModelDialogOpen.value = false
+    }
+  } finally {
+    mainModelDialogLoading.value = false
+  }
+}
+
+function filterMainModelList() {
+  const nameKw = (mainModelQuery.moduleName || '').trim().toLowerCase()
+  const tableKw = (mainModelQuery.tableName || '').trim().toLowerCase()
+  mainModelFilteredList.value = mainModelListAll.value.filter(m => {
+    const matchName = !nameKw || (m.moduleName || '').toLowerCase().includes(nameKw)
+    const matchTable = !tableKw || (m.tableName || '').toLowerCase().includes(tableKw)
+    return matchName && matchTable
+  })
+  mainModelDialogPage.value = 1
+  updateMainModelPagedList()
+}
+
+function updateMainModelPagedList() {
+  mainModelDialogTotal.value = mainModelFilteredList.value.length
+  const start = (mainModelDialogPage.value - 1) * mainModelDialogPageSize.value
+  mainModelPagedList.value = mainModelFilteredList.value.slice(start, start + mainModelDialogPageSize.value)
+  restoreMainModelTableSelection()
+}
+
+function resetMainModelQuery() {
+  mainModelQuery.moduleName = undefined
+  mainModelQuery.tableName = undefined
+  mainModelDialogPage.value = 1
+  filterMainModelList()
+}
+
+function handleMainModelSelectionChange(selection) {
+  if (restoringMainModelSelection.value) {
+    return
+  }
+  const pageIdKeys = new Set(mainModelPagedList.value.map(row => idKey(row.id)))
+  const merged = new Map()
+  selectedDialogModelIds.value.forEach(id => {
+    if (!pageIdKeys.has(idKey(id))) {
+      merged.set(idKey(id), idKey(id))
+    }
+  })
+  selection.forEach(row => merged.set(idKey(row.id), idKey(row.id)))
+  selectedDialogModelIds.value = Array.from(merged.values())
+}
+
+function restoreMainModelTableSelection(retry = 0) {
+  restoringMainModelSelection.value = true
+  nextTick(() => {
+    const table = proxy.$refs.mainModelTableRef
+    if (!table) {
+      if (retry < 5) {
+        restoreMainModelTableSelection(retry + 1)
+        return
+      }
+      restoringMainModelSelection.value = false
+      return
+    }
+    table.clearSelection()
+    mainModelPagedList.value.forEach(row => {
+      if (selectedDialogModelIds.value.some(id => isSameModelId(id, row.id))) {
+        table.toggleRowSelection(row, true)
+      }
+    })
+    nextTick(() => {
+      restoringMainModelSelection.value = false
+    })
+  })
+}
+
+function confirmMainModelSelect() {
+  const ids = selectedDialogModelIds.value.map(id => idKey(id)).filter(Boolean)
+  if (ids.length < 1 || ids.length > 3) {
+    proxy.$modal.msgWarning('主要模块至少选择 1 个、最多 3 个')
+    return
+  }
+  form.mainModelIdList = ids
+  // 统计项里已选模块若不在主要模块中，回退到第一个主要模块
+  form.stats.forEach(s => {
+    if (!ids.some(id => isSameModelId(id, s.modelId))) {
+      s.modelId = ids[0]
+      s.columnName = undefined
+    }
+  })
+  mainModelDialogOpen.value = false
+  ids.forEach(id => {
+    ensureModelFields(id).catch(() => {})
+  })
+  nextTick(() => {
+    proxy.$refs.formRef?.validateField?.('mainModelIdList')
+  })
+}
+
+function normalizeModelFieldsMap(raw) {
+  const result = {}
+  if (!raw || typeof raw !== 'object') {
+    return result
+  }
+  Object.keys(raw).forEach(k => {
+    result[idKey(k)] = raw[k] || { selectFields: [], numberFields: [] }
+  })
+  return result
 }
 
 function parseIdList(json) {
   if (!json) return []
   try {
     const arr = typeof json === 'string' ? JSON.parse(json) : json
-    return Array.isArray(arr) ? arr.map(v => Number(v)) : []
+    return Array.isArray(arr) ? arr.map(v => idKey(v)).filter(Boolean) : []
   } catch (e) {
     return []
   }
 }
 
+function normalizeModelOptions(list) {
+  if (!Array.isArray(list)) {
+    return []
+  }
+  return list.map(m => ({
+    ...m,
+    id: idKey(m.id),
+    moduleName: m.moduleName || m.tableName || idKey(m.id),
+    tableName: m.tableName || ''
+  })).filter(m => m.id)
+}
+
 async function loadPage() {
+  if (resolvedRoleId.value === undefined || resolvedRoleId.value === null || resolvedRoleId.value === '') {
+    return
+  }
   loading.value = true
   try {
-    const defaultsRes = await getRoleWorkPortalDefaults(roleId.value)
+    const defaultsRes = await getRoleWorkPortalDefaults(resolvedRoleId.value)
     const defaults = defaultsRes.data || {}
-    roleName.value = defaults.roleName || roleName.value
+    displayRoleName.value = defaults.roleName || props.roleName || displayRoleName.value
     menuOptions.value = defaults.menus || []
-    modelOptions.value = defaults.models || []
-    modelFields.value = defaults.modelFields || {}
+    modelOptions.value = normalizeModelOptions(defaults.models)
+    modelFields.value = normalizeModelFieldsMap(defaults.modelFields)
+    // 后端未返回模块时，回退拉取全部模块，避免「主要模块」下拉为空
+    if (!modelOptions.value.length) {
+      try {
+        const modelsRes = await listPortalModels()
+        modelOptions.value = normalizeModelOptions(modelsRes.data)
+      } catch (e) {
+        console.warn('回退加载模块列表失败', e)
+      }
+    }
 
-    const cfgRes = await getRoleWorkPortalByRole(roleId.value)
+    const cfgRes = await getRoleWorkPortalByRole(resolvedRoleId.value)
     const cfg = cfgRes.data
     if (cfg && cfg.id) {
       form.id = cfg.id
@@ -245,25 +615,33 @@ async function loadPage() {
       form.stats = (cfg.stats || []).map((s, idx) => ({
         ...s,
         _key: 's_' + (s.id || idx),
-        modelId: s.modelId ? Number(s.modelId) : undefined
+        modelId: s.modelId != null ? idKey(s.modelId) : undefined
       }))
+      activeStatTab.value = form.stats.length ? String(form.stats[0]._key) : ''
       pageId.value = cfg.pageId
       publishStatus.value = cfg.publishStatus || '0'
     } else {
       form.id = undefined
-      form.roleId = roleId.value
-      form.portalName = defaults.portalName || (roleName.value + '工作门户')
+      form.roleId = resolvedRoleId.value
+      form.portalName = defaults.portalName || (displayRoleName.value + '工作门户')
       form.remark = defaults.remark || ''
-      form.quickMenuIdList = (defaults.quickMenuIds || []).map(v => Number(v))
-      form.mainModelIdList = (defaults.mainModelIds || []).map(v => Number(v))
+      form.quickMenuIdList = (defaults.quickMenuIds || []).map(v => idKey(v))
+      form.mainModelIdList = (defaults.mainModelIds || []).map(v => idKey(v))
       form.stats = (defaults.stats || []).map((s, idx) => ({
         ...s,
         _key: 'd_' + idx,
-        modelId: s.modelId ? Number(s.modelId) : undefined
+        modelId: s.modelId != null ? idKey(s.modelId) : undefined
       }))
+      activeStatTab.value = form.stats.length ? String(form.stats[0]._key) : ''
       pageId.value = null
       publishStatus.value = '0'
     }
+    // 预加载主要模块/统计项字段，避免选择字段为空
+    const preloadIds = new Set([
+      ...(form.mainModelIdList || []),
+      ...form.stats.map(s => s.modelId).filter(Boolean)
+    ].map(id => idKey(id)))
+    await Promise.all(Array.from(preloadIds).map(id => ensureModelFields(id).catch(() => {})))
   } catch (e) {
     console.error(e)
     proxy.$modal.msgError('加载角色工作门户配置失败')
@@ -275,7 +653,7 @@ async function loadPage() {
 function buildPayload() {
   return {
     id: form.id,
-    roleId: roleId.value,
+    roleId: resolvedRoleId.value,
     portalName: form.portalName,
     remark: form.remark,
     quickMenuIds: JSON.stringify(form.quickMenuIdList || []),
@@ -323,7 +701,11 @@ function handleGenerate() {
       generating.value = true
       return saveRoleWorkPortal(buildPayload())
     }).then(() => {
-      return generateRoleWorkPortal(roleId.value)
+      return getRoleWorkPortalConfigJson(resolvedRoleId.value)
+    }).then(res => {
+      const configJson = res.data
+      const vueSource = buildRoleWorkPortalSfcTemplate(configJson)
+      return generateRoleWorkPortal(resolvedRoleId.value, vueSource)
     }).then(() => {
       proxy.$modal.msgSuccess('生成工作门户成功')
       return loadPage()
@@ -346,26 +728,44 @@ async function handlePreview() {
       proxy.$modal.msgWarning('页面信息不完整，请重新生成后再预览')
       return
     }
-    let routePath = `/dynamic/role_portal/${page.pageCode}`
-    if (page.modelTableName) {
-      routePath = `/dynamic/${page.modelTableName}/${page.pageCode}`
-    }
-    const appId = sessionStorage.getItem('App-Id')
-    if (appId) {
-      routePath = `/app/${appId}${routePath}`
-    }
+    // 与 RoleWorkPortalPageGenerator 发布路由保持一致
+    const routePath = getAppPath(buildDynamicPageRoutePath({
+      pageCode: page.pageCode,
+      terminalType: page.terminalType,
+      modelTableName: page.modelTableName,
+      pageCategory: page.pageCategory
+    }))
     window.open(window.location.origin + routePath, '_blank')
   } catch (e) {
+    console.error(e)
     proxy.$modal.msgError('预览失败，请稍后重试')
   } finally {
     proxy.$modal.closeLoading()
   }
 }
 
-loadPage()
+function handleGoWrite() {
+  if (!pageId.value) {
+    proxy.$modal.msgWarning('请先生成工作门户页面后再进行代码编写')
+    return
+  }
+  if (props.dialogMode) {
+    emit('close')
+  }
+  router.push(getAppPath(`/ai/write/${pageId.value}`))
+}
+
+watch(() => resolvedRoleId.value, () => {
+  loadPage()
+}, { immediate: true })
 </script>
 
 <style scoped>
+.role-work-portal.is-dialog {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
 .mb16 {
   margin-bottom: 16px;
 }
@@ -374,18 +774,46 @@ loadPage()
   color: #909399;
   font-size: 12px;
 }
-.stat-header {
+.stat-tabs-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
 }
-.stat-row {
-  padding: 8px 0;
-  border-bottom: 1px solid #f0f2f5;
+.stat-add-btn {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
-.stat-actions {
+.stat-tabs {
+  flex: 1;
+  min-width: 0;
+}
+.stat-tabs :deep(.el-tabs__header) {
+  margin-bottom: 12px;
+}
+.stat-tabs :deep(.el-tabs__content) {
+  padding: 4px 0 0;
+}
+.wp-model-select-row {
   display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.wp-selected-model-tags {
+  flex: 1;
+  min-height: 32px;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  padding-top: 4px;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  background: #fff;
+}
+.wp-model-placeholder {
+  font-size: 13px;
+  color: #a8abb2;
+  line-height: 24px;
 }
 </style>

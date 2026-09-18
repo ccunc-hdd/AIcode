@@ -405,6 +405,7 @@ import {
 import { listDataService, getDataService, updateDataService, delDataService } from "@/api/lowCode/dataService";
 import { listPrompt } from "@/api/ai/prompt";
 import { parseTime, getAppPath, copyText } from '@/utils/huidiandian';
+import { buildDynamicPageRoutePath } from '@/utils/dynamicPageRoute';
 import request from '@/utils/request';
 
 const ApiTestDialog = defineAsyncComponent(() => import('@/components/lowCode/ApiTestDialog.vue'));
@@ -751,11 +752,12 @@ async function ensureAutoDemoVueSourceLoaded() {
 /** 加载当前页面版本 */
 async function loadCurrentVersion(pageCode, terminalType, modelId, pageCategory, modelTableName) {
   try {
-    const moduleName = modelTableName || pageCategory || 'default';
-    let routePath = `/dynamic/${moduleName}/${pageCode}`;
-    if (terminalType === 'mobile') {
-      routePath = `/mobile${routePath}`;
-    }
+    const routePath = buildDynamicPageRoutePath({
+      pageCode,
+      terminalType,
+      pageCategory,
+      modelTableName
+    });
     const res = await getPageRegistry(routePath, undefined, { ignoreGlobalError: true });
     if (res.data && res.data.currentVersion) {
       currentVersion.value = res.data.currentVersion;
@@ -848,11 +850,7 @@ async function handlePreview(row) {
     }
 
     const previewAction = (versionNum) => {
-      const moduleName = row.modelTableName || row.pageCategory || 'common';
-      let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
-      if (row.terminalType === 'mobile') {
-        routePath = `/mobile${routePath}`;
-      }
+      let routePath = buildDynamicPageRoutePath(row);
       const appId = sessionStorage.getItem('App-Id');
       if (appId) {
         routePath = `/app/${appId}${routePath}`;
@@ -895,11 +893,7 @@ async function handlePublishTest(row) {
   await handleSave();
   proxy.$modal.loading("正在编译测试版本，请耐心等待...");
   try {
-    const moduleName = row.modelTableName || row.pageCategory;
-    let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
-    if (row.terminalType === 'mobile') {
-      routePath = `/mobile${routePath}`;
-    }
+    const routePath = buildDynamicPageRoutePath(row);
     const res = await publishPageVersion({
       pageCode: row.pageCode,
       terminalType: row.terminalType,
@@ -926,12 +920,7 @@ async function handlePublish(row) {
   await handleSave();
 
 
-  const moduleName = row.modelTableName || row.pageCategory;
-  // 格式为 /dynamic/模块表名/页面名称 (对应低代码动态页规范)
-  let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
-  if (row.terminalType === 'mobile') {
-    routePath = `/mobile${routePath}`;
-  }
+  const routePath = buildDynamicPageRoutePath(row);
 
   publishForm.value = {
     pageCode: row.pageCode,
@@ -1151,11 +1140,7 @@ async function handleDemoPublishTest() {
       vueSource: demoCode,
       autoDemoVueSource: demoCode
     });
-    const moduleName = form.value.modelTableName || form.value.pageCategory;
-    let routePath = `/dynamic/${moduleName}/${form.value.pageCode}`;
-    if (form.value.terminalType === 'mobile') {
-      routePath = `/mobile${routePath}`;
-    }
+    const routePath = buildDynamicPageRoutePath(form.value);
     const res = await publishPageVersion({
       pageCode: form.value.pageCode,
       terminalType: form.value.terminalType,
@@ -1195,11 +1180,7 @@ async function handleDemoPreview() {
     proxy.$modal.msgWarning("请先执行「编译测试版」后再预览");
     return;
   }
-  const moduleName = row.modelTableName || row.pageCategory || 'common';
-  let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
-  if (row.terminalType === 'mobile') {
-    routePath = `/mobile${routePath}`;
-  }
+  let routePath = buildDynamicPageRoutePath(row);
   const appId = sessionStorage.getItem('App-Id');
   if (appId) {
     routePath = `/app/${appId}${routePath}`;

@@ -178,7 +178,8 @@ public class WorkPortalRelateHelper {
     }
 
     /**
-     * 获取主模块列表展示字段（最多 6 个）。
+     * 获取模块列表展示字段：仅取模型设计器中勾选了「列表页显示」(is_list=1) 的业务字段，
+     * 顺序与字段设计器一致（sort_order）。
      */
     public JSONArray buildListFields(SysLcModelTable mainModel) {
         JSONArray arr = new JSONArray();
@@ -186,9 +187,8 @@ public class WorkPortalRelateHelper {
         if (columns == null) {
             return arr;
         }
-        int count = 0;
         for (SysLcModelColumn col : columns) {
-            if (!Integer.valueOf(1).equals(col.getIsList())) {
+            if (!isListDisplayColumn(col)) {
                 continue;
             }
             JSONObject item = new JSONObject();
@@ -196,11 +196,9 @@ public class WorkPortalRelateHelper {
             item.put("columnComment", StringUtils.isNotEmpty(col.getColumnComment())
                     ? col.getColumnComment() : col.getColumnName());
             item.put("componentType", col.getComponentType());
+            item.put("optionType", col.getOptionType());
+            item.put("options", col.getOptions());
             arr.add(item);
-            count++;
-            if (count >= 6) {
-                break;
-            }
         }
         if (arr.isEmpty() && columns.stream().anyMatch(c -> "id".equals(c.getColumnName()))) {
             JSONObject idField = new JSONObject();
@@ -209,6 +207,21 @@ public class WorkPortalRelateHelper {
             arr.add(idField);
         }
         return arr;
+    }
+
+    /**
+     * 是否为列表页展示字段（与模型「列表页显示」开关一致，且仅业务字段）。
+     */
+    private boolean isListDisplayColumn(SysLcModelColumn col) {
+        if (col == null || StringUtils.isEmpty(col.getColumnName())) {
+            return false;
+        }
+        if (col.getIsList() == null || col.getIsList() != 1) {
+            return false;
+        }
+        String category = col.getColumnCategory();
+        // 空类别按业务字段处理；default/system 不参与列表展示
+        return StringUtils.isEmpty(category) || "business".equals(category);
     }
 
     /**

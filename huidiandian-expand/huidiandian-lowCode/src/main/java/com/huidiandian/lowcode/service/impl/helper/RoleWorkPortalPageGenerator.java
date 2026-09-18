@@ -1,5 +1,7 @@
 package com.huidiandian.lowcode.service.impl.helper;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,6 +19,7 @@ import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcRoleWorkPortal;
@@ -32,6 +35,8 @@ import com.huidiandian.system.service.ISysRoleService;
 
 /**
  * 角色工作门户发布器：数据服务 + Vue 页面 + 「我的工作门户」菜单并赋权角色。
+ *
+ * <p>页面模板由前端 pc-role-work-portal.js 生成，后端不负责拼接 Vue 代码。</p>
  */
 @Component
 public class RoleWorkPortalPageGenerator {
@@ -64,15 +69,12 @@ public class RoleWorkPortalPageGenerator {
         if (config == null || config.getId() == null) {
             throw new ServiceException("配置不存在");
         }
+        if (StringUtils.isEmpty(vueSource)) {
+            throw new ServiceException("页面源码不能为空，请由前端生成器构建 vueSource 后提交");
+        }
         JSONObject configJson = buildConfigJson(config);
         String pageCode = "rwp_" + config.getId();
         String servicePrefix = "api_rwp_" + config.getId();
-
-        createDataServices(config, configJson, servicePrefix);
-
-        if (StringUtils.isEmpty(vueSource)) {
-            vueSource = RoleWorkPortalVueBuilder.build(configJson);
-        }
 
         Long firstModelId = null;
         JSONArray mainModels = configJson.getJSONArray("mainModels");
@@ -80,6 +82,7 @@ public class RoleWorkPortalPageGenerator {
             firstModelId = mainModels.getJSONObject(0).getLong("id");
         }
 
+        // 先落库页面，再创建数据服务并绑定 pageId（与通用工作门户一致）
         SysLcPageSource pageSource = new SysLcPageSource();
         pageSource.setPageCode(pageCode);
         pageSource.setPageName(config.getPortalName());
@@ -98,7 +101,7 @@ public class RoleWorkPortalPageGenerator {
         dynamicPageService.saveSource(pageSource);
         Long pageId = pageSource.getId();
 
-        // 数据服务绑定 pageId
+        createDataServices(config, configJson, servicePrefix, pageId);
         bindPageIdToServices(servicePrefix, pageId, configJson);
 
         String routePath = "/dynamic/role_portal/" + pageCode;
@@ -145,7 +148,8 @@ public class RoleWorkPortalPageGenerator {
             JSONObject item = new JSONObject();
             item.put("id", menu.getId());
             item.put("label", menu.getMenuName());
-            item.put("path", normalizeMenuPath(menu.getPath()));
+            item.put("path", resolveFullMenuPath(menu));
+            item.put("icon", StringUtils.isNotEmpty(menu.getIcon()) ? menu.getIcon() : "list");
             quickMenus.add(item);
         }
         root.put("quickMenus", quickMenus);
@@ -166,7 +170,7 @@ public class RoleWorkPortalPageGenerator {
             m.put("tableName", model.getTableName());
             m.put("serviceCode", prefix + "_list_" + model.getTableName());
             m.put("listFields", relateHelper.buildListFields(model));
-            m.put("listPath", "/dynamic/" + model.getTableName() + "/list");
+            m.put("formPath", "/dynamic/" + model.getTableName() + "/form");
             mainModels.add(m);
         }
         root.put("mainModels", mainModels);
@@ -193,6 +197,20 @@ public class RoleWorkPortalPageGenerator {
                 s.put("indicatorCode", prefix + "_ind_" + idx);
                 s.put("chartCode", prefix + "_chart_" + idx);
                 s.put("chartType", CHART_TYPES[idx % CHART_TYPES.length]);
+                // 分类统计字段元数据：前端图表轴标签解析用
+                if (StringUtils.isNotEmpty(stat.getColumnName())) {
+                    List<SysLcModelColumn> cols = modelService.selectModelColumnList(model.getId());
+                    if (cols != null) {
+                        for (SysLcModelColumn col : cols) {
+                            if (stat.getColumnName().equals(col.getColumnName())) {
+                                s.put("componentType", col.getComponentType());
+                                s.put("optionType", col.getOptionType());
+                                s.put("options", col.getOptions());
+                                break;
+                            }
+                        }
+                    }
+                }
                 stats.add(s);
                 idx++;
             }
@@ -201,7 +219,8 @@ public class RoleWorkPortalPageGenerator {
         return root;
     }
 
-    private void createDataServices(RoleWorkPortalConfigDTO config, JSONObject configJson, String prefix) {
+    private void createDataServices(RoleWorkPortalConfigDTO config, JSONObject configJson, String prefix,
+            Long pageId) {
         JSONArray mainModels = configJson.getJSONArray("mainModels");
         if (mainModels != null) {
             for (int i = 0; i < mainModels.size(); i++) {
@@ -213,7 +232,7 @@ public class RoleWorkPortalPageGenerator {
                 String sql = relateHelper.buildStandaloneListSql(model);
                 String reqParams = relateHelper.buildStandaloneListReqParams(model);
                 upsertDataService(m.getString("serviceCode"), "角色门户列表-" + model.getModuleName(),
-                        sql, reqParams, model.getId(), null);
+                        sql, reqParams, model.getId(), pageId);
             }
         }
 
@@ -238,14 +257,17 @@ public class RoleWorkPortalPageGenerator {
                         + "` WHERE del_flag = '0' AND create_time >= DATE_SUB(CURDATE(), INTERVAL 9 DAY) "
                         + "GROUP BY DATE_FORMAT(create_time, '%Y-%m-%d') ORDER BY name ASC";
             } else {
+                // 分类统计：按字段取值分组；轴标签由前端用分类树/选项全集补齐
                 indSql = "SELECT COUNT(1) AS value FROM `" + table + "` WHERE del_flag = '0'";
-                chartSql = "SELECT CAST(`" + column + "` AS CHAR) AS name, COUNT(1) AS value FROM `" + table
-                        + "` WHERE del_flag = '0' GROUP BY `" + column + "` ORDER BY value DESC";
+                chartSql = "SELECT CAST(t.`" + column + "` AS CHAR) AS name, COUNT(1) AS value FROM `"
+                        + table + "` t WHERE t.del_flag = '0' AND t.`" + column + "` IS NOT NULL "
+                        + "AND CAST(t.`" + column + "` AS CHAR) <> '' "
+                        + "GROUP BY t.`" + column + "` ORDER BY value DESC";
             }
             upsertDataService(s.getString("indicatorCode"), "角色门户指标-" + s.getString("name"),
-                    indSql, null, modelId, null);
+                    indSql, null, modelId, pageId);
             upsertDataService(s.getString("chartCode"), "角色门户图表-" + s.getString("name"),
-                    chartSql, null, modelId, null);
+                    chartSql, null, modelId, pageId);
         }
     }
 
@@ -388,11 +410,58 @@ public class RoleWorkPortalPageGenerator {
         roleService.authRoleMenus(roleId, merged.toArray(new Long[0]));
     }
 
-    private String normalizeMenuPath(String path) {
-        if (StringUtils.isEmpty(path)) {
+    /**
+     * 解析菜单可跳转的完整路径。
+     * 系统菜单 path 多为相对段（如 user），需拼接父目录（system）得到 /system/user；
+     * 低代码菜单 path 常已是绝对路径（如 /dynamic/lc_xxx/list），直接使用。
+     */
+    private String resolveFullMenuPath(SysMenu menu) {
+        if (menu == null || StringUtils.isEmpty(menu.getPath())) {
             return "";
         }
-        return path.startsWith("/") ? path : "/" + path;
+        String path = menu.getPath().trim();
+        if (path.startsWith("http://") || path.startsWith("https://") || path.startsWith("//")) {
+            return path;
+        }
+        if (path.startsWith("/")) {
+            return appendMenuQuery(path.replaceAll("/{2,}", "/"), menu.getQuery());
+        }
+
+        List<String> segments = new ArrayList<>();
+        segments.add(path);
+        Long parentId = menu.getParentId();
+        int guard = 0;
+        while (parentId != null && parentId != 0L && guard++ < 20) {
+            SysMenu parent = menuService.selectMenuById(parentId);
+            if (parent == null || StringUtils.isEmpty(parent.getPath())) {
+                break;
+            }
+            String parentPath = parent.getPath().trim();
+            if (parentPath.startsWith("http://") || parentPath.startsWith("https://") || parentPath.startsWith("//")) {
+                break;
+            }
+            if (parentPath.startsWith("/")) {
+                segments.add(parentPath.replaceAll("^/+", ""));
+                break;
+            }
+            segments.add(parentPath);
+            parentId = parent.getParentId();
+        }
+        Collections.reverse(segments);
+        String full = "/" + String.join("/", segments);
+        full = full.replaceAll("/{2,}", "/");
+        return appendMenuQuery(full, menu.getQuery());
+    }
+
+    private String appendMenuQuery(String path, String query) {
+        if (StringUtils.isEmpty(query)) {
+            return path;
+        }
+        String q = query.startsWith("?") ? query.substring(1) : query;
+        if (StringUtils.isEmpty(q)) {
+            return path;
+        }
+        return path + (path.contains("?") ? "&" : "?") + q;
     }
 
     private JSONArray parseArray(String json) {

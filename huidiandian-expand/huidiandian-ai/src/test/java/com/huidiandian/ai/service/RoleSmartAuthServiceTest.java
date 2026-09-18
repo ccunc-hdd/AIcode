@@ -26,4 +26,11 @@ class RoleSmartAuthServiceTest {
         Long[] ids = service.parseMenuIds("sorry no json here");
         assertEquals(0, ids.length);
     }
+
+    @Test
+    void parseMenuIdsFromObjectArray() {
+        Long[] ids = service.parseMenuIds(
+                "[{\"id\":1,\"name\":\"系统管理\",\"type\":\"目录\"},{\"id\":100,\"name\":\"用户管理\",\"type\":\"菜单\"}]");
+        assertArrayEquals(new Long[] { 1L, 100L }, ids);
+    }
 }

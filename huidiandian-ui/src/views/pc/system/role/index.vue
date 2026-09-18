@@ -178,6 +178,13 @@
 
     <!-- 分配模块数据范围对话框 -->
     <model-data-scope ref="modelDataScopeRef" />
+
+    <!-- 角色工作门户配置对话框 -->
+    <el-dialog v-model="workPortalOpen" :title="workPortalTitle" width="960px" append-to-body destroy-on-close
+      class="role-work-portal-dialog">
+      <RoleWorkPortalConfig v-if="workPortalOpen" :role-id="workPortalRoleId" :role-name="workPortalRoleName"
+        dialog-mode @close="workPortalOpen = false" />
+    </el-dialog>
   </div>
 </template>
 
@@ -187,6 +194,7 @@ import { roleMenuTreeselect, treeselect as menuTreeselect } from "@/api/system/m
 import { getAppPath } from "@/utils/huidiandian";
 import ModelPermissions from "./modelPermissions.vue"
 import ModelDataScope from "./modelDataScope.vue"
+import RoleWorkPortalConfig from "./workPortal.vue"
 import { useTableRowSelection } from "@/utils/tableRowSelection"
 
 const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection()
@@ -216,6 +224,12 @@ const menuRef = ref(null)
 const deptRef = ref(null)
 const modelPermissionsRef = ref(null)
 const modelDataScopeRef = ref(null)
+const workPortalOpen = ref(false)
+const workPortalRoleId = ref(undefined)
+const workPortalRoleName = ref('')
+const workPortalTitle = computed(() =>
+  workPortalRoleName.value ? `工作门户配置（${workPortalRoleName.value}）` : '工作门户配置'
+)
 
 /** 数据范围选项*/
 const dataScopeOptions = ref([
@@ -289,7 +303,9 @@ function handleWorkPortal(row) {
   if (!row || row.id === 1) {
     return
   }
-  router.push(getAppPath('/system/role-portal/config/' + row.id + '?roleName=' + encodeURIComponent(row.roleName || '')))
+  workPortalRoleId.value = row.id
+  workPortalRoleName.value = row.roleName || ''
+  workPortalOpen.value = true
 }
 
 /** 删除按钮操作 */

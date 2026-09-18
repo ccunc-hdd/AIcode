@@ -182,6 +182,7 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
         LinkedHashMap<Long, Map<String, Object>> map = new LinkedHashMap<>();
         List<SysLcModelRole> modelRoles = modelRoleService.selectByRoleId(roleId);
         if (modelRoles != null) {
+            // 优先：有列表权限的模块
             for (SysLcModelRole mr : modelRoles) {
                 if (mr.getModelId() == null) {
                     continue;
@@ -189,27 +190,55 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
                 if (mr.getCanList() != null && mr.getCanList() == 0) {
                     continue;
                 }
-                SysLcModelTable model = modelService.getModelTableById(mr.getModelId());
-                if (model == null) {
-                    continue;
+                putModelIfAbsent(map, mr.getModelId());
+            }
+            // 其次：该角色已分配的任意模块（忽略 canList），避免下拉为空
+            if (map.isEmpty()) {
+                for (SysLcModelRole mr : modelRoles) {
+                    if (mr.getModelId() == null) {
+                        continue;
+                    }
+                    putModelIfAbsent(map, mr.getModelId());
                 }
-                map.put(model.getId(), toModelMap(model));
             }
         }
         // 从菜单路径/组件推断模块
-        for (Map<String, Object> menu : menus) {
-            String path = String.valueOf(menu.get("path") == null ? "" : menu.get("path"));
-            String component = String.valueOf(menu.get("component") == null ? "" : menu.get("component"));
-            String tableName = extractTableName(path + "/" + component);
-            if (tableName == null) {
-                continue;
+        if (menus != null) {
+            for (Map<String, Object> menu : menus) {
+                String path = String.valueOf(menu.get("path") == null ? "" : menu.get("path"));
+                String component = String.valueOf(menu.get("component") == null ? "" : menu.get("component"));
+                String tableName = extractTableName(path + "/" + component);
+                if (tableName == null) {
+                    continue;
+                }
+                SysLcModelTable model = modelService.getModelTableByTableName(tableName);
+                if (model != null) {
+                    map.putIfAbsent(model.getId(), toModelMap(model));
+                }
             }
-            SysLcModelTable model = modelService.getModelTableByTableName(tableName);
-            if (model != null && !map.containsKey(model.getId())) {
-                map.put(model.getId(), toModelMap(model));
+        }
+        // 仍为空时回退全部可用模块，保证配置页可选择
+        if (map.isEmpty()) {
+            List<SysLcModelTable> all = modelService.selectModelTableList();
+            if (all != null) {
+                for (SysLcModelTable model : all) {
+                    if (model != null && model.getId() != null) {
+                        map.put(model.getId(), toModelMap(model));
+                    }
+                }
             }
         }
         return new ArrayList<>(map.values());
+    }
+
+    private void putModelIfAbsent(LinkedHashMap<Long, Map<String, Object>> map, Long modelId) {
+        if (modelId == null || map.containsKey(modelId)) {
+            return;
+        }
+        SysLcModelTable model = modelService.getModelTableById(modelId);
+        if (model != null) {
+            map.put(model.getId(), toModelMap(model));
+        }
     }
 
     private Map<String, Object> toModelMap(SysLcModelTable model) {
