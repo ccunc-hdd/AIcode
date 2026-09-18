@@ -74,10 +74,26 @@ const LOCAL_COMPONENT_MAP = {
 
 }
 
+// 本地源码优先加载（与 dynamicPageGuard 同一调试机制）：dev 模式下约定路径 /(mobile/)dynamic/{目录}/{页面}
+// 命中 views/(pc|mobile)/dynamic 下同名 .vue 源码时直接渲染本地文件，Vite HMR 即时生效；
+// 本地不存在时回退远程 registry 产物，保证生产行为不变
+const localPcPages = import.meta.glob('@/views/pc/dynamic/**/*.vue')
+const localMobilePages = import.meta.glob('@/views/mobile/dynamic/**/*.vue')
+
 const resolveLocalLoader = (cleanPath) => {
   if (LOCAL_COMPONENT_MAP[cleanPath]) return LOCAL_COMPONENT_MAP[cleanPath]
   const dynamicSuffix = cleanPath.match(/(\/dynamic\/[^/]+\/[^/]+)$/)?.[1]
-  return dynamicSuffix ? LOCAL_COMPONENT_MAP[dynamicSuffix] : null
+  if (dynamicSuffix && LOCAL_COMPONENT_MAP[dynamicSuffix]) return LOCAL_COMPONENT_MAP[dynamicSuffix]
+  // 约定式本地源码探测：按路径中是否含 /mobile/dynamic/ 选择同端目录，仅同端匹配
+  // （避免 PC 端弹窗打开 /dynamic/.../form 时误渲染移动端源码，跨端回退交回远程加载）；
+  // 部分调用方（如 LcButtonLink）会传带 query/hash 的路径，探测前先剥离
+  const probePath = cleanPath.split('?')[0].split('#')[0]
+  const m = probePath.match(/\/(mobile\/)?dynamic\/(.+)$/)
+  if (!m) return null
+  const pageSubPath = m[2]
+  const localPages = m[1] ? localMobilePages : localPcPages
+  const targetKey = Object.keys(localPages).find(k => k.endsWith('/' + pageSubPath + '.vue'))
+  return targetKey ? localPages[targetKey] : null
 }
 
 const loadLocalComponent = async (cleanPath) => {

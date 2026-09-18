@@ -152,8 +152,8 @@ function genTwoLineTextHtml() {
 // ============== 各模式模板生成 ==============
 
 function genImageTextTemplate(table, listCols, isFlow, treeCol) {
-  const treeButtonHtml = genTreeButtonHtml(treeCol);
-  const treeDrawerHtml = genTreeDrawerHtml(treeCol);
+  const treeRowStartHtml = genTreeRowStartHtml(treeCol);
+  const treeRowEndHtml = genTreeRowEndHtml(treeCol);
   const queryHtml = genQueryFormHtml(table, listCols);
   const toolbarHtml = genToolbarHtml(isFlow);
   const opsColumnHtml = isFlow ? genFlowOpsHtml() : genNormalOpsHtml();
@@ -167,12 +167,13 @@ function genImageTextTemplate(table, listCols, isFlow, treeCol) {
 
   return `<template>
   <div class="app-container" style="padding:20px">
+${treeRowStartHtml}
         <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
 ${queryHtml}
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>${treeButtonHtml}
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
             <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
           </el-form-item>
         </el-form>
@@ -210,7 +211,7 @@ ${toolbarHtml}
         </div>
 
         <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
-${treeDrawerHtml}
+${treeRowEndHtml}
 ${galleryHtml}
 ${formDialogHtml}
 ${importHtml}
@@ -222,8 +223,8 @@ ${previewHtml}
 }
 
 function genTextOnlyTemplate(table, listCols, isFlow, treeCol) {
-  const treeButtonHtml = genTreeButtonHtml(treeCol);
-  const treeDrawerHtml = genTreeDrawerHtml(treeCol);
+  const treeRowStartHtml = genTreeRowStartHtml(treeCol);
+  const treeRowEndHtml = genTreeRowEndHtml(treeCol);
   const queryHtml = genQueryFormHtml(table, listCols);
   const toolbarHtml = genToolbarHtml(isFlow);
   const opsColumnHtml = isFlow ? genFlowOpsHtml() : genNormalOpsHtml();
@@ -236,12 +237,13 @@ function genTextOnlyTemplate(table, listCols, isFlow, treeCol) {
 
   return `<template>
   <div class="app-container" style="padding:20px">
+${treeRowStartHtml}
         <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
 ${queryHtml}
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>${treeButtonHtml}
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
             <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
           </el-form-item>
         </el-form>
@@ -263,7 +265,7 @@ ${toolbarHtml}
         </div>
 
         <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
-${treeDrawerHtml}
+${treeRowEndHtml}
 ${formDialogHtml}
 ${importHtml}
 ${batchHtml}
@@ -274,8 +276,8 @@ ${previewHtml}
 }
 
 function genGalleryTemplate(table, listCols, isFlow, treeCol) {
-  const treeButtonHtml = genTreeButtonHtml(treeCol);
-  const treeDrawerHtml = genTreeDrawerHtml(treeCol);
+  const treeRowStartHtml = genTreeRowStartHtml(treeCol);
+  const treeRowEndHtml = genTreeRowEndHtml(treeCol);
   const queryHtml = genQueryFormHtml(table, listCols);
   const toolbarHtml = genToolbarHtml(isFlow);
   const formDialogHtml = genFormDialogHtml();
@@ -287,12 +289,13 @@ function genGalleryTemplate(table, listCols, isFlow, treeCol) {
 
   return `<template>
   <div class="app-container" style="padding:20px">
+${treeRowStartHtml}
         <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
 ${queryHtml}
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>${treeButtonHtml}
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
             <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
           </el-form-item>
         </el-form>
@@ -324,7 +327,7 @@ ${toolbarHtml}
         </div>
 
         <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
-${treeDrawerHtml}
+${treeRowEndHtml}
 ${galleryHtml}
 ${formDialogHtml}
 ${importHtml}
@@ -336,8 +339,8 @@ ${previewHtml}
 }
 
 function genCardTemplate(table, listCols, isFlow, treeCol, imageInfo) {
-  const treeButtonHtml = genTreeButtonHtml(treeCol);
-  const treeDrawerHtml = genTreeDrawerHtml(treeCol);
+  const treeRowStartHtml = genTreeRowStartHtml(treeCol);
+  const treeRowEndHtml = genTreeRowEndHtml(treeCol);
   const queryHtml = genQueryFormHtml(table, listCols);
   const toolbarHtml = genToolbarHtml(isFlow);
   const galleryHtml = genGalleryDialogHtml();
@@ -380,12 +383,13 @@ function genCardTemplate(table, listCols, isFlow, treeCol, imageInfo) {
 
   return `<template>
   <div class="app-container" style="padding:20px">
+${treeRowStartHtml}
         <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
 ${queryHtml}
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>${treeButtonHtml}
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
             <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
           </el-form-item>
         </el-form>
@@ -404,7 +408,7 @@ ${imageAreaHtml}            <div style="padding:12px;">
         </div>
 
         <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
-${treeDrawerHtml}
+${treeRowEndHtml}
 ${galleryHtml}
 ${videoDialogHtml}
 ${formDialogHtml}
@@ -417,8 +421,8 @@ ${previewHtml}
 }
 
 function genCollapseTemplate(table, listCols, isFlow, treeCol, imageInfo) {
-  const treeButtonHtml = genTreeButtonHtml(treeCol);
-  const treeDrawerHtml = genTreeDrawerHtml(treeCol);
+  const treeRowStartHtml = genTreeRowStartHtml(treeCol);
+  const treeRowEndHtml = genTreeRowEndHtml(treeCol);
   const queryHtml = genQueryFormHtml(table, listCols);
   const toolbarHtml = genToolbarHtml(isFlow);
   const galleryHtml = genGalleryDialogHtml();
@@ -438,12 +442,13 @@ function genCollapseTemplate(table, listCols, isFlow, treeCol, imageInfo) {
 
   return `<template>
   <div class="app-container" style="padding:20px">
+${treeRowStartHtml}
         <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
 ${queryHtml}
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>${treeButtonHtml}
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
             <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
           </el-form-item>
         </el-form>
@@ -473,7 +478,7 @@ ${expandFields}
         </div>
 
         <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
-${treeDrawerHtml}
+${treeRowEndHtml}
 ${galleryHtml}
 ${videoDialogHtml}
 ${formDialogHtml}
@@ -486,8 +491,8 @@ ${previewHtml}
 }
 
 function genTimelineTemplate(table, listCols, isFlow, treeCol) {
-  const treeButtonHtml = genTreeButtonHtml(treeCol);
-  const treeDrawerHtml = genTreeDrawerHtml(treeCol);
+  const treeRowStartHtml = genTreeRowStartHtml(treeCol);
+  const treeRowEndHtml = genTreeRowEndHtml(treeCol);
   const queryHtml = genQueryFormHtml(table, listCols);
   const toolbarHtml = genToolbarHtml(isFlow);
   const galleryHtml = genGalleryDialogHtml();
@@ -499,12 +504,13 @@ function genTimelineTemplate(table, listCols, isFlow, treeCol) {
 
   return `<template>
   <div class="app-container" style="padding:20px">
+${treeRowStartHtml}
         <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
 ${queryHtml}
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>${treeButtonHtml}
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
             <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
           </el-form-item>
         </el-form>
@@ -528,7 +534,7 @@ ${toolbarHtml}
         </div>
 
         <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
-${treeDrawerHtml}
+${treeRowEndHtml}
 ${galleryHtml}
 ${formDialogHtml}
 ${importHtml}
@@ -540,8 +546,8 @@ ${previewHtml}
 }
 
 function genCalendarTemplate(table, listCols, isFlow, treeCol) {
-  const treeButtonHtml = genTreeButtonHtml(treeCol);
-  const treeDrawerHtml = genTreeDrawerHtml(treeCol);
+  const treeRowStartHtml = genTreeRowStartHtml(treeCol);
+  const treeRowEndHtml = genTreeRowEndHtml(treeCol);
   const queryHtml = genQueryFormHtml(table, listCols);
   const toolbarHtml = genToolbarHtml(isFlow);
   const galleryHtml = genGalleryDialogHtml();
@@ -553,12 +559,13 @@ function genCalendarTemplate(table, listCols, isFlow, treeCol) {
 
   return `<template>
   <div class="app-container" style="padding:20px">
+${treeRowStartHtml}
         <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
 ${queryHtml}
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>${treeButtonHtml}
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
           </el-form-item>
         </el-form>
 
@@ -570,7 +577,7 @@ ${toolbarHtml}
           <FullCalendar :options="calendarOptions" :key="'fc-' + dataList.length + '-' + (dataList[0]?.id || '')" />
         </div>
 
-${treeDrawerHtml}
+${treeRowEndHtml}
 ${galleryHtml}
 ${formDialogHtml}
 ${importHtml}
@@ -582,8 +589,8 @@ ${previewHtml}
 }
 
 function genGanttTemplate(table, listCols, isFlow, treeCol) {
-  const treeButtonHtml = genTreeButtonHtml(treeCol);
-  const treeDrawerHtml = genTreeDrawerHtml(treeCol);
+  const treeRowStartHtml = genTreeRowStartHtml(treeCol);
+  const treeRowEndHtml = genTreeRowEndHtml(treeCol);
   const queryHtml = genQueryFormHtml(table, listCols);
   const toolbarHtml = genToolbarHtml(isFlow);
   const galleryHtml = genGalleryDialogHtml();
@@ -595,12 +602,13 @@ function genGanttTemplate(table, listCols, isFlow, treeCol) {
 
   return `<template>
   <div class="app-container" style="padding:20px">
+${treeRowStartHtml}
         <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
 ${queryHtml}
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>${treeButtonHtml}
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
           </el-form-item>
         </el-form>
 
@@ -612,7 +620,7 @@ ${toolbarHtml}
           <div ref="ganttContainer" style="width:100%;height:600px;"></div>
         </div>
 
-${treeDrawerHtml}
+${treeRowEndHtml}
 ${galleryHtml}
 ${formDialogHtml}
 ${importHtml}
@@ -625,32 +633,29 @@ ${previewHtml}
 
 // ============== 通用 HTML 片段生成 ==============
 
-function genTreeButtonHtml(treeCol) {
+// 左树固定左栏：与常规表格模式一致，任意展示形式下均可与内容同时存在
+function genTreeRowStartHtml(treeCol) {
   if (!treeCol) return '';
-  return `
-            <el-button icon="Filter" @click="treeDrawerVisible = true">分类筛选</el-button>`;
+  return `    <el-row :gutter="20">
+      <!-- 左侧树 -->
+      <el-col :span="showTree ? 4 : 0" :xs="24" v-if="showTree" class="tree-column">
+        <div class="head-container">
+          <el-input v-model="filterText" placeholder="搜索内容" clearable prefix-icon="Search" style="margin-bottom: 20px" />
+        </div>
+        <div class="head-container">
+          <el-tree :data="treeData" :props="{ children: 'children' }" :expand-on-click-node="false" :filter-node-method="filterNode" ref="treeRef" node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
+        </div>
+      </el-col>
+      <el-col :span="showTree ? 20 : 24" :xs="24" style="position: relative">
+        <div class="toggle-tree" @click="showTree = !showTree" :style="{ left: showTree ? '-7px' : '0' }">
+           <el-icon><component :is="showTree ? 'ArrowLeft' : 'ArrowRight'" /></el-icon>
+        </div>`;
 }
 
-function genTreeDrawerHtml(treeCol) {
+function genTreeRowEndHtml(treeCol) {
   if (!treeCol) return '';
-  
-  return `
-    <!-- 分类筛选抽屉 -->
-    <el-drawer v-model="treeDrawerVisible" title="分类筛选" direction="ltr" size="300px">
-      <div class="tree-drawer-body">
-        <el-input v-model="filterText" placeholder="输入关键字搜索" clearable size="small" style="margin-bottom:12px;" />
-        <el-tree
-          ref="treeRef"
-          :data="treeData"
-          :props="{ label: 'label', children: 'children' }"
-          :filter-node-method="filterNode"
-          node-key="id"
-          highlight-current
-          default-expand-all
-          @node-click="handleNodeClick"
-        />
-      </div>
-    </el-drawer>`;
+  return `      </el-col>
+    </el-row>`;
 }
 
 function genQueryFormHtml(table, queryCols) {
@@ -1086,6 +1091,8 @@ onBeforeUnmount(() => { if (window.gantt) window.gantt.destructor(); });
     return `    ${c.columnName}: undefined,`;
   }).join('\n');
   const advancedFlowDefault = isFlow ? `    audit_status: undefined,` : '';
+  const flowDefault = isFlow ? `    audit_status: undefined,` : '';
+  const treeDefault = treeCol && !queryColNames.has(treeCol.columnName) ? `    ${treeCol.columnName}: undefined,` : '';
 
   // 重置查询字段
   const resetQueryFieldLines = queryCols.map(c => {
@@ -1145,7 +1152,6 @@ function filterNode(value, data) {
 }
 function handleNodeClick(data) {
   queryParams.value.${treeCol.columnName} = data.id;
-  treeDrawerVisible.value = false;
   handleQuery();
 }` : '';
 
@@ -1219,7 +1225,7 @@ const total = ref(0);
 const dataList = ref([]);
 const filterText = ref('');
 const treeRef = ref(null);
-${treeCol ? 'const treeData = ref([]);\nconst treeDrawerVisible = ref(false);' : ''}
+${treeCol ? 'const treeData = ref([]);' : ''}
 const hasAdvancedQuery = ${hasAdvancedQuery};
 
 // === 表单对话框 ===
@@ -1280,8 +1286,8 @@ const data = reactive({
     pageNum: 1,
     pageSize: 10,
 ${queryDefaults}
-${isFlow ? '    audit_status: undefined,' : ''}
-${treeCol && !queryColNames.has(treeCol.columnName) ? '    ' + treeCol.columnName + ': undefined,' : ''}
+${flowDefault}
+${treeDefault}
   }
 });
 const { queryParams } = toRefs(data);
@@ -1594,6 +1600,39 @@ function genStyle() {
 .app-container {
   background: #f5f7fa;
   min-height: 100%;
+}
+
+/* 左侧分类树（与常规表格模式一致，可与任意展示形式同时存在） */
+.tree-column {
+  border-right: 1px solid #ebeef5;
+  transition: width 0.3s;
+}
+.head-container {
+  margin-bottom: 20px;
+}
+.toggle-tree {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 60px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 15px;
+  border: 1px solid #409eff;
+  z-index: 100;
+  box-shadow: 0 0 4px rgba(0,0,0,0.1);
+  color: #409eff;
+  opacity: 0.6;
+  transition: all 0.3s;
+}
+.toggle-tree:hover {
+  opacity: 1;
+  width: 18px;
+  background: #f0f7ff;
 }
 .display-mode-list {
   background: #fff;

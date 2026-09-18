@@ -25,12 +25,13 @@ export function isTextOptionType(col) {
 }
 
 /**
- * 列表左树字段：优先 isTree=1；否则回退第一个查询类树字段（与历史行为一致）。
+ * 列表左树字段：优先 isTree=1（仅按“左树显示”开关判定，不要求同时勾选查询）；
+ * 否则回退第一个查询类树字段（与历史行为一致）。
  */
 export function findLeftTreeColumn(columns) {
   if (!Array.isArray(columns)) return undefined;
   const explicit = columns.find(
-    (c) => c.isQuery == 1 && c.isTree == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
+    (c) => c.isTree == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
   );
   if (explicit) return explicit;
   return columns.find(

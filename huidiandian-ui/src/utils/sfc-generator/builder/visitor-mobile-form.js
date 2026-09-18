@@ -4,7 +4,7 @@
  * 移动端游客端表单页规格（信息结构对齐电脑端游客端表单页，交互适配手机触屏）：
  * 上区=标题、第二个文本字段（副标题）、列表显示字段（meta 行）；下区=多行文本、其余简易字段、
  * 视频/音频/图片轮播/正文详情/附件资料（值非空才显示）；选项卡：相关字段设置"选项卡显示"（tab_display='1'）
- * 时页签切换子模块数据列表（有选项卡且有正文时正文收进"内容查看"页签，与电脑端一致）。
+ * 时生成锚点导航（sticky 吸顶 + 点击平滑定位到对应区块 + 滚动高亮 scrollspy；有选项卡且有正文时正文收进"内容查看"区块）。
  * 输出仅内容区（头部/底部由手机端门户壳 mobile/portal.vue 渲染）。数据经 SysLcDataService 游客通道匿名访问。
  */
 import { classifyVisitorFields } from './visitor-common.js';
@@ -74,11 +74,19 @@ export function buildVisitorMobileFormSfc(table, columns, ctx = {}) {
     imageGroups.length + editorCols.length + fileCols.length > 0;
   // 有选项卡且有正文内容时：正文收进"内容查看"页签（无选项卡保持原平铺布局）
   const hasContentTab = tabMeta.length > 0 && hasSections;
+  // 锚点导航项：内容查看（有正文时）+ 各子模块；key 与 sectionRefs 对应
+  const anchorItems = [];
+  if (hasContentTab) anchorItems.push({ key: '__content__', title: '内容查看' });
+  tabMeta.forEach(tb => anchorItems.push({ key: tb.columnName, title: tb.title }));
 
   // ============ 模板 ============
   const t = [];
   t.push('<template>');
-  t.push('  <div class="vmlf-page">');
+  if (tabMeta.length > 0) {
+    t.push('  <div class="vmlf-page" :style="{ \'--vmlf-anchor-top\': anchorTop + \'px\' }">');
+  } else {
+    t.push('  <div class="vmlf-page">');
+  }
   t.push('    <!-- 返回行（移动端无左树，分类信息在标题卡片 meta 行展示） -->');
   t.push('    <div class="vmlf-back-row">');
   t.push('      <span class="vmlf-back" @click="goBack"><i class="fa-solid fa-arrow-left"></i> 返回列表</span>');
@@ -184,19 +192,26 @@ export function buildVisitorMobileFormSfc(table, columns, ctx = {}) {
     }
   }
 
-  // 选项卡（子模块列表）：置于标题卡片之后，页签切换；内容查看页签收纳正文分区
+  // 选项卡（子模块列表）：置于标题卡片之后，作锚点导航——sticky 吸顶、点击平滑定位、滚动高亮（scrollspy）；
+  // 内容查看区块收纳正文分区，各子模块区块依次平铺展示
   if (tabMeta.length > 0) {
-    t.push('      <!-- 选项卡：内容查看 + 子模块数据列表 -->');
-    t.push('      <div class="vmlf-card vmlf-tabs-card">');
-    t.push('        <van-tabs v-model:active="activeTab" shrink>');
+    t.push('      <!-- 选项卡：锚点导航（sticky 吸顶 + 点击定位到锚点 + 滚动高亮） -->');
+    t.push('      <div class="vmlf-anchor-wrap">');
+    t.push('        <div class="vmlf-anchor-bar" ref="anchorBarRef">');
+    t.push('          <span v-for="(it, ai) in ANCHOR_ITEMS" :key="ai" class="vmlf-anchor-item" :class="{ active: activeAnchor === it.key }" @click="scrollToAnchor(it.key)">{{ it.title }}</span>');
+    t.push('        </div>');
+    t.push('      </div>');
     if (hasContentTab) {
-      t.push('          <van-tab title="内容查看" name="__content__">');
+      t.push('      <!-- 锚点区块：内容查看（正文分区） -->');
+      t.push('      <section class="vmlf-card vmlf-anchor-sec" :ref="el => setSectionRef(\'__content__\', el)">');
       body.forEach(line => t.push(line));
-      t.push('          </van-tab>');
+      t.push('      </section>');
     }
     tabMeta.forEach(tb => {
-      t.push(`          <van-tab title="${tb.title}" :name="'${tb.columnName}'">`);
-      t.push('            <div class="vmlf-sub-list">');
+      t.push(`      <!-- 锚点区块：${tb.title} -->`);
+      t.push(`      <section class="vmlf-card vmlf-anchor-sec" :ref="el => setSectionRef('${tb.columnName}', el)">`);
+      t.push(`        <h3 class="vmlf-sec-title"><i class="fa-solid fa-list-ul"></i> ${tb.title}</h3>`);
+      t.push('        <div class="vmlf-sub-list">');
       t.push(`              <div v-if="tabLoading['${tb.columnName}']" class="vmlf-sub-empty"><i class="fa-solid fa-spinner fa-spin"></i> 加载中...</div>`);
       t.push(`              <div v-else-if="tabRows['${tb.columnName}'].length === 0" class="vmlf-sub-empty">暂无数据</div>`);
       t.push(`              <div v-for="(sub, subi) in tabRows['${tb.columnName}']" :key="subi" class="vmlf-sub-row">`);
@@ -219,11 +234,9 @@ export function buildVisitorMobileFormSfc(table, columns, ctx = {}) {
       t.push(`                  <div class="vmlf-sub-date"><i class="fa-regular fa-clock"></i> {{ fmtDate(sub['${tb.subDateField}']) }}</div>`);
       t.push('                </div>');
       t.push('              </div>');
-      t.push('            </div>');
-      t.push('          </van-tab>');
+      t.push('        </div>');
+      t.push('      </section>');
     });
-    t.push('        </van-tabs>');
-    t.push('      </div>');
   } else {
     t.push('      <!-- 正文分区 -->');
     t.push('      <div class="vmlf-card">');
@@ -255,7 +268,11 @@ export function buildVisitorMobileFormSfc(table, columns, ctx = {}) {
   // ============ 脚本 ============
   const s = [];
   s.push('<script setup>');
-  s.push("import { ref, reactive, onMounted } from 'vue';");
+  if (tabMeta.length > 0) {
+    s.push("import { ref, reactive, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';");
+  } else {
+    s.push("import { ref, reactive, onMounted } from 'vue';");
+  }
   s.push("import { useRoute, useRouter } from 'vue-router';");
   s.push("import { showToast } from 'vant';");
   s.push('');
@@ -279,11 +296,22 @@ export function buildVisitorMobileFormSfc(table, columns, ctx = {}) {
   s.push(`const TEXTAREA_COLS = ${JSON.stringify(textareaCols)};`);
   s.push(`const SIMPLE_COLS = ${JSON.stringify(simpleCols)};`);
   s.push(`const TABS = ${JSON.stringify(tabMeta)};`);
+  if (tabMeta.length > 0) {
+    s.push(`const ANCHOR_ITEMS = ${JSON.stringify(anchorItems)};`);
+  }
   s.push('');
   s.push('const detail = ref(null);');
   s.push('const loading = ref(false);');
-  // 有"内容查看"页签时默认激活它（正文优先展示），否则激活第一个子表页签
-  s.push(`const activeTab = ref('${escJs(hasContentTab ? '__content__' : (tabMeta.length > 0 ? tabMeta[0].columnName : ''))}');`);
+  if (tabMeta.length > 0) {
+    s.push('// 锚点导航（sticky 吸顶 + scrollspy 滚动高亮）：anchorTop 为门户头部实测高度（回退 52px）');
+    s.push("const activeAnchor = ref(ANCHOR_ITEMS.length ? ANCHOR_ITEMS[0].key : '');");
+    s.push('const anchorTop = ref(52);');
+    s.push('const anchorBarRef = ref(null);');
+    s.push('const sectionRefs = {};');
+    s.push("const setSectionRef = (key, el) => { if (el) sectionRefs[key] = el; };");
+    s.push('let spyLockUntil = 0;');
+    s.push('let spyRaf = 0;');
+  }
   s.push('const tabRows = reactive({});');
   s.push('const tabLoading = reactive({});');
   s.push('const imgPreviewVisible = ref(false);');
@@ -615,6 +643,49 @@ export function buildVisitorMobileFormSfc(table, columns, ctx = {}) {
   s.push('    tabLoading[tb.columnName] = false;');
   s.push('  }');
   s.push('};');
+  if (tabMeta.length > 0) {
+    s.push('/* ---------- 锚点导航：点击定位 + 滚动高亮 ---------- */');
+    s.push('const scrollToAnchor = (key) => {');
+    s.push('  const el = sectionRefs[key];');
+    s.push('  if (!el) return;');
+    s.push('  activeAnchor.value = key;');
+    s.push('  spyLockUntil = Date.now() + 700; // 平滑滚动期间锁定 scrollspy，避免高亮抖动');
+    s.push("  try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { el.scrollIntoView(); }");
+    s.push('};');
+    s.push('const ensureActiveVisible = () => {');
+    s.push('  const bar = anchorBarRef.value;');
+    s.push('  if (!bar) return;');
+    s.push("  const el = bar.querySelector('.vmlf-anchor-item.active');");
+    s.push('  if (!el) return;');
+    s.push('  const target = el.offsetLeft - (bar.clientWidth - el.offsetWidth) / 2;');
+    s.push("  bar.scrollTo({ left: target > 0 ? target : 0, behavior: 'smooth' });");
+    s.push('};');
+    s.push('const updateSpy = () => {');
+    s.push('  if (Date.now() < spyLockUntil) return;');
+    s.push('  const line = anchorTop.value + 58; // 吸顶线下方 58px 内视为当前区块（导航条高约 46px + 余量）');
+    s.push("  let current = ANCHOR_ITEMS.length ? ANCHOR_ITEMS[0].key : '';");
+    s.push('  ANCHOR_ITEMS.forEach(it => {');
+    s.push('    const el = sectionRefs[it.key];');
+    s.push('    if (el && el.getBoundingClientRect().top <= line) current = it.key;');
+    s.push('  });');
+    s.push('  // 滚到底部时激活最后一项（末区块高度不足时也能命中）');
+    s.push('  const last = ANCHOR_ITEMS[ANCHOR_ITEMS.length - 1];');
+    s.push('  const lastEl = last ? sectionRefs[last.key] : null;');
+    s.push('  if (lastEl && lastEl.getBoundingClientRect().bottom <= window.innerHeight + 8) current = last.key;');
+    s.push('  activeAnchor.value = current;');
+    s.push('};');
+    s.push('const onSpyScroll = () => {');
+    s.push('  if (spyRaf) return;');
+    s.push('  spyRaf = requestAnimationFrame(() => { spyRaf = 0; updateSpy(); });');
+    s.push('};');
+    s.push('const measureAnchorTop = () => {');
+    s.push('  // 门户壳头部（配置化 .m-header / 默认品牌条 .m-default-header）实测高度作为吸顶偏移');
+    s.push("  const hdr = document.querySelector('.m-header') || document.querySelector('.m-default-header');");
+    s.push('  const h = hdr ? hdr.offsetHeight : 0;');
+    s.push('  if (h > 0) anchorTop.value = h;');
+    s.push('};');
+    s.push('watch(activeAnchor, () => { nextTick(ensureActiveVisible); });');
+  }
   s.push('const goBack = () => {');
   s.push('  const p = route.path.replace(/\\/visitor-form(\\/|\\?.*)?$/, \'/visitor-list\');');
   s.push('  if (window.history.length > 1) {');
@@ -626,7 +697,18 @@ export function buildVisitorMobileFormSfc(table, columns, ctx = {}) {
   s.push('onMounted(() => {');
   s.push('  if (!document.title || document.title.indexOf(MODULE_NAME) < 0) document.title = MODULE_NAME + (portalName ? \' - \' + portalName : \'\');');
   s.push('  fetchDetail();');
+  if (tabMeta.length > 0) {
+    s.push('  // 锚点导航：按门户头部实测高度计算吸顶偏移；滚动监听走捕获阶段，兼容内嵌滚动容器');
+    s.push('  measureAnchorTop();');
+    s.push("  window.addEventListener('scroll', onSpyScroll, true);");
+    s.push('  setTimeout(updateSpy, 300);');
+  }
   s.push('});');
+  if (tabMeta.length > 0) {
+    s.push('onBeforeUnmount(() => {');
+    s.push("  window.removeEventListener('scroll', onSpyScroll, true);");
+    s.push('});');
+  }
   s.push('</script>');
 
   // ============ 样式 ============
@@ -642,6 +724,8 @@ const VMF_STYLE = `<style scoped>
   background: #f0f5fa;
   font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
   padding-bottom: 16px;
+  /* 锚点吸顶偏移默认值（有锚点时运行时按门户头部实测高度覆盖） */
+  --vmlf-anchor-top: 52px;
 }
 /* 返回行 */
 .vmlf-back-row {
@@ -884,20 +968,65 @@ const VMF_STYLE = `<style scoped>
 .vmlf-file-btn:active {
   opacity: 0.8;
 }
-/* 选项卡卡片 */
-.vmlf-tabs-card {
-  padding: 4px 0 0;
-  overflow: hidden;
+/* 锚点导航条：sticky 吸顶（top 由门户头部实测高度 --vmlf-anchor-top 控制） */
+.vmlf-anchor-wrap {
+  position: sticky;
+  top: var(--vmlf-anchor-top, 52px);
+  z-index: 900;
+  margin-top: 10px;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid #eef2f7;
+  box-shadow: 0 2px 8px rgba(10, 30, 60, 0.05);
 }
-.vmlf-tabs-card :deep(.van-tabs__wrap) {
-  padding: 0 6px;
+.vmlf-anchor-bar {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.vmlf-tabs-card :deep(.van-tab) {
+.vmlf-anchor-bar::-webkit-scrollbar {
+  display: none;
+}
+.vmlf-anchor-item {
+  position: relative;
+  flex-shrink: 0;
+  padding: 12px 14px 14px;
   font-size: 14px;
+  color: #6a7a8a;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.2s;
+}
+.vmlf-anchor-item:active {
+  opacity: 0.75;
+}
+.vmlf-anchor-item.active {
+  color: #2d5fa8;
+  font-weight: 600;
+}
+.vmlf-anchor-item::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 22px;
+  height: 3px;
+  border-radius: 2px;
+  background: #2d5fa8;
+  transform: translateX(-50%) scaleX(0);
+  transition: transform 0.2s;
+}
+.vmlf-anchor-item.active::after {
+  transform: translateX(-50%) scaleX(1);
+}
+/* 锚点区块：滚动定位偏移（scrollIntoView 配合 scroll-margin 让区块停在导航条下方） */
+.vmlf-anchor-sec {
+  scroll-margin-top: calc(var(--vmlf-anchor-top, 52px) + 56px);
 }
 /* 子模块列表 */
 .vmlf-sub-list {
-  padding: 10px 14px 14px;
+  padding: 4px 0 0;
   display: flex;
   flex-direction: column;
 }

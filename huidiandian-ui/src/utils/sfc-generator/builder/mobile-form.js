@@ -9,8 +9,21 @@ const MOBILE_FILE_COMPONENTS = [...UPLOAD_COMPONENTS, 'video', 'audio'];
 /** 视频/音频字段：详情回显时非纯数字 id（历史文本值）按名称展示，不生成无效播放器 url */
 const MEDIA_COMPONENTS = ['video', 'audio'];
 
+/** 手机版内容页样式（模块配置 mobileFormStyle）：single 一行一字段 / double 两行一字段；bg 标题带背景 / plain 标题无背景 */
+const MOBILE_FORM_STYLES = ['single-bg', 'double-bg', 'single-plain', 'double-plain'];
+const DEFAULT_MOBILE_FORM_STYLE = 'single-plain';
+
+/** 解析模块配置的手机版内容页样式，非法值回退为默认样式（一行一字段且标题无背景） */
+function resolveMobileFormStyle(table) {
+  const style = table && table.mobileFormStyle;
+  return MOBILE_FORM_STYLES.includes(style) ? style : DEFAULT_MOBILE_FORM_STYLE;
+}
+
 function genTemplate(table, columns) {
   const businessCols = columns.filter(col => col.columnCategory === "business");
+  const formStyle = resolveMobileFormStyle(table);
+  // 两行一字段：字段标题独立一行（vant label-align=top），输入内容在下方
+  const twoLine = formStyle.startsWith('double');
 
   // 逐列编排：普通字段装入 van-cell-group；块级字段(说明/富文本)独立成块，避免被渲染成普通输入框
   const blocks = [];
@@ -24,7 +37,10 @@ ${cellBuffer.join('\n')}
     }
   };
   businessCols.forEach(col => {
-    const html = mapToVantTag(col, table.tableName, table.id);
+    let html = mapToVantTag(col, table.tableName, table.id);
+    if (twoLine) {
+      html = html.replace(/<van-field(\s)/g, '<van-field label-align="top"$1');
+    }
     if (BLOCK_COMPONENTS.includes(col.componentType)) {
       flushCells();
       blocks.push(`      ${html}`);
@@ -36,7 +52,7 @@ ${cellBuffer.join('\n')}
   const formItems = blocks.join('\n');
 
   return `<template>
-  <div class="mobile-form-container">
+  <div class="mobile-form-container form-${formStyle}">
     <van-nav-bar :title="modeText" left-arrow @click-left="onBack" />
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh" style="min-height: calc(100vh - 46px);">
       <van-form @submit="onSubmit" class="custom-form">
@@ -375,9 +391,30 @@ const onAfterRead = async (file, columnName, isImageField) => {
 </script>`;
 }
 
-function genStyle() {
+function genStyle(table) {
+  const formStyle = resolveMobileFormStyle(table);
+  const twoLine = formStyle.startsWith('double');
+  const titleBg = formStyle.endsWith('bg');
+  const styleRules = [];
+  if (titleBg) {
+    // 标题带背景：字段标题加浅色底（与说明分组标题同色系）
+    styleRules.push(`/* 手机版内容页配置：标题带背景 */
+.form-${formStyle} :deep(.van-field__label) {
+  background: linear-gradient(90deg, #eef3fb 0%, #f5f8fc 100%);
+  border-radius: 4px;
+  padding: 2px 8px;
+}`);
+  }
+  if (twoLine && titleBg) {
+    // 两行一字段时标题占满整行，内边距加大
+    styleRules.push(`.form-${formStyle} :deep(.van-field__label--top) {
+  padding: 6px 10px;
+  margin-bottom: 8px;
+}`);
+  }
+  const formStyleCss = styleRules.length ? styleRules.join('\n') + '\n' : '';
   return `<style scoped>
-.mobile-form-container {
+${formStyleCss}.mobile-form-container {
   min-height: 100vh;
   background: #f7f8fa;
 }
@@ -572,6 +609,6 @@ export function buildMobileSfcTemplate(table, columns) {
   return [
     genTemplate(table, columns),
     genScript(table, columns),
-    genStyle()
+    genStyle(table)
   ].join('\n\n');
 }

@@ -66,6 +66,9 @@ public class SysLcModelTable implements Serializable {
     /** 画廊/图文展示形式对应的图片字段（列名） */
     private String displayImageField;
 
+    /** 手机版内容页配置（single-bg一行一字段且标题带背景 double-bg两行一字段且标题带背景 single-plain一行一字段且标题无背景 double-plain两行一字段且标题无背景） */
+    private String mobileFormStyle = "single-plain";
+
     // Getters and Setters
 
     public String getTableCategory() {
@@ -114,6 +117,14 @@ public class SysLcModelTable implements Serializable {
 
     public void setDisplayImageField(String displayImageField) {
         this.displayImageField = displayImageField;
+    }
+
+    public String getMobileFormStyle() {
+        return mobileFormStyle;
+    }
+
+    public void setMobileFormStyle(String mobileFormStyle) {
+        this.mobileFormStyle = mobileFormStyle;
     }
 
     public String getCategoryType() {
@@ -239,6 +250,7 @@ public class SysLcModelTable implements Serializable {
                 ", listDisplayType='" + listDisplayType + '\'' +
                 ", displayTimeField='" + displayTimeField + '\'' +
                 ", displayImageField='" + displayImageField + '\'' +
+                ", mobileFormStyle='" + mobileFormStyle + '\'' +
                 '}';
     }
 }
