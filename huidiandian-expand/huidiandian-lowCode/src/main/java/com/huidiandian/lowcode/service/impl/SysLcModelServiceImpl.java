@@ -9,6 +9,7 @@ import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.PinyinUtils;
+import com.huidiandian.common.utils.sql.SqlDdlValidator;
 import com.huidiandian.common.utils.uuid.IdUtils;
 
 import com.huidiandian.common.core.redis.RedisCache;
@@ -42,6 +43,8 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.lowcode.dto.ModelDdlDTO;
@@ -49,6 +52,7 @@ import com.huidiandian.lowcode.dto.ModelDdlDTO;
 @Service
 public class SysLcModelServiceImpl implements ISysLcModelService {
 
+    private static final Logger log = LoggerFactory.getLogger(SysLcModelServiceImpl.class);
     @Resource
     private SysLcModelTableMapper sysLcModelTableMapper;
 
@@ -149,6 +153,10 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         if (physicalExists > 0) {
             throw new ServiceException("新增模型 '" + modelTable.getTableName() + "' 失败，数据库中已存在同名物理表，请更换表名");
         }
+
+        // 物理表名可能来自前端手工输入，执行 DDL 前必须校验
+        SqlDdlValidator.validateIdentifier(modelTable.getTableName(), "物理表名");
+        SqlDdlValidator.validateComment(modelTable.getTableComment(), "模型描述");
 
         modelTable.setId(IdUtils.getSnowflakeId());
         modelTable.setCreateTime(DateUtils.getNowDate());
@@ -428,6 +436,13 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         if (StringUtils.isEmpty(columnName)) {
             return;
         }
+        String comment = StringUtils.isNotEmpty(modelColumn.getColumnComment())
+                ? modelColumn.getColumnComment() : existing.getColumnComment();
+        // 拼接 DDL / 统计 SQL 前校验，防止 ${} 注入
+        SqlDdlValidator.validateIdentifier(table.getTableName(), "物理表名");
+        SqlDdlValidator.validateIdentifier(columnName, "字段物理名称");
+        SqlDdlValidator.validateColumnType(modelColumn.getColumnType());
+        SqlDdlValidator.validateComment(comment, "字段名称");
         int dataCount = sysLcModelColumnMapper.countColumnData(table.getTableName(), columnName);
         if (dataCount > 0) {
             String label = StringUtils.isNotEmpty(existing.getColumnComment())
@@ -435,10 +450,10 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             throw new ServiceException("字段【" + label + "】已存在 " + dataCount
                     + " 条数据，切换选项类型会变更字段类型，请先清空该字段数据后再操作");
         }
-        String comment = StringUtils.isNotEmpty(modelColumn.getColumnComment())
-                ? modelColumn.getColumnComment() : existing.getColumnComment();
         sysLcModelColumnMapper.modifyPhysicalColumn(table.getTableName(), columnName,
                 modelColumn.getColumnType(), comment == null ? "" : comment);
+        log.info("[LC-DDL] operator={}, action=MODIFY_COLUMN, table={}, column={}, type={}, comment={}",
+                resolveDdlOperator(), table.getTableName(), columnName, modelColumn.getColumnType(), comment);
     }
 
     /**
@@ -564,7 +579,13 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
                 // 执行物理删除 DDL
                 try {
+                    SqlDdlValidator.validateIdentifier(table.getTableName(), "物理表名");
+                    SqlDdlValidator.validateIdentifier(modelColumn.getColumnName(), "字段物理名称");
                     sysLcModelColumnMapper.dropPhysicalColumn(table.getTableName(), modelColumn.getColumnName());
+                    log.info("[LC-DDL] operator={}, action=DROP_COLUMN, table={}, column={}",
+                            resolveDdlOperator(), table.getTableName(), modelColumn.getColumnName());
+                } catch (ServiceException e) {
+                    throw e;
                 } catch (Exception e) {
                     throw new ServiceException("在数据库中删除物理字段失败：" + e.getMessage());
                 }
@@ -1292,6 +1313,12 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     }
 
     private void validateModelColumn(SysLcModelColumn modelColumn) {
+        // ① 标识符与类型校验：防止 DDL 注入（${} 直接拼接）
+        SqlDdlValidator.validateIdentifier(modelColumn.getColumnName(), "字段物理名称");
+        SqlDdlValidator.validateColumnType(modelColumn.getColumnType());
+        SqlDdlValidator.validateComment(modelColumn.getColumnComment(), "字段名称");
+
+        // ② 关联字段业务校验（原有逻辑）
         if ("input-relate".equals(modelColumn.getComponentType()) &&
                 ("part_fill".equals(modelColumn.getRelateType()))) {
             if (StringUtils.isEmpty(modelColumn.getRelateSearch())) {
@@ -1307,12 +1334,30 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     public void executeCreateTableDdl(String tableName, String tableComment) {
+        SqlDdlValidator.validateIdentifier(tableName, "物理表名");
+        SqlDdlValidator.validateComment(tableComment, "模型描述");
+        log.info("[LC-DDL] operator={}, action=CREATE_TABLE, table={}, comment={}",
+                resolveDdlOperator(), tableName, tableComment);
         sysLcModelTableMapper.createPhysicalTable(tableName, tableComment);
     }
 
     @Override
     public void executeAddColumnDdl(String tableName, String columnName, String columnType, String columnComment) {
+        SqlDdlValidator.validateColumnDdl(tableName, columnName, columnType, columnComment);
+        log.info("[LC-DDL] operator={}, action=ADD_COLUMN, table={}, column={}, type={}, comment={}",
+                resolveDdlOperator(), tableName, columnName, columnType, columnComment);
         sysLcModelColumnMapper.addPhysicalColumn(tableName, columnName, columnType, columnComment);
+    }
+
+    /**
+     * 解析 DDL 操作人：HTTP 请求取登录用户；MQ 异步无登录上下文时记为 system。
+     */
+    private String resolveDdlOperator() {
+        try {
+            return SecurityUtils.getUsername();
+        } catch (Exception e) {
+            return "system";
+        }
     }
 
     @Override

@@ -126,7 +126,7 @@
                     <el-input v-model="form.columnComment" placeholder="如 '年龄'" @input="handleCommentInput" />
                 </el-form-item>
                 <el-form-item label="物理名称" prop="columnName">
-                    <el-input v-model="form.columnName" placeholder="字段数据库名，如 'phone_number'"
+                    <el-input v-model="form.columnName" placeholder="只允许小写字母开头，含小写字母/数字/下划线"
                         :disabled="form.id != null" />
                 </el-form-item>
                 <el-form-item label="控件类型" prop="componentType">
@@ -328,7 +328,7 @@ const data = reactive({
         ],
         columnName: [
             { required: true, message: "物理名称必填", trigger: "blur" },
-            { pattern: /^[a-z][a-z0-9_]*$/, message: "物理名称必须以小写字母开头，且仅包含字母、数字、下划线", trigger: "blur" }
+            { pattern: /^[a-z][a-z0-9_]{0,63}$/, message: "物理名称必须以小写字母开头，且仅包含字母、数字、下划线，不超过64个字符", trigger: "blur" }
         ]
     }
 });

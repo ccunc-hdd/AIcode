@@ -3,6 +3,9 @@ package com.huidiandian.lowcode.domain;
 import java.io.Serializable;
 import java.util.Date;
 
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
 /**
  * 低代码模型表元数据对象 sys_lc_model_table
  */
@@ -15,13 +18,15 @@ public class SysLcModelTable implements Serializable {
     /** 所属分类ID */
     private Long categoryId;
 
-    /** 物理表名称(例如: lc_user) */
+    /** 物理表名称(例如: lc_user)；可空，空则按模块名自动生成 */
+    @Pattern(regexp = "^([a-z][a-z0-9_]{0,63})?$", message = "物理表名不合法：只允许小写字母开头，由小写字母、数字、下划线组成，且不超过64个字符")
     private String tableName;
 
     /** 业务模块名(例如: system) */
     private String moduleName;
 
     /** 表描述 */
+    @Size(max = 255, message = "模型描述长度不能超过255个字符")
     private String tableComment;
 
     /** 创建者 */

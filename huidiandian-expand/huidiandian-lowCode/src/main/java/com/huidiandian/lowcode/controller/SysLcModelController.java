@@ -2,16 +2,20 @@ package com.huidiandian.lowcode.controller;
 
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
+import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.vo.SysLcRelatedFieldConfigVo;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 
 import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +27,7 @@ import com.huidiandian.common.utils.StringUtils;
 /**
  * 低代码实体模型(物理表与列)管理控制器
  */
+@Validated
 @RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/api/lc/model")
@@ -67,8 +72,9 @@ public class SysLcModelController extends BaseController {
      * 新增模型表
      */
     @PreAuthorize("@ss.hasPermi('lowcode:model:add')")
+    @Log(title = "低代码模型表", businessType = BusinessType.INSERT)
     @PostMapping("/table")
-    public AjaxResult addModelTable(@RequestBody SysLcModelTable modelTable) {
+    public AjaxResult addModelTable(@Validated @RequestBody SysLcModelTable modelTable) {
         modelTable.setCreateBy(getUsername());
         return toAjax(sysLcModelService.insertModelTable(modelTable));
     }
@@ -77,8 +83,9 @@ public class SysLcModelController extends BaseController {
      * 修改模型表基本信息
      */
     @PreAuthorize("@ss.hasPermi('lowcode:model:edit')")
+    @Log(title = "低代码模型表", businessType = BusinessType.UPDATE)
     @PutMapping("/table")
-    public AjaxResult editModelTable(@RequestBody SysLcModelTable modelTable) {
+    public AjaxResult editModelTable(@Validated @RequestBody SysLcModelTable modelTable) {
         modelTable.setUpdateBy(getUsername());
         return toAjax(sysLcModelService.updateModelTable(modelTable));
     }
@@ -87,8 +94,9 @@ public class SysLcModelController extends BaseController {
      * 批量新增或修改模型表
      */
     @PreAuthorize("@ss.hasPermi('lowcode:model:edit')")
+    @Log(title = "低代码模型表", businessType = BusinessType.UPDATE)
     @PostMapping("/table/batchUpdate")
-    public AjaxResult batchUpdateModelTable(@RequestBody List<SysLcModelTable> list) {
+    public AjaxResult batchUpdateModelTable(@RequestBody List<@Valid SysLcModelTable> list) {
         if (list == null || list.isEmpty()) {
             return success();
         }
@@ -115,6 +123,7 @@ public class SysLcModelController extends BaseController {
      * 删除指定的模型表和级联数据
      */
     @PreAuthorize("@ss.hasPermi('lowcode:model:remove')")
+    @Log(title = "低代码模型表", businessType = BusinessType.DELETE)
     @DeleteMapping("/table/{id}")
     public AjaxResult removeModelTable(@PathVariable("id") Long id,
             @RequestParam(value = "isPhysical", required = false, defaultValue = "false") Boolean isPhysical) {
@@ -170,8 +179,9 @@ public class SysLcModelController extends BaseController {
      * 新增模型列
      */
     @PreAuthorize("@ss.hasPermi('lowcode:column:add')")
+    @Log(title = "低代码模型字段", businessType = BusinessType.INSERT)
     @PostMapping("/column")
-    public AjaxResult addModelColumn(@RequestBody SysLcModelColumn modelColumn) {
+    public AjaxResult addModelColumn(@Validated @RequestBody SysLcModelColumn modelColumn) {
         return toAjax(sysLcModelService.insertModelColumn(modelColumn));
     }
 
@@ -179,8 +189,9 @@ public class SysLcModelController extends BaseController {
      * 修改模型列基本属性
      */
     @PreAuthorize("@ss.hasPermi('lowcode:column:edit')")
+    @Log(title = "低代码模型字段", businessType = BusinessType.UPDATE)
     @PutMapping("/column")
-    public AjaxResult editModelColumn(@RequestBody SysLcModelColumn modelColumn) {
+    public AjaxResult editModelColumn(@Validated @RequestBody SysLcModelColumn modelColumn) {
         return toAjax(sysLcModelService.updateModelColumn(modelColumn));
     }
 
@@ -188,8 +199,9 @@ public class SysLcModelController extends BaseController {
      * 批量新增或修改模型列
      */
     @PreAuthorize("@ss.hasPermi('lowcode:column:edit')")
+    @Log(title = "低代码模型字段", businessType = BusinessType.UPDATE)
     @PostMapping("/column/batchSave")
-    public AjaxResult batchSaveModelColumn(@RequestBody List<SysLcModelColumn> columns) {
+    public AjaxResult batchSaveModelColumn(@RequestBody List<@Valid SysLcModelColumn> columns) {
         sysLcModelService.batchSaveModelColumn(columns);
         return success();
     }
@@ -229,6 +241,7 @@ public class SysLcModelController extends BaseController {
      * 删除模型列
      */
     @PreAuthorize("@ss.hasPermi('lowcode:column:remove')")
+    @Log(title = "低代码模型字段", businessType = BusinessType.DELETE)
     @DeleteMapping("/column/{id}")
     public AjaxResult removeModelColumn(@PathVariable("id") Long id,
             @RequestParam(value = "isPhysical", required = false, defaultValue = "false") Boolean isPhysical) {

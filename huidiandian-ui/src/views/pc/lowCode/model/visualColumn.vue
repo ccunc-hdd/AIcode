@@ -146,7 +146,7 @@
                                 <el-input v-model="activeField.columnComment" @input="handleCommentInput(activeField, $event)" @change="markChanged(activeField)" />
                               </el-form-item>
                                 <el-form-item label="物理名称" required>
-                                    <el-input v-model="activeField.columnName" :disabled="!!activeField.id" placeholder="小写字母+下划线" @change="markChanged(activeField)" />
+                                    <el-input v-model="activeField.columnName" :disabled="!!activeField.id" placeholder="只允许小写字母开头，含小写字母/数字/下划线" @change="markChanged(activeField)" />
                                 </el-form-item>
                                 <el-form-item label="数据类型">
                                     <el-input v-model="activeField.columnType" :disabled="true" />
@@ -976,6 +976,11 @@ function handleSaveAll() {
         const unnamedField = changedFields.find(f => !f.id && !f.columnName);
         if (unnamedField) {
             proxy.$modal.msgError('新建字段必须填写物理名称');
+            return;
+        }
+        const invalidNameField = changedFields.find(f => f.columnName && !/^[a-z][a-z0-9_]{0,63}$/.test(f.columnName));
+        if (invalidNameField) {
+            proxy.$modal.msgError('物理名称必须以小写字母开头，且仅包含字母、数字、下划线，不超过64个字符');
             return;
         }
     }

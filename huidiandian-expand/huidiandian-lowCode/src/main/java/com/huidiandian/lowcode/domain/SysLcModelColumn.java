@@ -3,6 +3,9 @@ package com.huidiandian.lowcode.domain;
 import java.io.Serializable;
 import java.util.Date;
 
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
 /**
  * 低代码模型字段元数据对象 sys_lc_model_column
  */
@@ -16,9 +19,11 @@ public class SysLcModelColumn implements Serializable {
     private Long tableId;
 
     /** 列名称(物理字段名) */
+    @Pattern(regexp = "^[a-z][a-z0-9_]{0,63}$", message = "字段物理名称不合法：只允许小写字母开头，由小写字母、数字、下划线组成，且不超过64个字符")
     private String columnName;
 
     /** 列描述(中文) */
+    @Size(max = 255, message = "字段名称长度不能超过255个字符")
     private String columnComment;
 
     /** 物理字段类型(如: varchar(255)) */

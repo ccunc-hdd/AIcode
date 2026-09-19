@@ -201,7 +201,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <!-- 物理新增列 -->
     <update id="addPhysicalColumn">
-        ALTER TABLE `${tableName}` ADD COLUMN `${columnName}` ${columnType} COMMENT '${columnComment}'
+        ALTER TABLE `${tableName}` ADD COLUMN `${columnName}` ${columnType} COMMENT #{columnComment}
     </update>
 
     <select id="selectRelatedTableNames" resultType="String">
@@ -234,6 +234,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <!-- 物理修改列类型 -->
     <update id="modifyPhysicalColumn">
-        ALTER TABLE `${tableName}` MODIFY COLUMN `${columnName}` ${columnType} COMMENT '${columnComment}'
+        ALTER TABLE `${tableName}` MODIFY COLUMN `${columnName}` ${columnType} COMMENT #{columnComment}
     </update>
 </mapper>
