@@ -185,6 +185,10 @@
       <div class="msg-preview-content">
         <p style="white-space: pre-wrap;">{{ msgPreviewData.content || '暂无内容' }}</p>
       </div>
+      <template #footer>
+        <el-button @click="msgPreviewVisible = false">关闭</el-button>
+        <el-button v-if="canGoHandle" type="primary" @click="goToHandle">去办理</el-button>
+      </template>
     </el-dialog>
 
     <!-- 工作流办理组件 -->
@@ -200,6 +204,7 @@ import { ElMessage } from 'element-plus';
 import { listNoticeTop, markNoticeRead, getNotice } from '@/api/system/notice'
 import { listInbox, markAllRead as markAllAsReadApi, markAsRead, getMessage } from '@/api/system/message'
 import { toDoPage } from '@/api/flow/execute'
+import { batchTaskStatus } from '@/api/lowCode/flow'
 import {getAppPath} from "@/utils/huidiandian.js";
 import usePermissionStore from '@/store/modules/permission'
 import { getAdminRouters } from '@/api/menu'
@@ -335,6 +340,10 @@ const noticePreviewCreateTime = ref('');
 
 const msgPreviewVisible = ref(false);
 const msgPreviewData = ref({});
+
+// 工作流消息"去办理"：任务仍待办时缓存流程上下文（仅校验通过后赋值，与待办区块"办理"弹窗一致）
+const msgFlowBizData = ref(null);
+const canGoHandle = computed(() => !!msgFlowBizData.value);
 
 const loadingDialogVisible = ref(false);
 const loadingProgress = ref(0);
@@ -516,6 +525,8 @@ const viewNoticeDetail = (notice) => {
 
 const viewMessageDetail = (msg) => {
   markAsRead([msg.id]).catch(() => {});
+  // 重置工作流"去办理"状态，避免上一条消息残留
+  msgFlowBizData.value = null;
   getMessage(msg.id).then(res => {
     const data = res.data;
     msgPreviewData.value = {
@@ -531,6 +542,42 @@ const viewMessageDetail = (msg) => {
       recipients: data.recipients || []
     };
     msgPreviewVisible.value = true;
+    // 工作流消息：任务仍待办时准备"去办理"入口
+    prepareMsgFlowHandle(data);
+  });
+};
+
+// 工作流消息：校验任务仍待办，缓存流程上下文（"去办理"弹窗办理用）
+const prepareMsgFlowHandle = (data) => {
+  if (!data || data.bizType !== 'workflow' || !data.bizData) return;
+  let bizData = data.bizData;
+  if (typeof bizData === 'string') {
+    try {
+      bizData = JSON.parse(bizData);
+    } catch (e) {
+      return;
+    }
+  }
+  const taskId = bizData && bizData.taskId;
+  const businessId = String((bizData && bizData.businessId) || '');
+  if (!taskId || !businessId.includes(':')) return;
+  batchTaskStatus([taskId]).then(res => {
+    const map = res.data || res || {};
+    if (map[taskId] !== true) return;
+    msgFlowBizData.value = bizData;
+  }).catch(() => {});
+};
+
+// 工作流消息"去办理"：与待办区块"办理"一致，打开办理弹窗
+const goToHandle = () => {
+  const bizData = msgFlowBizData.value;
+  if (!bizData) return;
+  msgPreviewVisible.value = false;
+  handleFlowTask({
+    id: String(bizData.taskId),
+    businessId: bizData.businessId || '',
+    formPath: bizData.formPath || '',
+    formCustom: bizData.formCustom
   });
 };
 
