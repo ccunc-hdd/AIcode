@@ -104,8 +104,22 @@
           </template>
           <template v-else>
             <el-button link class="login-trigger" @click="showLogin = true">登录</el-button>
-            <el-button v-if="registerEnabled" type="primary" class="signup-btn" round @click="router.push('/register')">注册</el-button>
-            <el-button v-else type="primary" class="signup-btn" round @click="showLogin = true">免费注册</el-button>
+            <el-dropdown v-if="showRegisterEntry" trigger="click" @command="goRegister">
+              <el-button type="primary" class="signup-btn" round>
+                注册<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="item in registerEntries"
+                    :key="item.pageCode"
+                    :command="item.pageCode"
+                  >
+                    {{ item.configName || item.pageCode }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <div class="lang-selector">
               <el-icon><Connection /></el-icon>
               <span>CN</span>
@@ -149,7 +163,22 @@
 
           <div class="form-actions">
             <el-checkbox v-model="loginForm.rememberMe">记住我</el-checkbox>
-            <a v-if="registerEnabled" class="link-type" @click="router.push('/register')">注册新账号</a>
+            <el-dropdown v-if="showRegisterEntry" trigger="click" @command="goRegister">
+              <a class="link-type" @click.prevent>
+                注册新账号<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </a>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="item in registerEntries"
+                    :key="item.pageCode"
+                    :command="item.pageCode"
+                  >
+                    {{ item.configName || item.pageCode }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </div>
 
           <el-button type="primary" size="large" class="login-btn" :loading="loading" @click="handlePortalLogin">
@@ -174,7 +203,22 @@
             <div class="hero-content">
               <h1>梦想中的数字化工具</h1>
               <div class="hero-actions">
-                <el-button type="primary" size="large" class="cta-btn primary" @click="router.push('/register')">免费注册</el-button>
+                <el-dropdown v-if="showRegisterEntry" trigger="click" @command="goRegister">
+                  <el-button type="primary" size="large" class="cta-btn primary">
+                    注册<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item
+                        v-for="item in registerEntries"
+                        :key="item.pageCode"
+                        :command="item.pageCode"
+                      >
+                        {{ item.configName || item.pageCode }}
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
                 <el-button size="large" class="cta-btn secondary" @click="handleExplore">演示视频</el-button>
               </div>
             </div>
@@ -277,6 +321,7 @@ import { isExternal } from '@/utils/validate'
 import { getToken } from '@/utils/auth'
 import { getCodeImg } from "@/api/login"
 import { getConfigKey } from "@/api/system/config"
+import { listPublicRegisterEntries } from '@/api/system/visitorRegister'
 import { getGuestRouters } from '@/api/menu'
 import { VideoPlay, Lightning, Connection, Cpu, User, Lock, CircleCheck, ArrowDown, ArrowRight, Close, Box } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -294,6 +339,8 @@ const showLogin = ref(false)
 const loading = ref(false)
 const captchaEnabled = ref(true)
 const registerEnabled = ref(false)
+const registerEntries = ref([])
+const showRegisterEntry = computed(() => registerEnabled.value && registerEntries.value.length > 0)
 const codeUrl = ref("")
 
 const loginForm = ref({
@@ -427,7 +474,23 @@ function getCode() {
 function getRegisterConfig() {
   getConfigKey("sys.account.registerUser").then(res => {
     registerEnabled.value = res.msg === "true"
+    if (!registerEnabled.value) {
+      registerEntries.value = []
+      return
+    }
+    return listPublicRegisterEntries()
+  }).then(res => {
+    if (!res) return
+    registerEntries.value = Array.isArray(res.data) ? res.data : []
+  }).catch(() => {
+    registerEntries.value = []
   })
+}
+
+function goRegister(pageCode) {
+  if (!pageCode) return
+  showLogin.value = false
+  router.push(getAppPath('/register/' + pageCode))
 }
 
 function handlePortalLogin() {
@@ -822,6 +885,9 @@ function handleExplore() {
     border-radius: 4px !important;
     color: #fff !important;
     font-size: 14px;
+    .el-icon--right {
+      margin-left: 4px;
+    }
     &:hover { background: #1b81d2 !important; }
   }
 

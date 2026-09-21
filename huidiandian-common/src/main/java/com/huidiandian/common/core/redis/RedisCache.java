@@ -37,6 +37,9 @@ public class RedisCache {
         if (StringUtils.isNotEmpty(key) && (key.startsWith(CacheConstants.LOGIN_TOKEN_KEY) ||
                 key.startsWith(CacheConstants.REFRESH_TOKEN_KEY) ||
                 key.startsWith(CacheConstants.CAPTCHA_CODE_KEY) ||
+                key.startsWith(CacheConstants.SMS_CODE_KEY) ||
+                key.startsWith(CacheConstants.SMS_LIMIT_PHONE_KEY) ||
+                key.startsWith(CacheConstants.SMS_LIMIT_IP_KEY) ||
                 key.startsWith(CacheConstants.PWD_ERR_CNT_KEY) ||
                 key.startsWith(CacheConstants.RATE_LIMIT_KEY) ||
                 key.startsWith(CacheConstants.REPEAT_SUBMIT_KEY) ||

@@ -69,6 +69,35 @@ class DataServiceSqlNormalizerTest {
     }
 
     @Test
+    void normalizeWhereParamAliases_doesNotRenameAcrossDelFlagClause() {
+        // 工作门户业务阶段 SQL：t.del_flag 后紧跟可选 :title，旧逻辑会把 :title 误改成 :del_flag
+        String sql = "SELECT t.* FROM `lc_kc` t WHERE t.del_flag = '0'"
+                + " AND (:title IS NULL OR :title = '' OR t.`title` LIKE CONCAT('%', :title, '%'))"
+                + " AND (:course_no IS NULL OR :course_no = '' OR t.`course_no` LIKE CONCAT('%', :course_no, '%'))";
+        String fixed = DataServiceSqlNormalizer.normalizeWhereParamAliases(sql);
+        assertTrue(fixed.contains(":title"), fixed);
+        assertTrue(fixed.contains(":course_no"), fixed);
+        assertFalse(fixed.contains(":del_flag"), fixed);
+        assertEquals(sql, fixed);
+    }
+
+    @Test
+    void normalizeWhereParamAliases_renamesCamelCaseAlias() {
+        String sql = "SELECT t.* FROM `lc_kc` t WHERE t.create_time >= :createTime";
+        String fixed = DataServiceSqlNormalizer.normalizeWhereParamAliases(sql);
+        assertTrue(fixed.contains(":create_time"), fixed);
+        assertFalse(fixed.contains(":createTime"), fixed);
+    }
+
+    @Test
+    void normalizeWhereParamAliases_renamesStartDateSuffix() {
+        String sql = "SELECT t.* FROM `lc_kc` t WHERE t.create_time >= :startDate";
+        String fixed = DataServiceSqlNormalizer.normalizeWhereParamAliases(sql);
+        assertTrue(fixed.contains(":create_time_start"), fixed);
+        assertFalse(fixed.contains(":startDate"), fixed);
+    }
+
+    @Test
     void normalize_fixesNamedParamSpaces() {
         String bad = "INSERT INTO sys_lc_data_relation (main_table, main_id, field_name, relate_table, relate_id, sort_order) "
                 + "VALUES ('lc_jcxxtbjd', : main_id, 'xccpjdcgqk_id', 'lc_xccpjdcgqk', : relate_id, 1)";

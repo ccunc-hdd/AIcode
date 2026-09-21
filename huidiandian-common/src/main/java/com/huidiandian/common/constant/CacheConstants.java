@@ -22,6 +22,21 @@ public class CacheConstants {
     public static final String CAPTCHA_CODE_KEY = "captcha_codes:";
 
     /**
+     * 短信验证码 redis key
+     */
+    public static final String SMS_CODE_KEY = "sms:code:";
+
+    /**
+     * 短信发送频控-手机号 redis key
+     */
+    public static final String SMS_LIMIT_PHONE_KEY = "sms:limit:phone:";
+
+    /**
+     * 短信发送频控-IP redis key
+     */
+    public static final String SMS_LIMIT_IP_KEY = "sms:limit:ip:";
+
+    /**
      * 参数管理 cache key
      */
     public static final String SYS_CONFIG_KEY = "sys_config:";

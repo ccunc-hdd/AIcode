@@ -2,9 +2,11 @@ package com.huidiandian.lowcode.service.impl;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,7 +39,7 @@ import com.huidiandian.lowcode.service.ISysLcModelRoleService;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.service.ISysLcRoleWorkPortalService;
 import com.huidiandian.lowcode.service.impl.helper.RoleWorkPortalPageGenerator;
-import com.huidiandian.system.service.ISysMenuService;
+import com.huidiandian.system.mapper.SysMenuMapper;
 import com.huidiandian.system.service.ISysRoleService;
 
 /**
@@ -63,7 +65,7 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
     private ISysRoleService roleService;
 
     @Autowired
-    private ISysMenuService menuService;
+    private SysMenuMapper menuMapper;
 
     @Autowired
     private ISysLcModelService modelService;
@@ -107,7 +109,8 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
         }
         String roleName = role.getRoleName() == null ? "" : role.getRoleName();
 
-        List<Map<String, Object>> menus = listRoleMenus(roleId);
+        RoleMenuBundle menuBundle = buildRoleMenuBundle(roleId);
+        List<Map<String, Object>> menus = menuBundle.flatMenus;
         List<Long> defaultQuickMenuIds = new ArrayList<>();
         for (int i = 0; i < menus.size() && defaultQuickMenuIds.size() < 9; i++) {
             Object id = menus.get(i).get("id");
@@ -141,7 +144,9 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
             }
         }
 
-        List<Map<String, Object>> defaultStats = buildDefaultStats(models);
+        // 仅对默认主要模块拉字段/统计，避免全量模块导致 defaults 卡死
+        List<Map<String, Object>> modelsForFields = models.size() > 3 ? new ArrayList<>(models.subList(0, 3)) : models;
+        List<Map<String, Object>> defaultStats = buildDefaultStats(modelsForFields);
 
         Map<String, Object> result = new HashMap<>();
         result.put("roleId", roleId);
@@ -149,33 +154,163 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
         result.put("portalName", roleName + "工作门户");
         result.put("remark", "生成" + roleName + "角色的通用工作门户，包含快捷菜单、消息提醒、通知公告、指标卡片、主要权限模块数据列表、主要权限模块统计图表等");
         result.put("menus", menus);
+        result.put("menuTree", menuBundle.menuTree);
         result.put("models", models);
         result.put("quickMenuIds", defaultQuickMenuIds);
         result.put("mainModelIds", defaultModelIds);
         result.put("stats", defaultStats);
-        result.put("modelFields", buildModelFieldsMap(models));
+        result.put("modelFields", buildModelFieldsMap(modelsForFields));
         return result;
     }
 
-    private List<Map<String, Object>> listRoleMenus(Long roleId) {
-        List<Long> menuIds = menuService.selectMenuListByRoleId(roleId);
-        List<Map<String, Object>> menus = new ArrayList<>();
-        if (menuIds == null) {
-            return menus;
+    /**
+     * 一次加载全量菜单，在内存中按角色权限组装树与可选菜单页，避免 N+1 查询卡死。
+     * 树节点含目录(M)/菜单(C)；仅菜单页可选（disabled=false）。
+     */
+    private RoleMenuBundle buildRoleMenuBundle(Long roleId) {
+        List<Long> roleMenuIds = menuMapper.selectMenuListByRoleId(roleId, false);
+        Set<Long> roleIdSet = new HashSet<>();
+        if (roleMenuIds != null) {
+            roleIdSet.addAll(roleMenuIds);
         }
-        for (Long menuId : menuIds) {
-            SysMenu menu = menuService.selectMenuById(menuId);
-            if (menu == null || !"C".equals(menu.getMenuType())) {
+        mergeSavedQuickMenuIds(roleIdSet, roleId);
+
+        List<SysMenu> allMenus = menuMapper.selectMenuList(new SysMenu());
+        if (allMenus == null) {
+            allMenus = Collections.emptyList();
+        }
+        Map<Long, SysMenu> byId = new LinkedHashMap<>();
+        Map<Long, List<SysMenu>> childrenMap = new HashMap<>();
+        for (SysMenu menu : allMenus) {
+            if (menu == null || menu.getId() == null) {
                 continue;
             }
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("id", menu.getId());
-            item.put("menuName", menu.getMenuName());
-            item.put("path", menu.getPath());
-            item.put("component", menu.getComponent());
-            menus.add(item);
+            byId.put(menu.getId(), menu);
+            Long parentId = menu.getParentId() == null ? 0L : menu.getParentId();
+            childrenMap.computeIfAbsent(parentId, k -> new ArrayList<>()).add(menu);
         }
-        return menus;
+
+        Set<Long> includeIds = new LinkedHashSet<>();
+        for (Long id : roleIdSet) {
+            SysMenu menu = byId.get(id);
+            if (menu == null) {
+                continue;
+            }
+            if ("C".equals(menu.getMenuType())) {
+                includeIds.add(id);
+            } else if ("M".equals(menu.getMenuType())) {
+                includeIds.add(id);
+                collectDescendantMenuPages(id, childrenMap, includeIds);
+            }
+        }
+        // 补齐祖先目录，保证树可展示
+        Set<Long> withAncestors = new LinkedHashSet<>(includeIds);
+        for (Long id : includeIds) {
+            SysMenu cur = byId.get(id);
+            int guard = 0;
+            while (cur != null && cur.getParentId() != null && cur.getParentId() != 0L && guard++ < 20) {
+                Long pid = cur.getParentId();
+                withAncestors.add(pid);
+                cur = byId.get(pid);
+            }
+        }
+
+        List<Map<String, Object>> flatMenus = new ArrayList<>();
+        for (Long id : includeIds) {
+            SysMenu menu = byId.get(id);
+            if (menu != null && "C".equals(menu.getMenuType())) {
+                flatMenus.add(toMenuOption(menu));
+            }
+        }
+        List<Map<String, Object>> menuTree = buildMenuTreeNodes(0L, withAncestors, childrenMap);
+        return new RoleMenuBundle(flatMenus, menuTree);
+    }
+
+    private void collectDescendantMenuPages(Long parentId, Map<Long, List<SysMenu>> childrenMap, Set<Long> includeIds) {
+        List<SysMenu> children = childrenMap.get(parentId);
+        if (children == null) {
+            return;
+        }
+        for (SysMenu child : children) {
+            if (child == null || child.getId() == null) {
+                continue;
+            }
+            if ("C".equals(child.getMenuType())) {
+                includeIds.add(child.getId());
+            } else if ("M".equals(child.getMenuType())) {
+                includeIds.add(child.getId());
+                collectDescendantMenuPages(child.getId(), childrenMap, includeIds);
+            }
+        }
+    }
+
+    private List<Map<String, Object>> buildMenuTreeNodes(Long parentId, Set<Long> includeIds,
+            Map<Long, List<SysMenu>> childrenMap) {
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        List<SysMenu> children = childrenMap.get(parentId);
+        if (children == null) {
+            return nodes;
+        }
+        for (SysMenu child : children) {
+            if (child == null || child.getId() == null || !includeIds.contains(child.getId())) {
+                continue;
+            }
+            if (!"M".equals(child.getMenuType()) && !"C".equals(child.getMenuType())) {
+                continue;
+            }
+            Map<String, Object> node = new LinkedHashMap<>();
+            node.put("id", child.getId());
+            node.put("label", StringUtils.isNotEmpty(child.getMenuName()) ? child.getMenuName() : ("菜单" + child.getId()));
+            node.put("menuType", child.getMenuType());
+            // 仅菜单页可选；目录仅作分类展示
+            node.put("disabled", !"C".equals(child.getMenuType()));
+            List<Map<String, Object>> sub = buildMenuTreeNodes(child.getId(), includeIds, childrenMap);
+            if (!sub.isEmpty()) {
+                node.put("children", sub);
+            }
+            nodes.add(node);
+        }
+        return nodes;
+    }
+
+    private Map<String, Object> toMenuOption(SysMenu menu) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", menu.getId());
+        item.put("menuName", StringUtils.isNotEmpty(menu.getMenuName()) ? menu.getMenuName() : ("菜单" + menu.getId()));
+        item.put("path", menu.getPath());
+        item.put("component", menu.getComponent());
+        return item;
+    }
+
+    private void mergeSavedQuickMenuIds(Set<Long> roleIdSet, Long roleId) {
+        SysLcRoleWorkPortal existing = portalMapper.selectByRoleId(roleId);
+        if (existing == null || StringUtils.isEmpty(existing.getQuickMenuIds())) {
+            return;
+        }
+        try {
+            JSONArray arr = JSON.parseArray(existing.getQuickMenuIds());
+            if (arr == null) {
+                return;
+            }
+            for (int i = 0; i < arr.size(); i++) {
+                Long menuId = arr.getLong(i);
+                if (menuId != null) {
+                    roleIdSet.add(menuId);
+                }
+            }
+        } catch (Exception e) {
+            // 忽略非法历史数据
+        }
+    }
+
+    private static final class RoleMenuBundle {
+        private final List<Map<String, Object>> flatMenus;
+        private final List<Map<String, Object>> menuTree;
+
+        private RoleMenuBundle(List<Map<String, Object>> flatMenus, List<Map<String, Object>> menuTree) {
+            this.flatMenus = flatMenus;
+            this.menuTree = menuTree;
+        }
     }
 
     private List<Map<String, Object>> listRoleModels(Long roleId, List<Map<String, Object>> menus) {
@@ -217,17 +352,7 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
                 }
             }
         }
-        // 仍为空时回退全部可用模块，保证配置页可选择
-        if (map.isEmpty()) {
-            List<SysLcModelTable> all = modelService.selectModelTableList();
-            if (all != null) {
-                for (SysLcModelTable model : all) {
-                    if (model != null && model.getId() != null) {
-                        map.put(model.getId(), toModelMap(model));
-                    }
-                }
-            }
-        }
+        // 仍为空时不回退全库模块：避免 defaults 对全量表拉字段导致卡死；前端已有 listPortalModels 兜底
         return new ArrayList<>(map.values());
     }
 

@@ -24,11 +24,11 @@ import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import com.huidiandian.lowcode.dto.DataServiceLogDTO;
 import com.huidiandian.lowcode.helper.DataServiceInsertIdInjector;
 import com.huidiandian.lowcode.helper.DataServiceSqlNormalizer;
+import com.huidiandian.lowcode.helper.VisitorRegisterUserSyncHelper;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -64,6 +64,9 @@ public class DataServiceExecutionEngine {
 
     @Autowired(required = false)
     private RocketMQTemplate rocketMQTemplate;
+
+    @Autowired(required = false)
+    private VisitorRegisterUserSyncHelper visitorRegisterUserSyncHelper;
 
     @Value("${rocketmq.enabled:false}")
     private boolean mqEnabled;
@@ -236,7 +239,6 @@ public class DataServiceExecutionEngine {
                 throw new ServiceException("自定义数据服务[" + code + "]未配置SQL！");
             }
             sql = DataServiceSqlNormalizer.normalize(sql);
-            sql = normalizeDataServiceSql(sql);
 
             // 修正查询判断逻辑：支持括号开头（如 UNION 场景）、SELECT、SHOW、DESC、DESCRIBE、EXPLAIN 等
             String lowSql = sql.trim().toLowerCase();
@@ -299,58 +301,15 @@ public class DataServiceExecutionEngine {
                     if (rows == 0) {
                         log.warn("数据服务 [{}] 非查询 SQL 影响 0 行，请检查调用参数是否缺失或数据关联不匹配。SQL: {}", code, single);
                     }
+                    if (visitorRegisterUserSyncHelper != null && rows > 0) {
+                        visitorRegisterUserSyncHelper.afterDataServiceWrite(single, params);
+                    }
                 }
                 return totalRows;
             }
         } else {
             throw new ServiceException("未知的数据服务类型！");
         }
-    }
-
-    /**
-     * 将 WHERE 中误用 SELECT 别名（camelCase）的冒号入参，规范为对应物理下划线列名
-     */
-    private String normalizeDataServiceSql(String sql) {
-        if (StringUtils.isEmpty(sql)) {
-            return sql;
-        }
-        Map<String, String> paramRename = new LinkedHashMap<>();
-        Pattern wherePattern = Pattern.compile(
-                "t\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b[^:]*:([a-zA-Z_][a-zA-Z0-9_]*)");
-        Matcher matcher = wherePattern.matcher(sql);
-        while (matcher.find()) {
-            String physicalCol = matcher.group(1);
-            String paramName = matcher.group(2);
-            if (paramName.equals(physicalCol)) {
-                continue;
-            }
-            String context = matcher.group(0);
-            String targetParam;
-            if (context.matches("(?i).*(>=|>\\s).*") && isStartDateParam(paramName)) {
-                targetParam = physicalCol + "_start";
-            } else if (context.matches("(?i).*(<=|<\\s).*") && isEndDateParam(paramName)) {
-                targetParam = physicalCol + "_end";
-            } else {
-                targetParam = physicalCol;
-            }
-            paramRename.put(paramName, targetParam);
-        }
-        if (paramRename.isEmpty()) {
-            return sql;
-        }
-        String result = sql;
-        for (Map.Entry<String, String> entry : paramRename.entrySet()) {
-            result = result.replaceAll(":" + Pattern.quote(entry.getKey()) + "\\b", ":" + entry.getValue());
-        }
-        return result;
-    }
-
-    private boolean isStartDateParam(String paramName) {
-        return "startDate".equals(paramName) || paramName.endsWith("Start") || paramName.endsWith("_start");
-    }
-
-    private boolean isEndDateParam(String paramName) {
-        return "endDate".equals(paramName) || paramName.endsWith("End") || paramName.endsWith("_end");
     }
 
     /**

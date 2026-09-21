@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysVisitorRegisterConfigMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysVisitorRegisterConfig" id="VisitorRegisterResult">
+        <result property="id" column="id"/>
+        <result property="configName" column="config_name"/>
+        <result property="pageCode" column="page_code"/>
+        <result property="needAudit" column="need_audit"/>
+        <result property="smsEnabled" column="sms_enabled"/>
+        <result property="captchaEnabled" column="captcha_enabled"/>
+        <result property="agreementText" column="agreement_text"/>
+        <result property="deptId" column="dept_id"/>
+        <result property="roleIds" column="role_ids"/>
+        <result property="modelId" column="model_id"/>
+        <result property="tableName" column="table_name"/>
+        <result property="fieldMapping" column="field_mapping"/>
+        <result property="pageId" column="page_id"/>
+        <result property="status" column="status"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+        <result property="modelName" column="model_name"/>
+        <result property="deptName" column="dept_name"/>
+    </resultMap>
+
+    <sql id="selectVo">
+        select c.id, c.config_name, c.page_code, c.need_audit, c.sms_enabled, c.captcha_enabled,
+               c.agreement_text, c.dept_id, c.role_ids, c.model_id, c.table_name,
+               c.field_mapping, c.page_id, c.status, c.create_by, c.create_time, c.update_by, c.update_time, c.remark,
+               m.table_comment as model_name,
+               d.dept_name as dept_name
+        from sys_visitor_register_config c
+        left join sys_lc_model_table m on c.model_id = m.id
+        left join sys_dept d on c.dept_id = d.id
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="VisitorRegisterResult">
+        <include refid="selectVo"/>
+        where c.id = #{id}
+    </select>
+
+    <select id="selectByPageCode" resultMap="VisitorRegisterResult">
+        <include refid="selectVo"/>
+        where c.page_code = #{pageCode}
+        limit 1
+    </select>
+
+    <select id="selectList" parameterType="com.huidiandian.lowcode.domain.SysVisitorRegisterConfig" resultMap="VisitorRegisterResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="configName != null and configName != ''">and c.config_name like concat('%', #{configName}, '%')</if>
+            <if test="pageCode != null and pageCode != ''">and c.page_code like concat('%', #{pageCode}, '%')</if>
+            <if test="status != null and status != ''">and c.status = #{status}</if>
+        </where>
+        order by c.create_time desc
+    </select>
+
+    <select id="selectActiveWithTable" resultMap="VisitorRegisterResult">
+        <include refid="selectVo"/>
+        where c.status = '0'
+          and c.table_name is not null
+          and c.table_name != ''
+          and c.field_mapping is not null
+    </select>
+
+    <select id="selectOpenPublicEntries" resultMap="VisitorRegisterResult">
+        select c.id, c.config_name, c.page_code, c.status, c.page_id
+        from sys_visitor_register_config c
+        where c.status = '0'
+          and c.page_id is not null
+        order by c.create_time desc
+    </select>
+
+    <select id="countByPageCode" resultType="int">
+        select count(1) from sys_visitor_register_config
+        where page_code = #{pageCode}
+        <if test="excludeId != null">and id != #{excludeId}</if>
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysVisitorRegisterConfig">
+        insert into sys_visitor_register_config
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="configName != null">config_name,</if>
+            <if test="pageCode != null">page_code,</if>
+            <if test="needAudit != null">need_audit,</if>
+            <if test="smsEnabled != null">sms_enabled,</if>
+            <if test="captchaEnabled != null">captcha_enabled,</if>
+            <if test="agreementText != null">agreement_text,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="roleIds != null">role_ids,</if>
+            <if test="modelId != null">model_id,</if>
+            <if test="tableName != null">table_name,</if>
+            <if test="fieldMapping != null">field_mapping,</if>
+            <if test="pageId != null">page_id,</if>
+            <if test="status != null">status,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="configName != null">#{configName},</if>
+            <if test="pageCode != null">#{pageCode},</if>
+            <if test="needAudit != null">#{needAudit},</if>
+            <if test="smsEnabled != null">#{smsEnabled},</if>
+            <if test="captchaEnabled != null">#{captchaEnabled},</if>
+            <if test="agreementText != null">#{agreementText},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="roleIds != null">#{roleIds},</if>
+            <if test="modelId != null">#{modelId},</if>
+            <if test="tableName != null">#{tableName},</if>
+            <if test="fieldMapping != null">#{fieldMapping},</if>
+            <if test="pageId != null">#{pageId},</if>
+            <if test="status != null">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.lowcode.domain.SysVisitorRegisterConfig">
+        update sys_visitor_register_config
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="configName != null">config_name = #{configName},</if>
+            <if test="pageCode != null">page_code = #{pageCode},</if>
+            <if test="needAudit != null">need_audit = #{needAudit},</if>
+            <if test="smsEnabled != null">sms_enabled = #{smsEnabled},</if>
+            <if test="captchaEnabled != null">captcha_enabled = #{captchaEnabled},</if>
+            <if test="agreementText != null">agreement_text = #{agreementText},</if>
+            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="roleIds != null">role_ids = #{roleIds},</if>
+            model_id = #{modelId},
+            table_name = #{tableName},
+            <if test="fieldMapping != null">field_mapping = #{fieldMapping},</if>
+            <if test="pageId != null">page_id = #{pageId},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <update id="updatePageId">
+        update sys_visitor_register_config
+        set page_id = #{pageId}, update_time = now()
+        where id = #{id}
+    </update>
+
+    <delete id="deleteByIds">
+        delete from sys_visitor_register_config where id in
+        <foreach collection="array" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+</mapper>

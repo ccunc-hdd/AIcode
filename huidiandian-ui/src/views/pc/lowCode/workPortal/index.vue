@@ -624,12 +624,16 @@ function loadMainModelColumns(mainModelId) {
 }
 
 function insertMainQueryField(stage, columnName) {
+    if (!columnName) {
+        return
+    }
+    const token = columnName.includes('.') ? columnName : `t.${columnName}`
     if (!stage.mainQueryCondition) {
-        stage.mainQueryCondition = columnName
+        stage.mainQueryCondition = token
         return
     }
     const trimmed = stage.mainQueryCondition.trimEnd()
-    stage.mainQueryCondition = trimmed ? `${trimmed} ${columnName}` : columnName
+    stage.mainQueryCondition = trimmed ? `${trimmed} ${token}` : token
 }
 
 function resetFormData() {

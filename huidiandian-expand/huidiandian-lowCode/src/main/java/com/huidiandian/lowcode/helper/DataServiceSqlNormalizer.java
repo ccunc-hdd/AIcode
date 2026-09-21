@@ -1,7 +1,9 @@
 package com.huidiandian.lowcode.helper;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,7 +41,69 @@ public final class DataServiceSqlNormalizer {
         // JDBC 预编译：CAST(:p AS CHAR) 无长度会被截成空串；IFNULL(:p,'') 对绑定 NULL 仍返回 NULL，空查询被滤成 0 行
         fixed = fixPreparedCastChar(fixed);
         fixed = fixPreparedIfNull(fixed);
+        fixed = normalizeWhereParamAliases(fixed);
         return fixed;
+    }
+
+    /**
+     * 将 WHERE 中误用 SELECT 别名（camelCase）的冒号入参，规范为对应物理下划线列名。
+     * <p>仅在参数名与物理列存在别名关系（或日期起止后缀）时改名，
+     * 禁止把 {@code t.del_flag = '0' ... :title} 跨条件误改成 {@code :del_flag}。
+     */
+    public static String normalizeWhereParamAliases(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return sql;
+        }
+        Map<String, String> paramRename = new LinkedHashMap<>();
+        Pattern wherePattern = Pattern.compile(
+                "t\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b[^:]*:([a-zA-Z_][a-zA-Z0-9_]*)");
+        Matcher matcher = wherePattern.matcher(sql);
+        while (matcher.find()) {
+            String physicalCol = matcher.group(1);
+            String paramName = matcher.group(2);
+            if (paramName.equals(physicalCol)) {
+                continue;
+            }
+            String context = matcher.group(0);
+            String targetParam = null;
+            if (context.matches("(?i).*(>=|>\\s).*") && isStartDateParam(paramName)) {
+                targetParam = physicalCol + "_start";
+            } else if (context.matches("(?i).*(<=|<\\s).*") && isEndDateParam(paramName)) {
+                targetParam = physicalCol + "_end";
+            } else if (isCamelAliasOfPhysical(paramName, physicalCol)) {
+                targetParam = physicalCol;
+            }
+            if (targetParam != null) {
+                paramRename.put(paramName, targetParam);
+            }
+        }
+        if (paramRename.isEmpty()) {
+            return sql;
+        }
+        String result = sql;
+        for (Map.Entry<String, String> entry : paramRename.entrySet()) {
+            result = result.replaceAll(":" + Pattern.quote(entry.getKey()) + "\\b", ":" + entry.getValue());
+        }
+        return result;
+    }
+
+    private static boolean isCamelAliasOfPhysical(String paramName, String physicalCol) {
+        if (StringUtils.isEmpty(paramName) || StringUtils.isEmpty(physicalCol)) {
+            return false;
+        }
+        if (physicalCol.equalsIgnoreCase(paramName)) {
+            return true;
+        }
+        String snake = paramName.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase();
+        return physicalCol.equalsIgnoreCase(snake);
+    }
+
+    private static boolean isStartDateParam(String paramName) {
+        return "startDate".equals(paramName) || paramName.endsWith("Start") || paramName.endsWith("_start");
+    }
+
+    private static boolean isEndDateParam(String paramName) {
+        return "endDate".equals(paramName) || paramName.endsWith("End") || paramName.endsWith("_end");
     }
 
     /**

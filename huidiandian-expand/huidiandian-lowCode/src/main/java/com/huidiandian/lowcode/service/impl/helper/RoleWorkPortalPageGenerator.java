@@ -147,7 +147,8 @@ public class RoleWorkPortalPageGenerator {
             }
             JSONObject item = new JSONObject();
             item.put("id", menu.getId());
-            item.put("label", menu.getMenuName());
+            String menuName = menu.getMenuName();
+            item.put("label", StringUtils.isNotEmpty(menuName) ? menuName : ("菜单" + menu.getId()));
             item.put("path", resolveFullMenuPath(menu));
             item.put("icon", StringUtils.isNotEmpty(menu.getIcon()) ? menu.getIcon() : "list");
             quickMenus.add(item);

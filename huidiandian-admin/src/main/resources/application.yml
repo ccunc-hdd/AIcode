@@ -90,6 +90,20 @@ huidiandian:
     template-codegen-experiment:
       enabled: false
 
+# 天爱行为验证码（滑块，发短信前二次校验）
+# init-default-resource 只加载模板；背景图由 TianaiCaptchaResourceConfig 注册
+captcha:
+  init-default-resource: true
+  local-cache-enabled: true
+  local-cache-size: 20
+  expire:
+    default: 120000
+    WORD_IMAGE_CLICK: 120000
+  secondary:
+    enabled: true
+    expire: 120000
+    keyPrefix: "captcha:secondary"
+
 # RocketMQ 配置
 rocketmq:
   enabled: false # 是否启用 RocketMQ，若设为 false 则子应用创建等流程会回退为同步处理
@@ -271,8 +285,8 @@ referer:
 xss:
   # 过滤开关
   enabled: true
-  # 排除链接（多个用逗号分隔）
-  excludes: /system/notice
+  # 排除链接（多个用逗号分隔）；vueSource / 富文本协议等含 HTML，不可整包清洗
+  excludes: /system/notice,/system/visitorRegister/**
   # 匹配链接
   urlPatterns: /system/*,/monitor/*,/tool/*
 

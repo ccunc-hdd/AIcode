@@ -5,6 +5,7 @@ import router from '../index'
 import { isRouteNotFound, parseRouteContext } from '@/utils/routeContext'
 import useAppStore from '@/store/modules/app'
 import Layout from '@/layout'
+import BlankLayout from '@/layout/BlankLayout.vue'
 import MobileLayout from '@/layout/MobileLayout.vue'
 import { isMobile } from '@/utils/device'
 import { ElMessage } from 'element-plus'
@@ -13,6 +14,11 @@ import { bumpRedirect, stripRdFromQuery } from './redirectCounter'
 const loadedDynamicPages = new Set()
 const localPcPages = import.meta.glob('../../views/pc/dynamic/**/*.vue')
 const localMobilePages = import.meta.glob('../../views/mobile/dynamic/**/*.vue')
+
+function isVisitorRegisterPath(path) {
+  const pure = (path || '').replace(/^\/app\/[^/]+/, '') || '/'
+  return /^\/register\/[^/]+/.test(pure)
+}
 
 export async function runDynamicPageGuard(to, from) {
   console.log('[DynamicPageGuard] ENTER runDynamicPageGuard with to.path:', to.path, 'isRouteNotFound:', isRouteNotFound(to))
@@ -31,7 +37,7 @@ export async function runDynamicPageGuard(to, from) {
     }
   }
 
-  // 固定页面无需校验动态注册，防止误触后端请求
+  // 固定页面无需校验动态注册，防止误触后端请求（自定义注册 /register/:pageCode 除外）
   const purePath = to.path.replace(/^\/app\/[^/]+/, '') || '/'
   const STATIC_PATHS = ['/', '/index', '/login', '/register', '/portal', '/dev', '/user-mode']
   if (STATIC_PATHS.includes(purePath) || STATIC_PATHS.includes(to.path)) {
@@ -44,8 +50,9 @@ export async function runDynamicPageGuard(to, from) {
     return true
   }
 
-  // 路由注册检测仅针对动态页面（/dynamic/ 或 /mobile/dynamic/），系统菜单等固定路由不参与
-  const isDynamicPagePath = /\/(mobile\/)?dynamic\//.test(to.path)
+  // 路由注册检测：动态页 + 自定义注册页
+  const isRegisterPagePath = isVisitorRegisterPath(to.path)
+  const isDynamicPagePath = /\/(mobile\/)?dynamic\//.test(to.path) || isRegisterPagePath
   if (!isDynamicPagePath) {
     return true
   }
@@ -92,7 +99,9 @@ export async function runDynamicPageGuard(to, from) {
   const appStore = useAppStore()
   const { terminal } = parseRouteContext(to)
   let LayoutComponent = appStore.isMobileDevice ? MobileLayout : Layout
-  if (appStore.isMobileDevice) {
+  if (isRegisterPagePath) {
+    LayoutComponent = BlankLayout
+  } else if (appStore.isMobileDevice) {
     // 移动设备的游客端内容页（/portal/mobile/dynamic/...）：渲染在手机端门户壳内（配置化头部/底部 + 内容 router-view）
     if (terminal === 'portal') {
       LayoutComponent = () => import('@/views/mobile/portal.vue')
@@ -162,14 +171,14 @@ export async function runDynamicPageGuard(to, from) {
   }
 
   // 剥离终端工作模式前缀（如 /dev, /user-mode, /portal）以及子应用前缀（如 /app/:appKey）
-  // 这样才能匹配发布时生成的无前缀干净路径：/dynamic/... 或 /mobile/dynamic/...
+  // 这样才能匹配发布时生成的无前缀干净路径：/dynamic/... 或 /mobile/dynamic/... 或 /register/...
   let requestRoute = to.path.replace(/\/$/, '')
   requestRoute = requestRoute.replace(/\/(dev|user-mode|portal)(\/|$)/, '$2')
   requestRoute = requestRoute.replace(/^\/app\/[^/]+/, '')
   if (!requestRoute.startsWith('/')) requestRoute = '/' + requestRoute
 
   // 严格二次校验，防止非法或静态页面路由请求后端接口
-  if (!/\/(mobile\/)?dynamic\//.test(requestRoute)) {
+  if (!/\/(mobile\/)?dynamic\//.test(requestRoute) && !isVisitorRegisterPath(requestRoute)) {
      return true
   }
 
@@ -179,14 +188,16 @@ export async function runDynamicPageGuard(to, from) {
       url: '/api/lowcode/page/registry',
       method: 'get',
       params: { route: requestRoute, version: to.query._version },
-      headers: { ignoreGlobalError: true }
+      headers: isRegisterPagePath
+        ? { ignoreGlobalError: true, isToken: false }
+        : { ignoreGlobalError: true }
     })
 
     const pageInfo = res.data || res
     // 如果也没有低代码注册页面，那就让它堂堂正正的404
     if (!pageInfo || !pageInfo.remoteUrl) {
-      if (to.path.includes('/dynamic/')) {
-        ElMessage.error('页面不存在')
+      if (to.path.includes('/dynamic/') || isRegisterPagePath) {
+        ElMessage.error(isRegisterPagePath ? '注册页面不存在或尚未生成' : '页面不存在')
       }
       return true
     }
@@ -209,7 +220,7 @@ export async function runDynamicPageGuard(to, from) {
         path: '',
         name: routeName,
         component: ComponentToRegister,
-        meta: { title: pageInfo.title || '动态页面', noCache: false }
+        meta: { title: pageInfo.title || (isRegisterPagePath ? '用户注册' : '动态页面'), noCache: false }
       }]
     })
 
@@ -220,8 +231,8 @@ export async function runDynamicPageGuard(to, from) {
     return { path: to.path, query: stripRdFromQuery(to.query), replace: shouldReplaceHistory }
   } catch (e) {
     // 报错异常情况也统统给放走去404提示
-    if (to.path.includes('/dynamic/')) {
-      ElMessage.error('页面加载失败，请检查编译状态')
+    if (to.path.includes('/dynamic/') || isRegisterPagePath) {
+      ElMessage.error(isRegisterPagePath ? '注册页面加载失败，请检查是否已生成' : '页面加载失败，请检查编译状态')
     }
     return true
   }

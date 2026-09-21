@@ -26,11 +26,22 @@
           </el-col>
           <el-col :span="24">
             <el-form-item label="快捷菜单" prop="quickMenuIdList">
-              <el-select v-model="form.quickMenuIdList" multiple filterable placeholder="选择 3/4/6/8/9 个菜单"
-                style="width: 100%">
-                <el-option v-for="m in menuOptions" :key="idKey(m.id)" :label="m.menuName" :value="idKey(m.id)" />
-              </el-select>
-              <div class="form-tip">已选 {{ form.quickMenuIdList.length }} 个，仅允许 3、4、6、8 或 9 个</div>
+              <el-tree-select
+                v-model="form.quickMenuIdList"
+                :data="menuTreeOptions"
+                multiple
+                filterable
+                show-checkbox
+                check-strictly
+                clearable
+                collapse-tags
+                collapse-tags-tooltip
+                node-key="id"
+                :props="{ label: 'label', children: 'children', disabled: 'disabled', value: 'id' }"
+                placeholder="按菜单树选择 3/4/6/8/9 个菜单页"
+                style="width: 100%"
+              />
+              <div class="form-tip">已选 {{ form.quickMenuIdList.length }} 个，仅允许勾选菜单页（不可选目录/按钮），数量须为 3、4、6、8 或 9</div>
             </el-form-item>
           </el-col>
           <el-col :span="24">
@@ -183,6 +194,7 @@ const generating = ref(false)
 const publishStatus = ref('0')
 const pageId = ref(null)
 const menuOptions = ref([])
+const menuTreeOptions = ref([])
 const modelOptions = ref([])
 const modelFields = ref({})
 
@@ -569,6 +581,17 @@ function parseIdList(json) {
   }
 }
 
+function normalizeMenuOptions(list) {
+  if (!Array.isArray(list)) {
+    return []
+  }
+  return list.map(m => ({
+    ...m,
+    id: idKey(m.id),
+    menuName: m.menuName || m.label || m.name || ''
+  })).filter(m => m.id && m.menuName)
+}
+
 function normalizeModelOptions(list) {
   if (!Array.isArray(list)) {
     return []
@@ -581,16 +604,87 @@ function normalizeModelOptions(list) {
   })).filter(m => m.id)
 }
 
+function normalizeMenuTree(nodes) {
+  if (!Array.isArray(nodes)) {
+    return []
+  }
+  return nodes.map(n => {
+    const id = idKey(n.id)
+    const children = normalizeMenuTree(n.children)
+    return {
+      id,
+      label: n.label || n.menuName || n.name || id,
+      menuType: n.menuType,
+      disabled: n.disabled === true || n.menuType === 'M' || n.menuType === 'F',
+      ...(children.length ? { children } : {})
+    }
+  }).filter(n => n.id)
+}
+
+/** 把扁平菜单补进树，保证已选 id 能显示名称 */
+function ensureMenuTreeCoversSelection(ids) {
+  const known = new Set()
+  const walk = (nodes) => {
+    for (const n of nodes || []) {
+      known.add(idKey(n.id))
+      if (n.children) walk(n.children)
+    }
+  }
+  walk(menuTreeOptions.value)
+  const extras = []
+  for (const raw of ids || []) {
+    const id = idKey(raw)
+    if (!id || known.has(id)) continue
+    const flat = (menuOptions.value || []).find(m => idKey(m.id) === id)
+    extras.push({
+      id,
+      label: flat?.menuName || ('菜单' + id),
+      menuType: 'C',
+      disabled: false
+    })
+    known.add(id)
+  }
+  if (extras.length) {
+    menuTreeOptions.value = [...menuTreeOptions.value, ...extras]
+  }
+}
+
+/** 仅保留可勾选的菜单页 id（排除目录/按钮） */
+function filterSelectableMenuIds(ids) {
+  const selectable = new Set()
+  const walk = (nodes) => {
+    for (const n of nodes || []) {
+      if (!n.disabled) selectable.add(idKey(n.id))
+      if (n.children) walk(n.children)
+    }
+  }
+  walk(menuTreeOptions.value)
+  ;(menuOptions.value || []).forEach(m => selectable.add(idKey(m.id)))
+  return (ids || []).map(idKey).filter(id => id && selectable.has(id))
+}
+
 async function loadPage() {
   if (resolvedRoleId.value === undefined || resolvedRoleId.value === null || resolvedRoleId.value === '') {
     return
   }
   loading.value = true
   try {
-    const defaultsRes = await getRoleWorkPortalDefaults(resolvedRoleId.value)
+    const [defaultsRes, cfgRes] = await Promise.all([
+      getRoleWorkPortalDefaults(resolvedRoleId.value),
+      getRoleWorkPortalByRole(resolvedRoleId.value)
+    ])
     const defaults = defaultsRes.data || {}
     displayRoleName.value = defaults.roleName || props.roleName || displayRoleName.value
-    menuOptions.value = defaults.menus || []
+    menuOptions.value = normalizeMenuOptions(defaults.menus)
+    menuTreeOptions.value = normalizeMenuTree(defaults.menuTree)
+    if (!menuTreeOptions.value.length && menuOptions.value.length) {
+      menuTreeOptions.value = menuOptions.value.map(m => ({
+        id: idKey(m.id),
+        label: m.menuName,
+        menuType: 'C',
+        disabled: false
+      }))
+    }
     modelOptions.value = normalizeModelOptions(defaults.models)
     modelFields.value = normalizeModelFieldsMap(defaults.modelFields)
     // 后端未返回模块时，回退拉取全部模块，避免「主要模块」下拉为空
@@ -603,7 +697,6 @@ async function loadPage() {
       }
     }
 
-    const cfgRes = await getRoleWorkPortalByRole(resolvedRoleId.value)
     const cfg = cfgRes.data
     if (cfg && cfg.id) {
       form.id = cfg.id
@@ -636,6 +729,8 @@ async function loadPage() {
       pageId.value = null
       publishStatus.value = '0'
     }
+    ensureMenuTreeCoversSelection(form.quickMenuIdList)
+    form.quickMenuIdList = filterSelectableMenuIds(form.quickMenuIdList)
     // 预加载主要模块/统计项字段，避免选择字段为空
     const preloadIds = new Set([
       ...(form.mainModelIdList || []),

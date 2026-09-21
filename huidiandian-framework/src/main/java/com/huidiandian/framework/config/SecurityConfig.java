@@ -103,12 +103,15 @@ public class SecurityConfig {
                     requests.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll();
                     permitAllUrl.getUrls().forEach(url -> requests.requestMatchers(url).permitAll());
                     // 对于登录login 注册register 验证码captchaImage 允许匿名访问
-                    requests.requestMatchers("/login", "/register", "/captchaImage", "/auth/refresh").permitAll()
+                    requests.requestMatchers("/login", "/register", "/register/**", "/captchaImage", "/captcha/**", "/auth/refresh").permitAll()
+                            .requestMatchers("/visitor/register/**").permitAll()
                             .requestMatchers("/system/config/configKey/sys.index.title").permitAll()
                             // 本地上传目录：必须用 Ant 匹配。Spring Security 6 默认 MvcRequestMatcher
                             // 对 ResourceHandlerRegistry 的 /profile/** 经常匹配失败，会落到 authenticated → 403，
                             // 导致布局 Logo 等 <img src="/common/profile/..."> 刷新后无法加载。
                             .requestMatchers(AntPathRequestMatcher.antMatcher("/profile/**")).permitAll()
+                            // 低代码编译产物（注册页等匿名动态页依赖 remoteEntry.js）
+                            .requestMatchers(AntPathRequestMatcher.antMatcher("/modules/**")).permitAll()
                             // 静态资源，可匿名访问
                             .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js")
                             .permitAll()

@@ -44,7 +44,9 @@ public class CaptchaController {
     private ISysConfigService configService;
 
     /**
-     * 生成验证码
+     * 生成验证码。
+     * <p>始终返回图片与 uuid；captchaEnabled 仅供登录等场景决定是否展示/校验。
+     * 自定义注册等场景可强制使用图形验证码。</p>
      */
     @Anonymous
     @GetMapping("/captchaImage")
@@ -52,10 +54,6 @@ public class CaptchaController {
         AjaxResult ajax = AjaxResult.success();
         boolean captchaEnabled = configService.selectCaptchaEnabled();
         ajax.put("captchaEnabled", captchaEnabled);
-        if (!captchaEnabled) {
-            ajax.put("title", configService.selectConfigByKey("sys.index.title"));
-            return ajax;
-        }
 
         // 保存验证码信息
         String uuid = IdUtils.simpleUUID();
@@ -71,7 +69,8 @@ public class CaptchaController {
             capStr = capText.substring(0, capText.lastIndexOf("@"));
             code = capText.substring(capText.lastIndexOf("@") + 1);
             image = captchaProducerMath.createImage(capStr);
-        } else if ("char".equals(captchaType)) {
+        } else {
+            // char 或未识别类型：统一按字符验证码生成，避免 image 为空
             capStr = code = captchaProducer.createText();
             image = captchaProducer.createImage(capStr);
         }
@@ -87,6 +86,10 @@ public class CaptchaController {
 
         ajax.put("uuid", uuid);
         ajax.put("img", Base64.encode(os.toByteArray()));
+        // 未开启系统验证码时仍返回标题，兼容登录页旧逻辑
+        if (!captchaEnabled) {
+            ajax.put("title", configService.selectConfigByKey("sys.index.title"));
+        }
         return ajax;
     }
 }

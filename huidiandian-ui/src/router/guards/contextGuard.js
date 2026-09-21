@@ -6,7 +6,7 @@ import usePermissionStore from '@/store/modules/permission'
 import useUserStore from '@/store/modules/user'
 import { isPathMatch } from '@/utils/validate'
 
-const WHITE_LIST = ['/login', '/register', '/lowCode/preview/viewer', '/system/library/preview', '/lowCode/file/preview/**']
+const WHITE_LIST = ['/login', '/register', '/register/**', '/lowCode/preview/viewer', '/system/library/preview', '/lowCode/file/preview/**']
 
 function isWhiteList(path) {
   if (WHITE_LIST.some(p => isPathMatch(p, path))) return true

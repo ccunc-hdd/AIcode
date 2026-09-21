@@ -15,10 +15,22 @@ import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.WorkPortalConfigDTO;
 import com.huidiandian.lowcode.mapper.SysLcDataServiceMapper;
 import com.huidiandian.lowcode.service.ISysLcModelService;
+import com.huidiandian.common.utils.spring.SpringUtils;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
@@ -34,6 +46,8 @@ import java.util.stream.Collectors;
 @Component
 public class WorkPortalPageGenerator {
 
+    private static final Logger log = LoggerFactory.getLogger(WorkPortalPageGenerator.class);
+
     @Autowired
     private SysLcDynamicPageService dynamicPageService;
 
@@ -45,6 +59,9 @@ public class WorkPortalPageGenerator {
 
     @Autowired
     private WorkPortalRelateHelper relateHelper;
+
+    @Autowired(required = false)
+    private RedisTemplate<Object, Object> redisTemplate;
 
     public Long generate(WorkPortalConfigDTO config, String vueSource) throws Exception {
         SysLcModelTable mainModel = modelService.getModelTableById(config.getMainModelId());
@@ -68,7 +85,7 @@ public class WorkPortalPageGenerator {
         Set<String> createdServiceCodes = new HashSet<>();
         if (config.getBizStages() != null) {
             for (SysLcWorkPortalBizStage stage : config.getBizStages()) {
-                createBizStageDataService(mainModel, stage, servicePrefix, pageId);
+                createBizStageDataService(mainModel, stage, servicePrefix, pageId, createdServiceCodes);
                 createStageSubModuleListServices(mainModel, stage, servicePrefix, pageId, createdServiceCodes);
                 createStageOtherModuleListServices(stage, servicePrefix, pageId, createdServiceCodes);
             }
@@ -82,6 +99,9 @@ public class WorkPortalPageGenerator {
         publishDTO.setRoutePath("/dynamic/" + mainModel.getTableName() + "/" + pageCode);
         publishDTO.setTerminalType(LowCodeConstants.TERMINAL_PC);
         dynamicPageService.publishVersion(publishDTO);
+
+        // 直写 Mapper 不走 @CacheEvict，事务提交后再清，避免接口继续跑旧 SQL
+        refreshPortalCacheAfterCommit(servicePrefix, createdServiceCodes);
 
         return pageId;
     }
@@ -249,10 +269,15 @@ public class WorkPortalPageGenerator {
     }
 
     private void createBizStageDataService(SysLcModelTable mainModel, SysLcWorkPortalBizStage stage,
-            String prefix, Long pageId) {
+            String prefix, Long pageId, Set<String> createdServiceCodes) {
         String code = prefix + "_biz_" + stage.getId();
+        createdServiceCodes.add(code);
         String sql = relateHelper.buildBizStageSql(mainModel, stage, parseJsonArray(stage.getSubModelIds()));
-        upsertDataService(code, "工作门户业务阶段-" + stage.getStageName(), sql, null, null, pageId);
+        String reqParams = "1".equals(stage.getShowMainQuery())
+                ? relateHelper.buildBizStageReqParams(mainModel)
+                : "[]";
+        upsertDataService(code, "工作门户业务阶段-" + stage.getStageName(), sql, reqParams,
+                mainModel.getId(), pageId);
     }
 
     private void createStageSubModuleListServices(SysLcModelTable mainModel, SysLcWorkPortalBizStage stage,
@@ -328,5 +353,57 @@ public class WorkPortalPageGenerator {
         } else {
             dataServiceMapper.insertSysLcDataService(service);
         }
+    }
+
+    /**
+     * 重新生成后清理配置缓存与结果缓存。
+     * 直写 Mapper 不走 @CacheEvict，不删则接口会继续执行旧 SQL（查询过滤表现为无效）。
+     */
+    private void refreshPortalCacheAfterCommit(String servicePrefix, Set<String> serviceCodes) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            refreshPortalCache(servicePrefix, serviceCodes);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                refreshPortalCache(servicePrefix, serviceCodes);
+            }
+        });
+    }
+
+    private void refreshPortalCache(String servicePrefix, Set<String> serviceCodes) {
+        try {
+            CacheManager cacheManager = SpringUtils.getBean(CacheManager.class);
+            if (cacheManager != null) {
+                Cache cache = cacheManager.getCache("lcDataServiceCode");
+                if (cache != null && serviceCodes != null) {
+                    for (String code : serviceCodes) {
+                        cache.evict(code);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("清理数据服务配置缓存失败, prefix={}: {}", servicePrefix, e.getMessage());
+        }
+        if (redisTemplate == null || StringUtils.isEmpty(servicePrefix)) {
+            return;
+        }
+        String pattern = "*" + servicePrefix + "*";
+        Set<Object> keys = new HashSet<>();
+        redisTemplate.execute((RedisCallback<Object>) connection -> {
+            ScanOptions options = ScanOptions.scanOptions().match(pattern).count(200).build();
+            try (Cursor<byte[]> cursor = connection.scan(options)) {
+                while (cursor.hasNext()) {
+                    keys.add(new String(cursor.next(), StandardCharsets.UTF_8));
+                }
+            }
+            return null;
+        });
+        if (keys.isEmpty()) {
+            return;
+        }
+        redisTemplate.delete(keys);
+        log.info("工作门户重新生成后已更新缓存, prefix={}, count={}", servicePrefix, keys.size());
     }
 }

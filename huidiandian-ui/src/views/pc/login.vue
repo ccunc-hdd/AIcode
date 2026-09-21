@@ -106,6 +106,7 @@ import useUserStore from '@/store/modules/user'
 import usePermissionStore from '@/store/modules/permission'
 import useSettingsStore from '@/store/modules/settings'
 import defaultSettings from '@/settings'
+import { getAppPath } from '@/utils/huidiandian'
 
 const title = ref(import.meta.env.VITE_APP_TITLE)
 const userStore = useUserStore()
@@ -264,6 +265,7 @@ function handleAppChange(val) {
   }
   getCode()
   getSystemName()
+  getWebsiteConfig()
 }
 
 function getAppList() {
@@ -315,7 +317,8 @@ function getWebsiteConfig() {
   })
   getConfigKey("sys.website.url").then(res => {
     if (res.msg) {
-      websiteUrl.value = res.msg
+      // 子应用下相对路径补全 /app/:appKey，外链与已含前缀路径保持不变
+      websiteUrl.value = getAppPath(res.msg)
     }
   })
 }

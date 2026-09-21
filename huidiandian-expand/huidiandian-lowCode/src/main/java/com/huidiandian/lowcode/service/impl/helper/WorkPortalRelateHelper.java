@@ -350,10 +350,19 @@ public class WorkPortalRelateHelper {
         sql.append(" FROM `").append(mainTable).append("` t WHERE t.del_flag = '0'");
         appendCustomQueryCondition(sql, stage.getMainQueryCondition());
         if ("1".equals(stage.getShowMainQuery())) {
-            appendQueryConditions(sql, mainModel);
+            appendOptionalQueryConditions(sql, limitQueryColumns(filterQueryColumns(
+                    modelService.selectModelColumnList(mainModel.getId())), 4), "t");
         }
         sql.append(" ORDER BY t.id DESC");
         return sql.toString();
+    }
+
+    /**
+     * 业务阶段列表查询入参（与 buildBizStageSql 中可选条件字段一致，最多 4 个）。
+     */
+    public String buildBizStageReqParams(SysLcModelTable mainModel) {
+        return buildListReqParams(false, limitQueryColumns(
+                filterQueryColumns(modelService.selectModelColumnList(mainModel.getId())), 4));
     }
 
     private void appendSubModelCountColumns(StringBuilder sql, SysLcModelTable mainModel, JSONArray subModels) {
@@ -416,27 +425,6 @@ public class WorkPortalRelateHelper {
         }
     }
 
-    private void appendQueryConditions(StringBuilder sql, SysLcModelTable mainModel) {
-        List<SysLcModelColumn> columns = modelService.selectModelColumnList(mainModel.getId());
-        if (columns == null) {
-            return;
-        }
-        int count = 0;
-        for (SysLcModelColumn col : columns) {
-            if (!Integer.valueOf(1).equals(col.getIsQuery())) {
-                continue;
-            }
-            String name = col.getColumnName();
-            sql.append(" AND (:").append(name).append(" IS NULL OR :").append(name)
-                    .append(" = '' OR t.`").append(name).append("` LIKE CONCAT('%', :")
-                    .append(name).append(", '%'))");
-            count++;
-            if (count >= 4) {
-                break;
-            }
-        }
-    }
-
     /**
      * 其他模块全表列表 SQL（不含主模块过滤）。
      */
@@ -444,7 +432,7 @@ public class WorkPortalRelateHelper {
         List<SysLcModelColumn> queryCols = filterQueryColumns(modelService.selectModelColumnList(model.getId()));
         StringBuilder sql = new StringBuilder();
         sql.append("SELECT x.* FROM `").append(model.getTableName()).append("` x WHERE x.del_flag = '0'");
-        appendOptionalQueryConditions(sql, queryCols);
+        appendOptionalQueryConditions(sql, queryCols, "x");
         sql.append(" ORDER BY x.id DESC");
         return sql.toString();
     }
@@ -493,7 +481,7 @@ public class WorkPortalRelateHelper {
         } else {
             return "SELECT x.* FROM `" + childTable + "` x WHERE 1 = 0";
         }
-        appendOptionalQueryConditions(sql, queryCols);
+        appendOptionalQueryConditions(sql, queryCols, "x");
         sql.append(" ORDER BY x.id DESC");
         return sql.toString();
     }
@@ -531,8 +519,16 @@ public class WorkPortalRelateHelper {
                 .collect(Collectors.toList());
     }
 
-    private void appendOptionalQueryConditions(StringBuilder sql, List<SysLcModelColumn> queryCols) {
-        if (queryCols == null) {
+    private List<SysLcModelColumn> limitQueryColumns(List<SysLcModelColumn> queryCols, int max) {
+        if (queryCols == null || queryCols.isEmpty() || max <= 0 || queryCols.size() <= max) {
+            return queryCols == null ? new ArrayList<>() : queryCols;
+        }
+        return new ArrayList<>(queryCols.subList(0, max));
+    }
+
+    /** 未传查询参数为 JDBC NULL，必须用 IS NULL，不能用 IFNULL(:p,'')。 */
+    private void appendOptionalQueryConditions(StringBuilder sql, List<SysLcModelColumn> queryCols, String alias) {
+        if (queryCols == null || StringUtils.isEmpty(alias)) {
             return;
         }
         for (SysLcModelColumn c : queryCols) {
@@ -542,22 +538,23 @@ public class WorkPortalRelateHelper {
                     || "cascader".equals(ct) || "tree-select".equals(ct)
                     || "date".equals(ct) || "datetime".equals(ct) || "number".equals(ct)
                     || "input-number".equals(ct)) {
-                appendOptionalEquals(sql, name);
+                appendOptionalEquals(sql, name, alias);
             } else {
-                appendOptionalLike(sql, name);
+                appendOptionalLike(sql, name, alias);
             }
         }
     }
 
-    private void appendOptionalEquals(StringBuilder sql, String name) {
+    private void appendOptionalEquals(StringBuilder sql, String name, String alias) {
         sql.append(" AND (:").append(name).append(" IS NULL OR :").append(name)
-                .append(" = '' OR x.`").append(name).append("` = :").append(name).append(')');
+                .append(" = '' OR ").append(alias).append(".`").append(name).append("` = :")
+                .append(name).append(')');
     }
 
-    private void appendOptionalLike(StringBuilder sql, String name) {
+    private void appendOptionalLike(StringBuilder sql, String name, String alias) {
         sql.append(" AND (:").append(name).append(" IS NULL OR :").append(name)
-                .append(" = '' OR x.`").append(name).append("` LIKE CONCAT('%', :")
-                .append(name).append(", '%'))");
+                .append(" = '' OR ").append(alias).append(".`").append(name)
+                .append("` LIKE CONCAT('%', :").append(name).append(", '%'))");
     }
 
     private String buildListReqParams(boolean includeMainId, List<SysLcModelColumn> queryCols) {
