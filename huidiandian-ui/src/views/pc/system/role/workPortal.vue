@@ -2,6 +2,7 @@
   <div :class="dialogMode ? 'role-work-portal is-dialog' : 'app-container role-work-portal'">
     <div class="lc-operation-toolbar mb8">
       <el-button v-if="!dialogMode" icon="Back" @click="goBack">返回</el-button>
+      <el-button type="warning" icon="MagicStick" :loading="autoConfiguring" @click="handleAutoConfig">自动配置</el-button>
       <el-button type="primary" icon="Check" :loading="saving" @click="handleSave">保存配置</el-button>
       <el-button type="success" icon="Promotion" :loading="generating" @click="handleGenerate">生成工作门户</el-button>
       <el-button icon="EditPen" :disabled="!canWrite" @click="handleGoWrite">代码编写</el-button>
@@ -161,6 +162,12 @@ import { getPageSource } from '@/api/lowCode/dynamicPage'
 import { getAppPath } from '@/utils/huidiandian'
 import { buildDynamicPageRoutePath } from '@/utils/dynamicPageRoute'
 import { buildRoleWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
+import { getToken } from '@/utils/auth'
+import request from '@/utils/request'
+
+/** 与 doc/sql/role_work_portal_auto_config_prompt.sql 中提示词 id 保持一致 */
+const ROLE_WORK_PORTAL_AUTO_CONFIG_PROMPT_ID = '352010000000000001'
+const QUICK_MENU_ALLOWED = new Set([3, 4, 6, 8, 9])
 
 const SELECT_COMPONENT_TYPES = new Set([
   'select', 'radio', 'checkbox', 'checkbox-group', 'cascader', 'switch', 'select-multiple'
@@ -191,6 +198,7 @@ const displayRoleName = ref(props.roleName || (route.query.roleName ? decodeURIC
 const loading = ref(false)
 const saving = ref(false)
 const generating = ref(false)
+const autoConfiguring = ref(false)
 const publishStatus = ref('0')
 const pageId = ref(null)
 const menuOptions = ref([])
@@ -271,6 +279,251 @@ const canWrite = computed(() => !!pageId.value)
 
 function goBack() {
   router.push(getAppPath('/system/role'))
+}
+
+/** 从 SSE data 行提取文本片段 */
+function extractStreamChunkText(rawContent) {
+  const text = (rawContent || '').trim()
+  if (!text || text === '[DONE]') {
+    return ''
+  }
+  try {
+    const parsed = JSON.parse(text)
+    if (parsed && typeof parsed === 'object') {
+      if (parsed.content != null) {
+        return String(parsed.content)
+      }
+      if (parsed.choices?.[0]?.delta?.content != null) {
+        return String(parsed.choices[0].delta.content)
+      }
+      return ''
+    }
+  } catch (e) {
+    // 非 JSON 对象，按原样追加
+  }
+  return text
+}
+
+async function streamAiRecommend(promptContent) {
+  const taskId = 'role_wp_auto_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)
+  const response = await fetch(`${import.meta.env.VITE_APP_BASE_API}/ai/chat/stream`, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + getToken(),
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream'
+    },
+    body: JSON.stringify({
+      content: promptContent,
+      taskId
+    })
+  })
+  if (!response.ok) {
+    throw new Error('AI 请求失败: HTTP ' + response.status)
+  }
+  const contentType = response.headers.get('content-type') || ''
+  if (contentType.includes('application/json')) {
+    const errJson = await response.json().catch(() => ({}))
+    throw new Error(errJson.msg || 'AI 推荐执行失败')
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let fullText = ''
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (value) {
+        buffer += decoder.decode(value, { stream: true })
+      }
+      let lineBreakIdx
+      while ((lineBreakIdx = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, lineBreakIdx).replace(/\r$/, '')
+        buffer = buffer.slice(lineBreakIdx + 1)
+        if (!line.startsWith('data:')) {
+          continue
+        }
+        const content = line.slice(5)
+        if (content === '[DONE]') {
+          return fullText
+        }
+        if (content !== '') {
+          const chunkText = extractStreamChunkText(content)
+          if (chunkText) {
+            fullText += chunkText
+          }
+        }
+      }
+      if (done) {
+        break
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return fullText
+}
+
+async function handleAutoConfig() {
+  if (resolvedRoleId.value === undefined || resolvedRoleId.value === null || resolvedRoleId.value === '') {
+    proxy.$modal.msgWarning('角色ID无效')
+    return
+  }
+  if (autoConfiguring.value) {
+    return
+  }
+  autoConfiguring.value = true
+  proxy.$modal.loading('正在自动配置，请稍候...')
+  try {
+    const promptRes = await request({
+      url: '/ai/prompt/detail',
+      method: 'get',
+      params: {
+        id: ROLE_WORK_PORTAL_AUTO_CONFIG_PROMPT_ID,
+        roleId: String(resolvedRoleId.value)
+      }
+    })
+    const promptContent = promptRes.content || ''
+    if (!promptContent) {
+      proxy.$modal.msgError('自动配置提示词为空，请确认已执行 SQL 种子并同步提示词')
+      return
+    }
+    const resultText = await streamAiRecommend(promptContent)
+    if (!resultText || !resultText.trim()) {
+      proxy.$modal.msgError('AI 返回为空，请稍后重试')
+      return
+    }
+    await applyAiAutoConfigResult(resultText)
+  } catch (e) {
+    console.error('自动配置失败', e)
+    proxy.$modal.msgError(e?.message || '自动配置失败')
+  } finally {
+    proxy.$modal.closeLoading()
+    autoConfiguring.value = false
+  }
+}
+
+/** 从 AI 文本中提取 JSON 对象 */
+function extractJsonObject(raw) {
+  if (!raw || typeof raw !== 'string') {
+    return null
+  }
+  let text = raw.trim()
+  if (text.startsWith('```')) {
+    const firstNl = text.indexOf('\n')
+    const lastFence = text.lastIndexOf('```')
+    if (firstNl > 0 && lastFence > firstNl) {
+      text = text.slice(firstNl + 1, lastFence).trim()
+      if (text.startsWith('json')) {
+        text = text.slice(4).trim()
+      }
+    }
+  }
+  try {
+    if (text.startsWith('{')) {
+      return JSON.parse(text)
+    }
+  } catch (e) {
+    // fall through
+  }
+  const start = text.indexOf('{')
+  if (start < 0) {
+    return null
+  }
+  let depth = 0
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '{') depth++
+    else if (ch === '}') {
+      depth--
+      if (depth === 0) {
+        try {
+          return JSON.parse(text.slice(start, i + 1))
+        } catch (e) {
+          return null
+        }
+      }
+    }
+  }
+  return null
+}
+
+function normalizeAiIdList(list) {
+  if (!Array.isArray(list)) {
+    return []
+  }
+  return list.map(v => {
+    if (v && typeof v === 'object') {
+      return idKey(v.id ?? v.menuId ?? v.modelId)
+    }
+    return idKey(v)
+  }).filter(Boolean)
+}
+
+async function applyAiAutoConfigResult(resultText) {
+  const parsed = extractJsonObject(resultText)
+  if (!parsed) {
+    proxy.$modal.msgError('未能解析 AI 返回的 JSON，请重试')
+    return
+  }
+  let quickIds = filterSelectableMenuIds(normalizeAiIdList(parsed.quickMenuIds || parsed.quick_menu_ids))
+  if (quickIds.length > 0 && !QUICK_MENU_ALLOWED.has(quickIds.length)) {
+    const allowed = [9, 8, 6, 4, 3]
+    const target = allowed.find(n => quickIds.length >= n) || quickIds.length
+    quickIds = quickIds.slice(0, target)
+  }
+  let mainIds = normalizeAiIdList(parsed.mainModelIds || parsed.main_model_ids)
+  const knownModelIds = new Set((modelOptions.value || []).map(m => idKey(m.id)))
+  if (knownModelIds.size) {
+    mainIds = mainIds.filter(id => knownModelIds.has(id))
+  }
+  if (mainIds.length > 3) {
+    mainIds = mainIds.slice(0, 3)
+  }
+  if (!mainIds.length) {
+    proxy.$modal.msgWarning('AI 未返回有效的主要模块，请检查候选模块或手动选择')
+    return
+  }
+
+  const rawStats = Array.isArray(parsed.stats) ? parsed.stats : []
+  const mainIdSet = new Set(mainIds)
+  const stats = []
+  for (const s of rawStats) {
+    if (!s) continue
+    const modelId = idKey(s.modelId ?? s.model_id)
+    const statType = s.statType === 'number' || s.stat_type === 'number' ? 'number' : 'category'
+    const columnName = s.columnName || s.column_name
+    if (!modelId || !columnName || !mainIdSet.has(modelId)) {
+      continue
+    }
+    stats.push({
+      _key: 'ai_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      name: s.name || '',
+      remark: s.remark || '',
+      modelId,
+      statType,
+      columnName,
+      orderNum: stats.length
+    })
+  }
+
+  form.quickMenuIdList = quickIds
+  form.mainModelIdList = mainIds
+  form.stats = stats
+  activeStatTab.value = form.stats.length ? String(form.stats[0]._key) : ''
+  ensureMenuTreeCoversSelection(form.quickMenuIdList)
+
+  await Promise.all(mainIds.map(id => ensureModelFields(id).catch(() => {})))
+  form.stats.forEach(stat => {
+    if (!stat.name || !stat.remark) {
+      fillStatNames(stat)
+    }
+  })
+
+  nextTick(() => {
+    proxy.$refs.formRef?.clearValidate?.()
+  })
+  proxy.$modal.msgSuccess('已填充 AI 推荐，请确认后点击「保存配置」')
 }
 
 function modelNameOf(modelId) {

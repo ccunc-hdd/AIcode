@@ -6,6 +6,7 @@ import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.service.ISysLcModelService;
+import com.huidiandian.lowcode.service.ISysLcRoleWorkPortalService;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcSubsystem;
@@ -80,6 +81,10 @@ public class PromptVarsUtil {
 
     @Autowired
     private ISysLcModelService modelService;
+
+    /** 角色工作门户候选（菜单/模块/字段），供自动配置提示词注入 */
+    @Autowired(required = false)
+    private ISysLcRoleWorkPortalService roleWorkPortalService;
 
     @Autowired
     private SysLcDynamicPageService dynamicPageService;
@@ -177,6 +182,17 @@ public class PromptVarsUtil {
             content = safeReplace("{recommend_relate}", content, this::replaceRecommendRelate);
             content = safeReplace("{thirdparty_api_docs}", content, this::replaceThirdpartyApiDocs);
             content = safeReplace("{current_role_name}", content, c -> replaceCurrentRoleName(c, roleId));
+            if (content.contains("{role_portal_menus}")
+                    || content.contains("{role_portal_models}")
+                    || content.contains("{role_portal_model_fields}")) {
+                Map<String, Object> rolePortalDefaults = loadRolePortalDefaults(roleId);
+                content = safeReplace("{role_portal_menus}", content,
+                        c -> replaceRolePortalMenus(c, rolePortalDefaults));
+                content = safeReplace("{role_portal_models}", content,
+                        c -> replaceRolePortalModels(c, rolePortalDefaults));
+                content = safeReplace("{role_portal_model_fields}", content,
+                        c -> replaceRolePortalModelFields(c, rolePortalDefaults));
+            }
 
             // nodeId 相关
             Long nid = null;
@@ -553,6 +569,175 @@ public class PromptVarsUtil {
     /** {recommend_relate} 根据是否推荐相关字段来拼接语句 */
     public String replaceRecommendRelate(String content) {
         return replaceVal(content, "{recommend_relate}", "不要推荐相关字段，字段的物理名称不要使用title、desc、status等保留关键字。");
+    }
+
+    /** {role_portal_menus} 当前角色可选的工作门户快捷菜单页 */
+    public String replaceRolePortalMenus(String content, Map<String, Object> defaults) {
+        if (defaults == null) {
+            return replaceVal(content, "{role_portal_menus}", "");
+        }
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> menus = (List<Map<String, Object>>) defaults.get("menus");
+        StringBuilder sb = new StringBuilder();
+        if (menus != null) {
+            for (Map<String, Object> menu : menus) {
+                if (menu == null || menu.get("id") == null) {
+                    continue;
+                }
+                sb.append("- [").append(menu.get("id")).append("] ")
+                        .append(menu.get("menuName") != null ? menu.get("menuName") : "")
+                        .append(" (菜单)\n");
+            }
+        }
+        return replaceVal(content, "{role_portal_menus}", sb.toString());
+    }
+
+    /** {role_portal_models} 当前角色可选的主要业务模块 */
+    public String replaceRolePortalModels(String content, Map<String, Object> defaults) {
+        if (defaults == null) {
+            return replaceVal(content, "{role_portal_models}", "");
+        }
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> models = (List<Map<String, Object>>) defaults.get("models");
+        StringBuilder sb = new StringBuilder();
+        if (models != null) {
+            for (Map<String, Object> model : models) {
+                if (model == null || model.get("id") == null) {
+                    continue;
+                }
+                sb.append("- [").append(model.get("id")).append("] ")
+                        .append(model.get("moduleName") != null ? model.get("moduleName") : "")
+                        .append(" (")
+                        .append(model.get("tableName") != null ? model.get("tableName") : "")
+                        .append(")\n");
+            }
+        }
+        return replaceVal(content, "{role_portal_models}", sb.toString());
+    }
+
+    /** {role_portal_model_fields} 候选模块可用于统计分析的字段 */
+    public String replaceRolePortalModelFields(String content, Map<String, Object> defaults) {
+        if (defaults == null) {
+            return replaceVal(content, "{role_portal_model_fields}", "");
+        }
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> models = (List<Map<String, Object>>) defaults.get("models");
+        @SuppressWarnings("unchecked")
+        Map<Object, Map<String, List<Map<String, Object>>>> modelFields =
+                (Map<Object, Map<String, List<Map<String, Object>>>>) defaults.get("modelFields");
+        if (models == null || models.isEmpty()) {
+            return replaceVal(content, "{role_portal_model_fields}", "");
+        }
+        StringBuilder sb = new StringBuilder();
+        int limit = Math.min(models.size(), 8);
+        for (int i = 0; i < limit; i++) {
+            Map<String, Object> model = models.get(i);
+            if (model == null || model.get("id") == null) {
+                continue;
+            }
+            Object modelId = model.get("id");
+            String modelName = model.get("moduleName") != null ? String.valueOf(model.get("moduleName")) : "";
+            sb.append("模块 [").append(modelId).append("] ").append(modelName).append("：\n");
+            Map<String, List<Map<String, Object>>> fields = resolveModelFields(modelId, modelFields);
+            List<Map<String, Object>> selectFields = fields.get("selectFields");
+            List<Map<String, Object>> numberFields = fields.get("numberFields");
+            sb.append("  - 分类统计字段(category)：");
+            sb.append(formatFieldList(selectFields)).append("\n");
+            sb.append("  - 数量统计字段(number)：");
+            sb.append(formatFieldList(numberFields)).append("\n");
+        }
+        return replaceVal(content, "{role_portal_model_fields}", sb.toString());
+    }
+
+    private Map<String, Object> loadRolePortalDefaults(String roleId) {
+        if (roleWorkPortalService == null || StringUtils.isEmpty(roleId)) {
+            return null;
+        }
+        try {
+            return roleWorkPortalService.buildDefaults(Long.valueOf(roleId));
+        } catch (Exception e) {
+            System.err.println("加载角色工作门户候选失败: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private Map<String, List<Map<String, Object>>> resolveModelFields(Object modelId,
+            Map<Object, Map<String, List<Map<String, Object>>>> modelFields) {
+        Map<String, List<Map<String, Object>>> fields = null;
+        if (modelFields != null) {
+            fields = modelFields.get(modelId);
+            if (fields == null) {
+                fields = modelFields.get(String.valueOf(modelId));
+            }
+            if (fields == null) {
+                try {
+                    fields = modelFields.get(Long.valueOf(String.valueOf(modelId)));
+                } catch (Exception ignored) {
+                    // ignore
+                }
+            }
+        }
+        if (fields != null
+                && (((fields.get("selectFields") != null && !fields.get("selectFields").isEmpty())
+                || (fields.get("numberFields") != null && !fields.get("numberFields").isEmpty())))) {
+            return fields;
+        }
+        // defaults 仅预装前 3 个模块字段，其余按需补齐
+        Map<String, List<Map<String, Object>>> loaded = new HashMap<>();
+        List<Map<String, Object>> selectFields = new ArrayList<>();
+        List<Map<String, Object>> numberFields = new ArrayList<>();
+        try {
+            Long id = Long.valueOf(String.valueOf(modelId));
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(id);
+            if (columns != null) {
+                for (SysLcModelColumn col : columns) {
+                    if (col == null || StringUtils.isEmpty(col.getColumnName()) || "2".equals(col.getDelFlag())) {
+                        continue;
+                    }
+                    String ct = col.getComponentType() == null ? "" : col.getComponentType();
+                    Map<String, Object> field = new HashMap<>();
+                    field.put("columnName", col.getColumnName());
+                    field.put("columnComment", col.getColumnComment());
+                    if ("select".equals(ct) || "radio".equals(ct) || "checkbox".equals(ct)
+                            || "checkbox-group".equals(ct) || "cascader".equals(ct)
+                            || "switch".equals(ct) || "select-multiple".equals(ct)) {
+                        selectFields.add(field);
+                    } else if ("number".equals(ct) || "input-number".equals(ct)
+                            || (col.getColumnType() != null && col.getColumnType().toLowerCase().contains("int"))
+                            || (col.getColumnType() != null && col.getColumnType().toLowerCase().contains("decimal"))
+                            || (col.getColumnType() != null && col.getColumnType().toLowerCase().contains("numeric"))) {
+                        numberFields.add(field);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("补齐模块字段失败 modelId=" + modelId + ": " + e.getMessage());
+        }
+        loaded.put("selectFields", selectFields);
+        loaded.put("numberFields", numberFields);
+        return loaded;
+    }
+
+    private String formatFieldList(List<Map<String, Object>> fields) {
+        if (fields == null || fields.isEmpty()) {
+            return "无";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < fields.size(); i++) {
+            Map<String, Object> f = fields.get(i);
+            if (f == null) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append("；");
+            }
+            sb.append(f.get("columnName"));
+            Object comment = f.get("columnComment");
+            if (comment != null && StringUtils.isNotEmpty(String.valueOf(comment))) {
+                sb.append("(").append(comment).append(")");
+            }
+        }
+        return sb.length() > 0 ? sb.toString() : "无";
     }
 
     // ==================== 需要 nodeId ====================

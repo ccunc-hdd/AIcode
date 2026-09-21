@@ -10,7 +10,7 @@ SELECT
   2100401000000000010,
   '短信运营商-账号密码',
   'sys.sms.account',
-  '{"username":"YZM5091246","password":"ukx6eW8Xw","templateId":"","signature":"","apiUrl":"https://smssh.253.com/msg/sms/v2/tpl/send"}',
+  '{"username":"YZM5091246","password":"ukx6eW8Xw","templateId":"1022682027","signature":"北京苏柏亚科技有限公司","apiUrl":"https://smssh.253.com/msg/sms/v2/tpl/send"}',
   'Y',
   'admin',
   NOW(),

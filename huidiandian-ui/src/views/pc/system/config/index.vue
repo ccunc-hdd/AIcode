@@ -97,6 +97,35 @@
                </el-form-item>
             </el-form>
          </el-tab-pane>
+         <el-tab-pane label="短信配置" name="smsConfig">
+            <el-form ref="smsConfigRef" :model="smsConfigForm" :rules="smsConfigRules" label-width="120px" style="margin-top: 20px;" v-loading="smsLoading">
+               <el-form-item label="API 账号" prop="username">
+                  <el-input v-model="smsConfigForm.username" placeholder="创蓝云智 API 账号" clearable style="width: 400px" />
+               </el-form-item>
+               <el-form-item label="API 密码" prop="password">
+                  <el-input v-model="smsConfigForm.password" type="password" show-password placeholder="创蓝云智 API 密码" clearable style="width: 400px" />
+               </el-form-item>
+               <el-form-item label="默认模板 ID" prop="templateId">
+                  <el-input v-model="smsConfigForm.templateId" placeholder="默认短信模板 ID" clearable style="width: 400px" />
+                  <div style="color: #909399; font-size: 12px; margin-top: 4px;">
+                     发送短信时未指定模板则使用此默认模板
+                  </div>
+               </el-form-item>
+               <el-form-item label="短信签名" prop="signature">
+                  <el-input v-model="smsConfigForm.signature" placeholder="如：北京苏柏亚科技有限公司（可空）" clearable style="width: 400px" />
+               </el-form-item>
+               <el-form-item label="接口地址" prop="apiUrl">
+                  <el-input v-model="smsConfigForm.apiUrl" placeholder="可空，默认创蓝模板短信接口" clearable style="width: 400px" />
+                  <div style="color: #909399; font-size: 12px; margin-top: 4px;">
+                     默认：https://smssh.253.com/msg/sms/v2/tpl/send
+                  </div>
+               </el-form-item>
+               <el-form-item>
+                  <el-button type="primary" :loading="smsSaving" @click="saveSmsConfig">保存配置</el-button>
+                  <el-button @click="loadSmsConfig">重新加载</el-button>
+               </el-form-item>
+            </el-form>
+         </el-tab-pane>
       </el-tabs>
 
       <!-- 添加或修改参数配置对话框 -->
@@ -156,6 +185,23 @@ const tabConfigForm = ref({
   homeTab: '显示',
   jumpUrl: ''
 })
+
+// 短信配置（sys.sms.account JSON）
+const SMS_CONFIG_KEY = 'sys.sms.account'
+const SMS_DEFAULT_API_URL = 'https://smssh.253.com/msg/sms/v2/tpl/send'
+const smsLoading = ref(false)
+const smsSaving = ref(false)
+const smsConfigForm = ref({
+  username: '',
+  password: '',
+  templateId: '',
+  signature: '',
+  apiUrl: SMS_DEFAULT_API_URL
+})
+const smsConfigRules = {
+  username: [{ required: true, message: 'API 账号不能为空', trigger: 'blur' }],
+  password: [{ required: true, message: 'API 密码不能为空', trigger: 'blur' }]
+}
 
 const data = reactive({
    form: {},
@@ -318,6 +364,58 @@ function saveTabConfig() {
   })
 }
 
+/** 加载短信配置 */
+function loadSmsConfig() {
+  smsLoading.value = true
+  getConfigKey(SMS_CONFIG_KEY).then(res => {
+    const raw = res.msg || ''
+    if (!raw) {
+      return
+    }
+    try {
+      const parsed = JSON.parse(raw)
+      smsConfigForm.value = {
+        username: parsed.username || parsed.account || '',
+        password: parsed.password || '',
+        templateId: parsed.templateId || '',
+        signature: parsed.signature || '',
+        apiUrl: parsed.apiUrl || SMS_DEFAULT_API_URL
+      }
+    } catch (e) {
+      proxy.$modal.msgError('短信配置不是合法 JSON，请检查参数列表中的 sys.sms.account')
+    }
+  }).finally(() => {
+    smsLoading.value = false
+  })
+}
+
+/** 保存短信配置 */
+function saveSmsConfig() {
+  proxy.$refs['smsConfigRef'].validate(valid => {
+    if (!valid) {
+      return
+    }
+    const payload = {
+      username: (smsConfigForm.value.username || '').trim(),
+      password: smsConfigForm.value.password || '',
+      templateId: (smsConfigForm.value.templateId || '').trim(),
+      signature: (smsConfigForm.value.signature || '').trim(),
+      apiUrl: (smsConfigForm.value.apiUrl || '').trim() || SMS_DEFAULT_API_URL
+    }
+    smsSaving.value = true
+    updateConfigByKey({
+      configKey: SMS_CONFIG_KEY,
+      configValue: JSON.stringify(payload)
+    }).then(() => {
+      proxy.$modal.msgSuccess('保存成功')
+      smsConfigForm.value.apiUrl = payload.apiUrl
+    }).finally(() => {
+      smsSaving.value = false
+    })
+  })
+}
+
 getList()
 loadTabConfig()
+loadSmsConfig()
 </script>
