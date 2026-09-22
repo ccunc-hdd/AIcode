@@ -149,7 +149,7 @@ INSERT INTO sys_menu (
 )
 SELECT
   2100401000000000002, '自定义注册', @visitor_cfg_dir_id, 2, 'register',
-  'system/visitorConfig/register', '', '',
+  'system/visitorConfig/register', '', 'VisitorRegisterConfig',
   '1', '0', 'C', '0', '0', 'system:visitorRegister:list', 'user',
   'admin', NOW(), '自定义注册配置：pageCode 路由 /register/{pageCode}', '0', '1'
 FROM DUAL
@@ -159,6 +159,19 @@ WHERE @visitor_cfg_dir_id IS NOT NULL
     SELECT 1 FROM sys_menu
     WHERE parent_id = @visitor_cfg_dir_id AND path = 'register' AND menu_type = 'C'
   );
+
+-- 已存在时纠正 route_name，避免与门户网站下同 path=register 的菜单路由名冲突导致 404
+UPDATE sys_menu
+SET route_name = 'VisitorRegisterConfig',
+    update_time = NOW()
+WHERE id = 2100401000000000002
+  AND (route_name IS NULL OR route_name = '' OR route_name = 'Register');
+
+UPDATE sys_menu
+SET route_name = 'PortalVisitorRegister',
+    update_time = NOW()
+WHERE id = 178877203173561605
+  AND (route_name IS NULL OR route_name = '' OR route_name = 'Register');
 
 SET @visitor_register_menu_id = (
   SELECT id FROM sys_menu
@@ -242,6 +255,29 @@ WHERE @visitor_cfg_dir_id IS NOT NULL
     SELECT 1 FROM sys_menu
     WHERE parent_id = @visitor_cfg_dir_id AND path IN ('base', 'index') AND menu_type = 'C'
   );
+
+-- 4.5 角色菜单授权（否则非超管账号访问 /system/visitorConfig/register 会 404）
+--     授权给：超级管理员(1) + 已拥有系统管理相关菜单的角色
+INSERT INTO sys_role_menu (role_id, menu_id)
+SELECT r.role_id, m.menu_id
+FROM (
+  SELECT DISTINCT rm.role_id
+  FROM sys_role_menu rm
+  WHERE rm.menu_id IN (1, 100, 101)
+  UNION SELECT 1
+) r
+JOIN (
+  SELECT 2100401000000000001 AS menu_id UNION ALL
+  SELECT 2100401000000000002 UNION ALL
+  SELECT 2100401000000000003 UNION ALL
+  SELECT 2100401000000000004 UNION ALL
+  SELECT 2100401000000000005 UNION ALL
+  SELECT 2100401000000000006 UNION ALL
+  SELECT 2100401000000000007
+) m
+WHERE NOT EXISTS (
+  SELECT 1 FROM sys_role_menu x WHERE x.role_id = r.role_id AND x.menu_id = m.menu_id
+);
 
 -- -----------------------------------------------------------------------------
 -- 5. 系统参数：短信运营商（创蓝云智模板短信）
