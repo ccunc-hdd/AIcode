@@ -103,14 +103,12 @@ import { listActiveApp } from "@/api/system/app"
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from '@/store/modules/user'
-import usePermissionStore from '@/store/modules/permission'
 import useSettingsStore from '@/store/modules/settings'
 import defaultSettings from '@/settings'
 import { getAppPath } from '@/utils/huidiandian'
 
 const title = ref(import.meta.env.VITE_APP_TITLE)
 const userStore = useUserStore()
-const permissionStore = usePermissionStore()
 const settingsStore = useSettingsStore()
 const footerContent = computed(() => settingsStore.footerContent || defaultSettings.footerContent)
 const route = useRoute()

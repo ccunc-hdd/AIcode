@@ -7,6 +7,8 @@ import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.service.ISysLcRoleWorkPortalService;
+import com.huidiandian.lowcode.service.ISysLcWorkPortalConfigService;
+import com.huidiandian.lowcode.service.ISysLcWorkbenchConfigService;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcSubsystem;
@@ -85,6 +87,14 @@ public class PromptVarsUtil {
     /** 角色工作门户候选（菜单/模块/字段），供自动配置提示词注入 */
     @Autowired(required = false)
     private ISysLcRoleWorkPortalService roleWorkPortalService;
+
+    /** 通用工作门户：关联子模块查询 */
+    @Autowired(required = false)
+    private ISysLcWorkPortalConfigService workPortalConfigService;
+
+    /** 通用工作台：关联列表模块查询 */
+    @Autowired(required = false)
+    private ISysLcWorkbenchConfigService workbenchConfigService;
 
     @Autowired
     private SysLcDynamicPageService dynamicPageService;
@@ -192,6 +202,15 @@ public class PromptVarsUtil {
                         c -> replaceRolePortalModels(c, rolePortalDefaults));
                 content = safeReplace("{role_portal_model_fields}", content,
                         c -> replaceRolePortalModelFields(c, rolePortalDefaults));
+            }
+            if (content.contains("{lc_candidate_models}")
+                    || content.contains("{lc_related_models}")
+                    || content.contains("{lc_model_select_fields}")
+                    || content.contains("{wp_workbench_pages}")) {
+                content = safeReplace("{lc_candidate_models}", content, this::replaceLcCandidateModels);
+                content = safeReplace("{lc_related_models}", content, c -> replaceLcRelatedModels(c, moduleId));
+                content = safeReplace("{lc_model_select_fields}", content, c -> replaceLcModelSelectFields(c, moduleId));
+                content = safeReplace("{wp_workbench_pages}", content, c -> replaceWpWorkbenchPages(c, moduleId));
             }
 
             // nodeId 相关
@@ -649,6 +668,183 @@ public class PromptVarsUtil {
         return replaceVal(content, "{role_portal_model_fields}", sb.toString());
     }
 
+    private static final int LC_CANDIDATE_MODEL_LIMIT = 40;
+
+    /** {lc_candidate_models} 低代码候选业务模块（门户/工作台自动配置） */
+    public String replaceLcCandidateModels(String content) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            SysLcModelTable query = new SysLcModelTable();
+            query.setDelFlag("0");
+            List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
+            if (tables != null) {
+                int limit = Math.min(tables.size(), LC_CANDIDATE_MODEL_LIMIT);
+                for (int i = 0; i < limit; i++) {
+                    SysLcModelTable t = tables.get(i);
+                    if (t == null || t.getId() == null) {
+                        continue;
+                    }
+                    sb.append("- [").append(t.getId()).append("] ")
+                            .append(t.getModuleName() != null ? t.getModuleName() : "")
+                            .append(" (")
+                            .append(t.getTableName() != null ? t.getTableName() : "")
+                            .append(")\n");
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("加载候选业务模块失败: " + e.getMessage());
+        }
+        return replaceVal(content, "{lc_candidate_models}", sb.toString());
+    }
+
+    /** {lc_related_models} 指定主模块的关联子模块，并附带各子模块的孙模块（右侧列表候选） */
+    public String replaceLcRelatedModels(String content, String moduleId) {
+        if (StringUtils.isEmpty(moduleId)) {
+            return replaceVal(content, "{lc_related_models}", "（未指定主模块）");
+        }
+        StringBuilder sb = new StringBuilder();
+        try {
+            Long mid = Long.valueOf(moduleId);
+            List<SysLcModelTable> related = listLcRelatedModels(mid);
+            if (related != null) {
+                sb.append("【与主模块关联的子模块（leftModelId、categories.subModelIds 必须从此选，禁止用右侧孙模块）】\n");
+                for (SysLcModelTable t : related) {
+                    if (t == null || t.getId() == null) {
+                        continue;
+                    }
+                    sb.append("- [").append(t.getId()).append("] ")
+                            .append(t.getModuleName() != null ? t.getModuleName() : "")
+                            .append(" (")
+                            .append(t.getTableName() != null ? t.getTableName() : "")
+                            .append(")\n");
+                }
+                // 工作台右侧列表须选「左侧模块」的关联模块（孙模块），一并注入供 AI 选择
+                if (workbenchConfigService != null) {
+                    boolean anyGrand = false;
+                    StringBuilder grandSb = new StringBuilder();
+                    for (SysLcModelTable t : related) {
+                        if (t == null || t.getId() == null) {
+                            continue;
+                        }
+                        List<SysLcModelTable> grands = workbenchConfigService.listRelatedListModels(t.getId());
+                        if (grands == null || grands.isEmpty()) {
+                            continue;
+                        }
+                        anyGrand = true;
+                        grandSb.append("左侧 [").append(t.getId()).append("] ")
+                                .append(t.getModuleName() != null ? t.getModuleName() : "")
+                                .append(" 的右侧候选：\n");
+                        for (SysLcModelTable g : grands) {
+                            if (g == null || g.getId() == null) {
+                                continue;
+                            }
+                            grandSb.append("  - [").append(g.getId()).append("] ")
+                                    .append(g.getModuleName() != null ? g.getModuleName() : "")
+                                    .append(" (")
+                                    .append(g.getTableName() != null ? g.getTableName() : "")
+                                    .append(")\n");
+                        }
+                    }
+                    if (anyGrand) {
+                        sb.append("\n【仅 rightModelId 可用：须对应当前 leftModelId 的孙模块，不可用于分类子模块】\n");
+                        sb.append(grandSb);
+                    } else {
+                        sb.append("\n【右侧数据列表】无孙模块候选，rightModelId 可返回 null\n");
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("加载关联子模块失败: " + e.getMessage());
+        }
+        if (sb.length() == 0) {
+            sb.append("无");
+        }
+        return replaceVal(content, "{lc_related_models}", sb.toString());
+    }
+
+    private List<SysLcModelTable> listLcRelatedModels(Long mid) {
+        if (workbenchConfigService != null) {
+            return workbenchConfigService.listRelatedListModels(mid);
+        }
+        if (workPortalConfigService != null) {
+            return workPortalConfigService.listSubModels(mid);
+        }
+        return null;
+    }
+
+    /** {lc_model_select_fields} 指定主模块可用于查询条件的选择类字段 */
+    public String replaceLcModelSelectFields(String content, String moduleId) {
+        if (StringUtils.isEmpty(moduleId)) {
+            return replaceVal(content, "{lc_model_select_fields}", "（未指定主模块）");
+        }
+        StringBuilder sb = new StringBuilder();
+        try {
+            Long mid = Long.valueOf(moduleId);
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(mid);
+            if (columns != null) {
+                for (SysLcModelColumn col : columns) {
+                    if (col == null || StringUtils.isEmpty(col.getColumnName()) || "2".equals(col.getDelFlag())
+                            || LowCodeConstants.SYSTEM_FIELDS.stream()
+                            .anyMatch(f -> f != null && f.equalsIgnoreCase(col.getColumnName().trim()))) {
+                        continue;
+                    }
+                    String ct = col.getComponentType() == null ? "" : col.getComponentType();
+                    if ("select".equals(ct) || "radio".equals(ct) || "checkbox".equals(ct)
+                            || "checkbox-group".equals(ct) || "cascader".equals(ct)
+                            || "switch".equals(ct) || "select-multiple".equals(ct)) {
+                        sb.append("- ").append(col.getColumnName()).append(" (")
+                                .append(col.getColumnComment() != null ? col.getColumnComment() : col.getColumnName())
+                                .append(", ").append(ct).append(")\n");
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("加载模块查询字段失败: " + e.getMessage());
+        }
+        if (sb.length() == 0) {
+            sb.append("无");
+        }
+        return replaceVal(content, "{lc_model_select_fields}", sb.toString());
+    }
+
+    /** {wp_workbench_pages} 工作台类型动态页面候选（有 moduleId 时仅返回该主模块下的工作台页） */
+    public String replaceWpWorkbenchPages(String content, String moduleId) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            SysLcPageSource query = new SysLcPageSource();
+            query.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_WORKBENCH);
+            if (StringUtils.isNotEmpty(moduleId)) {
+                query.setModelId(Long.valueOf(moduleId));
+            }
+            List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
+            if (pages != null) {
+                int limit = Math.min(pages.size(), 30);
+                for (int i = 0; i < limit; i++) {
+                    SysLcPageSource p = pages.get(i);
+                    if (p == null || p.getId() == null) {
+                        continue;
+                    }
+                    sb.append("- [").append(p.getId()).append("] ")
+                            .append(p.getPageName() != null ? p.getPageName() : "");
+                    if (p.getModelId() != null) {
+                        sb.append(" (modelId=").append(p.getModelId()).append(")");
+                    }
+                    sb.append("\n");
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("加载工作台页面失败: " + e.getMessage());
+        }
+        if (sb.length() == 0) {
+            if (StringUtils.isEmpty(moduleId)) {
+                sb.append("（未指定主模块，本轮可不填 workbenchPageId）");
+            } else {
+                sb.append("无（当前主模块下暂无工作台页面）");
+            }
+        }
+        return replaceVal(content, "{wp_workbench_pages}", sb.toString());
+    }
+
     private Map<String, Object> loadRolePortalDefaults(String roleId) {
         if (roleWorkPortalService == null || StringUtils.isEmpty(roleId)) {
             return null;
@@ -691,7 +887,9 @@ public class PromptVarsUtil {
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(id);
             if (columns != null) {
                 for (SysLcModelColumn col : columns) {
-                    if (col == null || StringUtils.isEmpty(col.getColumnName()) || "2".equals(col.getDelFlag())) {
+                    if (col == null || StringUtils.isEmpty(col.getColumnName()) || "2".equals(col.getDelFlag())
+                            || LowCodeConstants.SYSTEM_FIELDS.stream()
+                            .anyMatch(f -> f != null && f.equalsIgnoreCase(col.getColumnName().trim()))) {
                         continue;
                     }
                     String ct = col.getComponentType() == null ? "" : col.getComponentType();

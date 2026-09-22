@@ -113,7 +113,7 @@
                                 placeholder="请选择主模块关联的子模块" style="width: 100%"
                                 :disabled="!form.mainModelId" @change="onLeftModelChange">
                                 <el-option v-for="m in subModelOptions" :key="m.id" :label="m.moduleName"
-                                    :value="m.id" />
+                                    :value="modelIdKey(m.id)" />
                             </el-select>
                         </el-form-item>
                     </el-col>
@@ -121,7 +121,8 @@
                         <el-form-item label="右侧数据列表">
                             <el-select v-model="form.rightModelId" filterable clearable placeholder="选择孙模块"
                                 style="width: 100%" :disabled="!form.leftModelId">
-                                <el-option v-for="m in grandchildOptions" :key="m.id" :label="m.moduleName" :value="m.id" />
+                                <el-option v-for="m in grandchildOptions" :key="m.id" :label="m.moduleName"
+                                    :value="modelIdKey(m.id)" />
                             </el-select>
                         </el-form-item>
                     </el-col>
@@ -159,7 +160,7 @@
                                             placeholder="请选择主模块关联的子模块" style="width: 100%"
                                             :disabled="!form.mainModelId">
                                             <el-option v-for="m in subModelOptions" :key="m.id"
-                                                :label="m.moduleName" :value="m.id"
+                                                :label="m.moduleName" :value="modelIdKey(m.id)"
                                                 :disabled="isSubModelTaken(m.id, cat)" />
                                         </el-select>
                                     </el-form-item>
@@ -171,6 +172,7 @@
                 </div>
             </el-form>
             <template #footer>
+                <el-button type="warning" icon="MagicStick" :loading="autoConfiguring" @click="handleAutoConfig">自动配置</el-button>
                 <el-button @click="open = false">取 消</el-button>
                 <el-button type="primary" @click="submitForm">确 定</el-button>
             </template>
@@ -231,13 +233,19 @@ import { listPortalModels, listPortalSubModels } from '@/api/lowCode/workPortal'
 import { getPageSource } from '@/api/lowCode/dynamicPage'
 import { getAppPath } from '@/utils/huidiandian'
 import { buildWorkbenchSfcTemplate } from '@/utils/sfcGenerator'
+import { extractJsonObject, idKey, normalizeAiIdList, runTwoPassAutoConfig } from '@/utils/aiAutoConfig'
+
+/** 与 doc/sql/portal_workbench_auto_config_all.sql 中提示词 id 保持一致 */
+const WORKBENCH_AUTO_CONFIG_PROMPT_ID = '352010000000000003'
 
 const { proxy } = getCurrentInstance()
 const router = useRouter()
 
 const layoutStyleMap = { top_left: '顶部+左侧页签', top_top: '顶部+顶部页签', left: '左侧页签', top: '顶部页签' }
+const LAYOUT_STYLE_ALLOWED = new Set(['top_left', 'top_top', 'left', 'top'])
 
 const loading = ref(false)
+const autoConfiguring = ref(false)
 const showSearch = ref(true)
 const dataList = ref([])
 const total = ref(0)
@@ -307,7 +315,7 @@ function onMainModelChange(val, keepSub = false) {
     }
     if (val) {
         listPortalSubModels(val).then(res => {
-            subModelOptions.value = res.data || []
+            subModelOptions.value = (res.data || []).map(m => ({ ...m, id: modelIdKey(m.id) }))
         })
     } else {
         subModelOptions.value = []
@@ -318,7 +326,7 @@ function loadGrandchildOptions(leftModelId) {
     grandchildOptions.value = []
     if (!leftModelId) return
     listWorkbenchRelatedModels(leftModelId).then(res => {
-        grandchildOptions.value = res.data || []
+        grandchildOptions.value = (res.data || []).map(m => ({ ...m, id: modelIdKey(m.id) }))
     })
 }
 
@@ -435,6 +443,153 @@ function handleAdd() {
     open.value = true
 }
 
+async function handleAutoConfig() {
+    if (autoConfiguring.value) {
+        return
+    }
+    autoConfiguring.value = true
+    proxy.$modal.loading('正在自动配置，请稍候...')
+    try {
+        const modelsRes = await listPortalModels()
+        const allModels = modelsRes.data || []
+        const knownModelIds = new Set(allModels.map(m => modelIdKey(m.id)))
+
+        const { resultText } = await runTwoPassAutoConfig({
+            promptId: WORKBENCH_AUTO_CONFIG_PROMPT_ID,
+            existingMainModelId: form.value.mainModelId,
+            taskPrefix: 'wb_auto',
+            resolveMainModelId: (text) => {
+                const parsed = extractJsonObject(text)
+                const mid = idKey(parsed?.mainModelId || parsed?.main_model_id)
+                return mid && knownModelIds.has(mid) ? mid : ''
+            },
+            onProgress: (msg) => {
+                proxy.$modal.closeLoading()
+                proxy.$modal.loading(msg)
+            }
+        })
+        await applyAiAutoConfigResult(resultText, allModels)
+    } catch (e) {
+        console.error('自动配置失败', e)
+        proxy.$modal.msgError(e?.message || '自动配置失败')
+    } finally {
+        proxy.$modal.closeLoading()
+        autoConfiguring.value = false
+    }
+}
+
+async function applyAiAutoConfigResult(resultText, allModelsPrefetch) {
+    const parsed = extractJsonObject(resultText)
+    if (!parsed) {
+        proxy.$modal.msgError('未能解析 AI 返回的 JSON，请重试')
+        return
+    }
+    const allModels = allModelsPrefetch || (await listPortalModels()).data || []
+    const knownModelIds = new Set(allModels.map(m => modelIdKey(m.id)))
+    let mainModelId = idKey(parsed.mainModelId || parsed.main_model_id)
+    if (!mainModelId || !knownModelIds.has(mainModelId)) {
+        proxy.$modal.msgWarning('AI 未返回有效的主模块，请检查候选模块或手动选择')
+        return
+    }
+    const mainModel = allModels.find(m => isSameModelId(m.id, mainModelId))
+    if (parsed.workbenchName) {
+        form.value.workbenchName = String(parsed.workbenchName)
+    }
+    if (parsed.remark != null) {
+        form.value.remark = String(parsed.remark)
+    }
+    const layout = parsed.layoutStyle || parsed.layout_style || 'top_left'
+    form.value.layoutStyle = LAYOUT_STYLE_ALLOWED.has(layout) ? layout : 'top_left'
+    form.value.mainModelId = mainModelId
+    form.value.mainModelName = mainModel?.moduleName || ''
+
+    const subRes = await listPortalSubModels(mainModelId)
+    subModelOptions.value = (subRes.data || []).map(m => ({ ...m, id: modelIdKey(m.id) }))
+    // 左侧 / 分类子模块：仅主模块关联子模块；右侧另取左模块的孙模块
+    const mainRelatedIdSet = new Set(subModelOptions.value.map(m => modelIdKey(m.id)).filter(Boolean))
+
+    let leftModelId = idKey(parsed.leftModelId || parsed.left_model_id)
+    if (leftModelId && !mainRelatedIdSet.has(leftModelId)) {
+        leftModelId = ''
+    }
+    if (!leftModelId && subModelOptions.value.length) {
+        leftModelId = modelIdKey(subModelOptions.value[0].id)
+    }
+    form.value.leftModelId = leftModelId || null
+
+    let rightModelId = idKey(parsed.rightModelId || parsed.right_model_id)
+    if (leftModelId) {
+        const gcRes = await listWorkbenchRelatedModels(leftModelId)
+        grandchildOptions.value = (gcRes.data || []).map(m => ({ ...m, id: modelIdKey(m.id) }))
+        const gcIds = new Set(grandchildOptions.value.map(m => modelIdKey(m.id)))
+        if (rightModelId && !gcIds.has(rightModelId)) {
+            rightModelId = ''
+        }
+        // 有孙模块候选时兜底填第一个，避免 AI 照抄示例 null / 误选兄弟模块导致右侧为空
+        if (!rightModelId && grandchildOptions.value.length) {
+            rightModelId = modelIdKey(grandchildOptions.value[0].id)
+        }
+    } else {
+        grandchildOptions.value = []
+        rightModelId = ''
+    }
+    form.value.rightModelId = rightModelId || null
+
+    const categoryEnabled = parsed.categoryEnabled === '1' || parsed.category_enabled === '1' ? '1' : '0'
+    form.value.categoryEnabled = categoryEnabled
+    const rawCats = Array.isArray(parsed.categories) ? parsed.categories : []
+    const mainRelatedIds = subModelOptions.value.map(m => modelIdKey(m.id)).filter(Boolean)
+
+    if (categoryEnabled === '1') {
+        const used = new Set()
+        let categories = (rawCats.length ? rawCats : [{}]).slice(0, 6).map((c, idx) => {
+            const subIds = normalizeAiIdList(c.subModelIds || c.sub_model_ids)
+                .filter(id => mainRelatedIdSet.has(id) && !used.has(id))
+            subIds.forEach(id => used.add(id))
+            return {
+                _tabKey: ++categoryTabKeySeed,
+                categoryName: c.categoryName || c.category_name || `分类 ${idx + 1}`,
+                orderNum: Number.isFinite(Number(c.orderNum ?? c.order_num)) ? Number(c.orderNum ?? c.order_num) : (idx + 1),
+                subModelIdArr: subIds
+            }
+        })
+        // 每个分类至少绑定 1 个主模块关联子模块；空则从剩余候选兜底
+        const leftover = mainRelatedIds.filter(id => !used.has(id))
+        for (const cat of categories) {
+            if (cat.subModelIdArr.length) {
+                continue
+            }
+            const next = leftover.shift()
+            if (!next) {
+                break
+            }
+            cat.subModelIdArr = [next]
+            used.add(next)
+        }
+        // 仍无子模块的分类丢弃；若全部被丢弃且有候选，按模块各建一个分类
+        categories = categories.filter(c => c.subModelIdArr.length > 0)
+        if (!categories.length && mainRelatedIds.length) {
+            categories = mainRelatedIds.slice(0, 4).map((id, idx) => ({
+                _tabKey: ++categoryTabKeySeed,
+                categoryName: subModelOptions.value.find(m => modelIdKey(m.id) === id)?.moduleName || `分类 ${idx + 1}`,
+                orderNum: idx + 1,
+                subModelIdArr: [id]
+            }))
+        }
+        form.value.categories = categories
+        if (!categories.length) {
+            form.value.categoryEnabled = '0'
+        }
+        activeCategoryTab.value = categories[0] ? String(categories[0]._tabKey) : ''
+    } else {
+        form.value.categories = []
+        activeCategoryTab.value = ''
+    }
+
+    proxy.$refs.formRef?.clearValidate?.()
+    proxy.$modal.msgSuccess('已填充 AI 推荐，请确认后保存')
+}
+
 /** 解析模块 ID 数组：雪花 ID 必须以字符串保留，避免 JSON 数字丢精度 */
 function parseModelIdArray(jsonStr) {
     if (!jsonStr) {
@@ -463,6 +618,9 @@ function handleUpdate(row) {
             _tabKey: ++categoryTabKeySeed,
             subModelIdArr: parseModelIdArray(c.subModelIds)
         }))
+        if (data.mainModelId != null) data.mainModelId = modelIdKey(data.mainModelId)
+        if (data.leftModelId != null) data.leftModelId = modelIdKey(data.leftModelId)
+        if (data.rightModelId != null) data.rightModelId = modelIdKey(data.rightModelId)
         form.value = data
         if (data.mainModelId) onMainModelChange(data.mainModelId, true)
         if (data.leftModelId) {

@@ -53,6 +53,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.huidiandian.lowcode.listener.ISysLcDataListener;
+import com.huidiandian.lowcode.helper.VisitorRegisterUserSyncHelper;
 import jakarta.annotation.PostConstruct;
 
 /**
@@ -65,6 +66,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     @Autowired(required = false)
     private List<ISysLcDataListener> listeners;
+
+    @Autowired(required = false)
+    private VisitorRegisterUserSyncHelper visitorRegisterUserSyncHelper;
 
     @Autowired
     private SysLcDataRelationMapper sysLcDataRelationMapper;
@@ -873,6 +877,11 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
             // 触发修改后置监听器
             triggerAfterUpdate(tableName, id, safeData);
+
+            // 自定义注册：业务表变更回写 sys_user
+            if (visitorRegisterUserSyncHelper != null) {
+                visitorRegisterUserSyncHelper.afterBizTableUpdate(table.getTableName(), id, safeData);
+            }
         }
 
         return rows;

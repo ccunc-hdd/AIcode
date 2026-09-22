@@ -30,7 +30,7 @@
               <el-form-item prop="status">
                 <el-select v-model="queryParams.status" placeholder="请选择用户状态" clearable>
                   <el-option label="全部" value="" />
-                  <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label"
+                  <el-option v-for="dict in userStatusOptions" :key="dict.value" :label="dict.label"
                     :value="dict.value" />
                 </el-select>
               </el-form-item>
@@ -78,9 +78,14 @@
                 v-if="columns.deptName.visible" width="180" :show-overflow-tooltip="true" />
               <el-table-column label="手机号码" align="left" key="phonenumber" prop="phonenumber"
                 v-if="columns.phonenumber.visible" width="120" />
-              <el-table-column label="状态" align="left" key="status" v-if="columns.status.visible" width="100">
+              <el-table-column label="状态" align="left" key="status" v-if="columns.status.visible" width="140">
                 <template #default="scope">
-                  <el-switch v-model="scope.row.status" active-value="0" inactive-value="1"
+                  <template v-if="scope.row.status === '2'">
+                    <el-tag type="warning" size="small">待审核</el-tag>
+                    <el-button link type="primary" style="margin-left: 6px"
+                      v-hasPermi="['system:user:edit']" @click.stop="handleAuditPass(scope.row)">通过</el-button>
+                  </template>
+                  <el-switch v-else v-model="scope.row.status" active-value="0" inactive-value="1"
                     @change="handleStatusChange(scope.row)"></el-switch>
                 </template>
               </el-table-column>
@@ -160,7 +165,7 @@
           <el-col :span="12">
             <el-form-item label="状态">
               <el-radio-group v-model="form.status">
-                <el-radio v-for="dict in sys_normal_disable" :key="dict.value" :value="dict.value">{{ dict.label
+                <el-radio v-for="dict in userStatusOptions" :key="dict.value" :value="dict.value">{{ dict.label
                 }}</el-radio>
               </el-radio-group>
             </el-form-item>
@@ -242,7 +247,14 @@ const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection()
 const router = useRouter()
 const appStore = useAppStore()
 const { proxy } = getCurrentInstance()
-const { sys_normal_disable, sys_user_sex } = proxy.useDict("sys_normal_disable", "sys_user_sex")
+const { sys_user_sex } = proxy.useDict("sys_user_sex")
+
+/** 账号状态：0正常 1停用 2待审核 */
+const userStatusOptions = [
+  { label: '正常', value: '0' },
+  { label: '停用', value: '1' },
+  { label: '待审核', value: '2' }
+]
 
 const userList = ref([])
 const open = ref(false)
@@ -399,6 +411,16 @@ function handleStatusChange(row) {
   }).catch(function () {
     row.status = row.status === "0" ? "1" : "0"
   })
+}
+
+/** 待审核用户通过（置为正常） */
+function handleAuditPass(row) {
+  proxy.$modal.confirm('确认通过用户"' + row.userName + '"的注册审核吗？').then(function () {
+    return changeUserStatus(row.id, '0')
+  }).then(() => {
+    row.status = '0'
+    proxy.$modal.msgSuccess('审核通过')
+  }).catch(() => { })
 }
 
 /** 更多操作 */

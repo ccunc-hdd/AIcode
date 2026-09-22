@@ -71,39 +71,33 @@
             v-model:limit="queryParams.pageSize" @pagination="getList" />
 
         <el-dialog :title="title" v-model="open" width="1100px" append-to-body destroy-on-close top="5vh">
-            <el-steps :active="activeStep" finish-status="success" align-center class="wp-config-steps">
-                <el-step title="基础配置" />
-                <el-step title="业务阶段配置" />
-            </el-steps>
+            <div class="wp-config-body">
+                <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
+                    <el-row :gutter="16">
+                        <el-col :span="12">
+                            <el-form-item label="工作门户名称" prop="portalName">
+                                <el-input v-model="form.portalName" placeholder="请输入工作门户名称" />
+                            </el-form-item>
+                        </el-col>
+                        <el-col :span="12">
+                            <el-form-item label="主模块" prop="mainModelId">
+                                <el-input v-model="form.mainModelName" placeholder="请选择主模块" readonly>
+                                    <template #append>
+                                        <el-button icon="Search" @click="openModelDialog" />
+                                    </template>
+                                </el-input>
+                            </el-form-item>
+                        </el-col>
+                        <el-col :span="24">
+                            <el-form-item label="备注说明" prop="remark">
+                                <el-input v-model="form.remark" type="textarea" placeholder="请输入备注" />
+                            </el-form-item>
+                        </el-col>
+                    </el-row>
+                </el-form>
 
-            <div class="wp-step-content">
-                <div v-show="activeStep === 0">
-                    <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
-                        <el-row :gutter="16">
-                            <el-col :span="12">
-                                <el-form-item label="工作门户名称" prop="portalName">
-                                    <el-input v-model="form.portalName" placeholder="请输入工作门户名称" />
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="12">
-                                <el-form-item label="主模块" prop="mainModelId">
-                                    <el-input v-model="form.mainModelName" placeholder="请选择主模块" readonly>
-                                        <template #append>
-                                            <el-button icon="Search" @click="openModelDialog" />
-                                        </template>
-                                    </el-input>
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="24">
-                                <el-form-item label="备注说明" prop="remark">
-                                    <el-input v-model="form.remark" type="textarea" placeholder="请输入备注" />
-                                </el-form-item>
-                            </el-col>
-                        </el-row>
-                    </el-form>
-                </div>
-
-                <div v-show="activeStep === 1" class="wp-biz-stages">
+                <el-divider content-position="left">业务阶段配置</el-divider>
+                <div class="wp-biz-stages">
                     <div class="wp-biz-tabs-bar">
                         <el-button type="primary" icon="Plus" class="wp-biz-add-btn" @click="addBizStage">新增阶段</el-button>
                         <el-tabs v-model="activeBizStageTab" type="card" closable class="wp-biz-tabs"
@@ -111,7 +105,7 @@
                             <el-tab-pane v-for="(stage, idx) in form.bizStages" :key="stage._tabKey"
                                 :label="getBizStageTabLabel(stage, idx)" :name="String(stage._tabKey)">
                             <el-form label-width="130px">
-                                <el-row :gutter="20">
+                                <el-row :gutter="16">
                                     <el-col :span="12">
                                         <el-form-item label="名称">
                                             <el-input v-model="stage.stageName" placeholder="请输入名称" />
@@ -133,7 +127,7 @@
                                                         {{ col.columnComment }}
                                                     </el-tag>
                                                 </div>
-                                                <div v-else-if="!form.mainModelId" class="wp-field-tags-empty">请先在基础配置中选择主模块</div>
+                                                <div v-else-if="!form.mainModelId" class="wp-field-tags-empty">请先选择主模块</div>
                                                 <el-input v-model="stage.mainQueryCondition" type="textarea" :rows="3"
                                                     placeholder="手写 SQL 查询条件片段，如：t.status = '1' 或 t.create_time >= '2024-01-01'" />
                                             </div>
@@ -194,7 +188,7 @@
                                     <el-col :span="12">
                                         <el-form-item label="工作台">
                                             <el-select v-model="stage.workbenchPageId" placeholder="选择工作台页面" clearable filterable style="width: 100%">
-                                                <el-option v-for="p in pageOptions" :key="p.id" :label="p.pageName" :value="p.id" />
+                                                <el-option v-for="p in pageOptions" :key="modelIdKey(p.id)" :label="p.pageName" :value="modelIdKey(p.id)" />
                                             </el-select>
                                         </el-form-item>
                                     </el-col>
@@ -209,15 +203,14 @@
                         </el-tabs>
                     </div>
                     <el-empty v-if="!form.bizStages || !form.bizStages.length"
-                        description="暂未添加业务阶段，请点击左侧「新增阶段」" />
+                        description="暂未添加业务阶段，请点击「新增阶段」" />
                 </div>
             </div>
 
             <template #footer>
+                <el-button type="warning" icon="MagicStick" :loading="autoConfiguring" @click="handleAutoConfig">自动配置</el-button>
                 <el-button @click="open = false">取 消</el-button>
-                <el-button v-if="activeStep > 0" @click="prevStep">上一步</el-button>
-                <el-button v-if="activeStep < 1" type="primary" @click="nextStep">下一步</el-button>
-                <el-button v-if="activeStep === 1" type="primary" @click="submitForm">保 存</el-button>
+                <el-button type="primary" @click="submitForm">保 存</el-button>
             </template>
         </el-dialog>
 
@@ -300,8 +293,12 @@ import { getPageSource } from '@/api/lowCode/dynamicPage'
 import { listModelColumnWithParam } from '@/api/lowCode/model'
 import { buildWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
 import { getAppPath } from '@/utils/huidiandian'
+import { extractJsonObject, idKey, normalizeAiIdList, runTwoPassAutoConfig } from '@/utils/aiAutoConfig'
 import { getCurrentInstance, reactive, ref, toRefs, computed, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+
+/** 与 doc/sql/portal_workbench_auto_config_all.sql 中提示词 id 保持一致 */
+const WORK_PORTAL_AUTO_CONFIG_PROMPT_ID = '352010000000000002'
 
 const router = useRouter()
 const modelMetaCache = reactive({})
@@ -350,13 +347,13 @@ const { proxy } = getCurrentInstance()
 const portalList = ref([])
 const open = ref(false)
 const loading = ref(true)
+const autoConfiguring = ref(false)
 const showSearch = ref(true)
 const ids = ref([])
 const single = ref(true)
 const multiple = ref(true)
 const total = ref(0)
 const title = ref('')
-const activeStep = ref(0)
 const activeBizStageTab = ref('')
 let bizStageTabKeySeed = 0
 const modelOptions = ref([])
@@ -610,7 +607,10 @@ function onMainModelChange(mainModelId) {
             cacheModelList(modelOptions.value)
         }),
         listPortalPages(mainModelId, 'workbench').then(res => {
-            pageOptions.value = res.data || []
+            pageOptions.value = (res.data || []).map(p => ({
+                ...p,
+                id: modelIdKey(p.id)
+            }))
         }),
         loadMainModelColumns(mainModelId)
     ])
@@ -665,35 +665,138 @@ function parseStageIds(jsonStr) {
     }
 }
 
-function validateBaseStep() {
+function validateBaseForm() {
     return new Promise(resolve => {
         proxy.$refs.formRef.validate(valid => resolve(valid))
     })
 }
 
-function prevStep() {
-    if (activeStep.value > 0) {
-        activeStep.value--
-    }
-}
-
-async function nextStep() {
-    if (activeStep.value === 0) {
-        const valid = await validateBaseStep()
-        if (!valid) {
-            return
-        }
-    }
-    if (activeStep.value < 1) {
-        activeStep.value++
-    }
-}
-
 function handleAdd() {
     resetFormData()
-    activeStep.value = 0
     open.value = true
     title.value = '新增通用工作门户配置'
+}
+
+async function handleAutoConfig() {
+    if (autoConfiguring.value) {
+        return
+    }
+    autoConfiguring.value = true
+    proxy.$modal.loading('正在自动配置，请稍候...')
+    try {
+        const modelsRes = await listPortalModels()
+        const allModels = modelsRes.data || []
+        cacheModelList(allModels)
+        const knownModelIds = new Set(allModels.map(m => modelIdKey(m.id)))
+
+        const { resultText } = await runTwoPassAutoConfig({
+            promptId: WORK_PORTAL_AUTO_CONFIG_PROMPT_ID,
+            existingMainModelId: form.value.mainModelId,
+            taskPrefix: 'wp_auto',
+            resolveMainModelId: (text) => {
+                const parsed = extractJsonObject(text)
+                const mid = idKey(parsed?.mainModelId || parsed?.main_model_id)
+                return mid && knownModelIds.has(mid) ? mid : ''
+            },
+            onProgress: (msg) => {
+                proxy.$modal.closeLoading()
+                proxy.$modal.loading(msg)
+            }
+        })
+        await applyAiAutoConfigResult(resultText, allModels)
+    } catch (e) {
+        console.error('自动配置失败', e)
+        proxy.$modal.msgError(e?.message || '自动配置失败')
+    } finally {
+        proxy.$modal.closeLoading()
+        autoConfiguring.value = false
+    }
+}
+
+async function applyAiAutoConfigResult(resultText, allModelsPrefetch) {
+    const parsed = extractJsonObject(resultText)
+    if (!parsed) {
+        proxy.$modal.msgError('未能解析 AI 返回的 JSON，请重试')
+        return
+    }
+    const allModels = allModelsPrefetch || (await listPortalModels()).data || []
+    cacheModelList(allModels)
+    const knownModelIds = new Set(allModels.map(m => modelIdKey(m.id)))
+    let mainModelId = idKey(parsed.mainModelId || parsed.main_model_id)
+    if (!mainModelId || !knownModelIds.has(mainModelId)) {
+        proxy.$modal.msgWarning('AI 未返回有效的主模块，请检查候选模块或手动选择')
+        return
+    }
+    const mainModel = allModels.find(m => isSameModelId(m.id, mainModelId))
+    form.value.mainModelId = mainModelId
+    form.value.mainModelName = mainModel?.moduleName || form.value.mainModelName
+    if (parsed.portalName) {
+        form.value.portalName = String(parsed.portalName)
+    }
+    if (parsed.remark != null) {
+        form.value.remark = String(parsed.remark)
+    }
+    await onMainModelChange(mainModelId)
+
+    const subIdSet = new Set((subModelOptions.value || []).map(m => modelIdKey(m.id)))
+    const otherIdSet = new Set((modelOptions.value || []).map(m => modelIdKey(m.id)))
+    const pageIdSet = new Set((pageOptions.value || []).map(p => modelIdKey(p.id)))
+    // 统一工作台选项 value 为字符串，避免雪花 ID 与 v-model 类型不一致导致不回显
+    pageOptions.value = (pageOptions.value || []).map(p => ({
+        ...p,
+        id: modelIdKey(p.id)
+    }))
+    const rawStages = Array.isArray(parsed.bizStages) ? parsed.bizStages
+        : (Array.isArray(parsed.biz_stages) ? parsed.biz_stages : [])
+    const stages = []
+    rawStages.slice(0, 6).forEach((s, idx) => {
+        if (!s) return
+        const subIds = normalizeAiIdList(s.subModelIds || s.sub_model_ids).filter(id => subIdSet.has(id))
+        let otherIds = normalizeAiIdList(s.otherModelIds || s.other_model_ids)
+            .filter(id => otherIdSet.has(id) && !isSameModelId(id, mainModelId) && !subIds.includes(id))
+        // AI 未返回其他模块时，从未被选为子模块的候选中补 1~2 个
+        if (!otherIds.length && otherIdSet.size) {
+            const used = new Set([...subIds, modelIdKey(mainModelId)])
+            otherIds = Array.from(otherIdSet).filter(id => !used.has(id)).slice(0, 2)
+        }
+        let workbenchPageId = idKey(s.workbenchPageId ?? s.workbench_page_id)
+        if (workbenchPageId && !pageIdSet.has(workbenchPageId)) {
+            workbenchPageId = ''
+        }
+        // AI 未返回或无效时，回退到当前主模块下第一个工作台页
+        if (!workbenchPageId && pageOptions.value.length) {
+            workbenchPageId = modelIdKey(pageOptions.value[0].id)
+        }
+        const stage = createBizStage()
+        stage.stageName = s.stageName || s.stage_name || `阶段 ${idx + 1}`
+        stage.mainQueryCondition = s.mainQueryCondition || s.main_query_condition || ''
+        stage.showMainPagination = s.showMainPagination === '0' || s.show_main_pagination === '0' ? '0' : '1'
+        stage.showMainQuery = s.showMainQuery === '0' || s.show_main_query === '0' ? '0' : '1'
+        stage.subModelIdList = subIds
+        stage.subLinkType = s.subLinkType === '1' || s.sub_link_type === '1' ? '1' : '0'
+        stage.otherModelIdList = otherIds
+        stage.workbenchPageId = workbenchPageId || undefined
+        stage.orderNum = Number.isFinite(Number(s.orderNum ?? s.order_num)) ? Number(s.orderNum ?? s.order_num) : (idx + 1)
+        stage.remark = s.remark || undefined
+        stages.push(stage)
+    })
+    if (!stages.length) {
+        const stage = createBizStage()
+        if (pageOptions.value.length) {
+            stage.workbenchPageId = modelIdKey(pageOptions.value[0].id)
+        }
+        const fallbackOther = Array.from(otherIdSet)
+            .filter(id => !isSameModelId(id, mainModelId))
+            .slice(0, 2)
+        stage.otherModelIdList = fallbackOther
+        stages.push(stage)
+    }
+    form.value.bizStages = stages
+    activeBizStageTab.value = String(stages[0]._tabKey)
+    nextTick(() => {
+        proxy.$refs.formRef?.clearValidate?.()
+    })
+    proxy.$modal.msgSuccess('已填充 AI 推荐，请确认后保存')
 }
 
 function handleUpdate(row) {
@@ -707,12 +810,12 @@ function handleUpdate(row) {
                 ...s,
                 _tabKey: ++bizStageTabKeySeed,
                 subModelIdList: parseStageIds(s.subModelIds),
-                otherModelIdList: parseStageIds(s.otherModelIds)
+                otherModelIdList: parseStageIds(s.otherModelIds),
+                workbenchPageId: s.workbenchPageId != null ? modelIdKey(s.workbenchPageId) : undefined
             }))
         }
         activeBizStageTab.value = form.value.bizStages[0] ? String(form.value.bizStages[0]._tabKey) : ''
         await onMainModelChange(form.value.mainModelId)
-        activeStep.value = 0
         open.value = true
         title.value = '修改通用工作门户配置'
     })
@@ -778,9 +881,8 @@ function buildSubmitData() {
 }
 
 function submitForm() {
-    validateBaseStep().then(valid => {
+    validateBaseForm().then(valid => {
         if (!valid) {
-            activeStep.value = 0
             return
         }
         const payload = buildSubmitData()
@@ -882,19 +984,28 @@ getList()
 .mb8 {
     margin-bottom: 8px;
 }
-.wp-config-steps {
-    margin-bottom: 24px;
+.wp-config-body {
+    max-height: calc(90vh - 160px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-right: 4px;
+    box-sizing: border-box;
+    width: 100%;
 }
-.wp-step-content {
-    min-height: 360px;
+.wp-config-body :deep(.el-form-item__content) {
+    min-width: 0;
 }
 .wp-biz-stages {
-    min-height: 320px;
+    min-height: 240px;
+    width: 100%;
+    overflow-x: hidden;
 }
 .wp-biz-tabs-bar {
     display: flex;
     align-items: flex-start;
     gap: 12px;
+    width: 100%;
+    min-width: 0;
 }
 .wp-biz-add-btn {
     flex-shrink: 0;
@@ -905,15 +1016,22 @@ getList()
 .wp-biz-tabs {
     flex: 1;
     min-width: 0;
+    overflow: hidden;
 }
 .wp-biz-tabs :deep(.el-tabs__header) {
     margin-bottom: 0;
 }
+.wp-biz-tabs :deep(.el-tabs__nav-wrap) {
+    overflow: hidden;
+}
 .wp-biz-tabs :deep(.el-tabs__content) {
     padding-top: 16px;
+    overflow-x: hidden;
 }
 .wp-query-condition-box {
     width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 .wp-field-tags {
     display: flex;
@@ -925,6 +1043,8 @@ getList()
     background: #f5f7fa;
     border-radius: 6px;
     border: 1px solid #ebeef5;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 .wp-field-tags-label {
     font-size: 12px;
@@ -933,6 +1053,7 @@ getList()
 }
 .wp-field-tag {
     cursor: pointer;
+    max-width: 100%;
 }
 .wp-field-tags-empty {
     margin-bottom: 8px;
@@ -944,9 +1065,13 @@ getList()
     align-items: flex-start;
     gap: 8px;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 .wp-selected-model-tags {
     flex: 1;
+    min-width: 0;
     min-height: 32px;
     display: flex;
     flex-wrap: wrap;
@@ -956,6 +1081,12 @@ getList()
     border: 1px solid #dcdfe6;
     border-radius: 4px;
     background: #fff;
+    overflow: hidden;
+}
+.wp-selected-model-tags :deep(.el-tag) {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .wp-model-placeholder {
     font-size: 13px;

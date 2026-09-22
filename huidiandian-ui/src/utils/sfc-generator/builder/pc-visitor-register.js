@@ -103,16 +103,99 @@ function genTemplate() {
               </el-form-item>
             </el-col>
 
-            <!-- 其余业务字段：按组件类型决定 12/24 -->
+            <!-- 其余业务字段：组件类型与标签对齐 pc-form（columnComment 文本） -->
             <el-col v-for="field in otherFields" :key="field.key" :span="fieldSpan(field)">
-              <el-form-item :label="field.label || field.key" :prop="field.key">
+              <el-form-item v-if="field.componentType === 'remark'" label-width="0">
+                <div class="vr-remark">{{ field.label || field.columnComment || field.key }}</div>
+              </el-form-item>
+              <el-form-item v-else :label="fieldDisplayLabel(field)" :prop="field.key">
                 <el-input
+                  v-if="isPasswordField(field)"
                   v-model="form[field.key]"
                   size="large"
-                  :type="isPasswordField(field) ? 'password' : (field.componentType === 'textarea' ? 'textarea' : 'text')"
-                  :rows="field.componentType === 'textarea' ? 3 : undefined"
-                  :placeholder="'请输入' + (field.label || field.key)"
-                  :show-password="isPasswordField(field)"
+                  type="password"
+                  show-password
+                  :placeholder="'请输入' + fieldDisplayLabel(field)"
+                  @keyup.enter="handleRegister"
+                />
+                <el-input
+                  v-else-if="isTextareaField(field)"
+                  v-model="form[field.key]"
+                  type="textarea"
+                  :rows="3"
+                  :placeholder="'请输入' + fieldDisplayLabel(field)"
+                />
+                <el-input-number
+                  v-else-if="isNumberField(field)"
+                  v-model="form[field.key]"
+                  style="width: 100%"
+                  :placeholder="'请输入' + fieldDisplayLabel(field)"
+                />
+                <el-switch
+                  v-else-if="isSwitchField(field)"
+                  v-model="form[field.key]"
+                  active-value="1"
+                  inactive-value="0"
+                />
+                <el-date-picker
+                  v-else-if="isDateTimeField(field)"
+                  v-model="form[field.key]"
+                  type="datetime"
+                  value-format="YYYY-MM-DD HH:mm:ss"
+                  placeholder="选择日期时间"
+                  style="width: 100%"
+                />
+                <el-date-picker
+                  v-else-if="isDateField(field)"
+                  v-model="form[field.key]"
+                  type="date"
+                  value-format="YYYY-MM-DD"
+                  placeholder="选择日期"
+                  style="width: 100%"
+                />
+                <el-select
+                  v-else-if="isSelectField(field)"
+                  v-model="form[field.key]"
+                  :placeholder="'请选择' + fieldDisplayLabel(field)"
+                  style="width: 100%"
+                  clearable
+                >
+                  <el-option
+                    v-for="opt in fieldSelectOptions(field)"
+                    :key="opt.id"
+                    :label="opt.label"
+                    :value="opt.id"
+                  />
+                </el-select>
+                <el-radio-group v-else-if="isRadioField(field)" v-model="form[field.key]">
+                  <el-radio v-for="opt in fieldSelectOptions(field)" :key="opt.id" :label="opt.id">{{ opt.label }}</el-radio>
+                </el-radio-group>
+                <Editor
+                  v-else-if="field.componentType === 'editor'"
+                  v-model="form[field.key]"
+                  :min-height="220"
+                />
+                <image-upload
+                  v-else-if="field.componentType === 'image-upload' || field.componentType === 'image' || field.componentType === 'upload-image'"
+                  v-model="form[field.key]"
+                />
+                <file-upload
+                  v-else-if="field.componentType === 'upload' || field.componentType === 'upload-file' || field.componentType === 'file'"
+                  v-model="form[field.key]"
+                />
+                <audio-upload
+                  v-else-if="field.componentType === 'audio'"
+                  v-model="form[field.key]"
+                />
+                <video-upload
+                  v-else-if="field.componentType === 'video'"
+                  v-model="form[field.key]"
+                />
+                <el-input
+                  v-else
+                  v-model="form[field.key]"
+                  size="large"
+                  :placeholder="'请输入' + fieldDisplayLabel(field)"
                   @keyup.enter="handleRegister"
                 />
               </el-form-item>
@@ -190,8 +273,18 @@ const otherFields = formFields.filter(f => !reservedKeys.has(f.key))
 
 const footerContent = computed(() => '© ' + new Date().getFullYear() + ' ' + systemTitle.value + ' 版权所有')
 const loginPath = computed(() => {
-  const appKey = route.params.appKey
-  return appKey ? '/app/' + appKey + '/login' : '/login'
+  let appKey = route.params.appKey
+  if (!appKey) {
+    const m = route.path && route.path.match(/^\\/app\\/([^/]+)/)
+    if (m) appKey = m[1]
+  }
+  if (!appKey && typeof sessionStorage !== 'undefined') {
+    appKey = sessionStorage.getItem('App-Id')
+  }
+  if (appKey && appKey !== '_MAIN_') {
+    return '/app/' + appKey + '/login'
+  }
+  return '/login'
 })
 const hasAgreement = computed(() => {
   const html = pageConfig.agreementText
@@ -239,7 +332,16 @@ function fieldLabel(key, userField) {
     phonenumber: '手机号', phone: '手机号',
     email: '邮箱', sex: '性别', avatar: '头像'
   }
-  return map[key] || map[userField] || key
+  return map[key] || map[userField] || ''
+}
+
+function fieldDisplayLabel(field) {
+  if (!field) return ''
+  const named = fieldLabel(field.key, field.userField)
+  if (named) return named
+  const text = field.label || field.columnComment
+  if (text && text !== field.key) return text
+  return field.columnComment || field.label || field.key
 }
 
 function ensureRequiredFields(fields) {
@@ -266,7 +368,11 @@ function ensureRequiredFields(fields) {
     pushField('phonenumber', 'phonenumber', 'input')
   }
   list.forEach(f => {
-    if (!f.label) f.label = fieldLabel(f.key, f.userField)
+    if (!f.label || f.label === f.key) {
+      const named = fieldLabel(f.key, f.userField)
+      if (named) f.label = named
+      else if (f.columnComment) f.label = f.columnComment
+    }
     if ((f.key === 'password' || f.key === 'confirmPassword' || f.userField === 'password') && !f.component) {
       f.component = 'password'
     }
@@ -276,6 +382,73 @@ function ensureRequiredFields(fields) {
 
 function isPasswordField(field) {
   return field.component === 'password' || field.userField === 'password' || field.key === 'confirmPassword'
+}
+
+function fieldCompType(field) {
+  return (field && (field.componentType || field.component)) || ''
+}
+
+function isTextareaField(field) {
+  return fieldCompType(field) === 'textarea'
+}
+
+function isNumberField(field) {
+  const t = fieldCompType(field)
+  return t === 'input-number' || t === 'number'
+}
+
+function isSwitchField(field) {
+  return fieldCompType(field) === 'switch'
+}
+
+function isDateTimeField(field) {
+  const t = fieldCompType(field)
+  return t === 'datetime' || t === 'datetime-picker'
+}
+
+function isDateField(field) {
+  const t = fieldCompType(field)
+  return t === 'date' || t === 'date-picker'
+}
+
+function isSelectField(field) {
+  const t = fieldCompType(field)
+  return t === 'select' || t === 'tree-select' || t === 'cascader'
+}
+
+function isRadioField(field) {
+  return fieldCompType(field) === 'radio'
+}
+
+function parseFieldOptions(raw) {
+  if (raw == null) return []
+  if (Array.isArray(raw)) {
+    return raw.map(item => {
+      if (item == null || typeof item !== 'object') {
+        const s = String(item)
+        return { id: s, label: s }
+      }
+      const id = item.id ?? item.value ?? ''
+      const label = item.label || item.name || String(id)
+      return { id, label }
+    }).filter(o => o.id !== '' || o.label !== '')
+  }
+  const text = String(raw).trim()
+  if (!text || text === '[]') return []
+  try {
+    const parsed = JSON.parse(text)
+    if (Array.isArray(parsed)) return parseFieldOptions(parsed)
+  } catch (e) { /* fallthrough */ }
+  return text.split(',').map(item => {
+    const parts = item.split(':')
+    const id = (parts[0] || '').trim()
+    const label = (parts.length > 1 ? parts.slice(1).join(':') : parts[0] || '').trim()
+    return { id, label }
+  }).filter(o => o.id !== '' || o.label !== '')
+}
+
+function fieldSelectOptions(field) {
+  return parseFieldOptions(field && field.options)
 }
 
 function passwordFieldKey() {
@@ -289,15 +462,17 @@ function buildInitialForm() {
   return model
 }
 
-/** 与 pc-form 一致：整行组件 24，其余默认 12；可用字段 span 覆盖 */
+/** 与 pc-form resolveFormItemSpan 一致：相关/整行组件 → 24，再读 span，默认 12 */
 function fieldSpan(field) {
-  if (field.fullWidth) return 24
+  if (!field) return 12
+  const t = field.componentType || field.component || ''
+  if (['input-relate', 'related', 'relate-user', 'relate-dept'].includes(t)) return 24
+  if (field.relate && String(field.relate).trim()) return 24
+  if (field.fullWidth || FULL_ROW_TYPES.includes(t)) return 24
   if (field.span != null && field.span !== '') {
     const n = Number(field.span)
     if (!Number.isNaN(n) && n > 0) return Math.min(24, Math.max(1, n))
   }
-  const t = field.componentType || field.component || ''
-  if (FULL_ROW_TYPES.includes(t) || field.relate) return 24
   return 12
 }
 
@@ -305,13 +480,29 @@ function phoneFieldKey() {
   return phoneField?.key || 'phonenumber'
 }
 
+function isFieldRequired(field) {
+  if (!field || field.componentType === 'remark') return false
+  if (field.userField === 'userName' || field.userField === 'password' || field.userField === 'phonenumber') {
+    return true
+  }
+  if (field.key === 'username' || field.key === 'password' || field.key === 'confirmPassword'
+    || field.key === 'phonenumber' || field.key === 'phone') {
+    return true
+  }
+  return field.required === true || field.required === 1 || field.required === '1'
+}
+
 function buildRules() {
   const r = {}
   const pwdKey = passwordFieldKey()
   formFields.forEach(f => {
     const list = []
-    if (f.required !== false) {
-      list.push({ required: true, message: '请输入' + (f.label || f.key), trigger: 'blur' })
+    if (f.componentType === 'remark') {
+      r[f.key] = []
+      return
+    }
+    if (isFieldRequired(f)) {
+      list.push({ required: true, message: '请输入' + fieldDisplayLabel(f), trigger: 'blur' })
     }
     if (isPasswordField(f) && f.key !== 'confirmPassword') {
       list.push({ min: 5, max: 20, message: '密码长度须在 5 到 20 之间', trigger: 'blur' })
@@ -596,10 +787,16 @@ function handleRegister() {
       payload.form[f.key] = form.value[f.key]
     })
     submitPublicRegister(pageCode, payload).then(() => {
+      loading.value = false
       const tip = pageConfig.needAudit === '1'
         ? '注册成功，请等待管理员审核后再登录'
         : '注册成功'
-      ElMessageBox.alert(tip, '系统提示', { type: 'success' }).then(() => {
+      ElMessageBox.confirm(tip, '系统提示', {
+        confirmButtonText: '去登录',
+        cancelButtonText: '取消',
+        type: 'success',
+        distinguishCancelAndClose: true
+      }).then(() => {
         router.push(loginPath.value)
       }).catch(() => {})
     }).catch(() => {
@@ -715,7 +912,16 @@ function genStyle() {
 }
 .vr-agree {
   margin-top: 4px;
-  :deep(.el-form-item__content) { justify-content: center; }
+  :deep(.el-form-item__content) { justify-content: flex-start; }
+}
+.vr-remark {
+  width: 100%;
+  padding: 8px 0 4px;
+  color: #374151;
+  font-size: 14px;
+  font-weight: 600;
+  border-left: 3px solid var(--vr-primary);
+  padding-left: 12px;
 }
 .vr-actions {
   display: flex;
@@ -767,6 +973,7 @@ function genStyle() {
   line-height: 1.6;
   max-height: 50vh;
   overflow: auto;
+  text-align: left;
 }
 .link-type {
   color: var(--vr-primary);

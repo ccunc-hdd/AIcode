@@ -165,7 +165,7 @@ import { buildRoleWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
 import { getToken } from '@/utils/auth'
 import request from '@/utils/request'
 
-/** 与 doc/sql/role_work_portal_auto_config_prompt.sql 中提示词 id 保持一致 */
+/** 与 doc/sql/portal_workbench_auto_config_all.sql 中提示词 id 保持一致 */
 const ROLE_WORK_PORTAL_AUTO_CONFIG_PROMPT_ID = '352010000000000001'
 const QUICK_MENU_ALLOWED = new Set([3, 4, 6, 8, 9])
 
@@ -173,6 +173,10 @@ const SELECT_COMPONENT_TYPES = new Set([
   'select', 'radio', 'checkbox', 'checkbox-group', 'cascader', 'switch', 'select-multiple'
 ])
 const NUMBER_COMPONENT_TYPES = new Set(['number', 'input-number'])
+/** 与 LowCodeConstants.SYSTEM_FIELDS 保持一致，统计字段候选排除系统保留列 */
+const SYSTEM_FIELDS = new Set([
+  'id', 'audit_status', 'user_id', 'create_time', 'dept_id', 'update_time', 'unit_id'
+])
 
 const props = defineProps({
   /** 弹窗模式传入的角色 ID；未传则从路由读取 */
@@ -403,6 +407,69 @@ async function handleAutoConfig() {
   }
 }
 
+/**
+ * 将 JSON 文本中 ≥15 位的裸整数改为字符串，避免雪花 ID 经 JSON.parse 丢失精度。
+ * 仅处理结构位置上的数字字面量，不改动已有字符串内容。
+ */
+function quoteLargeJsonIntegers(jsonText) {
+  if (!jsonText) {
+    return jsonText
+  }
+  let out = ''
+  let inString = false
+  let escaped = false
+  for (let i = 0; i < jsonText.length; i++) {
+    const ch = jsonText[i]
+    if (inString) {
+      out += ch
+      if (escaped) {
+        escaped = false
+      } else if (ch === '\\') {
+        escaped = true
+      } else if (ch === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      out += ch
+      continue
+    }
+    if ((ch === '-' || (ch >= '0' && ch <= '9')) && (i === 0 || /[:,\[{\s]/.test(jsonText[i - 1]))) {
+      let j = i
+      if (jsonText[j] === '-') {
+        j++
+      }
+      const digitStart = j
+      while (j < jsonText.length && jsonText[j] >= '0' && jsonText[j] <= '9') {
+        j++
+      }
+      const digitCount = j - digitStart
+      const next = jsonText[j]
+      const isIntegerLiteral = digitCount > 0 && (next === undefined || /[,\]}\s]/.test(next))
+      if (isIntegerLiteral && digitCount >= 15) {
+        out += '"' + jsonText.slice(i, j) + '"'
+        i = j - 1
+        continue
+      }
+    }
+    out += ch
+  }
+  return out
+}
+
+function tryParseJsonObject(text) {
+  if (!text || !text.trim().startsWith('{')) {
+    return null
+  }
+  try {
+    return JSON.parse(quoteLargeJsonIntegers(text))
+  } catch (e) {
+    return null
+  }
+}
+
 /** 从 AI 文本中提取 JSON 对象 */
 function extractJsonObject(raw) {
   if (!raw || typeof raw !== 'string') {
@@ -419,12 +486,9 @@ function extractJsonObject(raw) {
       }
     }
   }
-  try {
-    if (text.startsWith('{')) {
-      return JSON.parse(text)
-    }
-  } catch (e) {
-    // fall through
+  const direct = tryParseJsonObject(text)
+  if (direct) {
+    return direct
   }
   const start = text.indexOf('{')
   if (start < 0) {
@@ -437,11 +501,7 @@ function extractJsonObject(raw) {
     else if (ch === '}') {
       depth--
       if (depth === 0) {
-        try {
-          return JSON.parse(text.slice(start, i + 1))
-        } catch (e) {
-          return null
-        }
+        return tryParseJsonObject(text.slice(start, i + 1))
       }
     }
   }
@@ -472,8 +532,11 @@ async function applyAiAutoConfigResult(resultText) {
     const target = allowed.find(n => quickIds.length >= n) || quickIds.length
     quickIds = quickIds.slice(0, target)
   }
-  let mainIds = normalizeAiIdList(parsed.mainModelIds || parsed.main_model_ids)
+  let mainIds = normalizeAiIdList(
+    parsed.mainModelIds || parsed.main_model_ids || parsed.mainModels || parsed.main_models
+  )
   const knownModelIds = new Set((modelOptions.value || []).map(m => idKey(m.id)))
+  const rawMainCount = mainIds.length
   if (knownModelIds.size) {
     mainIds = mainIds.filter(id => knownModelIds.has(id))
   }
@@ -481,6 +544,12 @@ async function applyAiAutoConfigResult(resultText) {
     mainIds = mainIds.slice(0, 3)
   }
   if (!mainIds.length) {
+    if (rawMainCount > 0 && knownModelIds.size) {
+      console.warn('AI 返回的主要模块 ID 与候选列表不匹配', {
+        raw: normalizeAiIdList(parsed.mainModelIds || parsed.main_model_ids || parsed.mainModels || parsed.main_models),
+        knownSample: Array.from(knownModelIds).slice(0, 5)
+      })
+    }
     proxy.$modal.msgWarning('AI 未返回有效的主要模块，请检查候选模块或手动选择')
     return
   }
@@ -549,7 +618,7 @@ function classifyModelColumns(columns) {
   const selectFields = []
   const numberFields = []
   ;(columns || []).forEach(col => {
-    if (!col?.columnName || col.delFlag === '2') {
+    if (!col?.columnName || col.delFlag === '2' || SYSTEM_FIELDS.has(String(col.columnName).toLowerCase())) {
       return
     }
     const ct = col.componentType || ''
@@ -819,7 +888,11 @@ function normalizeModelFieldsMap(raw) {
     return result
   }
   Object.keys(raw).forEach(k => {
-    result[idKey(k)] = raw[k] || { selectFields: [], numberFields: [] }
+    const item = raw[k] || { selectFields: [], numberFields: [] }
+    result[idKey(k)] = {
+      selectFields: (item.selectFields || []).filter(f => f?.columnName && !SYSTEM_FIELDS.has(String(f.columnName).toLowerCase())),
+      numberFields: (item.numberFields || []).filter(f => f?.columnName && !SYSTEM_FIELDS.has(String(f.columnName).toLowerCase()))
+    }
   })
   return result
 }
@@ -973,11 +1046,13 @@ async function loadPage() {
       form.remark = defaults.remark || ''
       form.quickMenuIdList = (defaults.quickMenuIds || []).map(v => idKey(v))
       form.mainModelIdList = (defaults.mainModelIds || []).map(v => idKey(v))
-      form.stats = (defaults.stats || []).map((s, idx) => ({
-        ...s,
-        _key: 'd_' + idx,
-        modelId: s.modelId != null ? idKey(s.modelId) : undefined
-      }))
+      form.stats = (defaults.stats || [])
+        .filter(s => s?.columnName && !SYSTEM_FIELDS.has(String(s.columnName).toLowerCase()))
+        .map((s, idx) => ({
+          ...s,
+          _key: 'd_' + idx,
+          modelId: s.modelId != null ? idKey(s.modelId) : undefined
+        }))
       activeStatTab.value = form.stats.length ? String(form.stats[0]._key) : ''
       pageId.value = null
       publishStatus.value = '0'

@@ -21,6 +21,9 @@ public class UserConstants
     /** 用户封禁状态 */
     public static final String USER_DISABLE = "1";
 
+    /** 用户待审核状态 */
+    public static final String USER_PENDING = "2";
+
     /** 角色正常状态 */
     public static final String ROLE_NORMAL = "0";
 

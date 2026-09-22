@@ -147,7 +147,7 @@
               <el-form-item label="角色" prop="roleIdList">
                 <el-select v-model="form.roleIdList" multiple filterable collapse-tags collapse-tags-tooltip
                   placeholder="请选择角色（不含超管）" style="width: 100%">
-                  <el-option v-for="r in roleOptions" :key="r.id" :label="r.roleName" :value="r.id" />
+                  <el-option v-for="r in roleOptions" :key="String(r.id)" :label="r.roleName" :value="String(r.id)" />
                 </el-select>
               </el-form-item>
             </el-col>
@@ -240,9 +240,6 @@
       </el-form>
       <template #footer>
         <el-button @click="open = false">取 消</el-button>
-        <el-button icon="View" :disabled="!form.pageId" @click="handlePreview(form)">预览</el-button>
-        <el-button icon="EditPen" :disabled="!form.pageId" @click="handleGoWrite(form)">代码编写</el-button>
-        <el-button type="success" :loading="generating" :disabled="!form.id" @click="handleGenerateFromDialog">生成页面</el-button>
         <el-button type="primary" :loading="saving" @click="submitForm">确 定</el-button>
       </template>
     </el-dialog>
@@ -278,7 +275,7 @@ import {
 import { listModelTable, listModelColumnWithParam } from '@/api/lowCode/model'
 import { deptTreeSelect } from '@/api/system/user'
 import { listRole } from '@/api/system/role'
-import { buildVisitorRegisterSfcTemplate } from '@/utils/sfcGenerator'
+import { buildVisitorRegisterSfcTemplate, isFullRow } from '@/utils/sfcGenerator'
 import { getAppPath } from '@/utils/huidiandian'
 
 const { proxy } = getCurrentInstance()
@@ -405,7 +402,7 @@ function handleUpdate(row) {
     form.value = {
       ...resetForm(),
       ...data,
-      roleIdList: parseJsonArray(data.roleIds),
+      roleIdList: parseRoleIdList(data.roleIds),
       userLinkColumn: 'user_id'
     }
     const mapping = parseJsonObject(data.fieldMapping)
@@ -485,25 +482,6 @@ function handleGenerate(row) {
   }).catch(() => {})
 }
 
-function handleGenerateFromDialog() {
-  proxy.$refs.formRef.validate(valid => {
-    if (!valid) return
-    if (!form.value.id) {
-      proxy.$modal.msgWarning('请先保存配置后再生成')
-      return
-    }
-    proxy.$modal.confirm('将先保存配置再生成注册页，是否继续？').then(() => {
-      saving.value = true
-      return updateVisitorRegister(buildPayload())
-    }).then(() => {
-      saving.value = false
-      return doGenerate(form.value.id, form.value.pageCode)
-    }).catch(() => {
-      saving.value = false
-    })
-  })
-}
-
 function submitForm() {
   proxy.$refs.formRef.validate(valid => {
     if (!valid) return
@@ -531,17 +509,27 @@ function buildPayload() {
       seen.add(m.formKey)
       const col = colByName[m.bizColumn] || colByName[m.formKey] || {}
       const componentType = m.componentType || col.componentType || null
+      const accountLabel = formFieldLabel(m.formKey, m.userField)
+      // 与 pc-form 一致：业务字段用 columnComment 文本，不用字段名
+      const label = accountLabel || resolveColumnLabel(col, m.formKey) || m.formKey
+      // 仅登录账号/密码/手机号始终必填；昵称/邮箱等跟模型 isRequired
+      const required = isAlwaysRequiredAccount(m.formKey, m.userField)
+        || col.isRequired === 1 || col.isRequired === '1' || col.isRequired === true
       formFields.push({
         key: m.formKey,
-        label: formFieldLabel(m.formKey, m.userField) || col.columnComment || m.formKey,
+        label,
+        columnComment: col.columnComment || label,
         component: (m.userField === 'password' || m.formKey === 'confirmPassword' || m.formKey === 'password')
           ? 'password'
           : (componentType === 'textarea' ? 'textarea' : 'input'),
         componentType: componentType,
-        span: m.span != null ? m.span : (col.span != null ? col.span : null),
+        span: resolveFieldSpan(col, m.span),
         relate: col.relate || null,
+        relateType: col.relateType || null,
+        options: col.options || null,
+        optionType: col.optionType || null,
         userField: m.userField || null,
-        required: true,
+        required: !!required,
         showOnForm: true
       })
     }
@@ -568,8 +556,12 @@ function buildPayload() {
           formKey: m.formKey,
           userField: m.userField || null,
           bizColumn: m.bizColumn || null,
+          label: formFieldLabel(m.formKey, m.userField) || resolveColumnLabel(col, m.formKey) || m.formKey,
           componentType: m.componentType || col.componentType || null,
-          span: m.span != null ? m.span : (col.span != null ? col.span : null),
+          span: resolveFieldSpan(col, m.span),
+          options: col.options || null,
+          optionType: col.optionType || null,
+          isRequired: col.isRequired != null ? col.isRequired : null,
           writeOnRegister: !!m.writeOnRegister,
           syncOnBizUpdate: !!m.syncOnBizUpdate
         }
@@ -640,7 +632,37 @@ function formFieldLabel(formKey, userField) {
     nickname: '昵称', phonenumber: '手机号', phone: '手机号',
     email: '邮箱', sex: '性别', avatar: '头像'
   }
-  return map[formKey] || map[userField] || formKey
+  // 未知账号字段返回空，交给业务列 columnComment（与 pc-form 一致用文本注释）
+  return map[formKey] || map[userField] || ''
+}
+
+/** 注册页始终必填的账号字段（不含昵称/邮箱等可选项） */
+function isAlwaysRequiredAccount(formKey, userField) {
+  if (formKey === 'confirmPassword' || formKey === 'username' || formKey === 'password') return true
+  if (formKey === 'phonenumber' || formKey === 'phone') return true
+  return userField === 'userName' || userField === 'password' || userField === 'phonenumber'
+}
+
+/** 解析业务列展示名：优先注释文本，不用字段名 */
+function resolveColumnLabel(col, formKey) {
+  const comment = col && String(col.columnComment || '').trim()
+  if (comment) return comment
+  return formKey || ''
+}
+
+/** 与 pc-form resolveFormItemSpan 一致 */
+function resolveFieldSpan(col, spanOverride) {
+  const meta = col || {}
+  const t = meta.componentType || ''
+  if (['input-relate', 'related', 'relate-user', 'relate-dept'].includes(t)) return 24
+  if (meta.relate && String(meta.relate).trim()) return 24
+  if (isFullRow(t)) return 24
+  const raw = spanOverride != null && spanOverride !== '' ? spanOverride : meta.span
+  if (raw != null && raw !== '') {
+    const n = Number(raw)
+    if (!Number.isNaN(n) && n > 0) return Math.min(24, Math.max(1, n))
+  }
+  return 12
 }
 
 function onSmsEnabledChange() {
@@ -864,6 +886,13 @@ function parseJsonArray(val) {
   }
 }
 
+/** 角色 ID 统一为字符串，与 Long→String 序列化后的 option value 对齐，避免回显成裸 ID */
+function parseRoleIdList(val) {
+  return parseJsonArray(val)
+    .map(id => (id == null || id === '' ? '' : String(id)))
+    .filter(id => id !== '')
+}
+
 function parseJsonObject(val) {
   if (!val) return {}
   if (typeof val === 'object') return val
@@ -878,7 +907,7 @@ function loadOptions() {
   deptTreeSelect().then(res => { deptOptions.value = res.data || [] })
   listRole({ pageNum: 1, pageSize: 200, status: '0' }).then(res => {
     // 注册默认角色不允许选择超管（id=1 或 roleKey=admin）
-    roleOptions.value = (res.rows || []).filter(r => r.id !== 1 && r.roleKey !== 'admin')
+    roleOptions.value = (res.rows || []).filter(r => String(r.id) !== '1' && r.roleKey !== 'admin')
   })
 }
 

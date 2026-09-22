@@ -168,11 +168,26 @@ public final class VisitorRegisterMappingSupport {
         List<JSONObject> list = new ArrayList<>();
         for (int i = 0; i < mappings.size(); i++) {
             JSONObject m = mappings.getJSONObject(i);
-            if (m != null && Boolean.TRUE.equals(m.getBoolean(flag))) {
+            if (m != null && isTruthyFlag(m.get(flag))) {
                 list.add(m);
             }
         }
         return list;
+    }
+
+    /** 兼容 true / 1 / "1" / "true" */
+    private static boolean isTruthyFlag(Object value) {
+        if (value == null) {
+            return false;
+        }
+        if (value instanceof Boolean) {
+            return (Boolean) value;
+        }
+        if (value instanceof Number) {
+            return ((Number) value).intValue() == 1;
+        }
+        String s = String.valueOf(value).trim();
+        return "1".equals(s) || "true".equalsIgnoreCase(s);
     }
 
     /**

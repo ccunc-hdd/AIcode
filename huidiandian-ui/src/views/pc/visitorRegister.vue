@@ -131,8 +131,18 @@ const footerContent = computed(() => `© ${new Date().getFullYear()} ${systemTit
 
 const pageCode = computed(() => route.params.pageCode)
 const loginPath = computed(() => {
-  const appKey = route.params.appKey
-  return appKey ? `/app/${appKey}/login` : '/login'
+  let appKey = route.params.appKey
+  if (!appKey) {
+    const m = route.path && route.path.match(/^\/app\/([^/]+)/)
+    if (m) appKey = m[1]
+  }
+  if (!appKey) {
+    appKey = sessionStorage.getItem('App-Id')
+  }
+  if (appKey && appKey !== '_MAIN_') {
+    return `/app/${appKey}/login`
+  }
+  return '/login'
 })
 
 const ready = ref(false)
@@ -156,8 +166,21 @@ let lastSliderCaptchaId = ''
 const baseApi = import.meta.env.VITE_APP_BASE_API || ''
 
 function fieldSpan(field) {
-  if (field.userField === 'userName' || field.fullWidth) return 24
-  if (field.userField === 'phonenumber' && config.value.smsEnabled === '1') return 24
+  if (!field) return 12
+  const t = field.componentType || field.component || ''
+  if (field.userField === 'userName' || field.key === 'username') return 24
+  if (['input-relate', 'related', 'relate-user', 'relate-dept'].includes(t)) return 24
+  if (field.relate && String(field.relate).trim()) return 24
+  const FULL_ROW = [
+    'textarea', 'upload', 'upload-file', 'file', 'image-upload', 'image', 'upload-image', 'audio', 'video',
+    'editor', 'code-editor', 'transfer', 'map', 'remark',
+    'input-relate', 'relate-dept', 'relate-user', 'related'
+  ]
+  if (field.fullWidth || FULL_ROW.includes(t)) return 24
+  if (field.span != null && field.span !== '') {
+    const n = Number(field.span)
+    if (!Number.isNaN(n) && n > 0) return Math.min(24, Math.max(1, n))
+  }
   return 12
 }
 
@@ -171,11 +194,23 @@ function phoneFieldKey() {
   return field?.key || 'phonenumber'
 }
 
+function isFieldRequired(f) {
+  if (!f || f.componentType === 'remark') return false
+  if (f.userField === 'userName' || f.userField === 'password' || f.userField === 'phonenumber') {
+    return true
+  }
+  if (f.key === 'username' || f.key === 'password' || f.key === 'confirmPassword'
+    || f.key === 'phonenumber' || f.key === 'phone') {
+    return true
+  }
+  return f.required === true || f.required === 1 || f.required === '1'
+}
+
 function buildRules(fields, cfg) {
   const r = {}
   fields.forEach(f => {
     const list = []
-    if (f.required !== false) {
+    if (isFieldRequired(f)) {
       list.push({ required: true, message: `请输入${f.label || f.key}`, trigger: 'blur' })
     }
     if (f.userField === 'password' || f.component === 'password') {
@@ -230,10 +265,13 @@ function loadConfig() {
         seen.add(m.formKey)
         finalFields.push({
           key: m.formKey,
-          label: m.formKey,
+          label: m.label || m.formKey,
           component: m.userField === 'password' ? 'password' : 'input',
+          componentType: m.componentType || null,
           userField: m.userField,
-          required: true,
+          required: m.isRequired === 1 || m.isRequired === '1' || m.isRequired === true
+            || m.userField === 'userName' || m.userField === 'password' || m.userField === 'phonenumber'
+            || m.formKey === 'confirmPassword' || m.formKey === 'username' || m.formKey === 'password',
           showOnForm: true
         })
       })
@@ -446,10 +484,16 @@ function handleRegister() {
       payload.form[f.key] = form.value[f.key]
     })
     submitPublicRegister(pageCode.value, payload).then(() => {
+      loading.value = false
       const tip = config.value.needAudit === '1'
         ? '注册成功，请等待管理员审核后再登录'
         : '注册成功'
-      ElMessageBox.alert(tip, '系统提示', { type: 'success' }).then(() => {
+      ElMessageBox.confirm(tip, '系统提示', {
+        confirmButtonText: '去登录',
+        cancelButtonText: '取消',
+        type: 'success',
+        distinguishCancelAndClose: true
+      }).then(() => {
         router.push(loginPath.value)
       }).catch(() => {})
     }).catch(() => {
@@ -571,7 +615,7 @@ onMounted(() => loadSystemMeta())
 .vr-agree {
   margin-top: 4px;
   :deep(.el-form-item__content) {
-    justify-content: center;
+    justify-content: flex-start;
   }
 }
 
@@ -636,6 +680,7 @@ onMounted(() => loadSystemMeta())
   line-height: 1.6;
   max-height: 50vh;
   overflow: auto;
+  text-align: left;
 }
 
 .link-type {

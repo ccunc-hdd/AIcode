@@ -33,6 +33,15 @@ const useUserStore = defineStore(
             setToken(res.access_token)
             setRefreshToken(res.refresh_token)
             this.token = res.access_token
+            // 新会话必须清空旧用户与动态路由，否则 routeGuard 会因 isInitialized 直接放行，侧栏沿用上一终端/用户菜单
+            this.roles = []
+            this.permissions = []
+            this.id = ''
+            this.name = ''
+            this.nickName = ''
+            this.avatar = ''
+            this.loginAppId = ''
+            usePermissionStore().resetState()
             resolve()
           }).catch(error => {
             reject(error)

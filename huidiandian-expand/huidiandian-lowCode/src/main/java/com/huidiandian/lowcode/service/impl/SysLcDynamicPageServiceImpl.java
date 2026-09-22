@@ -441,6 +441,18 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
         // 2. 更新路由注册表
         SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId, pageCategory);
+        // route_path 全局唯一：modelId/category 变化时按 pageCode 可能查不到旧记录，改按路由复用，避免重复插入
+        if (registry == null && StringUtils.isNotEmpty(routePath)) {
+            SysLcPageRegistry byRoute = registryMapper.selectByRoutePath(routePath);
+            if (byRoute != null) {
+                if (pageCode.equals(byRoute.getPageCode())
+                        && (StringUtils.isEmpty(terminalType) || terminalType.equals(byRoute.getTerminalType()))) {
+                    registry = byRoute;
+                } else {
+                    throw new ServiceException("路由路径已被页面 [" + byRoute.getPageCode() + "] 占用：" + routePath);
+                }
+            }
+        }
         String oldRoutePath = null;
         if (registry == null) {
             registry = new SysLcPageRegistry();
@@ -459,6 +471,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 oldRoutePath = registry.getRoutePath();
                 registry.setRoutePath(routePath);
                 registry.setCurrentVersion(versionNum);
+                registry.setModelId(modelId);
                 if (StringUtils.isNotEmpty(pageCategory)) {
                     registry.setPageCategory(pageCategory);
                 }

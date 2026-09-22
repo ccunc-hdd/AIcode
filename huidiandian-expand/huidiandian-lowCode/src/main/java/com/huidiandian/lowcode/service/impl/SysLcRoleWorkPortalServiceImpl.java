@@ -27,6 +27,7 @@ import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelRole;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
@@ -53,7 +54,23 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
             "select", "radio", "checkbox", "checkbox-group", "cascader", "switch", "select-multiple"));
     private static final Set<String> NUMBER_COMPONENT_TYPES = new HashSet<>(Arrays.asList(
             "number", "input-number"));
+    /** 统计候选排除：与 LowCodeConstants.SYSTEM_FIELDS 一致（小写比对） */
+    private static final Set<String> STAT_EXCLUDED_COLUMNS;
+    static {
+        Set<String> excluded = new HashSet<>();
+        for (String name : LowCodeConstants.SYSTEM_FIELDS) {
+            if (name != null) {
+                excluded.add(name.toLowerCase());
+            }
+        }
+        STAT_EXCLUDED_COLUMNS = Collections.unmodifiableSet(excluded);
+    }
     private static final Pattern TABLE_NAME_PATTERN = Pattern.compile("(lc_[a-zA-Z0-9_]+)");
+
+    /** 是否为不可用于统计分析的系统保留字段 */
+    private static boolean isExcludedStatColumn(String columnName) {
+        return StringUtils.isEmpty(columnName) || STAT_EXCLUDED_COLUMNS.contains(columnName.trim().toLowerCase());
+    }
 
     @Autowired
     private SysLcRoleWorkPortalMapper portalMapper;
@@ -147,6 +164,7 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
         // 仅对默认主要模块拉字段/统计，避免全量模块导致 defaults 卡死
         List<Map<String, Object>> modelsForFields = models.size() > 3 ? new ArrayList<>(models.subList(0, 3)) : models;
         List<Map<String, Object>> defaultStats = buildDefaultStats(modelsForFields);
+        defaultStats.removeIf(s -> s == null || isExcludedStatColumn(String.valueOf(s.get("columnName"))));
 
         Map<String, Object> result = new HashMap<>();
         result.put("roleId", roleId);
@@ -394,7 +412,8 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
             List<Map<String, Object>> numberFields = new ArrayList<>();
             if (columns != null) {
                 for (SysLcModelColumn col : columns) {
-                    if (col.getColumnName() == null || "2".equals(col.getDelFlag())) {
+                    if (col.getColumnName() == null || "2".equals(col.getDelFlag())
+                            || isExcludedStatColumn(col.getColumnName())) {
                         continue;
                     }
                     String ct = col.getComponentType() == null ? "" : col.getComponentType();
@@ -420,10 +439,16 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
         return result;
     }
 
+    /** 默认统计项上限：分类/数量各优先取有值字段，合计最多 2 条 */
+    private static final int DEFAULT_STATS_LIMIT = 2;
+
     private List<Map<String, Object>> buildDefaultStats(List<Map<String, Object>> models) {
         List<Map<String, Object>> stats = new ArrayList<>();
         int order = 0;
         for (Map<String, Object> model : models) {
+            if (stats.size() >= DEFAULT_STATS_LIMIT) {
+                break;
+            }
             Long modelId = Long.valueOf(String.valueOf(model.get("id")));
             String modelName = String.valueOf(model.get("moduleName"));
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(modelId);
@@ -431,6 +456,13 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
                 continue;
             }
             for (SysLcModelColumn col : columns) {
+                if (stats.size() >= DEFAULT_STATS_LIMIT) {
+                    break;
+                }
+                if (col.getColumnName() == null || "2".equals(col.getDelFlag())
+                        || isExcludedStatColumn(col.getColumnName())) {
+                    continue;
+                }
                 String ct = col.getComponentType() == null ? "" : col.getComponentType();
                 String comment = StringUtils.isNotEmpty(col.getColumnComment()) ? col.getColumnComment() : col.getColumnName();
                 if (SELECT_COMPONENT_TYPES.contains(ct)) {

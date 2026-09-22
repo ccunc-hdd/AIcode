@@ -199,8 +199,8 @@ public class SysVisitorRegisterConfigServiceImpl implements ISysVisitorRegisterC
         user.setSex(asString(userValues.get("sex")));
         user.setAvatar(asString(userValues.get("avatar")));
         user.setPwdUpdateDate(DateUtils.getNowDate());
-        // 需要审核：先停用
-        user.setStatus("1".equals(config.getNeedAudit()) ? "1" : "0");
+        // 需要审核：写入待审核状态（2），通过后管理员启用为正常（0）
+        user.setStatus("1".equals(config.getNeedAudit()) ? UserConstants.USER_PENDING : UserConstants.NORMAL);
 
         Long[] roleIds = parseRoleIds(config.getRoleIds());
         user.setRoleIds(roleIds);

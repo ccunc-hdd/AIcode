@@ -24,9 +24,18 @@ export async function runRouteGuard(to, from) {
     return true
   }
 
-  // 1. 若已经成功拉取并渲染路由，切路径能够正常命中匹配，直接放行
-  if (permissionStore.isInitialized && !isRouteNotFound(to)) {
+  // 1. 若已经成功拉取并渲染路由，且终端上下文未变、路径能命中，直接放行
+  // 终端切换（如 portal→admin）时不得跳过，否则侧栏仍是上一终端菜单（刷新才恢复）
+  const currentTerminalId = `${appStore.terminal}@${appStore.appKey || 'main'}`
+  if (
+    permissionStore.isInitialized &&
+    permissionStore.lastTerminalId === currentTerminalId &&
+    !isRouteNotFound(to)
+  ) {
     return true
+  }
+  if (permissionStore.isInitialized && permissionStore.lastTerminalId !== currentTerminalId) {
+    permissionStore.resetState()
   }
 
   // 2. 核心补偿逻辑：处理 Matcher 更新滞后产生的 404
@@ -38,7 +47,6 @@ export async function runRouteGuard(to, from) {
     }
 
     // 若彻底找不到路由且终端上下文不匹配，则触发初始化/重置
-    const currentTerminalId = `${appStore.terminal}@${appStore.appKey || 'main'}`
     if (permissionStore.isInitialized && permissionStore.lastTerminalId !== currentTerminalId) {
       permissionStore.resetState()
     } else if (permissionStore.isInitialized) {
