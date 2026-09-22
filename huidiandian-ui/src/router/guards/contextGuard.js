@@ -30,40 +30,28 @@ export async function runContextGuard(to, from) {
   const appStore = useAppStore()
   const boundAppId = getLoginAppId() || useUserStore().loginAppId
 
-  // 0. 子应用账号误入主应用路径
+  // 0. 子应用账号访问未带 /app/:appKey 的路径：自动补齐前缀（与动态页一致），避免误进主应用 404
   if (getToken() && boundAppId && !appKey && !isWhiteList(to.path) && !isPortalPath(to.path)) {
-    // 动态页：自动补齐 /app/:appKey 前缀，避免 404 / 重定向空转
-    if (/\/(mobile\/)?dynamic\//.test(to.path)) {
-      return {
-        path: `/app/${boundAppId}${to.path}`,
-        query: to.query,
-        hash: to.hash,
-        replace: true
-      }
-    }
     return {
-      name: '404',
-      query: {
-        reason: 'subAppAccessDenied',
-        appKey: boundAppId,
-        from: to.fullPath
-      },
+      path: `/app/${boundAppId}${to.path.startsWith('/') ? to.path : '/' + to.path}`,
+      query: to.query,
+      hash: to.hash,
       replace: true
     }
   }
 
-  // 0.1 session 中有 App-Id、但 URL 无前缀时（如 pageList 直链），同样补齐前缀
+  // 0.1 session 中有 App-Id、但 URL 无前缀时（如收藏夹/直链），同样补齐前缀
   const sessionAppIdHint = sessionStorage.getItem('App-Id')
   if (
     getToken() &&
     !boundAppId &&
     sessionAppIdHint &&
     !appKey &&
-    /\/(mobile\/)?dynamic\//.test(to.path) &&
-    !isWhiteList(to.path)
+    !isWhiteList(to.path) &&
+    !isPortalPath(to.path)
   ) {
     return {
-      path: `/app/${sessionAppIdHint}${to.path}`,
+      path: `/app/${sessionAppIdHint}${to.path.startsWith('/') ? to.path : '/' + to.path}`,
       query: to.query,
       hash: to.hash,
       replace: true

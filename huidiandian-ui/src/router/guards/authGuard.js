@@ -2,7 +2,7 @@ import { getToken } from '@/utils/auth'
 import { ElMessage } from 'element-plus'
 import { isPathMatch } from '@/utils/validate'
 import { parseAppKey } from '@/utils/routeContext'
-import { getLoginAppId } from '@/utils/appSession'
+import { getLoginAppId, toBoundAppPath } from '@/utils/appSession'
 import useSettingsStore from '@/store/modules/settings'
 import useUserStore from '@/store/modules/user'
 
@@ -40,15 +40,12 @@ export async function runAuthGuard(to, from) {
     const boundAppId = getLoginAppId() || userStore.loginAppId
     const targetAppKey = parseAppKey(to.path)
 
-    // 子应用账号误入主应用：直接跳转到错误提示页，避免触发大量 601 提示
+    // 子应用账号访问未带前缀的主应用路径：补齐 /app/:appKey（与 contextGuard 一致），勿直接 404
     if (boundAppId && !targetAppKey) {
       return {
-        name: '404',
-        query: {
-          reason: 'subAppAccessDenied',
-          appKey: boundAppId,
-          from: to.fullPath
-        },
+        path: toBoundAppPath(boundAppId, to.path),
+        query: to.query,
+        hash: to.hash,
         replace: true
       }
     }

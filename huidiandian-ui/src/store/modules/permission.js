@@ -477,44 +477,51 @@ export function filterDynamicRoutes(routes) {
 }
 
 export const loadView = (view) => {
-  let res
-  
-  // 1. 尝试从移动端目录匹配 (仅限移动端设备)
-  if (isMobile()) {
+  if (!view || typeof view !== 'string') {
+    return undefined
+  }
+  // 兼容菜单组件路径：去前导 /、去 .vue 后缀
+  let normalized = view.trim().replace(/^\/+/, '').replace(/\.vue$/i, '')
+  if (normalized.startsWith('views/')) {
+    normalized = normalized.slice('views/'.length)
+  }
+
+  const matchDir = (wanted) => {
     for (const path in modules) {
-      const dir = path.split('views/')[1].split('.vue')[0]
-      if (dir === `mobile/${view}`) {
+      const dir = path.split('views/')[1]?.split('.vue')[0]
+      if (dir === wanted) {
         return () => modules[path]()
       }
     }
+    return undefined
+  }
+
+  // 1. 尝试从移动端目录匹配 (仅限移动端设备)
+  if (isMobile()) {
+    const mobileView = matchDir(`mobile/${normalized}`)
+    if (mobileView) return mobileView
   }
 
   // 2. 尝试从 PC 端目录匹配
-  for (const path in modules) {
-    const dir = path.split('views/')[1].split('.vue')[0]
-    if (dir === `pc/${view}`) {
-      return () => modules[path]()
-    }
-  }
+  const pcView = matchDir(`pc/${normalized}`)
+  if (pcView) return pcView
 
-  // 3. 兜底逻辑：如果数据库返回的路径已经包含了 pc/ 或 mobile/
-  for (const path in modules) {
-    const dir = path.split('views/')[1].split('.vue')[0]
-    if (dir === view) {
-      res = () => modules[path]()
-    }
-  }
+  // 3. 兜底：路径已含 pc/ 或 mobile/
+  const rawView = matchDir(normalized)
+  if (rawView) return rawView
 
-  // 4. 动态页面兜底逻辑：如果数据库返回的路径指向 dynamicPage 目录但物理文件已删除，则降级使用通用 Renderer
-  if (!res && view.startsWith('lowCode/dynamicPage/')) {
-    if (view !== 'lowCode/dynamicPage/index') {
+  // 4. 动态页面兜底：如果数据库返回的路径指向 dynamicPage 目录但物理文件已删除，则降级使用通用 Renderer
+  if (normalized.startsWith('lowCode/dynamicPage/')) {
+    if (normalized !== 'lowCode/dynamicPage/index') {
       const rendererPath = '../../views/pc/lowCode/dynamicPage/renderer.vue'
       if (modules[rendererPath]) {
         return modules[rendererPath]
       }
     }
   }
-  return res
+
+  console.warn('[loadView] 未找到视图组件:', view, '→', normalized)
+  return undefined
 }
 
 export default usePermissionStore
