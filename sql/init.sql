@@ -11,7 +11,7 @@
  Target Server Version : 80046 (8.0.46)
  File Encoding         : 65001
 
- Date: 18/09/2026 17:01:22
+ Date: 22/09/2026 17:41:26
 */
 
 SET NAMES utf8mb4;
@@ -5266,6 +5266,7 @@ INSERT INTO `sys_config` VALUES (319754879797170176, '网站首页链接', 'sys.
 INSERT INTO `sys_config` VALUES (336027647727505408, '登录跳转', 'sys.login.jump', '启用', 'Y', 'admin', '2026-07-16 14:13:54', '', NULL, '根据\"登录跳转\"的配置，登录后跳转到指定网址');
 INSERT INTO `sys_config` VALUES (336027986996367360, '首页页签', 'sys.home.tab', '显示', 'Y', 'admin', '2026-07-16 14:15:15', '', NULL, '是否展示首页页签');
 INSERT INTO `sys_config` VALUES (336028500000000001, '登录跳转网址', 'sys.login.jump.url', '', 'Y', 'admin', '2026-07-16 14:20:00', '', NULL, '登录跳转启用时，跳转到此指定网址（为空则跳转默认首页）');
+INSERT INTO `sys_config` VALUES (2100401000000000010, '短信运营商-账号密码', 'sys.sms.account', '{\"username\":\"YZM5091246\",\"password\":\"ukx6eW8Xw\",\"templateId\":\"1022682027\",\"signature\":\"北京苏柏亚科技有限公司\",\"apiUrl\":\"https://smssh.253.com/msg/sms/v2/tpl/send\"}', 'Y', 'admin', '2026-09-22 09:41:09', '', NULL, '创蓝云智短信：username/password 为 API 账号密码；templateId 为默认模板；signature 如【签名】可空；apiUrl 可空用默认。请在系统参数中填写真实值。');
 
 -- ----------------------------
 -- Table structure for sys_dept
@@ -5510,6 +5511,14 @@ INSERT INTO `sys_dict_data` VALUES (316151088870985728, 0, '模型描述', '{mod
 INSERT INTO `sys_dict_data` VALUES (316151501477253120, 0, '当前子系统下的详情页', '{target_node_detail_templates}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-22 09:53:11', '', NULL, NULL);
 INSERT INTO `sys_dict_data` VALUES (317186415911899136, 49, '当前模块文本字段名称JSON展示', '{target_module_fields_json}', 'ai_prompt_tag', NULL, 'default', 'N', '0', 'admin', '2026-05-25 14:25:34', 'admin', '2026-05-25 14:57:35', '需传递参数moduleId');
 INSERT INTO `sys_dict_data` VALUES (345113591806038016, 0, '当前模板概要', '{target_template_description}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-08-10 07:58:12', '', NULL, NULL);
+INSERT INTO `sys_dict_data` VALUES (2100395274504638464, 90, '当前角色名称', '{current_role_name}', 'ai_prompt_tag', '', 'primary', 'N', '0', 'admin', '2026-09-22 09:40:56', 'admin', '2026-09-22 09:40:56', '注入当前角色（名称+权限字符+职责备注），占位符 {current_role_name}');
+INSERT INTO `sys_dict_data` VALUES (2100395274504638465, 91, '角色门户候选菜单', '{role_portal_menus}', 'ai_prompt_tag', '', 'primary', 'N', '0', 'admin', '2026-09-22 09:40:57', 'admin', '2026-09-22 09:40:57', '角色工作门户自动配置：按角色权限注入可选菜单页，占位符 {role_portal_menus}');
+INSERT INTO `sys_dict_data` VALUES (2100395274504638466, 92, '角色门户候选模块', '{role_portal_models}', 'ai_prompt_tag', '', 'primary', 'N', '0', 'admin', '2026-09-22 09:40:57', 'admin', '2026-09-22 09:40:57', '角色工作门户自动配置：按角色权限注入可选业务模块，占位符 {role_portal_models}');
+INSERT INTO `sys_dict_data` VALUES (2100395274504638467, 93, '角色门户候选字段', '{role_portal_model_fields}', 'ai_prompt_tag', '', 'primary', 'N', '0', 'admin', '2026-09-22 09:40:57', 'admin', '2026-09-22 09:40:57', '角色工作门户自动配置：注入候选模块的分类/数量统计字段，占位符 {role_portal_model_fields}');
+INSERT INTO `sys_dict_data` VALUES (2100395274504638468, 94, '低代码候选业务模块', '{lc_candidate_models}', 'ai_prompt_tag', '', 'primary', 'N', '0', 'admin', '2026-09-22 09:40:57', 'admin', '2026-09-22 09:40:57', '通用工作门户/工作台自动配置：注入可选业务模块，占位符 {lc_candidate_models}');
+INSERT INTO `sys_dict_data` VALUES (2100395274504638469, 95, '低代码关联子模块', '{lc_related_models}', 'ai_prompt_tag', '', 'primary', 'N', '0', 'admin', '2026-09-22 09:40:57', 'admin', '2026-09-22 09:40:57', '自动配置：按 moduleId 注入主模块关联子模块，占位符 {lc_related_models}');
+INSERT INTO `sys_dict_data` VALUES (2100395274504638470, 96, '低代码模块查询字段', '{lc_model_select_fields}', 'ai_prompt_tag', '', 'primary', 'N', '0', 'admin', '2026-09-22 09:40:57', 'admin', '2026-09-22 09:40:58', '自动配置：按 moduleId 注入可用于查询条件的选择类字段，占位符 {lc_model_select_fields}');
+INSERT INTO `sys_dict_data` VALUES (2100395274504638471, 97, '工作台候选页面', '{wp_workbench_pages}', 'ai_prompt_tag', '', 'primary', 'N', '0', 'admin', '2026-09-22 09:40:58', 'admin', '2026-09-22 09:40:58', '通用工作门户自动配置：注入工作台页面，占位符 {wp_workbench_pages}');
 
 -- ----------------------------
 -- Table structure for sys_dict_type
@@ -6461,7 +6470,7 @@ CREATE TABLE `sys_lc_role_work_portal`  (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_role_id`(`role_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '角色工作门户配置' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '角色工作门户配置' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_role_work_portal
@@ -6486,7 +6495,7 @@ CREATE TABLE `sys_lc_role_work_portal_stat`  (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_portal_id`(`portal_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '角色工作门户统计分析' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '角色工作门户统计分析' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_role_work_portal_stat
@@ -6942,6 +6951,13 @@ INSERT INTO `sys_menu` VALUES (1800000000000000022, '共建管理', 180000000000
 INSERT INTO `sys_menu` VALUES (1800000000000000023, '发布设置', 1800000000000000002, 8, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'ai:kg:publish', '#', 'admin', '2026-05-11 03:22:45', '', NULL, '状态设置', '0', '1');
 INSERT INTO `sys_menu` VALUES (1800000000000000031, '知识图谱广场', 1800000000000000001, 6, 'kgSquare', 'thirdParty/kg/Square', NULL, '', 1, 0, 'C', '0', '0', 'ai:kg:square', 'collection', 'admin', '2026-05-11 03:22:45', '', NULL, '图谱展示广场', '0', '1');
 INSERT INTO `sys_menu` VALUES (1900000000000000101, 'Golden SQL 日志', 5, 20, 'aiSqlGenLog', 'lowCode/aiSqlGenLog/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:aiSqlGenLog:list', 'document-checked', 'admin', '2026-07-19 13:37:07', 'admin', '2026-07-19 13:37:07', 'AI SQL 生成日志查看（不含页面审核操作）', '0', '1');
+INSERT INTO `sys_menu` VALUES (2100401000000000001, '游客端配置', 1, 11, 'visitorConfig', NULL, '', '', 1, 0, 'M', '0', '0', '', 'peoples', 'admin', '2026-09-22 09:41:08', '', NULL, '游客端门户与注册相关配置', '0', '1');
+INSERT INTO `sys_menu` VALUES (2100401000000000002, '自定义注册', 2100401000000000001, 2, 'register', 'system/visitorConfig/register', '', '', 1, 0, 'C', '0', '0', 'system:visitorRegister:list', 'user', 'admin', '2026-09-22 09:41:08', '', NULL, '自定义注册配置：pageCode 路由 /register/{pageCode}', '0', '1');
+INSERT INTO `sys_menu` VALUES (2100401000000000003, '注册配置查询', 2100401000000000002, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'system:visitorRegister:query', '#', 'admin', '2026-09-22 09:41:08', '', NULL, '', '0', '1');
+INSERT INTO `sys_menu` VALUES (2100401000000000004, '注册配置新增', 2100401000000000002, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'system:visitorRegister:add', '#', 'admin', '2026-09-22 09:41:08', '', NULL, '', '0', '1');
+INSERT INTO `sys_menu` VALUES (2100401000000000005, '注册配置修改', 2100401000000000002, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'system:visitorRegister:edit', '#', 'admin', '2026-09-22 09:41:08', '', NULL, '', '0', '1');
+INSERT INTO `sys_menu` VALUES (2100401000000000006, '注册配置删除', 2100401000000000002, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'system:visitorRegister:remove', '#', 'admin', '2026-09-22 09:41:08', '', NULL, '', '0', '1');
+INSERT INTO `sys_menu` VALUES (2100401000000000007, '门户基础配置', 2100401000000000001, 1, 'base', 'system/visitorConfig/index', '', 'VisitorPortalConfig', 1, 0, 'C', '0', '0', 'system:visitorConfig:list', 'guide', 'admin', '2026-09-22 09:41:09', '', NULL, '游客端站点名称/Logo/头底模板等', '0', '1');
 
 -- ----------------------------
 -- Table structure for sys_message
@@ -7542,7 +7558,7 @@ CREATE TABLE `sys_user`  (
   `sex` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '用户性别（0男 1女 2未知）',
   `avatar` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '头像地址',
   `password` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '密码',
-  `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '账号状态（0正常 1停用）',
+  `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '账号状态（0正常 1停用 2待审核）',
   `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）',
   `login_ip` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '最后登录IP',
   `login_date` datetime NULL DEFAULT NULL COMMENT '最后登录时间',
@@ -7618,6 +7634,40 @@ CREATE TABLE `sys_user_role`  (
 INSERT INTO `sys_user_role` VALUES (1, 1);
 INSERT INTO `sys_user_role` VALUES (2, 2);
 INSERT INTO `sys_user_role` VALUES (101, 101);
+
+-- ----------------------------
+-- Table structure for sys_visitor_register_config
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_visitor_register_config`;
+CREATE TABLE `sys_visitor_register_config`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `config_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '名称',
+  `page_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '页面英文名，唯一，用于路由 /register/{pageCode}',
+  `need_audit` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '用户审核：0不需要 1需要',
+  `sms_enabled` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '手机验证码：0不启用 1启用',
+  `captcha_enabled` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '图形验证码：0不启用 1启用',
+  `agreement_text` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '用户注册协议',
+  `dept_id` bigint NOT NULL COMMENT '默认部门',
+  `role_ids` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '默认角色ID JSON数组',
+  `model_id` bigint NULL DEFAULT NULL COMMENT '关联资源模块(模型表)ID，仅1个主表',
+  `table_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '冗余物理表名，便于业务回写查找',
+  `field_mapping` json NULL COMMENT '字段映射 JSON',
+  `page_id` bigint NULL DEFAULT NULL COMMENT '生成的页面源码ID',
+  `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '0正常(可访问) 1停用',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
+  `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_page_code`(`page_code` ASC) USING BTREE,
+  INDEX `idx_table_name`(`table_name` ASC) USING BTREE,
+  INDEX `idx_status`(`status` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '游客端自定义注册配置' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of sys_visitor_register_config
+-- ----------------------------
 
 -- ----------------------------
 -- Table structure for test_customer
