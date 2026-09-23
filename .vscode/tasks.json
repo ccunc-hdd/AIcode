@@ -2,13 +2,35 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Run HDDApplication (Maven · macOS)",
+            "label": "Run HDDApplication (Maven)",
             "type": "shell",
-            "command": "export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home && export PATH=\"$JAVA_HOME/bin:$PATH\" && set -a && . \"${workspaceFolder}/deploy/ai-agent/.env\" && set +a && export HOST_SOURCE_PATH=/Volumes/MacData/projects/base-ry AGENT_WORKSPACE_ROOT=/Volumes/MacData/projects/.ai-agent/workspaces AGENT_ENV_FILE=/Volumes/MacData/projects/base-ry/deploy/ai-agent/.env && mvn -pl huidiandian-admin -am spring-boot:run -Dspring-boot.run.jvmArguments=\"-Djava.net.preferIPv4Addresses=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8\"",
+            "command": "mvn -pl huidiandian-admin -am spring-boot:run -Dspring-boot.run.jvmArguments=\"-Djava.net.preferIPv4Addresses=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8\"",
             "options": {
                 "cwd": "${workspaceFolder}",
                 "env": {
-                    "JAVA_HOME": "/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home"
+                    "HOST_SOURCE_PATH": "${workspaceFolder}",
+                    "AGENT_WORKSPACE_ROOT": "${workspaceFolder}/../.ai-agent/workspaces",
+                    "AGENT_ENV_FILE": "${workspaceFolder}/deploy/ai-agent/.env"
+                }
+            },
+            "windows": {
+                "options": {
+                    "env": {
+                        "JAVA_TOOL_OPTIONS": "-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8",
+                        "HOST_SOURCE_PATH": "${workspaceFolder}",
+                        "AGENT_WORKSPACE_ROOT": "${workspaceFolder}/../.ai-agent/workspaces",
+                        "AGENT_ENV_FILE": "${workspaceFolder}/deploy/ai-agent/.env"
+                    }
+                }
+            },
+            "osx": {
+                "options": {
+                    "env": {
+                        "JAVA_HOME": "/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home",
+                        "HOST_SOURCE_PATH": "${workspaceFolder}",
+                        "AGENT_WORKSPACE_ROOT": "${workspaceFolder}/../.ai-agent/workspaces",
+                        "AGENT_ENV_FILE": "${workspaceFolder}/deploy/ai-agent/.env"
+                    }
                 }
             },
             "problemMatcher": [],

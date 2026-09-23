@@ -16,9 +16,8 @@
     "files.autoSave": "afterDelay",
     "files.autoSaveWhenNoErrors": true,
     "git.ignoreLimitWarning": true,
-    // Cursor 下 integratedTerminal 易 JDWP 超时；Mac UTF-8 下 Debug Console 可正常显示中文
     "java.debug.logLevel": "verbose",
-    "java.debug.settings.console": "internalConsole",
+    "java.debug.settings.console": "integratedTerminal",
     "java.debug.settings.shortenCommandLine": "argfile",
     "java.debug.settings.vmArgs": "-Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dconsole.encoding=UTF-8",
     // Windows 终端默认切 UTF-8（代码页 65001），与 JVM UTF-8 对齐

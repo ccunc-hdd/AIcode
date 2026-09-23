@@ -6,30 +6,7 @@
     "configurations": [
         {
             "type": "java",
-            "name": "HDDApplication (macOS)",
-            "request": "launch",
-            "mainClass": "com.huidiandian.HDDApplication",
-            "projectName": "huidiandian-admin",
-            // Cursor + macOS：integratedTerminal 易截断 env 且 JDWP 易超时；日志看 Debug Console（Cmd+Shift+Y）
-            "console": "internalConsole",
-            "encoding": "utf8",
-            "shortenCommandLine": "argfile",
-            "timeout": 120000,
-            "cwd": "${workspaceFolder}/huidiandian-admin",
-            // 强制 JDK 17，避免落到本机默认的 JDK 8 / Homebrew 26
-            "javaExec": "/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home/bin/java",
-            "vmArgs": "-Djava.net.preferIPv4Addresses=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dconsole.encoding=UTF-8 -Duser.language=zh -Duser.region=CN",
-            "envFile": "${workspaceFolder}/deploy/ai-agent/.env",
-            "env": {
-                "JAVA_HOME": "/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home",
-                "HOST_SOURCE_PATH": "/Volumes/MacData/projects/base-ry",
-                "AGENT_WORKSPACE_ROOT": "/Volumes/MacData/projects/.ai-agent/workspaces",
-                "AGENT_ENV_FILE": "/Volumes/MacData/projects/base-ry/deploy/ai-agent/.env"
-            }
-        },
-        {
-            "type": "java",
-            "name": "HDDApplication (Windows)",
+            "name": "HDDApplication",
             "request": "launch",
             "mainClass": "com.huidiandian.HDDApplication",
             "projectName": "huidiandian-admin",
