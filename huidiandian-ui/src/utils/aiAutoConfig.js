@@ -4,7 +4,7 @@ import request from '@/utils/request'
 /**
  * 拉取已替换占位符的提示词正文并流式调用 AI。
  * @param {string} promptId
- * @param {Record<string, string>} [extraParams] 如 moduleId
+ * @param {Record<string, string>} [extraParams] 如 moduleId（通用工作台/门户自动配置必传）
  * @param {string} [taskPrefix]
  * @returns {Promise<string>}
  */
@@ -23,79 +23,6 @@ export async function runAutoConfigPrompt(promptId, extraParams = {}, taskPrefix
     throw new Error('AI 返回为空，请稍后重试')
   }
   return resultText
-}
-
-/**
- * 全自动两轮：先定主模块，再带 moduleId 补全关联配置。
- * 若已有 mainModelId 则只跑一轮。
- */
-export async function runTwoPassAutoConfig({
-  promptId,
-  existingMainModelId,
-  taskPrefix,
-  resolveMainModelId,
-  onProgress
-}) {
-  const preselected = existingMainModelId != null && existingMainModelId !== ''
-    ? String(existingMainModelId)
-    : ''
-
-  if (preselected) {
-    onProgress?.('正在根据主模块生成配置…')
-    return {
-      mainModelId: preselected,
-      resultText: await runAutoConfigPrompt(promptId, { moduleId: preselected }, taskPrefix)
-    }
-  }
-
-  onProgress?.('第 1 步：正在选择主模块…')
-  const firstText = await runAutoConfigPrompt(promptId, {}, taskPrefix + '_p1')
-  const mainModelId = resolveMainModelId(firstText)
-  if (!mainModelId) {
-    throw new Error('AI 未返回有效的主模块，请检查候选模块或先手动选择主模块后再试')
-  }
-
-  onProgress?.('第 2 步：正在补全关联配置…')
-  const secondText = await runAutoConfigPrompt(promptId, { moduleId: mainModelId }, taskPrefix + '_p2')
-  return { mainModelId, resultText: secondText, firstText }
-}
-
-/**
- * 从 AI 首轮文本解析主模块 ID（兼容多种字段名，并可用已知候选兜底匹配）。
- * @param {string} text
- * @param {Set<string>|string[]} knownModelIds
- * @returns {string}
- */
-export function resolveMainModelIdFromAiText(text, knownModelIds) {
-  const known = knownModelIds instanceof Set
-    ? knownModelIds
-    : new Set((knownModelIds || []).map(idKey).filter(Boolean))
-  const parsed = extractJsonObject(text)
-  const rawCandidates = [
-    parsed?.mainModelId,
-    parsed?.main_model_id,
-    parsed?.moduleId,
-    parsed?.module_id,
-    parsed?.mainModel?.id,
-    parsed?.main_model?.id,
-    parsed?.modelId,
-    parsed?.model_id
-  ]
-  for (const raw of rawCandidates) {
-    const mid = idKey(raw).trim()
-    if (mid && known.has(mid)) {
-      return mid
-    }
-  }
-  // 响应中直接出现的候选雪花 ID（AI 有时只写了 id 未包进标准字段）
-  if (text && known.size) {
-    for (const id of known) {
-      if (id && id.length >= 15 && text.includes(id)) {
-        return id
-      }
-    }
-  }
-  return ''
 }
 
 /**

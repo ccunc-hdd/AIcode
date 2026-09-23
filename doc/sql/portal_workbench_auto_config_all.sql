@@ -233,14 +233,14 @@ SELECT 352010000000000002,
        '通用工作门户自动配置',
        'general',
        '0',
-       '根据业务模块推荐工作门户主模块与业务阶段配置',
+       '根据已选主模块推荐工作门户业务阶段配置',
        '1、背景情况。
-{web_info}需要配置通用工作门户。
+{web_info}需要配置通用工作门户。请求已指定主模块（见第 3 节），禁止更换主模块。
 
-2、候选业务模块（必须从下列真实 id 中选择，禁止编造）：
+2、候选业务模块（otherModelIds 必须从下列真实 id 中选择，禁止编造）：
 {lc_candidate_models}
 
-3、若请求已带主模块，其关联子模块与可选查询字段如下（可能为空）：
+3、已指定主模块的关联子模块与可选查询字段（可能为空）：
 关联子模块：
 {lc_related_models}
 主模块可选查询字段（拼写 mainQueryCondition 时使用 t.字段名）：
@@ -250,13 +250,12 @@ SELECT 352010000000000002,
 {wp_workbench_pages}
 
 5、推荐原则。
-（1）选择与门户主题最相关的主模块；可同时推荐 portalName、remark。
-（2）若第 3 节关联子模块显示「未指定主模块」，本轮优先只确定 mainModelId（名称/备注可一并给出），bizStages 可先返回空数组，系统会带上主模块二次提问补全。
-（3）若第 3 节已有关联子模块与查询字段，请完整输出 2~4 个业务阶段。
-（4）mainQueryCondition 须为合法 SQL 条件片段，使用 t.字段名，字段尽量来自候选查询字段；无合适条件可返回空字符串。
-（5）showMainPagination、showMainQuery 仅为 "0" 或 "1"；subLinkType 仅为 "0" 或 "1"。
-（6）subModelIds 必须来自第 3 节关联子模块；otherModelIds 必须来自第 2 节候选业务模块（排除主模块与已选 subModelIds），有候选时每个阶段建议返回 1~2 个，禁止一律空数组。
-（7）workbenchPageId 必须来自第 4 节工作台页面；有候选时每个阶段应尽量填写，禁止在有候选时一律返回 null。
+（1）mainModelId 必须原样返回第 3 节已指定主模块（禁止更换）；可同时推荐 portalName、remark。
+（2）完整输出 2~4 个业务阶段。
+（3）mainQueryCondition 须为合法 SQL 条件片段，使用 t.字段名，字段尽量来自候选查询字段；无合适条件可返回空字符串。
+（4）showMainPagination、showMainQuery 仅为 "0" 或 "1"；subLinkType 仅为 "0" 或 "1"。
+（5）subModelIds 必须来自第 3 节关联子模块；otherModelIds 必须来自第 2 节候选业务模块（排除主模块与已选 subModelIds），有候选时每个阶段建议返回 1~2 个，禁止一律空数组。
+（6）workbenchPageId 必须来自第 4 节工作台页面；有候选时每个阶段应尽量填写，禁止在有候选时一律返回 null。
 
 6、格式要求。
 仅返回标准 JSON 对象，不要 Markdown 或解释。所有 id 必须写成 JSON 字符串（加双引号）。
@@ -273,14 +272,14 @@ WHERE NOT EXISTS (
 
 UPDATE ai_prompt
 SET title = '通用工作门户自动配置',
-    description = '根据业务模块推荐工作门户主模块与业务阶段配置',
+    description = '根据已选主模块推荐工作门户业务阶段配置',
     content = '1、背景情况。
-{web_info}需要配置通用工作门户。
+{web_info}需要配置通用工作门户。请求已指定主模块（见第 3 节），禁止更换主模块。
 
-2、候选业务模块（必须从下列真实 id 中选择，禁止编造）：
+2、候选业务模块（otherModelIds 必须从下列真实 id 中选择，禁止编造）：
 {lc_candidate_models}
 
-3、若请求已带主模块，其关联子模块与可选查询字段如下（可能为空）：
+3、已指定主模块的关联子模块与可选查询字段（可能为空）：
 关联子模块：
 {lc_related_models}
 主模块可选查询字段（拼写 mainQueryCondition 时使用 t.字段名）：
@@ -290,13 +289,12 @@ SET title = '通用工作门户自动配置',
 {wp_workbench_pages}
 
 5、推荐原则。
-（1）选择与门户主题最相关的主模块；可同时推荐 portalName、remark。
-（2）若第 3 节关联子模块显示「未指定主模块」，本轮优先只确定 mainModelId（名称/备注可一并给出），bizStages 可先返回空数组，系统会带上主模块二次提问补全。
-（3）若第 3 节已有关联子模块与查询字段，请完整输出 2~4 个业务阶段。
-（4）mainQueryCondition 须为合法 SQL 条件片段，使用 t.字段名，字段尽量来自候选查询字段；无合适条件可返回空字符串。
-（5）showMainPagination、showMainQuery 仅为 "0" 或 "1"；subLinkType 仅为 "0" 或 "1"。
-（6）subModelIds 必须来自第 3 节关联子模块；otherModelIds 必须来自第 2 节候选业务模块（排除主模块与已选 subModelIds），有候选时每个阶段建议返回 1~2 个，禁止一律空数组。
-（7）workbenchPageId 必须来自第 4 节工作台页面；有候选时每个阶段应尽量填写，禁止在有候选时一律返回 null。
+（1）mainModelId 必须原样返回第 3 节已指定主模块（禁止更换）；可同时推荐 portalName、remark。
+（2）完整输出 2~4 个业务阶段。
+（3）mainQueryCondition 须为合法 SQL 条件片段，使用 t.字段名，字段尽量来自候选查询字段；无合适条件可返回空字符串。
+（4）showMainPagination、showMainQuery 仅为 "0" 或 "1"；subLinkType 仅为 "0" 或 "1"。
+（5）subModelIds 必须来自第 3 节关联子模块；otherModelIds 必须来自第 2 节候选业务模块（排除主模块与已选 subModelIds），有候选时每个阶段建议返回 1~2 个，禁止一律空数组。
+（6）workbenchPageId 必须来自第 4 节工作台页面；有候选时每个阶段应尽量填写，禁止在有候选时一律返回 null。
 
 6、格式要求。
 仅返回标准 JSON 对象，不要 Markdown 或解释。所有 id 必须写成 JSON 字符串（加双引号）。
@@ -316,24 +314,23 @@ SELECT 352010000000000003,
        '通用工作台自动配置',
        'general',
        '0',
-       '根据业务模块推荐工作台主模块、左右列表与分类配置',
+       '根据已选主模块推荐工作台左右列表与分类配置',
        '1、背景情况。
-{web_info}需要配置通用工作台。
+{web_info}需要配置通用工作台。请求已指定主模块（见第 3 节），禁止更换主模块。
 
-2、候选业务模块（必须从下列真实 id 中选择，禁止编造）：
+2、候选业务模块（参考用，左右列表与分类子模块须从第 3 节选择）：
 {lc_candidate_models}
 
-3、若请求已带主模块，其关联子/孙模块如下（可能为空，左右列表与分类子模块须从此选择）：
+3、已指定主模块的关联子/孙模块（可能为空，左右列表与分类子模块须从此选择）：
 {lc_related_models}
 
 4、推荐原则。
-（1）选择与工作台主题最相关的主模块；可推荐 workbenchName、remark。
-（2）若第 3 节关联子模块显示「未指定主模块」，本轮优先只确定 mainModelId（名称/备注/layoutStyle 可一并给出），leftModelId/categories 可为 null/[]，系统会带上主模块二次提问补全。
-（3）若第 3 节已有关联子模块，请完整输出 layoutStyle、左右列表与分类。
-（4）layoutStyle 只能是 top_left、top_top、left、top 之一。
-（5）leftModelId 必须选自第 3 节「与主模块关联的子模块」。
-（6）rightModelId 必须选自第 3 节中「该 leftModelId 的右侧候选」；有候选时禁止返回 null，且禁止选用其他左侧模块的兄弟模块；无候选才可为 null。
-（7）categoryEnabled 为 "0" 或 "1"；启用时 categories 建议 1~4 个，且每个分类的 subModelIds 必须非空（至少 1 个），必须选自「与主模块关联的子模块」（与 leftModelId 同源），各分类互不重复，禁止使用右侧孙模块、禁止空数组。
+（1）mainModelId 必须原样返回第 3 节已指定主模块（禁止更换）；可推荐 workbenchName、remark。
+（2）完整输出 layoutStyle、左右列表与分类。
+（3）layoutStyle 只能是 top_left、top_top、left、top 之一。
+（4）leftModelId 必须选自第 3 节「与主模块关联的子模块」。
+（5）rightModelId 必须选自第 3 节中「该 leftModelId 的右侧候选」；有候选时禁止返回 null，且禁止选用其他左侧模块的兄弟模块；无候选才可为 null。
+（6）categoryEnabled 为 "0" 或 "1"；启用时 categories 建议 1~4 个，且每个分类的 subModelIds 必须非空（至少 1 个），必须选自「与主模块关联的子模块」（与 leftModelId 同源），各分类互不重复，禁止使用右侧孙模块、禁止空数组。
 
 5、格式要求。
 仅返回标准 JSON 对象，不要 Markdown 或解释。所有 id 必须写成 JSON 字符串（加双引号）。
@@ -350,24 +347,23 @@ WHERE NOT EXISTS (
 
 UPDATE ai_prompt
 SET title = '通用工作台自动配置',
-    description = '根据业务模块推荐工作台主模块、左右列表与分类配置',
+    description = '根据已选主模块推荐工作台左右列表与分类配置',
     content = '1、背景情况。
-{web_info}需要配置通用工作台。
+{web_info}需要配置通用工作台。请求已指定主模块（见第 3 节），禁止更换主模块。
 
-2、候选业务模块（必须从下列真实 id 中选择，禁止编造）：
+2、候选业务模块（参考用，左右列表与分类子模块须从第 3 节选择）：
 {lc_candidate_models}
 
-3、若请求已带主模块，其关联子/孙模块如下（可能为空，左右列表与分类子模块须从此选择）：
+3、已指定主模块的关联子/孙模块（可能为空，左右列表与分类子模块须从此选择）：
 {lc_related_models}
 
 4、推荐原则。
-（1）选择与工作台主题最相关的主模块；可推荐 workbenchName、remark。
-（2）若第 3 节关联子模块显示「未指定主模块」，本轮优先只确定 mainModelId（名称/备注/layoutStyle 可一并给出），leftModelId/categories 可为 null/[]，系统会带上主模块二次提问补全。
-（3）若第 3 节已有关联子模块，请完整输出 layoutStyle、左右列表与分类。
-（4）layoutStyle 只能是 top_left、top_top、left、top 之一。
-（5）leftModelId 必须选自第 3 节「与主模块关联的子模块」。
-（6）rightModelId 必须选自第 3 节中「该 leftModelId 的右侧候选」；有候选时禁止返回 null，且禁止选用其他左侧模块的兄弟模块；无候选才可为 null。
-（7）categoryEnabled 为 "0" 或 "1"；启用时 categories 建议 1~4 个，且每个分类的 subModelIds 必须非空（至少 1 个），必须选自「与主模块关联的子模块」（与 leftModelId 同源），各分类互不重复，禁止使用右侧孙模块、禁止空数组。
+（1）mainModelId 必须原样返回第 3 节已指定主模块（禁止更换）；可推荐 workbenchName、remark。
+（2）完整输出 layoutStyle、左右列表与分类。
+（3）layoutStyle 只能是 top_left、top_top、left、top 之一。
+（4）leftModelId 必须选自第 3 节「与主模块关联的子模块」。
+（5）rightModelId 必须选自第 3 节中「该 leftModelId 的右侧候选」；有候选时禁止返回 null，且禁止选用其他左侧模块的兄弟模块；无候选才可为 null。
+（6）categoryEnabled 为 "0" 或 "1"；启用时 categories 建议 1~4 个，且每个分类的 subModelIds 必须非空（至少 1 个），必须选自「与主模块关联的子模块」（与 leftModelId 同源），各分类互不重复，禁止使用右侧孙模块、禁止空数组。
 
 5、格式要求。
 仅返回标准 JSON 对象，不要 Markdown 或解释。所有 id 必须写成 JSON 字符串（加双引号）。

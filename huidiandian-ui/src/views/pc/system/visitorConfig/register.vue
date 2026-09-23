@@ -162,81 +162,85 @@
           </el-form-item>
         </div>
 
-        <!-- 业务关联 -->
-        <div class="form-section">
-          <div class="form-section-title">
-            <span>业务关联</span>
-            <span class="form-section-extra">可选；不选资源模块则仅写入用户表，选择后同时写入业务表</span>
-          </div>
-          <el-form-item label="资源模块" class="block-item">
-            <div class="block-panel">
-              <div class="module-toolbar">
-                <el-button type="primary" link icon="Plus" @click="openModelPicker" :disabled="!!form.modelId">添加模块</el-button>
-                <span class="cfg-tip inline">仅允许关联 1 个业务主表</span>
+        <!-- 业务关联（折叠面板，默认收缩） -->
+        <el-collapse v-model="bizCollapseActive" class="form-section form-section-collapse">
+          <el-collapse-item name="biz">
+            <template #title>
+              <div class="form-section-title form-section-title-collapse">
+                <span>业务关联</span>
+                <span class="form-section-extra">可选；不选资源模块则仅写入用户表，选择后同时写入业务表</span>
               </div>
-              <el-table v-if="modelRows.length" :data="modelRows" border size="small" class="inner-table">
-                <el-table-column label="名称" prop="modelName" min-width="140" show-overflow-tooltip />
-                <el-table-column label="表名" prop="tableName" min-width="140" show-overflow-tooltip />
-                <el-table-column label="操作" width="80" align="center">
-                  <template #default>
-                    <el-button link type="danger" @click="clearModel">移除</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
-              <el-empty v-else description="未关联资源模块" :image-size="48" />
-            </div>
-          </el-form-item>
+            </template>
+            <el-form-item label="资源模块" class="block-item">
+              <div class="block-panel">
+                <div class="module-toolbar">
+                  <el-button type="primary" link icon="Plus" @click="openModelPicker" :disabled="!!form.modelId">添加模块</el-button>
+                  <span class="cfg-tip inline">仅允许关联 1 个业务主表</span>
+                </div>
+                <el-table v-if="modelRows.length" :data="modelRows" border size="small" class="inner-table">
+                  <el-table-column label="名称" prop="modelName" min-width="140" show-overflow-tooltip />
+                  <el-table-column label="表名" prop="tableName" min-width="140" show-overflow-tooltip />
+                  <el-table-column label="操作" width="80" align="center">
+                    <template #default>
+                      <el-button link type="danger" @click="clearModel">移除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+                <el-empty v-else description="未关联资源模块" :image-size="48" />
+              </div>
+            </el-form-item>
 
-          <el-form-item label="字段映射" class="block-item">
-            <div class="block-panel">
-              <div class="module-toolbar">
-                <el-button type="primary" link icon="Plus" @click="addMappingRow">添加映射</el-button>
-                <el-button link icon="Refresh" @click="remapFromModel" :disabled="!form.modelId || !bizColumns.length">重新自动映射</el-button>
-                <el-button link @click="addDefaultMappings" v-if="!form.modelId && mappingRows.length === 0">填充默认账号字段</el-button>
+            <el-form-item label="字段映射" class="block-item">
+              <div class="block-panel">
+                <div class="module-toolbar">
+                  <el-button type="primary" link icon="Plus" @click="addMappingRow">添加映射</el-button>
+                  <el-button link icon="Refresh" @click="remapFromModel" :disabled="!form.modelId || !bizColumns.length">重新自动映射</el-button>
+                  <el-button link @click="addDefaultMappings" v-if="!form.modelId && mappingRows.length === 0">填充默认账号字段</el-button>
+                </div>
+                <el-table :data="mappingRows" border size="small" class="inner-table" max-height="320">
+                  <el-table-column label="表单字段" min-width="120">
+                    <template #default="{ row }">
+                      <el-input v-model="row.formKey" placeholder="formKey" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="用户字段" min-width="130">
+                    <template #default="{ row }">
+                      <el-select v-model="row.userField" clearable placeholder="可选" style="width: 100%">
+                        <el-option v-for="f in userFieldOptions" :key="f.value" :label="f.label" :value="f.value" />
+                      </el-select>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="业务表字段" min-width="130">
+                    <template #default="{ row }">
+                      <el-select v-model="row.bizColumn" clearable filterable allow-create placeholder="可选"
+                        style="width: 100%" :disabled="!form.modelId">
+                        <el-option v-for="c in bizColumns" :key="c.columnName" :label="c.columnComment || c.columnName"
+                          :value="c.columnName" />
+                      </el-select>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="注册写入" width="88" align="center">
+                    <template #default="{ row }">
+                      <el-switch v-model="row.writeOnRegister" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="业务回写" width="88" align="center">
+                    <template #default="{ row }">
+                      <el-switch v-model="row.syncOnBizUpdate"
+                        :disabled="row.userField === 'userName' || row.userField === 'password'" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="64" align="center" fixed="right">
+                    <template #default="{ $index }">
+                      <el-button link type="danger" @click="mappingRows.splice($index, 1)">删</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+                <div class="cfg-tip">不选资源模块：注册只写入用户表。业务回写仅在关联模块后生效（登录账号 / 密码禁止回写）</div>
               </div>
-              <el-table :data="mappingRows" border size="small" class="inner-table" max-height="320">
-                <el-table-column label="表单字段" min-width="120">
-                  <template #default="{ row }">
-                    <el-input v-model="row.formKey" placeholder="formKey" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="用户字段" min-width="130">
-                  <template #default="{ row }">
-                    <el-select v-model="row.userField" clearable placeholder="可选" style="width: 100%">
-                      <el-option v-for="f in userFieldOptions" :key="f.value" :label="f.label" :value="f.value" />
-                    </el-select>
-                  </template>
-                </el-table-column>
-                <el-table-column label="业务表字段" min-width="130">
-                  <template #default="{ row }">
-                    <el-select v-model="row.bizColumn" clearable filterable allow-create placeholder="可选"
-                      style="width: 100%" :disabled="!form.modelId">
-                      <el-option v-for="c in bizColumns" :key="c.columnName" :label="c.columnComment || c.columnName"
-                        :value="c.columnName" />
-                    </el-select>
-                  </template>
-                </el-table-column>
-                <el-table-column label="注册写入" width="88" align="center">
-                  <template #default="{ row }">
-                    <el-switch v-model="row.writeOnRegister" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="业务回写" width="88" align="center">
-                  <template #default="{ row }">
-                    <el-switch v-model="row.syncOnBizUpdate"
-                      :disabled="row.userField === 'userName' || row.userField === 'password'" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="操作" width="64" align="center" fixed="right">
-                  <template #default="{ $index }">
-                    <el-button link type="danger" @click="mappingRows.splice($index, 1)">删</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
-              <div class="cfg-tip">不选资源模块：注册只写入用户表。业务回写仅在关联模块后生效（登录账号 / 密码禁止回写）</div>
-            </div>
-          </el-form-item>
-        </div>
+            </el-form-item>
+          </el-collapse-item>
+        </el-collapse>
       </el-form>
       <template #footer>
         <el-button @click="open = false">取 消</el-button>
@@ -300,6 +304,8 @@ const modelLoading = ref(false)
 const modelList = ref([])
 const modelTotal = ref(0)
 const pickedModel = ref(null)
+/** 业务关联折叠面板；空数组表示默认收缩 */
+const bizCollapseActive = ref([])
 
 const userFieldOptions = [
   { value: 'userName', label: '登录账号 userName' },
@@ -391,6 +397,7 @@ function handleAdd() {
   form.value = resetForm()
   mappingRows.value = []
   bizColumns.value = []
+  bizCollapseActive.value = []
   addDefaultMappings()
   title.value = '添加自定义注册'
   open.value = true
@@ -417,6 +424,7 @@ function handleUpdate(row) {
     if (form.value.modelId) {
       loadBizColumns(form.value.modelId)
     }
+    bizCollapseActive.value = []
     title.value = '修改自定义注册'
     open.value = true
   })
@@ -960,6 +968,35 @@ getList()
   font-size: 12px;
   font-weight: 400;
   color: #909399;
+}
+.form-section-collapse {
+  padding-bottom: 0;
+  border: 1px solid #ebeef5;
+}
+.form-section-collapse.el-collapse,
+.form-section-collapse :deep(.el-collapse-item),
+.form-section-collapse :deep(.el-collapse-item__wrap) {
+  border: none;
+}
+.form-section-collapse :deep(.el-collapse-item__header) {
+  height: auto;
+  min-height: 40px;
+  line-height: 1.4;
+  background: transparent;
+  border-bottom: none;
+}
+.form-section-collapse :deep(.el-collapse-item__wrap) {
+  background: transparent;
+}
+.form-section-collapse :deep(.el-collapse-item__content) {
+  padding-bottom: 4px;
+}
+.form-section-title-collapse {
+  margin: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+  flex: 1;
+  pointer-events: none;
 }
 .full-width-item :deep(.el-form-item__content) {
   display: block;

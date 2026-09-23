@@ -233,7 +233,7 @@ import { listPortalModels, listPortalSubModels } from '@/api/lowCode/workPortal'
 import { getPageSource } from '@/api/lowCode/dynamicPage'
 import { getAppPath } from '@/utils/huidiandian'
 import { buildWorkbenchSfcTemplate } from '@/utils/sfcGenerator'
-import { extractJsonObject, idKey, normalizeAiIdList, resolveMainModelIdFromAiText, runTwoPassAutoConfig } from '@/utils/aiAutoConfig'
+import { extractJsonObject, idKey, normalizeAiIdList, runAutoConfigPrompt } from '@/utils/aiAutoConfig'
 
 /** 与 doc/sql/portal_workbench_auto_config_all.sql 中提示词 id 保持一致 */
 const WORKBENCH_AUTO_CONFIG_PROMPT_ID = '352010000000000003'
@@ -447,8 +447,13 @@ async function handleAutoConfig() {
     if (autoConfiguring.value) {
         return
     }
+    const lockedMainModelId = idKey(form.value.mainModelId)
+    if (!lockedMainModelId) {
+        proxy.$modal.msgWarning('请先选择主模块')
+        return
+    }
     autoConfiguring.value = true
-    proxy.$modal.loading('正在自动配置，请稍候...')
+    proxy.$modal.loading('正在根据主模块自动配置，请稍候...')
     try {
         const modelsRes = await listPortalModels()
         const allModels = modelsRes.data || []
@@ -456,18 +461,12 @@ async function handleAutoConfig() {
             proxy.$modal.msgWarning('暂无可用业务模块，无法自动配置')
             return
         }
-        const knownModelIds = new Set(allModels.map(m => modelIdKey(m.id)).filter(Boolean))
-
-        const { resultText } = await runTwoPassAutoConfig({
-            promptId: WORKBENCH_AUTO_CONFIG_PROMPT_ID,
-            existingMainModelId: form.value.mainModelId,
-            taskPrefix: 'wb_auto',
-            resolveMainModelId: (text) => resolveMainModelIdFromAiText(text, knownModelIds),
-            onProgress: (msg) => {
-                proxy.$modal.loading(msg)
-            }
-        })
-        await applyAiAutoConfigResult(resultText, allModels)
+        const resultText = await runAutoConfigPrompt(
+            WORKBENCH_AUTO_CONFIG_PROMPT_ID,
+            { moduleId: lockedMainModelId },
+            'wb_auto'
+        )
+        await applyAiAutoConfigResult(resultText, allModels, lockedMainModelId)
     } catch (e) {
         console.error('自动配置失败', e)
         proxy.$modal.msgError(e?.message || '自动配置失败')
@@ -477,7 +476,7 @@ async function handleAutoConfig() {
     }
 }
 
-async function applyAiAutoConfigResult(resultText, allModelsPrefetch) {
+async function applyAiAutoConfigResult(resultText, allModelsPrefetch, lockedMainModelId) {
     const parsed = extractJsonObject(resultText)
     if (!parsed) {
         proxy.$modal.msgError('未能解析 AI 返回的 JSON，请重试')
@@ -485,9 +484,10 @@ async function applyAiAutoConfigResult(resultText, allModelsPrefetch) {
     }
     const allModels = allModelsPrefetch || (await listPortalModels()).data || []
     const knownModelIds = new Set(allModels.map(m => modelIdKey(m.id)))
-    let mainModelId = idKey(parsed.mainModelId || parsed.main_model_id)
+    // 主模块由前端锁定传递，禁止被 AI JSON 覆盖
+    const mainModelId = idKey(lockedMainModelId)
     if (!mainModelId || !knownModelIds.has(mainModelId)) {
-        proxy.$modal.msgWarning('AI 未返回有效的主模块，请检查候选模块或手动选择')
+        proxy.$modal.msgWarning('主模块无效，请重新选择主模块后再自动配置')
         return
     }
     const mainModel = allModels.find(m => isSameModelId(m.id, mainModelId))

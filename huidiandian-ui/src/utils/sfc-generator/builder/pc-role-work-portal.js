@@ -3,9 +3,16 @@
  * 布局对齐 doc/target.vue：左栏快捷菜单+消息/公告，右栏指标+主要模块卡片+统计分析。
  * 页面模板由本文件生成，后端只接收 vueSource 落库发布。
  *
+ * - 主要模块列表：按模块 listDisplayType 生成（对齐 pc-list-display 精简样式）
  * - 主要模块卡片点击：dialog + dynamic-renderer 打开对应 form
  * - 列表选择类字段：按 optionType 解析文本选项或分类树为显示文本
  */
+
+import {
+  genRolePortalModuleListHelpers,
+  genRolePortalModuleListHtml,
+  genRolePortalModuleListStyles
+} from './pc-role-work-portal-list.js'
 
 const SELECT_COMPONENT_TYPES = [
   'select', 'cascader', 'checkbox', 'radio', 'tree-select',
@@ -13,6 +20,7 @@ const SELECT_COMPONENT_TYPES = [
 ]
 
 function genTemplate() {
+  const moduleListHtml = genRolePortalModuleListHtml()
   return `<template>
   <div class="rwp-portal">
     <div class="portal-left">
@@ -75,16 +83,7 @@ function genTemplate() {
       </div>
       <el-tabs v-model="rightTab" class="right-tabs">
         <el-tab-pane v-for="mod in mainModels" :key="mod.id" :label="mod.moduleName" :name="'m_' + mod.id">
-          <div class="card-list">
-            <div v-for="row in (moduleData[mod.id] || [])" :key="row.id" class="info-card" @click="openForm(mod, row)">
-              <div class="card-title">{{ rowTitle(row, mod) }}</div>
-              <div v-for="f in cardBodyFields(mod)" :key="f.columnName" class="card-row">
-                <span class="card-label">{{ f.columnComment || f.columnName }}：</span>
-                <span>{{ formatFieldValue(row, f, mod.tableName) }}</span>
-              </div>
-            </div>
-            <el-empty v-if="!(moduleData[mod.id] || []).length" description="暂无数据" />
-          </div>
+${moduleListHtml}
           <el-pagination
             v-if="(moduleTotal[mod.id] || 0) > 6"
             layout="prev, pager, next, total"
@@ -298,13 +297,7 @@ function formatFieldValue(row, field, tableName) {
   const label = getLabel(fieldOptions[optionsKey(tableName, field.columnName)] || [], raw)
   return label === null || label === undefined || label === '' ? String(raw) : label
 }
-function rowTitle(row, mod) {
-  const fields = mod.listFields || []
-  if (fields.length) {
-    return formatFieldValue(row, fields[0], mod.tableName)
-  }
-  return row.title || row.name || row.id || '—'
-}
+${genRolePortalModuleListHelpers()}
 function cardBodyFields(mod) {
   const fields = mod.listFields || []
   if (!fields.length) return []
@@ -496,8 +489,18 @@ async function loadModule(mod, pageNum) {
   const { rows, total } = await dsList(mod.serviceCode, { pageNum: page, pageSize: 6 })
   moduleData[mod.id] = rows
   moduleTotal[mod.id] = total
+  if (displayTypeOf(mod) === 'gantt') {
+    await nextTick()
+    renderGantt(mod)
+  }
 }
 function onModulePage(mod, p) { loadModule(mod, p) }
+function syncActiveModuleDisplay() {
+  const mod = mainModels.find(m => ('m_' + m.id) === rightTab.value)
+  if (mod && displayTypeOf(mod) === 'gantt') {
+    nextTick(() => renderGantt(mod))
+  }
+}
 async function loadCharts() {
   await nextTick()
   for (let i = 0; i < chartMeta.length; i++) {
@@ -543,11 +546,15 @@ async function loadCharts() {
     }
   }
 }
-watch(rightTab, (v) => { if (v === 'stats' && !statsLoaded) { statsLoaded = true; loadCharts() } })
+watch(rightTab, (v) => {
+  if (v === 'stats' && !statsLoaded) { statsLoaded = true; loadCharts() }
+  else syncActiveModuleDisplay()
+})
 onMounted(async () => {
   await loadFieldOptions()
   await Promise.all([loadMessages(), loadNotices(), loadIndicators()])
   for (const mod of mainModels) { await loadModule(mod, 1) }
+  syncActiveModuleDisplay()
 })
 onBeforeUnmount(() => { chartInstances.forEach(c => c && c.dispose()) })
 </script>`
@@ -585,6 +592,7 @@ function genStyle() {
 .chart-item { padding: 12px; }
 .chart-title { font-weight: 500; margin-bottom: 8px; }
 .chart-box { height: 240px; }
+${genRolePortalModuleListStyles()}
 @media (max-width: 1100px) { .rwp-portal { flex-direction: column; } .portal-left { width: 100%; } .indicator-row, .chart-grid { grid-template-columns: repeat(2, 1fr); } }
 </style>
 

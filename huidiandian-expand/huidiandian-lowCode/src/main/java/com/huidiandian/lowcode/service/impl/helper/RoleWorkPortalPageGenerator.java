@@ -172,6 +172,13 @@ public class RoleWorkPortalPageGenerator {
             m.put("serviceCode", prefix + "_list_" + model.getTableName());
             m.put("listFields", relateHelper.buildListFields(model));
             m.put("formPath", "/dynamic/" + model.getTableName() + "/form");
+            // 列表展示形式：与模块「列表页样式」一致，供前端按 pc-list-display 生成
+            String listDisplayType = StringUtils.isNotEmpty(model.getListDisplayType())
+                    ? model.getListDisplayType() : "table";
+            m.put("listDisplayType", listDisplayType);
+            m.put("displayImageField", model.getDisplayImageField());
+            m.put("displayTimeField", model.getDisplayTimeField());
+            fillDisplayFieldMeta(m, model);
             mainModels.add(m);
         }
         root.put("mainModels", mainModels);
@@ -452,6 +459,29 @@ public class RoleWorkPortalPageGenerator {
         String full = "/" + String.join("/", segments);
         full = full.replaceAll("/{2,}", "/");
         return appendMenuQuery(full, menu.getQuery());
+    }
+
+    /**
+     * 补充列表展示所需的图片/时间字段组件类型，供前端按 pc-list-display 规则渲染。
+     */
+    private void fillDisplayFieldMeta(JSONObject m, SysLcModelTable model) {
+        List<SysLcModelColumn> cols = modelService.selectModelColumnList(model.getId());
+        if (cols == null || cols.isEmpty()) {
+            return;
+        }
+        String imageField = model.getDisplayImageField();
+        String timeField = model.getDisplayTimeField();
+        for (SysLcModelColumn col : cols) {
+            if (col == null || StringUtils.isEmpty(col.getColumnName())) {
+                continue;
+            }
+            if (StringUtils.isNotEmpty(imageField) && imageField.equals(col.getColumnName())) {
+                m.put("displayImageComponentType", col.getComponentType());
+            }
+            if (StringUtils.isNotEmpty(timeField) && timeField.equals(col.getColumnName())) {
+                m.put("displayTimeComponentType", col.getComponentType());
+            }
+        }
     }
 
     private String appendMenuQuery(String path, String query) {
