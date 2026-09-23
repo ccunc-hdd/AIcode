@@ -593,7 +593,7 @@ public class PromptVarsUtil {
     /** {role_portal_menus} 当前角色可选的工作门户快捷菜单页 */
     public String replaceRolePortalMenus(String content, Map<String, Object> defaults) {
         if (defaults == null) {
-            return replaceVal(content, "{role_portal_menus}", "");
+            return replaceVal(content, "{role_portal_menus}", "（无：当前角色未分配任何菜单页，禁止编造 id）");
         }
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> menus = (List<Map<String, Object>>) defaults.get("menus");
@@ -608,13 +608,16 @@ public class PromptVarsUtil {
                         .append(" (菜单)\n");
             }
         }
+        if (sb.length() == 0) {
+            sb.append("（无：当前角色未分配任何菜单页，禁止编造 id）");
+        }
         return replaceVal(content, "{role_portal_menus}", sb.toString());
     }
 
     /** {role_portal_models} 当前角色可选的主要业务模块 */
     public String replaceRolePortalModels(String content, Map<String, Object> defaults) {
         if (defaults == null) {
-            return replaceVal(content, "{role_portal_models}", "");
+            return replaceVal(content, "{role_portal_models}", "（无：当前角色未分配任何业务模块，禁止编造 id）");
         }
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> models = (List<Map<String, Object>>) defaults.get("models");
@@ -630,6 +633,9 @@ public class PromptVarsUtil {
                         .append(model.get("tableName") != null ? model.get("tableName") : "")
                         .append(")\n");
             }
+        }
+        if (sb.length() == 0) {
+            sb.append("（无：当前角色未分配任何业务模块，禁止编造 id）");
         }
         return replaceVal(content, "{role_portal_models}", sb.toString());
     }
@@ -693,6 +699,9 @@ public class PromptVarsUtil {
             }
         } catch (Exception e) {
             System.err.println("加载候选业务模块失败: " + e.getMessage());
+        }
+        if (sb.length() == 0) {
+            sb.append("（无：系统中暂无可用业务模块，禁止编造 id）");
         }
         return replaceVal(content, "{lc_candidate_models}", sb.toString());
     }

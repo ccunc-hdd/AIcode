@@ -52,12 +52,50 @@ export async function runTwoPassAutoConfig({
   const firstText = await runAutoConfigPrompt(promptId, {}, taskPrefix + '_p1')
   const mainModelId = resolveMainModelId(firstText)
   if (!mainModelId) {
-    throw new Error('AI 未返回有效的主模块，请检查候选模块或手动选择')
+    throw new Error('AI 未返回有效的主模块，请检查候选模块或先手动选择主模块后再试')
   }
 
   onProgress?.('第 2 步：正在补全关联配置…')
   const secondText = await runAutoConfigPrompt(promptId, { moduleId: mainModelId }, taskPrefix + '_p2')
   return { mainModelId, resultText: secondText, firstText }
+}
+
+/**
+ * 从 AI 首轮文本解析主模块 ID（兼容多种字段名，并可用已知候选兜底匹配）。
+ * @param {string} text
+ * @param {Set<string>|string[]} knownModelIds
+ * @returns {string}
+ */
+export function resolveMainModelIdFromAiText(text, knownModelIds) {
+  const known = knownModelIds instanceof Set
+    ? knownModelIds
+    : new Set((knownModelIds || []).map(idKey).filter(Boolean))
+  const parsed = extractJsonObject(text)
+  const rawCandidates = [
+    parsed?.mainModelId,
+    parsed?.main_model_id,
+    parsed?.moduleId,
+    parsed?.module_id,
+    parsed?.mainModel?.id,
+    parsed?.main_model?.id,
+    parsed?.modelId,
+    parsed?.model_id
+  ]
+  for (const raw of rawCandidates) {
+    const mid = idKey(raw).trim()
+    if (mid && known.has(mid)) {
+      return mid
+    }
+  }
+  // 响应中直接出现的候选雪花 ID（AI 有时只写了 id 未包进标准字段）
+  if (text && known.size) {
+    for (const id of known) {
+      if (id && id.length >= 15 && text.includes(id)) {
+        return id
+      }
+    }
+  }
+  return ''
 }
 
 /**

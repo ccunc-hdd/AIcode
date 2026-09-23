@@ -293,7 +293,7 @@ import { getPageSource } from '@/api/lowCode/dynamicPage'
 import { listModelColumnWithParam } from '@/api/lowCode/model'
 import { buildWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
 import { getAppPath } from '@/utils/huidiandian'
-import { extractJsonObject, idKey, normalizeAiIdList, runTwoPassAutoConfig } from '@/utils/aiAutoConfig'
+import { extractJsonObject, idKey, normalizeAiIdList, resolveMainModelIdFromAiText, runTwoPassAutoConfig } from '@/utils/aiAutoConfig'
 import { getCurrentInstance, reactive, ref, toRefs, computed, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -687,19 +687,18 @@ async function handleAutoConfig() {
         const modelsRes = await listPortalModels()
         const allModels = modelsRes.data || []
         cacheModelList(allModels)
-        const knownModelIds = new Set(allModels.map(m => modelIdKey(m.id)))
+        if (!allModels.length) {
+            proxy.$modal.msgWarning('暂无可用业务模块，无法自动配置')
+            return
+        }
+        const knownModelIds = new Set(allModels.map(m => modelIdKey(m.id)).filter(Boolean))
 
         const { resultText } = await runTwoPassAutoConfig({
             promptId: WORK_PORTAL_AUTO_CONFIG_PROMPT_ID,
             existingMainModelId: form.value.mainModelId,
             taskPrefix: 'wp_auto',
-            resolveMainModelId: (text) => {
-                const parsed = extractJsonObject(text)
-                const mid = idKey(parsed?.mainModelId || parsed?.main_model_id)
-                return mid && knownModelIds.has(mid) ? mid : ''
-            },
+            resolveMainModelId: (text) => resolveMainModelIdFromAiText(text, knownModelIds),
             onProgress: (msg) => {
-                proxy.$modal.closeLoading()
                 proxy.$modal.loading(msg)
             }
         })

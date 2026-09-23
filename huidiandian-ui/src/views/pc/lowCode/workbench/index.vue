@@ -233,7 +233,7 @@ import { listPortalModels, listPortalSubModels } from '@/api/lowCode/workPortal'
 import { getPageSource } from '@/api/lowCode/dynamicPage'
 import { getAppPath } from '@/utils/huidiandian'
 import { buildWorkbenchSfcTemplate } from '@/utils/sfcGenerator'
-import { extractJsonObject, idKey, normalizeAiIdList, runTwoPassAutoConfig } from '@/utils/aiAutoConfig'
+import { extractJsonObject, idKey, normalizeAiIdList, resolveMainModelIdFromAiText, runTwoPassAutoConfig } from '@/utils/aiAutoConfig'
 
 /** 与 doc/sql/portal_workbench_auto_config_all.sql 中提示词 id 保持一致 */
 const WORKBENCH_AUTO_CONFIG_PROMPT_ID = '352010000000000003'
@@ -313,13 +313,13 @@ function onMainModelChange(val, keepSub = false) {
             form.value.categories.forEach(c => { c.subModelIdArr = [] })
         }
     }
-    if (val) {
-        listPortalSubModels(val).then(res => {
-            subModelOptions.value = (res.data || []).map(m => ({ ...m, id: modelIdKey(m.id) }))
-        })
-    } else {
+    if (!val) {
         subModelOptions.value = []
+        return Promise.resolve()
     }
+    return listPortalSubModels(val).then(res => {
+        subModelOptions.value = (res.data || []).map(m => ({ ...m, id: modelIdKey(m.id) }))
+    })
 }
 
 function loadGrandchildOptions(leftModelId) {
@@ -452,19 +452,18 @@ async function handleAutoConfig() {
     try {
         const modelsRes = await listPortalModels()
         const allModels = modelsRes.data || []
-        const knownModelIds = new Set(allModels.map(m => modelIdKey(m.id)))
+        if (!allModels.length) {
+            proxy.$modal.msgWarning('暂无可用业务模块，无法自动配置')
+            return
+        }
+        const knownModelIds = new Set(allModels.map(m => modelIdKey(m.id)).filter(Boolean))
 
         const { resultText } = await runTwoPassAutoConfig({
             promptId: WORKBENCH_AUTO_CONFIG_PROMPT_ID,
             existingMainModelId: form.value.mainModelId,
             taskPrefix: 'wb_auto',
-            resolveMainModelId: (text) => {
-                const parsed = extractJsonObject(text)
-                const mid = idKey(parsed?.mainModelId || parsed?.main_model_id)
-                return mid && knownModelIds.has(mid) ? mid : ''
-            },
+            resolveMainModelId: (text) => resolveMainModelIdFromAiText(text, knownModelIds),
             onProgress: (msg) => {
-                proxy.$modal.closeLoading()
                 proxy.$modal.loading(msg)
             }
         })
