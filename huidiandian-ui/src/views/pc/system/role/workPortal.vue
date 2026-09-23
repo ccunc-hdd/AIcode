@@ -159,6 +159,7 @@ import { getRoleWorkPortalByRole, getRoleWorkPortalDefaults, saveRoleWorkPortal,
 import { listPortalModels } from '@/api/lowCode/workPortal'
 import { listModelColumnWithParam } from '@/api/lowCode/model'
 import { getPageSource } from '@/api/lowCode/dynamicPage'
+import { smartAuthRole } from '@/api/system/role'
 import { getAppPath } from '@/utils/huidiandian'
 import { buildDynamicPageRoutePath } from '@/utils/dynamicPageRoute'
 import { buildRoleWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
@@ -209,6 +210,9 @@ const menuOptions = ref([])
 const menuTreeOptions = ref([])
 const modelOptions = ref([])
 const modelFields = ref({})
+/** 角色权限范围内的候选数量（不含前端全量模块兜底），供自动配置前置校验 */
+const roleMenuCandidateCount = ref(0)
+const roleModelCandidateCount = ref(0)
 
 const mainModelDialogOpen = ref(false)
 const mainModelDialogLoading = ref(false)
@@ -368,6 +372,36 @@ async function streamAiRecommend(promptContent) {
   return fullText
 }
 
+/** 仅刷新角色权限候选（菜单/模块），不覆盖表单已填值 */
+async function refreshRoleCandidates() {
+  const defaultsRes = await getRoleWorkPortalDefaults(resolvedRoleId.value)
+  const defaults = defaultsRes.data || {}
+  menuOptions.value = normalizeMenuOptions(defaults.menus)
+  menuTreeOptions.value = normalizeMenuTree(defaults.menuTree)
+  roleMenuCandidateCount.value = menuOptions.value.length
+  const roleModels = normalizeModelOptions(defaults.models)
+  roleModelCandidateCount.value = roleModels.length
+  if (!menuTreeOptions.value.length && menuOptions.value.length) {
+    menuTreeOptions.value = menuOptions.value.map(m => ({
+      id: idKey(m.id),
+      label: m.menuName,
+      menuType: 'C',
+      disabled: false
+    }))
+  }
+  modelOptions.value = roleModels
+  modelFields.value = normalizeModelFieldsMap(defaults.modelFields)
+  if (!modelOptions.value.length) {
+    try {
+      const modelsRes = await listPortalModels()
+      modelOptions.value = normalizeModelOptions(modelsRes.data)
+    } catch (e) {
+      console.warn('回退加载模块列表失败', e)
+    }
+  }
+  return defaults
+}
+
 async function handleAutoConfig() {
   if (resolvedRoleId.value === undefined || resolvedRoleId.value === null || resolvedRoleId.value === '') {
     proxy.$modal.msgWarning('角色ID无效')
@@ -379,6 +413,23 @@ async function handleAutoConfig() {
   autoConfiguring.value = true
   proxy.$modal.loading('正在自动配置，请稍候...')
   try {
+    // 无菜单时先智配权限，写入角色菜单后再拉候选，避免空候选导致 AI 返回空数组
+    if (roleMenuCandidateCount.value === 0) {
+      proxy.$modal.loading('当前角色未分配菜单，正在智能推荐菜单权限...')
+      await smartAuthRole(resolvedRoleId.value)
+      await refreshRoleCandidates()
+      if (roleMenuCandidateCount.value === 0) {
+        proxy.$modal.msgWarning('智能推荐后仍无可用菜单，请手动为该角色分配菜单权限后再试')
+        return
+      }
+      proxy.$modal.loading('菜单权限已推荐，正在自动配置工作门户...')
+    }
+    if (roleModelCandidateCount.value === 0 && !modelOptions.value.length) {
+      proxy.$modal.msgWarning(
+        '当前角色无可用业务模块候选，无法自动配置主要模块。请先分配模块权限或手动选择模块。'
+      )
+      return
+    }
     const promptRes = await request({
       url: '/ai/prompt/detail',
       method: 'get',
@@ -550,7 +601,13 @@ async function applyAiAutoConfigResult(resultText) {
         knownSample: Array.from(knownModelIds).slice(0, 5)
       })
     }
-    proxy.$modal.msgWarning('AI 未返回有效的主要模块，请检查候选模块或手动选择')
+    if (!quickIds.length) {
+      proxy.$modal.msgWarning(
+        'AI 未推荐任何配置（快捷菜单与主要模块均为空）。请确认该角色已分配菜单/模块权限，或改为手动配置。'
+      )
+    } else {
+      proxy.$modal.msgWarning('AI 未返回有效的主要模块，请检查候选模块或手动选择')
+    }
     return
   }
 
@@ -1003,6 +1060,9 @@ async function loadPage() {
     displayRoleName.value = defaults.roleName || props.roleName || displayRoleName.value
     menuOptions.value = normalizeMenuOptions(defaults.menus)
     menuTreeOptions.value = normalizeMenuTree(defaults.menuTree)
+    roleMenuCandidateCount.value = menuOptions.value.length
+    const roleModels = normalizeModelOptions(defaults.models)
+    roleModelCandidateCount.value = roleModels.length
     if (!menuTreeOptions.value.length && menuOptions.value.length) {
       menuTreeOptions.value = menuOptions.value.map(m => ({
         id: idKey(m.id),
@@ -1011,7 +1071,7 @@ async function loadPage() {
         disabled: false
       }))
     }
-    modelOptions.value = normalizeModelOptions(defaults.models)
+    modelOptions.value = roleModels
     modelFields.value = normalizeModelFieldsMap(defaults.modelFields)
     // 后端未返回模块时，回退拉取全部模块，避免「主要模块」下拉为空
     if (!modelOptions.value.length) {

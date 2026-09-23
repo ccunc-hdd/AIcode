@@ -69,6 +69,10 @@ export default {
   },
   // 打开遮罩层
   loading(content) {
+    if (loadingInstance) {
+      loadingInstance.close()
+      loadingInstance = null
+    }
     loadingInstance = ElLoading.service({
       lock: true,
       text: content,
@@ -77,6 +81,9 @@ export default {
   },
   // 关闭遮罩层
   closeLoading() {
-    loadingInstance.close()
+    if (loadingInstance) {
+      loadingInstance.close()
+      loadingInstance = null
+    }
   }
 }
