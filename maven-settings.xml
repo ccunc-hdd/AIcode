@@ -51,6 +51,8 @@
                     </releases>
                     <snapshots>
                         <enabled>true</enabled>
+                        <!-- Always check for SNAPSHOT updates on each build -->
+                        <updatePolicy>always</updatePolicy>
                     </snapshots>
                 </repository>
             </repositories>

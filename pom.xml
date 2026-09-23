@@ -14,8 +14,8 @@
 
     <properties>
         <huidiandian.version>1.0.0</huidiandian.version>
-        <!-- 报送子系统（bxjg-report 独立仓库）版本，与平台分开演进 -->
-        <bxjg-report.version>1.0.0</bxjg-report.version>
+        <!-- 报送子系统（bxjg-report 独立仓库）版本，与平台分开演进（联调期走 SNAPSHOT，构建时自动拉取私服最新） -->
+        <bxjg-report.version>1.0.0-SNAPSHOT</bxjg-report.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <java.version>17</java.version>
@@ -336,6 +336,8 @@
             </releases>
             <snapshots>
                 <enabled>true</enabled>
+                <!-- 联调期：每次构建都检查私服 SNAPSHOT 是否有更新（如 bxjg-report） -->
+                <updatePolicy>always</updatePolicy>
             </snapshots>
         </repository>
     </repositories>
