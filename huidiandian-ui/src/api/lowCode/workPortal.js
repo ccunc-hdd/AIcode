@@ -15,11 +15,12 @@ export function getWorkPortal(id) {
     })
 }
 
-export function addWorkPortal(data) {
+export function addWorkPortal(data, config = {}) {
     return request({
         url: '/lowcode/workPortal',
         method: 'post',
-        data
+        data,
+        headers: config.headers
     })
 }
 

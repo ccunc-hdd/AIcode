@@ -173,12 +173,34 @@ public class AiSubsystemNode extends CategoryNode {
     /** 子系统功能描述/需求 */
     private String requirements;
 
+    /** 若该页面由通用工作门户配置生成，则为配置 ID */
+    private Long workPortalConfigId;
+
+    /** 若该页面由通用工作台配置生成，则为配置 ID */
+    private Long workbenchConfigId;
+
     public String getRequirements() {
         return requirements;
     }
 
     public void setRequirements(String requirements) {
         this.requirements = requirements;
+    }
+
+    public Long getWorkPortalConfigId() {
+        return workPortalConfigId;
+    }
+
+    public void setWorkPortalConfigId(Long workPortalConfigId) {
+        this.workPortalConfigId = workPortalConfigId;
+    }
+
+    public Long getWorkbenchConfigId() {
+        return workbenchConfigId;
+    }
+
+    public void setWorkbenchConfigId(Long workbenchConfigId) {
+        this.workbenchConfigId = workbenchConfigId;
     }
 
 }

@@ -217,8 +217,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, getCurrentInstance } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, reactive, getCurrentInstance, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import {
     listWorkbench,
     getWorkbench,
@@ -240,6 +240,7 @@ const WORKBENCH_AUTO_CONFIG_PROMPT_ID = '352010000000000003'
 
 const { proxy } = getCurrentInstance()
 const router = useRouter()
+const route = useRoute()
 
 const layoutStyleMap = { top_left: '顶部+左侧页签', top_top: '顶部+顶部页签', left: '左侧页签', top: '顶部页签' }
 const LAYOUT_STYLE_ALLOWED = new Set(['top_left', 'top_top', 'left', 'top'])
@@ -721,7 +722,13 @@ async function handlePreview(row) {
     }
 }
 
-getList()
+onMounted(() => {
+    getList()
+    const configId = route.query.configId
+    if (configId) {
+        handleUpdate({ id: configId })
+    }
+})
 </script>
 
 <style scoped>

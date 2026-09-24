@@ -125,6 +125,59 @@ export function extractJsonObject(raw) {
   return null
 }
 
+/**
+ * 从 AI 文本提取推荐条目数组。
+ * 支持：{ items: [...] } / { data: [...] } / 根数组 / 单对象包一层。
+ */
+export function extractJsonItems(raw) {
+  if (!raw || typeof raw !== 'string') {
+    return []
+  }
+  let text = raw.trim()
+  if (text.startsWith('```')) {
+    const firstNl = text.indexOf('\n')
+    const lastFence = text.lastIndexOf('```')
+    if (firstNl > 0 && lastFence > firstNl) {
+      text = text.slice(firstNl + 1, lastFence).trim()
+      if (text.startsWith('json')) {
+        text = text.slice(4).trim()
+      }
+    }
+  }
+  const asObj = extractJsonObject(text)
+  if (asObj) {
+    if (Array.isArray(asObj.items)) {
+      return asObj.items
+    }
+    if (Array.isArray(asObj.data)) {
+      return asObj.data
+    }
+    if (asObj.portal || asObj.workbench || asObj.roleName) {
+      return [asObj]
+    }
+  }
+  const arrStart = text.indexOf('[')
+  if (arrStart >= 0) {
+    let depth = 0
+    for (let i = arrStart; i < text.length; i++) {
+      const ch = text[i]
+      if (ch === '[') depth++
+      else if (ch === ']') {
+        depth--
+        if (depth === 0) {
+          try {
+            const arr = JSON.parse(quoteLargeJsonIntegers(text.slice(arrStart, i + 1)))
+            return Array.isArray(arr) ? arr : []
+          } catch (e) {
+            return []
+          }
+        }
+      }
+    }
+  }
+  return []
+}
+
 export function idKey(v) {
   return v === undefined || v === null || v === '' ? '' : String(v)
 }

@@ -1,1 +1,0 @@
--- 【已合并】请执行 visitor_register_all.sql（第 2 节历史迁移含 page_id）

@@ -5,6 +5,8 @@ import com.huidiandian.ai.service.IRequirementAnalysisService;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.domain.SysLcWorkPortalConfig;
+import com.huidiandian.lowcode.domain.SysLcWorkbenchConfig;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.service.ISysLcRoleWorkPortalService;
 import com.huidiandian.lowcode.service.ISysLcWorkPortalConfigService;
@@ -231,6 +233,7 @@ public class PromptVarsUtil {
             content = safeReplace("{target_node_requirement_response}", content, c -> replaceTargetNodeRequirementResponse(c, finalNid));
             content = safeReplace("{target_node_modules}", content, c -> replaceTargetNodeModules(c, finalNid));
             content = safeReplace("{target_node_modules_tableNames}", content, c -> replaceTargetNodeModulesTableNames(c, finalNid));
+            content = safeReplace("{target_node_modules_with_ids}", content, c -> replaceTargetNodeModulesWithIds(c, finalNid));
             content = safeReplace("{target_node_modules_columns}", content, c -> replaceTargetNodeModulesColumns(c, finalNid));
             content = safeReplace("{target_node_modules_columns_columnNames}", content, c -> replaceTargetNodeModulesColumnsColumnNames(c, finalNid));
             content = safeReplace("{target_node_modules_selectlevel}", content, c -> replaceTargetNodeModulesSelectlevel(c, finalNid));
@@ -239,6 +242,8 @@ public class PromptVarsUtil {
             content = safeReplace("{target_node_template_summary}", content, c -> replaceTargetNodeTemplateSummary(c, finalNid));
             content = safeReplace("{target_nodes_modules_columns_relate}", content, c -> replaceTargetNodesModulesColumnsRelate(c, finalNid));
             content = safeReplace("{target_node_detail_templates}", content, c -> replaceTargetNodeDetailTemplates(c, finalNid));
+            content = safeReplace("{wp_subsystem_portals}", content, c -> replaceWpSubsystemPortals(c, finalNid));
+            content = safeReplace("{wp_existing_workbench_names}", content, c -> replaceWpExistingWorkbenchNames(c));
 
             // moduleId 相关
             Long mid = StringUtils.isNotEmpty(moduleId) ? Long.valueOf(moduleId) : null;
@@ -1021,6 +1026,92 @@ public class PromptVarsUtil {
                 .map(t -> t.getModuleName() + "(" + t.getTableName() + ")")
                 .collect(Collectors.joining("、"));
         return replaceVal(content, "{target_node_modules_tableNames}", value);
+    }
+
+    /**
+     * {target_node_modules_with_ids} 当前子系统模块（含真实 id），供门户/工作台推荐选用 mainModelId 等
+     */
+    public String replaceTargetNodeModulesWithIds(String content, Long nodeId) {
+        if (nodeId == null) {
+            return replaceVal(content, "{target_node_modules_with_ids}", "（未指定子系统）");
+        }
+        List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+        StringBuilder sb = new StringBuilder();
+        for (SysLcModelTable t : tables) {
+            if (t == null || t.getId() == null) {
+                continue;
+            }
+            sb.append("- [").append(t.getId()).append("] ")
+                    .append(t.getModuleName() != null ? t.getModuleName() : "")
+                    .append(" (")
+                    .append(t.getTableName() != null ? t.getTableName() : "")
+                    .append(")\n");
+        }
+        if (sb.length() == 0) {
+            sb.append("（无：该子系统下暂无业务模块，禁止编造 id）");
+        }
+        return replaceVal(content, "{target_node_modules_with_ids}", sb.toString());
+    }
+
+    /**
+     * {wp_subsystem_portals} 当前子系统已配置的通用工作门户（含主模块），供工作台补推
+     */
+    public String replaceWpSubsystemPortals(String content, Long nodeId) {
+        if (nodeId == null) {
+            return replaceVal(content, "{wp_subsystem_portals}", "（未指定子系统）");
+        }
+        if (workPortalConfigService == null) {
+            return replaceVal(content, "{wp_subsystem_portals}", "（工作门户服务不可用）");
+        }
+        StringBuilder sb = new StringBuilder();
+        try {
+            SysLcWorkPortalConfig query = new SysLcWorkPortalConfig();
+            query.setCategoryId(nodeId);
+            List<SysLcWorkPortalConfig> list = workPortalConfigService.selectList(query);
+            if (list != null) {
+                for (SysLcWorkPortalConfig p : list) {
+                    if (p == null) {
+                        continue;
+                    }
+                    sb.append("- 门户名称=").append(p.getPortalName() != null ? p.getPortalName() : "")
+                            .append("；mainModelId=").append(p.getMainModelId() != null ? p.getMainModelId() : "")
+                            .append("；主模块=").append(p.getMainModelName() != null ? p.getMainModelName() : "")
+                            .append("\n");
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("加载子系统工作门户失败: " + e.getMessage());
+        }
+        if (sb.length() == 0) {
+            sb.append("（无：该子系统下尚无工作门户配置）");
+        }
+        return replaceVal(content, "{wp_subsystem_portals}", sb.toString());
+    }
+
+    /** {wp_existing_workbench_names} 已存在的通用工作台名称列表（按名称判重跳过） */
+    public String replaceWpExistingWorkbenchNames(String content) {
+        if (workbenchConfigService == null) {
+            return replaceVal(content, "{wp_existing_workbench_names}", "（工作台服务不可用）");
+        }
+        StringBuilder sb = new StringBuilder();
+        try {
+            SysLcWorkbenchConfig query = new SysLcWorkbenchConfig();
+            List<SysLcWorkbenchConfig> list = workbenchConfigService.selectList(query);
+            if (list != null) {
+                for (SysLcWorkbenchConfig w : list) {
+                    if (w == null || StringUtils.isEmpty(w.getWorkbenchName())) {
+                        continue;
+                    }
+                    sb.append("- ").append(w.getWorkbenchName()).append("\n");
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("加载工作台名称失败: " + e.getMessage());
+        }
+        if (sb.length() == 0) {
+            sb.append("（无）");
+        }
+        return replaceVal(content, "{wp_existing_workbench_names}", sb.toString());
     }
 
     /** {target_node_modules_columns} 当前子系统所有模块的业务字段名称 */

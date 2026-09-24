@@ -1,2 +1,0 @@
--- 【已合并】请执行 visitor_register_all.sql
--- 本文件仅保留兼容说明，内容已并入：配置表 DDL + page_id + 用户待审核 + 菜单 + 短信参数
