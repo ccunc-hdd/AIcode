@@ -15,11 +15,12 @@ export function getWorkbench(id) {
     })
 }
 
-export function addWorkbench(data) {
+export function addWorkbench(data, config = {}) {
     return request({
         url: '/lowcode/workbench',
         method: 'post',
-        data
+        data,
+        headers: config.headers
     })
 }
 

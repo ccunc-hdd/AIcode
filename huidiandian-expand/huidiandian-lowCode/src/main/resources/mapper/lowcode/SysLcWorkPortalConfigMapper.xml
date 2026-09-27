@@ -44,8 +44,17 @@
             <if test="portalName != null and portalName != ''">and c.portal_name like concat('%', #{portalName}, '%')</if>
             <if test="categoryId != null">and c.category_id = #{categoryId}</if>
             <if test="status != null and status != ''">and c.status = #{status}</if>
+            <if test="pageId != null">and c.page_id = #{pageId}</if>
         </where>
         order by c.create_time desc
+    </select>
+
+    <select id="selectByPageIds" resultMap="ConfigResult">
+        <include refid="selectVo"/>
+        where c.page_id in
+        <foreach collection="pageIds" item="pid" open="(" separator="," close=")">
+            #{pid}
+        </foreach>
     </select>
 
     <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcWorkPortalConfig">

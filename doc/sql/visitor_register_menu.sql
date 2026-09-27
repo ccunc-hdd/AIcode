@@ -1,1 +1,0 @@
--- 【已合并】请执行 visitor_register_all.sql（第 4 节菜单权限）

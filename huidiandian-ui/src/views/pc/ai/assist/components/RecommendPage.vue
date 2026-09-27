@@ -49,7 +49,7 @@
                     </template>
                 </el-table-column>
 
-                <el-table-column label="操作" min-width="300">
+                <el-table-column label="操作" min-width="400">
                     <template #default="scope">
                         <div class="op-actions">
                             <!-- 子系统级别操作 -->
@@ -58,6 +58,11 @@
                                     <el-tooltip content="根据业务需求推荐详情操作页面方案" placement="top">
                                         <div class="action-pill primary" @click="handleRecommendOp(scope.row)">
                                             详情操作
+                                        </div>
+                                    </el-tooltip>
+                                    <el-tooltip content="按业务角色同时推荐通用工作门户与工作台（名称、说明、主模块）" placement="top">
+                                        <div class="action-pill warning" @click="handleRecommendRoleWorkPortal(scope.row)">
+                                            门户工作台
                                         </div>
                                     </el-tooltip>
                                     <el-tooltip content="批量编写当前子系统下所有待编写手机版页面" placement="top">
@@ -96,11 +101,19 @@
 
                             <!-- 页面级别操作 -->
                             <template v-else-if="scope.row.category === '3'">
-                                <el-button type="primary" size="small" class="action-btn-mini"
-                                    @click="handleGoWrite(scope.row)">
+                                <el-button v-if="!isConfigOnlyNode(scope.row)" type="primary" size="small"
+                                    class="action-btn-mini" @click="handleGoWrite(scope.row)">
                                     <el-icon>
                                         <EditPen />
                                     </el-icon> 编写代码
+                                </el-button>
+                                <el-button v-if="scope.row.workPortalConfigId" type="warning" size="small"
+                                    class="action-btn-mini" @click="goWorkPortalConfig(scope.row)">
+                                    门户配置
+                                </el-button>
+                                <el-button v-if="scope.row.workbenchConfigId" type="warning" size="small"
+                                    class="action-btn-mini" @click="goWorkbenchConfig(scope.row)">
+                                    工作台配置
                                 </el-button>
                             </template>
                         </div>
@@ -127,8 +140,8 @@
 
                 <el-table-column label="" width="100" align="center">
                     <template #default="scope">
-                        <el-button v-if="scope.row.category === '3'" type="danger" size="small" icon="Delete"
-                            class="delete-btn" @click="handleDeletePage(scope.row)">
+                        <el-button v-if="scope.row.category === '3' && !isConfigOnlyNode(scope.row)" type="danger"
+                            size="small" icon="Delete" class="delete-btn" @click="handleDeletePage(scope.row)">
                             删除
                         </el-button>
                     </template>
@@ -153,6 +166,12 @@ import { getAppPath } from '@/utils/huidiandian';
 import { getToken } from '@/utils/auth';
 import JSZip from 'jszip';
 import BatchAutoExecute from './BatchAutoExecute.vue';
+import { listWorkPortal, addWorkPortal, listPortalModels } from '@/api/lowCode/workPortal';
+import { listWorkbench, addWorkbench } from '@/api/lowCode/workbench';
+import { extractJsonItems, idKey } from '@/utils/aiAutoConfig';
+
+/** 子系统行：按业务角色同时推荐门户+工作台（仅名称/说明/主模块） */
+const SUBSYSTEM_ROLE_PORTAL_PROMPT_ID = '352010000000000004';
 
 const { proxy } = getCurrentInstance();
 const router = useRouter();
@@ -428,6 +447,210 @@ async function handleRecommendPortal(row) {
         await commitPages(pageList, workPortalNodeId.value, 'sys');
     });
 }
+
+/** 子系统行：推理业务角色，同时推荐工作门户与工作台（仅名称、说明、主模块） */
+function handleRecommendRoleWorkPortal(row) {
+    if (!openAiDialog) return;
+    openAiDialog('推荐工作门户与工作台', {
+        id: SUBSYSTEM_ROLE_PORTAL_PROMPT_ID,
+        nodeId: row.id,
+        moduleId: '',
+        templateId: '',
+        columnId: '',
+        dataId: ''
+    }, async (resultText) => {
+        await commitRolePortalWorkbenchRecommend(resultText, row);
+    });
+}
+
+function pairedWorkbenchName(portalName) {
+    const name = String(portalName || '').trim();
+    if (!name) return '';
+    if (name.endsWith('工作门户')) {
+        return name.slice(0, -4) + '工作台';
+    }
+    if (name.endsWith('工作台')) {
+        return name;
+    }
+    return name + '工作台';
+}
+
+function normalizePortalName(roleName, portalObj) {
+    const fromAi = String(portalObj?.portalName || portalObj?.portal_name || '').trim();
+    if (fromAi) return fromAi;
+    const role = String(roleName || '').trim();
+    if (!role) return '';
+    return role.endsWith('工作门户') ? role : role + '工作门户';
+}
+
+function normalizeWorkbenchName(roleName, portalName, workbenchObj) {
+    const fromAi = String(workbenchObj?.workbenchName || workbenchObj?.workbench_name || '').trim();
+    if (fromAi) return fromAi;
+    if (portalName) return pairedWorkbenchName(portalName);
+    const role = String(roleName || '').trim();
+    if (!role) return '';
+    return role.endsWith('工作台') ? role : (role.endsWith('工作门户') ? role.slice(0, -4) + '工作台' : role + '工作台');
+}
+
+async function fetchPortalsByCategory(categoryId) {
+    const res = await listWorkPortal({ categoryId, pageNum: 1, pageSize: 500 });
+    return res.rows || [];
+}
+
+async function fetchWorkbenchNameSet() {
+    const res = await listWorkbench({ pageNum: 1, pageSize: 1000 });
+    const rows = res.rows || [];
+    return new Set(rows.map(r => String(r.workbenchName || '').trim()).filter(Boolean));
+}
+
+/** 仅写入名称、说明、主模块（及所属子系统） */
+function buildPortalSavePayload(portalObj, categoryId, knownModelIds, portalName) {
+    const mainModelId = idKey(portalObj?.mainModelId ?? portalObj?.main_model_id);
+    if (!mainModelId || !knownModelIds.has(mainModelId)) {
+        return null;
+    }
+    return {
+        portalName,
+        categoryId: idKey(categoryId) || categoryId,
+        mainModelId,
+        remark: portalObj?.remark != null ? String(portalObj.remark) : undefined,
+        bizStages: [],
+        publishStatus: '0',
+        status: '0'
+    };
+}
+
+/** 仅写入名称、说明、主模块；其余字段用安全默认值 */
+function buildWorkbenchSavePayload(workbenchObj, knownModelIds, workbenchName) {
+    const mainModelId = idKey(workbenchObj?.mainModelId ?? workbenchObj?.main_model_id);
+    if (!mainModelId || !knownModelIds.has(mainModelId)) {
+        return null;
+    }
+    return {
+        workbenchName,
+        mainModelId,
+        layoutStyle: 'top_left',
+        categoryEnabled: '0',
+        leftModelId: null,
+        rightModelId: null,
+        remark: workbenchObj?.remark != null ? String(workbenchObj.remark) : undefined,
+        categories: [],
+        publishStatus: '0',
+        status: '0'
+    };
+}
+
+/**
+ * 解析 AI 结果并写入通用工作门户 / 工作台基本信息；按名称跳过已存在项。
+ */
+async function commitRolePortalWorkbenchRecommend(resultText, row) {
+    const items = extractJsonItems(resultText);
+    if (!items.length) {
+        proxy.$modal.msgError('未能解析 AI 返回的推荐结果，请重试');
+        return;
+    }
+    proxy.$modal.loading(`正在写入子系统「${row.name}」的配置...`);
+    let portalAdded = 0;
+    let portalSkipped = 0;
+    let workbenchAdded = 0;
+    let workbenchSkipped = 0;
+    let invalid = 0;
+    try {
+        const modelsRes = await listPortalModels(row.id);
+        const allModels = modelsRes.data || [];
+        const knownModelIds = new Set(allModels.map(m => idKey(m.id)).filter(Boolean));
+        if (!knownModelIds.size) {
+            proxy.$modal.msgWarning(`子系统「${row.name}」下暂无业务模块，无法写入配置`);
+            return;
+        }
+        const existingPortals = await fetchPortalsByCategory(row.id);
+        const portalNameSet = new Set(existingPortals.map(p => String(p.portalName || '').trim()).filter(Boolean));
+        const workbenchNameSet = await fetchWorkbenchNameSet();
+
+        for (const item of items) {
+            if (!item) continue;
+            const roleName = item.roleName || item.role_name || '';
+            let portalObj = item.portal || item.workPortal || null;
+            let workbenchObj = item.workbench || item.workBench || null;
+            // 兼容 AI 返回扁平结构（无 portal/workbench 嵌套）
+            if (!portalObj && (item.portalName || item.portal_name)) {
+                portalObj = {
+                    portalName: item.portalName || item.portal_name,
+                    remark: item.portalRemark || item.portal_remark || item.remark,
+                    mainModelId: item.portalMainModelId || item.portal_main_model_id || item.mainModelId || item.main_model_id
+                };
+            }
+            if (!workbenchObj && (item.workbenchName || item.workbench_name)) {
+                workbenchObj = {
+                    workbenchName: item.workbenchName || item.workbench_name,
+                    remark: item.workbenchRemark || item.workbench_remark || item.remark,
+                    mainModelId: item.workbenchMainModelId || item.workbench_main_model_id || item.mainModelId || item.main_model_id
+                };
+            }
+
+            if (portalObj) {
+                const portalName = normalizePortalName(roleName, portalObj);
+                if (!portalName) {
+                    invalid++;
+                } else if (portalNameSet.has(portalName)) {
+                    portalSkipped++;
+                } else {
+                    const payload = buildPortalSavePayload(portalObj, row.id, knownModelIds, portalName);
+                    if (!payload) {
+                        invalid++;
+                    } else {
+                        await addWorkPortal(payload, { headers: { repeatSubmit: false } });
+                        portalNameSet.add(portalName);
+                        portalAdded++;
+                    }
+                }
+            }
+
+            if (workbenchObj) {
+                const portalNameHint = normalizePortalName(roleName, portalObj)
+                    || String(item.portalName || item.portal_name || '').trim();
+                const workbenchName = normalizeWorkbenchName(roleName, portalNameHint, workbenchObj);
+                if (!workbenchName) {
+                    invalid++;
+                } else if (workbenchNameSet.has(workbenchName)) {
+                    workbenchSkipped++;
+                } else {
+                    const payload = buildWorkbenchSavePayload(workbenchObj, knownModelIds, workbenchName);
+                    if (!payload) {
+                        invalid++;
+                    } else {
+                        await addWorkbench(payload, { headers: { repeatSubmit: false } });
+                        workbenchNameSet.add(workbenchName);
+                        workbenchAdded++;
+                    }
+                }
+            }
+        }
+
+        const parts = [
+            `门户新增 ${portalAdded}、跳过 ${portalSkipped}`,
+            `工作台新增 ${workbenchAdded}、跳过 ${workbenchSkipped}`
+        ];
+        if (invalid) {
+            parts.push(`无效 ${invalid}`);
+        }
+        if (portalAdded + workbenchAdded === 0 && invalid === 0) {
+            proxy.$modal.msgSuccess(`全部已存在，已按名称跳过（${parts.join('；')}）`);
+        } else if (portalAdded + workbenchAdded === 0) {
+            proxy.$modal.msgWarning(`未写入有效配置（${parts.join('；')}）`);
+        } else {
+            proxy.$modal.msgSuccess(`写入完成：${parts.join('；')}。请展开子系统查看，点击「门户配置/工作台配置」继续完善`);
+            // 刷新当前子系统节点，使未生成页面的配置立刻出现在树中
+            await refreshNode(row);
+        }
+    } catch (e) {
+        console.error('写入工作门户/工作台配置失败', e);
+        proxy.$modal.msgError(e?.message || '写入配置失败');
+    } finally {
+        proxy.$modal.closeLoading();
+    }
+}
+
 async function handleAddWorkPortal() {
     if (!openAiDialog) return;
     // 提示词：推荐工作门户
@@ -1820,7 +2043,61 @@ function handleGoWrite(row) {
         proxy.$modal.msgWarning("无效的页面 ID");
         return;
     }
+    if (isConfigOnlyNode(row)) {
+        proxy.$modal.msgWarning('请先在配置页生成页面后再编写代码');
+        return;
+    }
     router.push(getAppPath(`/ai/write/${row.id}`));
+}
+
+/** 仅配置、尚未生成页面的树节点（推荐写入后挂载） */
+function isConfigOnlyNode(row) {
+    const code = String(row.tableName || '');
+    return code.startsWith('wp_cfg_') || code.startsWith('wb_cfg_');
+}
+
+/** 解析菜单中通用工作门户/工作台配置页 path */
+function resolveConfigMenuPath(preferredFragments) {
+    const routes = router.getRoutes() || [];
+    for (const frag of preferredFragments) {
+        const needle = String(frag).toLowerCase();
+        const hit = routes.find(r => {
+            const p = String(r.path || '').toLowerCase();
+            // 避开角色工作门户等其它入口
+            if (p.includes('/role')) {
+                return false;
+            }
+            return p.includes(needle);
+        });
+        if (hit?.path) {
+            return hit.path;
+        }
+    }
+    return '';
+}
+
+/** 打开由配置生成的工作门户配置修改页 */
+function goWorkPortalConfig(row) {
+    const configId = row.workPortalConfigId;
+    if (!configId) {
+        proxy.$modal.msgWarning('未找到关联的工作门户配置');
+        return;
+    }
+    const menuPath = resolveConfigMenuPath(['/lowcode/workportal', '/lowCode/workPortal', 'workportal'])
+        || '/lowCode/workPortal';
+    router.push({ path: getAppPath(menuPath), query: { configId: String(configId) } });
+}
+
+/** 打开由配置生成的工作台配置修改页 */
+function goWorkbenchConfig(row) {
+    const configId = row.workbenchConfigId;
+    if (!configId) {
+        proxy.$modal.msgWarning('未找到关联的工作台配置');
+        return;
+    }
+    const menuPath = resolveConfigMenuPath(['/lowcode/workbench', '/lowCode/workbench', 'workbench'])
+        || '/lowCode/workbench';
+    router.push({ path: getAppPath(menuPath), query: { configId: String(configId) } });
 }
 
 async function handleDeletePage(row) {

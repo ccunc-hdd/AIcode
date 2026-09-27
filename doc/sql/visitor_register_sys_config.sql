@@ -1,2 +1,0 @@
--- 【已合并】请执行 visitor_register_all.sql（第 5 节系统参数）
--- 注意：总脚本中短信账号为占位空值，已有库不会覆盖；请在系统参数 sys.sms.account 中填写真实凭证

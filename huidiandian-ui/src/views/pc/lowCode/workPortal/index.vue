@@ -294,13 +294,14 @@ import { listModelColumnWithParam } from '@/api/lowCode/model'
 import { buildWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
 import { getAppPath } from '@/utils/huidiandian'
 import { extractJsonObject, idKey, normalizeAiIdList, runAutoConfigPrompt } from '@/utils/aiAutoConfig'
-import { getCurrentInstance, reactive, ref, toRefs, computed, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { getCurrentInstance, reactive, ref, toRefs, computed, nextTick, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 
 /** 与 doc/sql/portal_workbench_auto_config_all.sql 中提示词 id 保持一致 */
 const WORK_PORTAL_AUTO_CONFIG_PROMPT_ID = '352010000000000002'
 
 const router = useRouter()
+const route = useRoute()
 const modelMetaCache = reactive({})
 
 function modelIdKey(id) {
@@ -973,7 +974,13 @@ function handleSelectionChange(selection) {
     multiple.value = !selection.length
 }
 
-getList()
+onMounted(() => {
+    getList()
+    const configId = route.query.configId
+    if (configId) {
+        handleUpdate({ id: configId })
+    }
+})
 </script>
 
 <style scoped>

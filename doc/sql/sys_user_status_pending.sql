@@ -1,1 +1,0 @@
--- 【已合并】请执行 visitor_register_all.sql（第 3 节用户账号状态 0/1/2）

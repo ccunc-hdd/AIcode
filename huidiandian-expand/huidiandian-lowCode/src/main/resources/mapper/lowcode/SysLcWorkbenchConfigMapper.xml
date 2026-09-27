@@ -44,8 +44,22 @@
             <if test="mainModelId != null">
                 AND c.main_model_id = #{mainModelId}
             </if>
+            <if test="pageId != null">
+                AND c.page_id = #{pageId}
+            </if>
         </where>
         ORDER BY c.create_time DESC
+    </select>
+
+    <select id="selectByPageIds" resultMap="BaseResultMap">
+        SELECT <include refid="selectColumns"/>,
+               m.module_name AS mainModelName
+        FROM sys_lc_workbench_config c
+        LEFT JOIN sys_lc_model_table m ON c.main_model_id = m.id
+        WHERE c.page_id IN
+        <foreach collection="pageIds" item="pid" open="(" separator="," close=")">
+            #{pid}
+        </foreach>
     </select>
 
     <select id="selectById" resultMap="BaseResultMap">
