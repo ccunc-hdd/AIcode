@@ -361,7 +361,7 @@ ai:
     baseUrl: https://api.minimaxi.com
   # DeepSeek 官方 API（低代码 Agent 6 步转换流程）
   deepseek:
-    apiKey: sk-1aa1aed8e4624edcb1890fdbe4829bbf
+    apiKey: sk-9eccc4aff65843208d2a28b6da304294
     baseUrl: https://api.deepseek.com
     model: deepseek-v4-flash
     # 页面优化等大 Prompt 场景需放宽 HTTP 超时（默认 180s 易触发 timeout）
