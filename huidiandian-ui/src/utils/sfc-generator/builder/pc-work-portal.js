@@ -9,7 +9,7 @@
  * 不使用 lc-* 自定义列表组件。
  */
 
-import { normalizePortalListResult } from './work-portal-list-result.js'
+import { NORMALIZE_PORTAL_LIST_RESULT_SRC } from './work-portal-list-result.js'
 
 const STATS_ICON_GRADIENTS = [
   'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
@@ -240,7 +240,7 @@ const btnTypes = ['primary', 'success', 'warning', 'danger', 'info']
 function getBtnType(sm) { return btnTypes[Math.abs(hashCode(sm.moduleName || '')) % btnTypes.length] }
 function hashCode(str) { let h = 0; for (let i = 0; i < str.length; i++) h = ((h << 5) - h) + str.charCodeAt(i); return h }
 
-${normalizePortalListResult.toString()}
+${NORMALIZE_PORTAL_LIST_RESULT_SRC}
 
 function switchStage(id) {
   activeStage.value = id
