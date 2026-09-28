@@ -5,6 +5,8 @@ import java.io.Serializable;
 public class SysLcModelColumnSimpleVo implements Serializable {
     private static final long serialVersionUID = 1L;
 
+    private Long id;
+
     private String columnName;
 
     private String columnComment;
@@ -37,6 +39,20 @@ public class SysLcModelColumnSimpleVo implements Serializable {
     private String relate;
 
     private String relateType;
+
+    /** 是否启用自动编写（1是，0否） */
+    private Integer autoWrite;
+
+    /** 自动编写提示词ID（ai_prompt.id） */
+    private Long autoWritePromptId;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
 
     public String getColumnName() {
         return columnName;
@@ -164,5 +180,21 @@ public class SysLcModelColumnSimpleVo implements Serializable {
 
     public void setSelectLimit(Integer selectLimit) {
         this.selectLimit = selectLimit;
+    }
+
+    public Integer getAutoWrite() {
+        return autoWrite;
+    }
+
+    public void setAutoWrite(Integer autoWrite) {
+        this.autoWrite = autoWrite;
+    }
+
+    public Long getAutoWritePromptId() {
+        return autoWritePromptId;
+    }
+
+    public void setAutoWritePromptId(Long autoWritePromptId) {
+        this.autoWritePromptId = autoWritePromptId;
     }
 }

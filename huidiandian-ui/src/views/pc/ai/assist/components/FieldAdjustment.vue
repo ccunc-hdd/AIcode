@@ -160,6 +160,13 @@ function isSelectField(type) {
     return ['cascader', 'select', 'radio', 'checkbox'].includes(type);
 }
 
+/** 按组件类型从字典解析 SQL 物理类型（与字段管理页 lc_component_to_mysql_type 保持一致，未命中则不提交由后端兜底） */
+function resolveColumnType(componentType) {
+    if (!componentType) return undefined;
+    const dict = fieldTypeOptions.value.find(d => d.label === String(componentType).toLowerCase());
+    return dict ? dict.value : undefined;
+}
+
 // 初始化子系统和模块列表
 watch(() => props.subsystem?.id || props.subsystem?.tempId, async (newId, oldId) => {
     if (newId && newId !== oldId) {
@@ -687,6 +694,7 @@ async function handleConfirmSubmit() {
                     columnComment: f.name,
                     columnName: f.columnName,
                     componentType: f.fieldType,
+                    columnType: resolveColumnType(f.fieldType),
                     columnCategory: 'business',
                     relate: f.relate || '',
                     relateType: normalizeRelateType(f.relateType),

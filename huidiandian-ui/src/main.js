@@ -91,6 +91,7 @@ import CitySelect from '@/components/lowCode/CitySelect'
 import MapSelect from '@/components/lowCode/MapSelect'
 // 关联字段组件
 import RelatedField from '@/components/RelatedField/index.vue'
+import AutoWrite from '@/components/AutoWrite/index.vue'
 // 面包屑组件
 import Breadcrumb from '@/components/Breadcrumb'
 // 导航折叠
@@ -174,6 +175,7 @@ app.component('LcCalendar', LcCalendar)
 app.component('LcGantt', LcGantt)
 app.component('MonacoEditor', MonacoEditor)
 app.component('RelatedField', RelatedField)
+app.component('AutoWrite', AutoWrite)
 app.component('HeaderSearch', HeaderSearch)
 app.component('ThemePicker', ThemePicker)
 app.component('Breadcrumb', Breadcrumb)
@@ -271,6 +273,7 @@ window.FullCalendarPlugins = window.__HC_FULLCALENDAR_PLUGINS__
 window.gantt = gantt
 window.MonacoEditor = MonacoEditor
 window.RelatedField = RelatedField
+window.AutoWrite = AutoWrite
 window.HeaderSearch = HeaderSearch
 window.ThemePicker = ThemePicker
 window.DictData = DictData

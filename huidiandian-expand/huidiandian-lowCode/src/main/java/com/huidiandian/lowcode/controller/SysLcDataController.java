@@ -270,6 +270,7 @@ public class SysLcDataController extends BaseController {
                 continue;
             }
             SysLcRelateFieldVo vo = new SysLcRelateFieldVo(col);
+            vo.setSubModuleName(subTable.getModuleName());
             List<SysLcModelColumnSimpleVo> subColumns = sysLcModelService.selectBusinessColumnSimpleList(relateTable);
             vo.setSubColumns(subColumns != null ? subColumns : new ArrayList<>());
             SysLcRelatedFieldConfigVo fieldConfig = sysLcModelService.getRelatedFieldConfig(tableName, col.getColumnName());

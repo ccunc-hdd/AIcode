@@ -29,15 +29,55 @@ function resolveFormItemSpan(col, spanOverride) {
   return 12;
 }
 
+/** 字段提示文本 HTML 转义：防止 <、&、双引号及 Vue 插值定界符破坏产物模板 */
+function escapeFieldHintText(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/\{\{/g, '&#123;&#123;')
+    .replace(/\}\}/g, '&#125;&#125;');
+}
+
+/** 是否配置了字段提示（简短提示 / 提示说明；备注说明不参与页面渲染） */
+function hasFieldHintConfig(col) {
+  return !!(col && (col.shortHint || col.tipText));
+}
+
 export function buildFormItemHtml(col, tableName, modelId, spanOverride, bindOpts) {
   if (col.componentType === 'remark') {
     return buildRemarkHtml(col, tableName);
   }
   const span = resolveFormItemSpan(col, spanOverride);
   const verticalClass = col.componentType === 'editor' ? ' class="is-vertical"' : '';
-  return `          <el-col :span="${span}">
+  if (!hasFieldHintConfig(col)) {
+    return `          <el-col :span="${span}">
             <el-form-item label="${col.columnComment}" prop="${col.columnName}"${verticalClass}>
               ${mapToElementTag(col, tableName, modelId, bindOpts)}
+            </el-form-item>
+          </el-col>`;
+  }
+  const componentHtml = mapToElementTag(col, tableName, modelId, bindOpts);
+  const mainHtml = col.shortHint
+    ? `            <div class="lc-field-row">
+              <div class="lc-field-main">
+                ${componentHtml}
+              </div>
+              <span class="lc-field-short-hint">${escapeFieldHintText(col.shortHint)}</span>
+            </div>`
+    : `            ${componentHtml}`;
+  const tipHtml = col.tipText
+    ? `\n            <el-tooltip v-if="!isReadOnly" content="${escapeFieldHintText(col.tipText)}" placement="top">
+              <div class="lc-field-tip">${escapeFieldHintText(col.tipText)}</div>
+            </el-tooltip>`
+    : '';
+  const focusoutAttr = col.tipText ? ` @focusout="handleFieldTip('${col.columnName}')"` : '';
+  return `          <el-col :span="${span}">
+            <el-form-item label="${col.columnComment}" prop="${col.columnName}"${verticalClass}>
+              <div class="lc-field-block"${focusoutAttr}>
+${mainHtml}${tipHtml}
+              </div>
             </el-form-item>
           </el-col>`;
 }
@@ -732,6 +772,43 @@ ${steps}
   }).join(',\n');
   const fieldToSectionMapStr = fieldMappingEntries.join(',\n');
 
+  // 字段提示：存在“提示说明”（tipText）配置时生成校验不通过的弹窗提示逻辑
+  const tipCols = formCols.filter(col => col.tipText);
+  const hasFieldTips = tipCols.length > 0;
+  const fieldTipScript = hasFieldTips ? `
+// === 字段提示说明：校验不通过时弹窗提示 ===
+const fieldTipMap = {
+${tipCols.map(col => `  ${col.columnName}: ${JSON.stringify(String(col.tipText))}`).join(',\n')}
+};
+let _lastTipMsg = '';
+let _lastTipTime = 0;
+const showFieldTipsPopup = (tips) => {
+  const list = (tips || []).filter(Boolean);
+  if (list.length === 0) return;
+  const msg = list.join('；');
+  const now = Date.now();
+  if (msg === _lastTipMsg && now - _lastTipTime < 2000) return;
+  _lastTipMsg = msg;
+  _lastTipTime = now;
+  ElMessage.warning(msg);
+};
+const handleFieldTip = (prop) => {
+  if (isReadOnly.value || !fieldTipMap[prop] || !formRef.value) return;
+  const current = form[prop];
+  const hasValue = Array.isArray(current) ? current.length > 0 : (current !== undefined && current !== null && current !== '');
+  if (!hasValue) return;
+  formRef.value.validateField(prop, (isValid) => {
+    if (isValid === false) showFieldTipsPopup([fieldTipMap[prop]]);
+  });
+};
+` : '';
+  const invalidTipsLogic = hasFieldTips ? `    if (!valid) {
+      const failedTips = Object.keys(invalidFields || {}).map(f => fieldTipMap[f]).filter(Boolean);
+      showFieldTipsPopup(failedTips);
+      return;
+    }
+` : '';
+
   return `<script setup>
 import { reactive, ref, onMounted, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -847,7 +924,7 @@ const canSubmit = computed(() => {
   return modelPerm.canAdd === 1;
 });
 ${needsViewLayout ? buildViewLayoutScriptBlock(isFlow) : ''}
-
+${fieldTipScript}
 const loadOptions = async () => {
 ${loadOptionsLogic}
 };
@@ -889,8 +966,8 @@ const onSubmit = async () => {
     ElMessage.warning(currentMode.value === 'edit' ? '没有修改权限' : '没有新增权限');
     return;
   }
-  await formRef.value.validate(async (valid) => {
-    if (valid) {
+  await formRef.value.validate(async (valid${hasFieldTips ? ', invalidFields' : ''}) => {
+${invalidTipsLogic}    if (valid) {
       submitLoading.value = true;
       try {
         const postData = reactive({ ...form });
@@ -995,7 +1072,38 @@ const getUploadAction = (tName) => {
 </script>`;
 }
 
-function genStyle(needsViewLayout) {
+function genStyle(needsViewLayout, hasFieldHint) {
+  const fieldHintStyle = hasFieldHint ? `
+/* ===== 字段提示（简短提示 / 提示说明） ===== */
+.lc-field-block {
+  width: 100%;
+}
+.lc-field-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.lc-field-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lc-field-short-hint {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  color: #909399;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.lc-field-tip {
+  margin-top: 4px;
+  color: #e6a23c;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+` : '';
   const viewLayoutStyle = needsViewLayout ? `
 .lc-form-wrapper {
   width: 100%;
@@ -1100,7 +1208,7 @@ ${viewLayoutStyle}
 .lc-table-form :deep(.el-textarea) {
   width: 100%;
 }
-
+${fieldHintStyle}
 .el-form-item.is-vertical {
   display: flex;
   flex-direction: column;
@@ -1474,9 +1582,10 @@ ${viewLayoutStyle}
 export function buildSfcTemplate(table, columns) {
   const isFlow = table.isWorkflowEnabled === '1';
   const needsViewLayout = isFlow;
+  const hasFieldHint = columns.some(col => col.columnCategory === 'business' && col.componentType !== 'remark' && hasFieldHintConfig(col));
   return [
     genTemplate(table, columns, isFlow),
     genScript(table, columns, isFlow),
-    genStyle(needsViewLayout)
+    genStyle(needsViewLayout, hasFieldHint)
   ].join('\n\n');
 }

@@ -121,6 +121,21 @@ public class SysLcModelColumn implements Serializable {
     /** 选项卡显示（非空时该字段将放入对应名称的选项卡中） */
     private String tabDisplay;
 
+    /** 简短提示（显示在输入操作区域右侧，如：（万元）） */
+    private String shortHint;
+
+    /** 提示说明（添加/修改页校验不通过时弹出，并显示在字段附近） */
+    private String tipText;
+
+    /** 备注说明（仅作字段备注，不参与页面渲染） */
+    private String remarkText;
+
+    /** 是否启用自动编写（1是，0否） */
+    private Integer autoWrite;
+
+    /** 自动编写提示词ID（ai_prompt.id） */
+    private Long autoWritePromptId;
+
     // Getters and Setters
 
     public String getTableName() {
@@ -407,6 +422,46 @@ public class SysLcModelColumn implements Serializable {
         this.tabDisplay = tabDisplay;
     }
 
+    public String getShortHint() {
+        return shortHint;
+    }
+
+    public void setShortHint(String shortHint) {
+        this.shortHint = shortHint;
+    }
+
+    public String getTipText() {
+        return tipText;
+    }
+
+    public void setTipText(String tipText) {
+        this.tipText = tipText;
+    }
+
+    public String getRemarkText() {
+        return remarkText;
+    }
+
+    public void setRemarkText(String remarkText) {
+        this.remarkText = remarkText;
+    }
+
+    public Integer getAutoWrite() {
+        return autoWrite;
+    }
+
+    public void setAutoWrite(Integer autoWrite) {
+        this.autoWrite = autoWrite;
+    }
+
+    public Long getAutoWritePromptId() {
+        return autoWritePromptId;
+    }
+
+    public void setAutoWritePromptId(Long autoWritePromptId) {
+        this.autoWritePromptId = autoWritePromptId;
+    }
+
     @Override
     public String toString() {
         return "SysLcModelColumn{" +
@@ -439,6 +494,11 @@ public class SysLcModelColumn implements Serializable {
                 ", selectLimit=" + selectLimit +
                 ", isTree=" + isTree +
                 ", tabDisplay='" + tabDisplay + '\'' +
+                ", shortHint='" + shortHint + '\'' +
+                ", tipText='" + tipText + '\'' +
+                ", remarkText='" + remarkText + '\'' +
+                ", autoWrite=" + autoWrite +
+                ", autoWritePromptId=" + autoWritePromptId +
                 '}';
     }
 }

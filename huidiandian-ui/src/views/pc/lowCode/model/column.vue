@@ -188,6 +188,30 @@
                 <el-form-item label="正则验证" v-if="['input', 'textarea'].includes(form.componentType)">
                     <el-input v-model="form.matchRegExp" placeholder="请输入正则表达式" />
                 </el-form-item>
+                <el-form-item label="简短提示">
+                    <el-input v-model="form.shortHint" placeholder="显示在输入区右侧，如：（万元）" />
+                </el-form-item>
+                <el-form-item label="提示说明">
+                    <el-input type="textarea" :rows="2" v-model="form.tipText"
+                        placeholder="添加/修改页校验不通过时弹出；字段下方单行显示，悬停看完整" />
+                </el-form-item>
+                <el-form-item label="备注说明">
+                    <el-input type="textarea" :rows="2" v-model="form.remarkText"
+                        placeholder="仅作字段备注，不在页面展示" />
+                </el-form-item>
+                <template v-if="AUTO_WRITE_COMPONENTS.includes(form.componentType)">
+                    <el-form-item label="启用自动编写">
+                        <el-switch v-model="form.autoWrite" :active-value="1" :inactive-value="0" />
+                        <span class="auto-write-tip">启用后修改页该字段将显示「自动编写」按钮</span>
+                    </el-form-item>
+                    <el-form-item label="提示词模板" v-if="form.autoWrite === 1">
+                        <el-button type="primary" plain icon="MagicStick" @click="handleOpenPromptDialog">一键生成提示词模板</el-button>
+                        <div class="auto-write-status" :class="{ 'is-warning': !form.autoWritePromptId }">
+                            <template v-if="form.autoWritePromptId">已关联提示词（ID：{{ form.autoWritePromptId }}），点击按钮可重新生成或修改</template>
+                            <template v-else>尚未生成提示词模板，请点击左侧按钮一键生成</template>
+                        </div>
+                    </el-form-item>
+                </template>
                 <el-form-item label="关联模型" v-if="form.componentType === 'input-relate'">
                     <el-input v-model="form.relate" placeholder="点击右侧按钮选择关联表" readonly>
                         <template #append>
@@ -267,11 +291,18 @@
                 v-model:page="tableSelectQueryParams.pageNum" v-model:limit="tableSelectQueryParams.pageSize"
                 @pagination="getTableSelectList" />
         </el-dialog>
+
+        <!-- 一键生成提示词模板对话框 -->
+        <PromptDialog v-model="promptDialogVisible" :field-comment="promptDialogData.fieldComment"
+            :module-name="promptDialogData.moduleName" :mode="promptDialogData.mode"
+            :sub-module-name="promptDialogData.subModuleName" :sub-columns="promptDialogData.subColumns"
+            :prompt-id="promptDialogData.promptId" @success="handlePromptSaved" />
     </div>
 </template>
 
 <script setup name="ModelColumn">
-import { listModelColumn, getModelColumn, delModelColumn, updateModelColumn, addModelColumn, updateModelColumnSort, getModelTable, listModelTable } from "@/api/lowCode/model";
+import { listModelColumn, listModelColumnWithParam, getModelColumn, delModelColumn, updateModelColumn, addModelColumn, updateModelColumnSort, getModelTable, listModelTable } from "@/api/lowCode/model";
+import PromptDialog from '@/components/AutoWrite/PromptDialog.vue';
 import { getCurrentInstance, reactive, ref, toRefs, onMounted, nextTick } from "vue";
 import Sortable from 'sortablejs';
 import { Rank } from '@element-plus/icons-vue';
@@ -336,6 +367,8 @@ const data = reactive({
 const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"];
 const UPLOAD_COMPONENTS = ["upload", "image-upload"];
 const TREE_DISPLAY_COMPONENTS = ["select", "radio", "cascader", "tree-select"];
+// 支持自动编写配置的组件类型（富文本、相关字段）
+const AUTO_WRITE_COMPONENTS = ['editor', 'input-relate'];
 
 const { queryParams, form, rules } = toRefs(data);
 
@@ -417,7 +450,12 @@ function reset() {
         matchRegExp: undefined,
         isTree: 0,
         optionType: undefined,
-        options: undefined
+        options: undefined,
+        shortHint: undefined,
+        tipText: undefined,
+        remarkText: undefined,
+        autoWrite: 0,
+        autoWritePromptId: undefined
     };
     proxy.resetForm("colRef");
 }
@@ -539,6 +577,7 @@ function handleUpdate(row) {
     const id = row.id;
     getModelColumn(id).then(response => {
         form.value = response.data;
+        form.value.autoWrite = Number(form.value.autoWrite) === 1 ? 1 : 0;
         open.value = true;
         title.value = "修改字段名称";
     });
@@ -548,6 +587,11 @@ function handleUpdate(row) {
 function submitForm() {
     proxy.$refs["colRef"].validate(valid => {
         if (valid) {
+            if (AUTO_WRITE_COMPONENTS.includes(form.value.componentType)
+                && Number(form.value.autoWrite) === 1 && !form.value.autoWritePromptId) {
+                proxy.$modal.msgWarning('已启用自动编写，请先点击【一键生成提示词模板】完成提示词配置');
+                return;
+            }
             if (REMOTE_DATA_COMPONENTS.includes(form.value.componentType)) {
                 form.value.optionType = resolveOptionType(form.value);
             }
@@ -678,6 +722,69 @@ function submitMultiTableSelection() {
     tableOpen.value = false;
 }
 
+// ===== 自动编写配置 =====
+
+/** 一键生成提示词模板对话框状态 */
+const promptDialogVisible = ref(false);
+const promptDialogData = ref({
+    fieldComment: '',
+    moduleName: '',
+    mode: 'editor',
+    subModuleName: '',
+    subColumns: [],
+    promptId: null
+});
+
+/** 打开一键生成提示词模板对话框 */
+async function handleOpenPromptDialog() {
+    const isRelate = form.value.componentType === 'input-relate';
+    promptDialogData.value = {
+        fieldComment: form.value.columnComment || '',
+        moduleName: modelTable.value.moduleName || '',
+        mode: isRelate ? 'relate' : 'editor',
+        subModuleName: '',
+        subColumns: [],
+        promptId: form.value.autoWritePromptId || null
+    };
+    if (isRelate) {
+        try {
+            const sub = await loadRelateSubModule();
+            if (sub) {
+                promptDialogData.value.subModuleName = sub.moduleName;
+                promptDialogData.value.subColumns = sub.columns;
+            }
+        } catch (e) {
+            // 子模块信息加载失败不阻断提示词生成
+        }
+    }
+    promptDialogVisible.value = true;
+}
+
+/** 加载相关字段对应子模块的模块名称与业务字段清单 */
+function loadRelateSubModule() {
+    const relateTable = form.value.relate ? String(form.value.relate).split(',')[0].trim() : '';
+    if (!relateTable) return Promise.resolve(null);
+    return listModelTable({ page: 1, size: 1, tableName: relateTable }).then(res => {
+        const record = (res.data && res.data.records && res.data.records[0]) || null;
+        if (!record) return null;
+        return listModelColumnWithParam({
+            page: 1,
+            size: 200,
+            tableId: record.id,
+            columnCategory: 'business'
+        }).then(colRes => ({
+            moduleName: record.moduleName || record.tableComment || '',
+            columns: (colRes.data && colRes.data.records) || []
+        }));
+    });
+}
+
+/** 提示词模板保存成功：回填字段配置 */
+function handlePromptSaved(promptId) {
+    form.value.autoWritePromptId = promptId;
+    form.value.autoWrite = 1;
+}
+
 /** 拖拽排序 */
 let sortableInstance = null;
 function initSortable() {
@@ -719,3 +826,24 @@ onMounted(() => {
 
 getList();
 </script>
+
+<style scoped>
+.auto-write-tip {
+    margin-left: 8px;
+    font-size: 12px;
+    color: #909399;
+}
+
+.auto-write-status {
+    width: 100%;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #67c23a;
+    line-height: 1.6;
+    word-break: break-all;
+}
+
+.auto-write-status.is-warning {
+    color: #e6a23c;
+}
+</style>

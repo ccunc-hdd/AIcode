@@ -174,6 +174,30 @@
                                         />
                                     </el-select>
                                 </el-form-item>
+                                <el-divider content-position="left">字段提示</el-divider>
+                                <el-form-item label="简短提示">
+                                    <el-input v-model="activeField.shortHint" placeholder="显示在输入区右侧，如：（万元）" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="提示说明">
+                                    <el-input type="textarea" :rows="2" v-model="activeField.tipText" placeholder="添加/修改页校验不通过时弹出；字段下方单行显示，悬停看完整" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="备注说明">
+                                    <el-input type="textarea" :rows="2" v-model="activeField.remarkText" placeholder="仅作字段备注，不在页面展示" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-divider content-position="left" v-if="AUTO_WRITE_COMPONENTS.includes(activeField.componentType)">自动编写</el-divider>
+                                <template v-if="AUTO_WRITE_COMPONENTS.includes(activeField.componentType)">
+                                    <el-form-item label="启用自动编写">
+                                        <el-switch v-model="activeField.autoWrite" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                        <span class="auto-write-tip">启用后修改页该字段将显示「自动编写」按钮</span>
+                                    </el-form-item>
+                                    <el-form-item label="提示词模板" v-if="activeField.autoWrite === 1">
+                                        <el-button type="primary" plain icon="MagicStick" @click="handleOpenPromptDialog(activeField)">一键生成提示词模板</el-button>
+                                        <div class="auto-write-status" :class="{ 'is-warning': !activeField.autoWritePromptId }">
+                                            <template v-if="activeField.autoWritePromptId">已关联提示词（ID：{{ activeField.autoWritePromptId }}），点击按钮可重新生成或修改</template>
+                                            <template v-else>尚未生成提示词模板，请点击左侧按钮一键生成</template>
+                                        </div>
+                                    </el-form-item>
+                                </template>
                                 <el-divider content-position="left">页面显示</el-divider>
                                 <template v-if="activeField.componentType !== REMARK_COMPONENT">
                                   <el-form-item label="必填">
@@ -443,10 +467,17 @@
         <pagination v-show="moduleFlowTotal > 0" :total="moduleFlowTotal" v-model:page="moduleFlowQueryParams.pageNum"
             v-model:limit="moduleFlowQueryParams.pageSize" @pagination="getModuleFlowList" />
     </el-dialog>
+
+    <!-- 一键生成提示词模板对话框 -->
+    <PromptDialog v-model="promptDialogVisible" :field-comment="promptDialogData.fieldComment"
+        :module-name="promptDialogData.moduleName" :mode="promptDialogData.mode"
+        :sub-module-name="promptDialogData.subModuleName" :sub-columns="promptDialogData.subColumns"
+        :prompt-id="promptDialogData.promptId" @success="handlePromptSaved" />
 </template>
 
 <script setup name="VisualColumn">
-import { listModelColumn, getModelTable, updateModelColumn, updateModelColumnSort, addModelColumn, batchSaveModelColumn, delModelColumn, listModelTable, updateModelTable } from "@/api/lowCode/model";
+import { listModelColumn, listModelColumnWithParam, getModelTable, updateModelColumn, updateModelColumnSort, addModelColumn, batchSaveModelColumn, delModelColumn, listModelTable, updateModelTable } from "@/api/lowCode/model";
+import PromptDialog from '@/components/AutoWrite/PromptDialog.vue';
 import { getCurrentInstance, ref, onMounted, nextTick, watchEffect, computed, watch, reactive } from "vue";
 import { ElMessage } from 'element-plus';
 import { useRoute } from "vue-router";
@@ -472,6 +503,9 @@ const FULL_ROW_COMPONENTS = ['textarea', 'upload', 'image-upload', 'audio', 'vid
 
 // 说明字段类型
 const REMARK_COMPONENT = 'remark';
+
+// 支持自动编写配置的组件类型（富文本、相关字段）
+const AUTO_WRITE_COMPONENTS = ['editor', 'input-relate'];
 
 // 需要远程数据源配置的组件类型
 const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"];
@@ -732,6 +766,7 @@ function getList() {
             isExport: item.isExport != null ? item.isExport : 0,
             isImport: item.isImport != null ? item.isImport : 0,
             tabDisplay: item.tabDisplay != null ? String(item.tabDisplay) : '0',
+            autoWrite: Number(item.autoWrite) === 1 ? 1 : 0,
             _isChanged: false
         }));
         fields.value.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
@@ -784,6 +819,11 @@ function createEmptyField(typeLabel) {
         tabDisplay: '0',
         optionType: isOptionComponent ? 'text' : undefined,
         options: isOptionComponent ? '' : undefined,
+        shortHint: undefined,
+        tipText: undefined,
+        remarkText: undefined,
+        autoWrite: 0,
+        autoWritePromptId: undefined,
         _isChanged: true
     };
 }
@@ -983,6 +1023,12 @@ function handleSaveAll() {
             proxy.$modal.msgError('物理名称必须以小写字母开头，且仅包含字母、数字、下划线，不超过64个字符');
             return;
         }
+        // 启用自动编写但未生成提示词模板时阻止保存，避免生成页按钮点击后无可用提示词
+        const missingPromptField = changedFields.find(f => AUTO_WRITE_COMPONENTS.includes(f.componentType) && Number(f.autoWrite) === 1 && !f.autoWritePromptId);
+        if (missingPromptField) {
+            proxy.$modal.msgError('字段「' + (missingPromptField.columnComment || missingPromptField.columnName) + '」已启用自动编写，请先点击【一键生成提示词模板】完成提示词配置');
+            return;
+        }
     }
 
     const saveConfirmMsg = '确认保存所有字段配置？' +
@@ -1136,6 +1182,74 @@ function handleRelateTableSelected(row) {
     activeField.value.relate = row.tableName;
     activeField.value._isChanged = true;
     tableSelectOpen.value = false;
+}
+
+// ===== 自动编写配置 =====
+
+/** 一键生成提示词模板对话框状态 */
+const promptDialogVisible = ref(false);
+const promptDialogData = ref({
+    fieldComment: '',
+    moduleName: '',
+    mode: 'editor',
+    subModuleName: '',
+    subColumns: [],
+    promptId: null
+});
+let promptDialogField = null;
+
+/** 打开一键生成提示词模板对话框 */
+async function handleOpenPromptDialog(field) {
+    promptDialogField = field;
+    const isRelate = field.componentType === 'input-relate';
+    promptDialogData.value = {
+        fieldComment: field.columnComment || '',
+        moduleName: moduleForm.value.moduleName || modelTable.value.moduleName || '',
+        mode: isRelate ? 'relate' : 'editor',
+        subModuleName: '',
+        subColumns: [],
+        promptId: field.autoWritePromptId || null
+    };
+    if (isRelate) {
+        try {
+            const sub = await loadRelateSubModule(field);
+            if (sub) {
+                promptDialogData.value.subModuleName = sub.moduleName;
+                promptDialogData.value.subColumns = sub.columns;
+            }
+        } catch (e) {
+            // 子模块信息加载失败不阻断提示词生成
+        }
+    }
+    promptDialogVisible.value = true;
+}
+
+/** 加载相关字段对应子模块的模块名称与业务字段清单 */
+function loadRelateSubModule(field) {
+    const relateTable = field.relate ? String(field.relate).split(',')[0].trim() : '';
+    if (!relateTable) return Promise.resolve(null);
+    return listModelTable({ page: 1, size: 1, tableName: relateTable }).then(res => {
+        const record = (res.data && res.data.records && res.data.records[0]) || null;
+        if (!record) return null;
+        return listModelColumnWithParam({
+            page: 1,
+            size: 200,
+            tableId: record.id,
+            columnCategory: 'business'
+        }).then(colRes => ({
+            moduleName: record.moduleName || record.tableComment || '',
+            columns: (colRes.data && colRes.data.records) || []
+        }));
+    });
+}
+
+/** 提示词模板保存成功：回填字段配置并标记变更 */
+function handlePromptSaved(promptId) {
+    if (!promptDialogField) return;
+    promptDialogField.autoWritePromptId = promptId;
+    promptDialogField.autoWrite = 1;
+    markChanged(promptDialogField);
+    promptDialogField = null;
 }
 
 // ===== 模块信息表单方法 =====
@@ -1592,5 +1706,24 @@ onMounted(() => {
     border-top: 1px solid #ebeeef;
     text-align: center;
     flex-shrink: 0;
+}
+
+.auto-write-tip {
+    margin-left: 8px;
+    font-size: 12px;
+    color: #909399;
+}
+
+.auto-write-status {
+    width: 100%;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #67c23a;
+    line-height: 1.6;
+    word-break: break-all;
+}
+
+.auto-write-status.is-warning {
+    color: #e6a23c;
 }
 </style>

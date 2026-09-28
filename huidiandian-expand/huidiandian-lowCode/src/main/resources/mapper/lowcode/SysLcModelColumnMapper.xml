@@ -40,10 +40,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="tabDisplay"         column="tab_display" />
         <result property="optionType"    column="option_type" />
         <result property="options"       column="options" />
+        <result property="shortHint"     column="short_hint" />
+        <result property="tipText"       column="tip_text" />
+        <result property="remarkText"    column="remark_text" />
+        <result property="autoWrite"     column="auto_write" />
+        <result property="autoWritePromptId" column="auto_write_prompt_id" />
     </resultMap>
 
     <sql id="selectSysLcModelColumnVo">
-        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, span, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, is_tree, del_flag, date_format, is_unique, relate, relate_type, select_limit, relate_search, tab_display, option_type, options from sys_lc_model_column
+        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, span, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, is_tree, del_flag, date_format, is_unique, relate, relate_type, select_limit, relate_search, tab_display, option_type, options, short_hint, tip_text, remark_text, auto_write, auto_write_prompt_id from sys_lc_model_column
     </sql>
 
 
@@ -115,6 +120,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="tabDisplay != null">tab_display,</if>
             <if test="optionType != null">option_type,</if>
             <if test="options != null">options,</if>
+            <if test="shortHint != null">short_hint,</if>
+            <if test="tipText != null">tip_text,</if>
+            <if test="remarkText != null">remark_text,</if>
+            <if test="autoWrite != null">auto_write,</if>
+            <if test="autoWritePromptId != null">auto_write_prompt_id,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="id != null">#{id},</if>
@@ -151,6 +161,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="tabDisplay != null">#{tabDisplay},</if>
             <if test="optionType != null">#{optionType},</if>
             <if test="options != null">#{options},</if>
+            <if test="shortHint != null">#{shortHint},</if>
+            <if test="tipText != null">#{tipText},</if>
+            <if test="remarkText != null">#{remarkText},</if>
+            <if test="autoWrite != null">#{autoWrite},</if>
+            <if test="autoWritePromptId != null">#{autoWritePromptId},</if>
          </trim>
     </insert>
 
@@ -187,6 +202,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="tabDisplay != null">tab_display = #{tabDisplay},</if>
             <if test="optionType != null">option_type = #{optionType},</if>
             <if test="options != null">options = #{options},</if>
+            <if test="shortHint != null">short_hint = #{shortHint},</if>
+            <if test="tipText != null">tip_text = #{tipText},</if>
+            <if test="remarkText != null">remark_text = #{remarkText},</if>
+            <if test="autoWrite != null">auto_write = #{autoWrite},</if>
+            <if test="autoWritePromptId != null">auto_write_prompt_id = #{autoWritePromptId},</if>
         </trim>
         where id = #{id}
     </update>

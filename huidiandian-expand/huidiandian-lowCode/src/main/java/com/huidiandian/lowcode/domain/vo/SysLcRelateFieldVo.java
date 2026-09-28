@@ -14,6 +14,9 @@ public class SysLcRelateFieldVo extends SysLcModelColumnSimpleVo implements Seri
     /** 关联的子表字段定义列表 */
     private List<SysLcModelColumnSimpleVo> subColumns;
 
+    /** 关联子模块名称（用于自动编写按钮文案） */
+    private String subModuleName;
+
     /** 关联字段的元数据配置，用于前端注入 Pinia 缓存以消解 getConfig 请求 */
     private SysLcRelatedFieldConfigVo fieldConfig;
 
@@ -49,6 +52,14 @@ public class SysLcRelateFieldVo extends SysLcModelColumnSimpleVo implements Seri
 
     public void setSubColumns(List<SysLcModelColumnSimpleVo> subColumns) {
         this.subColumns = subColumns;
+    }
+
+    public String getSubModuleName() {
+        return subModuleName;
+    }
+
+    public void setSubModuleName(String subModuleName) {
+        this.subModuleName = subModuleName;
     }
 
     public SysLcRelatedFieldConfigVo getFieldConfig() {

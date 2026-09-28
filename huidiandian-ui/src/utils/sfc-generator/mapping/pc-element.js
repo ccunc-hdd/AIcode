@@ -60,15 +60,27 @@ export const EL_COMPONENTS_STRATEGY = {
   "transfer": (col, prop, value) => `
               <div v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</div>
               <el-transfer v-else ${prop} :data="${col.columnName}Options" :props="{ label: 'label', key: 'id' }" />`,
-  "editor": (col, prop, value) => `
-              <div v-if="isReadOnly" v-html="${value}" class="editor-content-view"></div>
-              <Editor v-else ${prop} :min-height="500" />`,
+  "editor": (col, prop, value) => {
+      // prompt-id 使用静态属性（字符串），避免雪花ID作为JS数字字面量精度丢失
+      const autoWriteTag = Number(col.autoWrite) === 1
+          ? `<AutoWrite ${prop} mode="editor" field-comment="${col.columnComment}"${col.autoWritePromptId != null ? ` prompt-id="${col.autoWritePromptId}"` : ''} column-id="${col.id}" :module-id="modelId" :data-id="currentId" :form-data="form" :read-only="isReadOnly" />
+              `
+          : '';
+      return `
+              ${autoWriteTag}<div v-if="isReadOnly" v-html="${value}" class="editor-content-view"></div>
+              <Editor v-else ${prop} :min-height="500" />`;
+  },
   "code-editor": (col, prop, value) => `
               <MonacoEditor ${prop} language="javascript" height="500px" :read-only="isReadOnly" />`,
   "input-relate": (col, prop, value, tableName) => {
       const dialogType = col.relateType || 'select';
       const showType = dialogType === 'select' ? 'title' : 'table';
-      return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" dialog-type="${dialogType}" show-type="${showType}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
+      // prompt-id 使用静态属性（字符串），避免雪花ID作为JS数字字面量精度丢失
+      const autoWriteTag = Number(col.autoWrite) === 1
+          ? `<AutoWrite ${prop} mode="relate" field-comment="${col.columnComment}"${col.autoWritePromptId != null ? ` prompt-id="${col.autoWritePromptId}"` : ''} column-id="${col.id}" :module-id="modelId" :data-id="currentId" table-name="${tableName}" column-name="${col.columnName}" :form-data="form" :read-only="isReadOnly" />
+              `
+          : '';
+      return `${autoWriteTag}<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" dialog-type="${dialogType}" show-type="${showType}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
   },
   "image-upload": (col, prop, value, tableName) => `
               <image-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,

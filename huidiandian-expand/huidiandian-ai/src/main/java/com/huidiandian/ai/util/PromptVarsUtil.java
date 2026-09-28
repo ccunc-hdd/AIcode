@@ -45,9 +45,11 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -73,6 +75,8 @@ public class PromptVarsUtil {
     private static final String DICT_TYPE_WEB_INFO = "sys.index.title";
     /** 子系统树类型编码 */
     private static final String CATEGORY_TYPE_NODE = "module_type";
+    /** 清洗版数据信息中单个字段值的最大长度（超出截断，避免长文本污染提示词） */
+    private static final int CLEAN_DATA_FIELD_MAX_LENGTH = 500;
 
     @Autowired
     private ISysConfigService configService;
@@ -277,6 +281,7 @@ public class PromptVarsUtil {
             // dataId 相关
             content = safeReplace("{dataId}", content, c -> replaceVal(c, "{dataId}", dataId != null ? dataId : ""));
             content = safeReplace("{target_data_info}", content, c -> replaceTargetDataInfo(c, finalMid, dataId));
+            content = safeReplace("{target_data_clean_info}", content, c -> replaceTargetDataCleanInfo(c, finalMid, dataId, finalCid));
             content = safeReplace("{target_data_workflow}", content, c -> replaceTargetDataWorkflow(c, finalMid, dataId));
 
             // dataServiceId 相关
@@ -1550,6 +1555,69 @@ public class PromptVarsUtil {
             return replaceVal(content, "{target_data_info}", data != null ? data.toString() : "");
         } catch (Exception e) {
             return replaceVal(content, "{target_data_info}", "");
+        }
+    }
+
+    /**
+     * {target_data_clean_info} 当前模块数据信息（清洗版）
+     * <p>与原占位符的区别：仅保留业务字段（column_category=business）、跳过空值、
+     * 长文本截断，并排除当前字段自身（columnId，适用于自动编写当前正在生成的字段）。</p>
+     */
+    public String replaceTargetDataCleanInfo(String content, Long moduleId, String dataId, Long columnId) {
+        if (moduleId == null || dataId == null || dataId.isEmpty()) {
+            return replaceVal(content, "{target_data_clean_info}", "");
+        }
+        try {
+            SysLcModelTable table = modelService.getModelTableById(moduleId);
+            if (table == null) {
+                return replaceVal(content, "{target_data_clean_info}", "");
+            }
+            Map<String, Object> data = dataService.selectById(table.getTableName(), Long.valueOf(dataId));
+            if (data == null || data.isEmpty()) {
+                return replaceVal(content, "{target_data_clean_info}", "");
+            }
+            // 业务字段白名单（动态读取字段配置），同时定位当前字段的物理名以便排除
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(moduleId);
+            Set<String> businessNames = new HashSet<>();
+            String excludeName = null;
+            for (SysLcModelColumn column : columns) {
+                if (StringUtils.isEmpty(column.getColumnName()) || !"business".equals(column.getColumnCategory())) {
+                    continue;
+                }
+                businessNames.add(column.getColumnName());
+                if (columnId != null && columnId.equals(column.getId())) {
+                    excludeName = column.getColumnName();
+                }
+            }
+            StringBuilder sb = new StringBuilder("{");
+            boolean first = true;
+            for (Map.Entry<String, Object> entry : data.entrySet()) {
+                String name = entry.getKey();
+                if (name == null || !businessNames.contains(name) || name.equals(excludeName)) {
+                    continue;
+                }
+                Object value = entry.getValue();
+                if (value == null) {
+                    continue;
+                }
+                String text = String.valueOf(value).trim();
+                if (text.isEmpty()) {
+                    continue;
+                }
+                if (text.length() > CLEAN_DATA_FIELD_MAX_LENGTH) {
+                    text = text.substring(0, CLEAN_DATA_FIELD_MAX_LENGTH) + "...";
+                }
+                if (!first) {
+                    sb.append(", ");
+                }
+                sb.append(name).append("=").append(text);
+                first = false;
+            }
+            sb.append("}");
+            return replaceVal(content, "{target_data_clean_info}", sb.toString());
+        } catch (Exception e) {
+            System.err.println("获取清洗版数据信息失败: " + e.getMessage());
+            return replaceVal(content, "{target_data_clean_info}", "");
         }
     }
 

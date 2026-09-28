@@ -1376,6 +1376,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                     continue;
                 }
                 SysLcModelColumnSimpleVo vo = new SysLcModelColumnSimpleVo();
+                vo.setId(col.getId());
                 vo.setColumnName(col.getColumnName());
                 vo.setColumnComment(col.getColumnComment());
                 vo.setComponentType(col.getComponentType());
@@ -1392,6 +1393,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                 vo.setRelate(col.getRelate());
                 vo.setRelateType(col.getRelateType());
                 vo.setSelectLimit(col.getSelectLimit());
+                vo.setAutoWrite(col.getAutoWrite());
+                vo.setAutoWritePromptId(col.getAutoWritePromptId());
                 result.add(vo);
             }
         }

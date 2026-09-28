@@ -67,6 +67,9 @@ const { proxy } = getCurrentInstance();
 const router = useRouter();
 const openAiDialog = inject('openAiDialog');
 
+// 组件类型 → SQL 物理类型字典（与字段管理页 lc_component_to_mysql_type 保持一致）
+const { lc_component_to_mysql_type: fieldTypeOptions } = proxy.useDict('lc_component_to_mysql_type');
+
 // 中文类型 → 标准组件类型映射
 const chineseTypeMap = {
     '文本': 'input',
@@ -511,6 +514,7 @@ async function saveModuleFields(mod, parsedFields) {
                 columnComment: fieldDesc,
                 columnName: fieldName,
                 componentType: componentType,
+                columnType: resolveColumnType(componentType),
                 columnCategory: 'business',
                 relate: relate,
                 relateType: relateType,
@@ -572,6 +576,7 @@ async function saveModuleFields(mod, parsedFields) {
                 columnComment: fieldDesc,
                 columnName: fieldName,
                 componentType: fieldType,
+                columnType: resolveColumnType(fieldType),
                 columnCategory: 'business',
                 relate: f.relate || '',
                 relateType: normalizeRelateType(f.relateType),
@@ -617,6 +622,13 @@ async function saveModuleFields(mod, parsedFields) {
 function mapChineseType(chineseType) {
     if (!chineseType) return 'input';
     return chineseTypeMap[chineseType] || chineseType;
+}
+
+/** 按组件类型从字典解析 SQL 物理类型（与字段管理页 lc_component_to_mysql_type 保持一致，未命中则不提交由后端兜底） */
+function resolveColumnType(componentType) {
+    if (!componentType) return undefined;
+    const dict = fieldTypeOptions.value.find(d => d.label === String(componentType).toLowerCase());
+    return dict ? dict.value : undefined;
 }
 
 /** 选择类字段默认使用文本选项 */

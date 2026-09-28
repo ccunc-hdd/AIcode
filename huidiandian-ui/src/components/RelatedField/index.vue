@@ -146,7 +146,7 @@
 </template>
 
 <script setup name="RelatedField">
-import { ref, computed, watch, onMounted, getCurrentInstance } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, getCurrentInstance } from 'vue';
 import { Plus, Search, Setting } from '@element-plus/icons-vue';
 import useMetadataStore from '@/store/modules/metadata';
 import { listModelData, addModelData } from "@/api/lowCode/data";
@@ -753,7 +753,21 @@ function handleSelectRow(row) {
 
 onMounted(() => {
   fetchColumnConfig();
+  window.addEventListener('lc-auto-write-updated', handleAutoWriteUpdated);
 });
+
+onUnmounted(() => {
+  window.removeEventListener('lc-auto-write-updated', handleAutoWriteUpdated);
+});
+
+/** 自动编写批量更新子模块数据后，强制刷新关联数据展示 */
+function handleAutoWriteUpdated(event) {
+  const detail = event && event.detail;
+  if (!detail) return;
+  if (detail.tableName === props.tableName && detail.columnName === props.columnName) {
+    loadDisplayData(true);
+  }
+}
 
 defineExpose({
   refreshConfig,
