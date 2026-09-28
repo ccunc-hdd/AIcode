@@ -175,6 +175,18 @@
 		where id = #{id}
 	</update>
 
+	<!-- 仅更新排序相关字段：批量排序接口入参为半成品对象，避免携带的实体默认值覆盖显示范围/手机端等配置 -->
+	<update id="updateMenuSortById" parameterType="SysMenu">
+		update sys_menu
+		<set>
+			<if test="parentId != null">parent_id = #{parentId},</if>
+			<if test="orderNum != null">order_num = #{orderNum},</if>
+			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+			update_time = sysdate()
+		</set>
+		where id = #{id}
+	</update>
+
 	<insert id="insertMenu" parameterType="SysMenu">
 		insert into sys_menu(
 		<if test="id != null and id != 0">id,</if>

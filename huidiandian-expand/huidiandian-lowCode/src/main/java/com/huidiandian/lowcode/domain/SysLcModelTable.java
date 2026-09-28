@@ -59,11 +59,11 @@ public class SysLcModelTable implements Serializable {
     /** 排序号 */
     private Integer orderNum;
 
-    /** 选项卡位置（top上方 right右侧 bottom下方 left左侧） */
-    private String tabPosition = "top";
+    /** 选项卡位置（top上方 right右侧 bottom下方 left左侧）；默认值 top 由新增保存时兜底写入，避免部分更新场景被默认值覆盖 */
+    private String tabPosition;
 
-    /** 列表页展示形式（table常规 timeline时间轴 calendar日历 gantt甘特图 gallery画廊 image-text图文 text-only题文 tree树 card卡片 collapse折叠面板） */
-    private String listDisplayType = "table";
+    /** 列表页展示形式（table常规 timeline时间轴 calendar日历 gantt甘特图 gallery画廊 image-text图文 text-only题文 tree树 card卡片 collapse折叠面板）；默认值 table 同上 */
+    private String listDisplayType;
 
     /** 时间轴/日历/甘特图展示形式对应的时间字段（列名） */
     private String displayTimeField;
@@ -71,8 +71,8 @@ public class SysLcModelTable implements Serializable {
     /** 画廊/图文展示形式对应的图片字段（列名） */
     private String displayImageField;
 
-    /** 手机版内容页配置（single-bg一行一字段且标题带背景 double-bg两行一字段且标题带背景 single-plain一行一字段且标题无背景 double-plain两行一字段且标题无背景） */
-    private String mobileFormStyle = "single-plain";
+    /** 手机版内容页配置（single-bg一行一字段且标题带背景 double-bg两行一字段且标题带背景 single-plain一行一字段且标题无背景 double-plain两行一字段且标题无背景）；默认值 single-plain 同上 */
+    private String mobileFormStyle;
 
     // Getters and Setters
 

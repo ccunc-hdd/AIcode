@@ -138,7 +138,8 @@ public class SysMenuController extends BaseController {
     public AjaxResult batchUpdate(@RequestBody List<SysMenu> menus) {
         for (SysMenu menu : menus) {
             menu.setUpdateBy(getUsername());
-            menuService.updateMenu(menu);
+            // 仅更新排序相关字段，避免半成品入参携带的实体默认值覆盖显示范围/手机端配置
+            menuService.updateMenuSortById(menu);
         }
         return success();
     }

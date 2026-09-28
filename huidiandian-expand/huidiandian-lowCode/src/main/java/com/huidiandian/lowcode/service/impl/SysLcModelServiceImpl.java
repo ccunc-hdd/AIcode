@@ -158,6 +158,17 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         SqlDdlValidator.validateIdentifier(modelTable.getTableName(), "物理表名");
         SqlDdlValidator.validateComment(modelTable.getTableComment(), "模型描述");
 
+        // 展示配置默认值兜底（实体不再内置默认值，避免更新场景被其覆盖）
+        if (StringUtils.isEmpty(modelTable.getTabPosition())) {
+            modelTable.setTabPosition("top");
+        }
+        if (StringUtils.isEmpty(modelTable.getListDisplayType())) {
+            modelTable.setListDisplayType("table");
+        }
+        if (StringUtils.isEmpty(modelTable.getMobileFormStyle())) {
+            modelTable.setMobileFormStyle("single-plain");
+        }
+
         modelTable.setId(IdUtils.getSnowflakeId());
         modelTable.setCreateTime(DateUtils.getNowDate());
         modelTable.setTableCategory("business");
@@ -872,11 +883,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         if (StringUtils.isEmpty(synced)) {
             return;
         }
-        SysLcModelColumn patch = new SysLcModelColumn();
-        patch.setId(column.getId());
-        patch.setOptions(synced);
-        patch.setUpdateTime(DateUtils.getNowDate());
-        sysLcModelColumnMapper.updateSysLcModelColumn(patch);
+        // 仅更新 options 列，避免半成品对象把 select_limit/date_format/relate_type 等默认值列覆盖
+        sysLcModelColumnMapper.updateOptionsById(column.getId(), synced, DateUtils.getNowDate());
     }
 
     /**
@@ -1059,11 +1067,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             return;
         }
         for (SysLcModelColumn column : columns) {
-            SysLcModelColumn updateCol = new SysLcModelColumn();
-            updateCol.setId(column.getId());
-            updateCol.setSortOrder(column.getSortOrder());
-            updateCol.setUpdateTime(DateUtils.getNowDate());
-            sysLcModelColumnMapper.updateSysLcModelColumn(updateCol);
+            // 仅更新排序号，避免半成品对象（仅 id/sortOrder）携带的默认值字段把其他列覆盖
+            sysLcModelColumnMapper.updateSortOrderById(column.getId(), column.getSortOrder(), DateUtils.getNowDate());
         }
     }
 

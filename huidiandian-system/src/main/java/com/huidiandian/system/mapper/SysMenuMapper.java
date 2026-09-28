@@ -107,6 +107,14 @@ public interface SysMenuMapper
     public int updateMenu(SysMenu menu);
 
     /**
+     * 仅修改菜单排序相关字段（批量排序专用：避免入参对象携带的实体默认值覆盖显示范围/手机端等配置）
+     *
+     * @param menu 菜单信息（仅使用 id、parentId、orderNum、updateBy）
+     * @return 结果
+     */
+    public int updateMenuSortById(SysMenu menu);
+
+    /**
      * 删除菜单管理信息
      *
      * @param id 菜单ID

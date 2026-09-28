@@ -4,6 +4,7 @@ import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -61,6 +62,30 @@ public interface SysLcModelColumnMapper {
          * @return 结果
          */
         int updateSysLcModelColumn(SysLcModelColumn sysLcModelColumn);
+
+        /**
+         * 仅更新指定列的排序号与更新时间
+         * （避免组装半成品对象触发条件更新，把 select_limit/date_format/relate_type 等默认值列冲回旧值）
+         *
+         * @param id         列ID
+         * @param sortOrder  排序号
+         * @param updateTime 更新时间
+         * @return 结果
+         */
+        int updateSortOrderById(@Param("id") Long id, @Param("sortOrder") Integer sortOrder,
+                        @Param("updateTime") Date updateTime);
+
+        /**
+         * 仅更新指定列的选项内容与更新时间
+         * （避免组装半成品对象触发条件更新，覆盖其他列）
+         *
+         * @param id         列ID
+         * @param options    选项内容
+         * @param updateTime 更新时间
+         * @return 结果
+         */
+        int updateOptionsById(@Param("id") Long id, @Param("options") String options,
+                        @Param("updateTime") Date updateTime);
 
         /**
          * 获取指定模型表下的最大排序值

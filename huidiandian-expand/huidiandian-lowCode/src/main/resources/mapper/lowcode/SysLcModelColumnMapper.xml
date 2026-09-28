@@ -211,6 +211,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id}
     </update>
 
+    <!-- 仅更新排序号与更新时间（避免半成品对象触发条件更新，把 select_limit/date_format/relate_type 等默认值列冲回旧值） -->
+    <update id="updateSortOrderById">
+        update sys_lc_model_column
+        set update_time = #{updateTime}
+        <if test="sortOrder != null">, sort_order = #{sortOrder}</if>
+        where id = #{id}
+    </update>
+
+    <!-- 仅更新选项内容与更新时间（同上，避免覆盖其他列） -->
+    <update id="updateOptionsById">
+        update sys_lc_model_column
+        set update_time = #{updateTime}
+        <if test="options != null">, options = #{options}</if>
+        where id = #{id}
+    </update>
+
     <select id="selectMaxSortOrder" parameterType="Long" resultType="Integer">
         select ifnull(max(sort_order), 0) from sys_lc_model_column where table_id = #{tableId} and del_flag = '0'
     </select>
