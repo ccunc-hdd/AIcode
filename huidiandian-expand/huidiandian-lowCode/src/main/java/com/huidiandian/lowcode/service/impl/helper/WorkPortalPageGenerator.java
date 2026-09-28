@@ -34,7 +34,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -67,6 +66,9 @@ public class WorkPortalPageGenerator {
         SysLcModelTable mainModel = modelService.getModelTableById(config.getMainModelId());
         if (mainModel == null) {
             throw new ServiceException("主模块不存在");
+        }
+        if (config.getBizStages() == null || config.getBizStages().isEmpty()) {
+            throw new ServiceException("请先配置业务阶段后再生成页面");
         }
         if (StringUtils.isEmpty(vueSource)) {
             throw new ServiceException("页面源码不能为空，请由前端生成器构建 vueSource 后提交");
@@ -148,7 +150,6 @@ public class WorkPortalPageGenerator {
         root.put("listFields", relateHelper.buildListFields(mainModel));
         root.put("queryFields", relateHelper.buildQueryFields(mainModel));
         root.put("firstSelectField", relateHelper.resolveFirstSelectField(mainModel));
-        root.put("baseOtherModules", resolveBaseOtherModules(config));
 
         String servicePrefix = "api_wp_" + config.getId();
         JSONArray bizArr = new JSONArray();
@@ -170,6 +171,7 @@ public class WorkPortalPageGenerator {
                 item.put("orderNum", stage.getOrderNum());
                 item.put("showMainPagination", stage.getShowMainPagination());
                 item.put("showMainQuery", stage.getShowMainQuery());
+                item.put("mainCardColumns", "1".equals(stage.getMainCardColumns()) ? "1" : "2");
                 item.put("subLinkType", stage.getSubLinkType());
                 item.put("workbenchPageId", stage.getWorkbenchPageId());
                 item.put("workbenchRoute", relateHelper.resolvePageRoute(stage.getWorkbenchPageId()));
@@ -181,44 +183,6 @@ public class WorkPortalPageGenerator {
         }
         root.put("bizStages", bizArr);
         return root;
-    }
-
-    /**
-     * 基础数据页顶部「其他模块」：汇总各业务阶段已选的子模块与其他模块（按模型 ID 去重，保持配置顺序）。
-     */
-    private JSONArray resolveBaseOtherModules(WorkPortalConfigDTO config) {
-        JSONArray result = new JSONArray();
-        Set<Long> seen = new LinkedHashSet<>();
-        List<SysLcWorkPortalBizStage> bizStages = config.getBizStages();
-        if (bizStages == null) {
-            return result;
-        }
-        for (SysLcWorkPortalBizStage stage : bizStages) {
-            appendUniqueModuleCards(result, seen, parseJsonArray(stage.getSubModelIds()));
-            appendUniqueModuleCards(result, seen, parseJsonArray(stage.getOtherModelIds()));
-        }
-        return result;
-    }
-
-    private void appendUniqueModuleCards(JSONArray result, Set<Long> seen, JSONArray modelIds) {
-        if (modelIds == null || modelIds.isEmpty()) {
-            return;
-        }
-        for (int i = 0; i < modelIds.size(); i++) {
-            Long modelId = modelIds.getLong(i);
-            if (modelId == null || !seen.add(modelId)) {
-                continue;
-            }
-            SysLcModelTable model = modelService.getModelTableById(modelId);
-            if (model == null) {
-                continue;
-            }
-            JSONObject m = new JSONObject();
-            m.put("id", model.getId());
-            m.put("tableName", model.getTableName());
-            m.put("moduleName", model.getModuleName());
-            result.add(m);
-        }
     }
 
     private void enrichSubModelServiceCodes(JSONArray subModels, String servicePrefix) {
@@ -325,7 +289,7 @@ public class WorkPortalPageGenerator {
             }
             String sql = relateHelper.buildStandaloneListSql(model);
             String reqParams = relateHelper.buildStandaloneListReqParams(model);
-            upsertDataService(code, "工作门户其他模块-" + model.getModuleName(), sql, reqParams,
+            upsertDataService(code, "工作门户关联模块-" + model.getModuleName(), sql, reqParams,
                     model.getId(), pageId);
         }
     }

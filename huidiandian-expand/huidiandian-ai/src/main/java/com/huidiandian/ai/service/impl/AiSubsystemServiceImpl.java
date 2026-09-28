@@ -95,6 +95,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
         // 3. 如果需要加载页面，一次性获取包含直接页面（非模型页面）的分类ID集合
         Set<Long> categoryIdsWithPages = java.util.Collections.emptySet();
         Set<Long> categoryIdsWithPortalCfg = java.util.Collections.emptySet();
+        Set<Long> categoryIdsWithWorkbenchCfg = java.util.Collections.emptySet();
         if (Boolean.TRUE.equals(isLoadPage)) {
             SysLcPageSource pageQuery = new SysLcPageSource();
             pageQuery.setPageType("dynamic");
@@ -108,10 +109,12 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                         .collect(Collectors.toSet());
             }
             categoryIdsWithPortalCfg = loadCategoryIdsWithUnboundPortalConfig();
+            categoryIdsWithWorkbenchCfg = loadCategoryIdsWithUnboundWorkbenchConfig();
         }
 
         final Set<Long> finalCategoryIdsWithPages = categoryIdsWithPages;
         final Set<Long> finalCategoryIdsWithPortalCfg = categoryIdsWithPortalCfg;
+        final Set<Long> finalCategoryIdsWithWorkbenchCfg = categoryIdsWithWorkbenchCfg;
         List<SysLcModelTable> modelList = Boolean.TRUE.equals(isLoadPage) ? new ArrayList<>() : allModels;
 
         // 1.5 获取所有子系统的项目需求并建立映射
@@ -129,7 +132,8 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                     boolean hasChildren = parentCategoryIds.contains(cat.getId())
                             || categoryIdsWithModels.contains(cat.getId())
                             || finalCategoryIdsWithPages.contains(cat.getId())
-                            || finalCategoryIdsWithPortalCfg.contains(cat.getId());
+                            || finalCategoryIdsWithPortalCfg.contains(cat.getId())
+                            || finalCategoryIdsWithWorkbenchCfg.contains(cat.getId());
                     node.setHasChildren(hasChildren);
                     node.setRequirements(requirementsMap.get(cat.getId()));
                     nodeList.add(node);
@@ -174,7 +178,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             Set<Long> categoryIdsWithPages = java.util.Collections.emptySet();
             Set<Long> modelIdsWithPages = java.util.Collections.emptySet();
             Set<Long> categoryIdsWithPortalCfg = java.util.Collections.emptySet();
-            Set<Long> modelIdsWithWorkbenchCfg = java.util.Collections.emptySet();
+            Set<Long> categoryIdsWithWorkbenchCfg = java.util.Collections.emptySet();
             if (Boolean.TRUE.equals(isLoadPage)) {
                 SysLcPageSource pageQuery = new SysLcPageSource();
                 pageQuery.setPageType("dynamic");
@@ -192,13 +196,13 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                             .collect(Collectors.toSet());
                 }
                 categoryIdsWithPortalCfg = loadCategoryIdsWithUnboundPortalConfig();
-                modelIdsWithWorkbenchCfg = loadModelIdsWithUnboundWorkbenchConfig();
+                categoryIdsWithWorkbenchCfg = loadCategoryIdsWithUnboundWorkbenchConfig();
             }
 
             final Set<Long> finalCategoryIdsWithPages = categoryIdsWithPages;
             final Set<Long> finalModelIdsWithPages = modelIdsWithPages;
             final Set<Long> finalCategoryIdsWithPortalCfg = categoryIdsWithPortalCfg;
-            final Set<Long> finalModelIdsWithWorkbenchCfg = modelIdsWithWorkbenchCfg;
+            final Set<Long> finalCategoryIdsWithWorkbenchCfg = categoryIdsWithWorkbenchCfg;
 
             List<SysLcSubsystem> allSubsystems = subsystemService.selectSysLcSubsystemList(new SysLcSubsystem());
             Map<Long, String> requirementsMap = allSubsystems.stream()
@@ -212,7 +216,8 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                         boolean hasChildren = subCatParentIds.contains(cat.getId())
                                 || categoryIdsWithModels.contains(cat.getId())
                                 || finalCategoryIdsWithPages.contains(cat.getId())
-                                || finalCategoryIdsWithPortalCfg.contains(cat.getId());
+                                || finalCategoryIdsWithPortalCfg.contains(cat.getId())
+                                || finalCategoryIdsWithWorkbenchCfg.contains(cat.getId());
                         node.setHasChildren(hasChildren);
                         node.setRequirements(requirementsMap.get(cat.getId()));
                         return node;
@@ -225,10 +230,10 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             List<AiSubsystemNode> modelNodes = sysLcModelService.selectModelTableListWithParam(modelQuery).stream()
                     .map(model -> {
                         AiSubsystemNode node = new AiSubsystemNode(model);
+                        // 未生成页面的工作台已挂到子系统下，模块节点仅看页面
                         node.setHasChildren(
                                 Boolean.TRUE.equals(isLoadPage)
-                                        && (finalModelIdsWithPages.contains(model.getId())
-                                        || finalModelIdsWithWorkbenchCfg.contains(model.getId())));
+                                        && finalModelIdsWithPages.contains(model.getId()));
                         return node;
                     }).collect(Collectors.toList());
             children.addAll(modelNodes);
@@ -241,18 +246,17 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                 pageQuery.setStatus(LowCodeConstants.STATUS_NORMAL);
                 pageQuery.getParams().put("modelIdIsNull", true); // 在 SQL 中过滤未关联模型的页面
                 children.addAll(fetchAndMapPageNodes(pageQuery));
-                // 4. 尚未生成页面的通用工作门户配置，挂到子系统下便于「配置」入口可见
+                // 4. 尚未生成页面的通用工作门户/工作台配置，挂到子系统下便于「配置」入口可见
                 children.addAll(buildUnboundPortalConfigNodes(parentId));
+                children.addAll(buildUnboundWorkbenchConfigNodesForCategory(parentId));
             }
         } else if (LowCodeConstants.NODE_TYPE_MODULE.equals(nodeType) && Boolean.TRUE.equals(isLoadPage)) {
-            // 加载模型下的页面
+            // 加载模型下的页面（未绑定工作台配置已挂到所属子系统，避免重复）
             SysLcPageSource sourceQuery = new SysLcPageSource();
             sourceQuery.setModelId(parentId);
             sourceQuery.setPageType("dynamic"); // 只加载动态页面
             sourceQuery.setStatus(LowCodeConstants.STATUS_NORMAL);
             children.addAll(fetchAndMapPageNodes(sourceQuery));
-            // 尚未生成页面的通用工作台配置，挂到主模块下
-            children.addAll(buildUnboundWorkbenchConfigNodes(parentId));
         }
         return children;
     }
@@ -370,8 +374,10 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
         }
     }
 
-    /** 存在尚未生成页面的工作台配置的主模块 ID */
-    private Set<Long> loadModelIdsWithUnboundWorkbenchConfig() {
+    /**
+     * 存在尚未生成页面的工作台配置的子系统 ID（经主模块 categoryId 反查）。
+     */
+    private Set<Long> loadCategoryIdsWithUnboundWorkbenchConfig() {
         if (workbenchConfigMapper == null) {
             return java.util.Collections.emptySet();
         }
@@ -380,9 +386,20 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             if (list == null || list.isEmpty()) {
                 return java.util.Collections.emptySet();
             }
-            return list.stream()
+            Set<Long> modelIds = list.stream()
                     .filter(c -> c != null && c.getPageId() == null && c.getMainModelId() != null)
                     .map(SysLcWorkbenchConfig::getMainModelId)
+                    .collect(Collectors.toSet());
+            if (modelIds.isEmpty()) {
+                return java.util.Collections.emptySet();
+            }
+            List<SysLcModelTable> allModels = sysLcModelService.selectModelTableListWithParam(new SysLcModelTable());
+            if (allModels == null || allModels.isEmpty()) {
+                return java.util.Collections.emptySet();
+            }
+            return allModels.stream()
+                    .filter(m -> m != null && m.getId() != null && modelIds.contains(m.getId()) && m.getCategoryId() != null)
+                    .map(SysLcModelTable::getCategoryId)
                     .collect(Collectors.toSet());
         } catch (Exception e) {
             return java.util.Collections.emptySet();
@@ -426,16 +443,30 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
         return result;
     }
 
-    /** 主模块下：尚未绑定页面的工作台配置节点 */
-    private List<AiSubsystemNode> buildUnboundWorkbenchConfigNodes(Long mainModelId) {
+    /**
+     * 子系统下：尚未绑定页面、且主模块属于该子系统的工作台配置节点。
+     * 与门户同级展示，便于「门户工作台」推荐后立刻可见。
+     */
+    private List<AiSubsystemNode> buildUnboundWorkbenchConfigNodesForCategory(Long categoryId) {
         List<AiSubsystemNode> result = new ArrayList<>();
-        if (mainModelId == null || workbenchConfigMapper == null) {
+        if (categoryId == null || workbenchConfigMapper == null) {
             return result;
         }
         try {
-            SysLcWorkbenchConfig query = new SysLcWorkbenchConfig();
-            query.setMainModelId(mainModelId);
-            List<SysLcWorkbenchConfig> list = workbenchConfigMapper.selectList(query);
+            SysLcModelTable modelQuery = new SysLcModelTable();
+            modelQuery.setCategoryId(categoryId);
+            List<SysLcModelTable> models = sysLcModelService.selectModelTableListWithParam(modelQuery);
+            if (models == null || models.isEmpty()) {
+                return result;
+            }
+            Set<Long> modelIds = models.stream()
+                    .map(SysLcModelTable::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            if (modelIds.isEmpty()) {
+                return result;
+            }
+            List<SysLcWorkbenchConfig> list = workbenchConfigMapper.selectList(new SysLcWorkbenchConfig());
             if (list == null) {
                 return result;
             }
@@ -443,13 +474,16 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                 if (c == null || c.getId() == null || c.getPageId() != null) {
                     continue;
                 }
+                if (c.getMainModelId() == null || !modelIds.contains(c.getMainModelId())) {
+                    continue;
+                }
                 AiSubsystemNode node = new AiSubsystemNode();
                 node.setId(c.getId());
                 node.setLabel(c.getWorkbenchName());
-                node.setParentId(mainModelId);
+                node.setParentId(categoryId);
                 node.setNodeType(LowCodeConstants.NODE_TYPE_PAGE);
                 node.setModule(false);
-                node.setModelId(mainModelId);
+                node.setModelId(c.getMainModelId());
                 node.setHasChildren(false);
                 node.setEdit(false);
                 node.setMobileEdit(false);
