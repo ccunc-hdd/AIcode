@@ -197,6 +197,7 @@ async function loadModuleFields(mod) {
                     fieldType: col.componentType || 'input',
                     relate: col.relate || '',
                     relateType: normalizeRelateType(col.relateType),
+                    selectLimit: col.selectLimit,
                     isList: col.isList,
                     isQuery: col.isQuery,
                     options: col.options || '',
@@ -492,6 +493,18 @@ function isRelateFieldType(rawType) {
         || type === '关联字段';
 }
 
+/** AI 推荐相关字段：选择数量限制，未指定时默认 99 */
+function resolveRelateSelectLimit(componentType, explicitLimit) {
+    if (!isRelateFieldType(componentType)) {
+        return undefined;
+    }
+    if (explicitLimit != null && explicitLimit !== '') {
+        const n = Number(explicitLimit);
+        return Number.isFinite(n) && n > 0 ? n : 99;
+    }
+    return 99;
+}
+
 /**
  * 统一字段分发逻辑
  * @param {Object} options.convertRelateToText 模块推荐字段时为 true：相关字段降级为文本；推荐相关字段时不传/false
@@ -556,7 +569,7 @@ function distributeFields(targetMod, columns, options = {}) {
         );
 
         if (!isExist) {
-            targetMod.fields.push({
+            const newField = {
                 name: fieldName,
                 fieldType: fieldType,
                 columnName: columnName,
@@ -567,7 +580,12 @@ function distributeFields(targetMod, columns, options = {}) {
                 isList: String(f.list || '').trim() === '显示' ? 1 : 0,
                 added: false,
                 isNew: true
-            });
+            };
+            const selectLimit = resolveRelateSelectLimit(fieldType, f.selectLimit ?? f.select_limit);
+            if (selectLimit != null) {
+                newField.selectLimit = selectLimit;
+            }
+            targetMod.fields.push(newField);
         }
     });
 }
@@ -681,7 +699,7 @@ async function handleConfirmSubmit() {
                     }
                 }
 
-                allFieldsToSave.push({
+                const payload = {
                     id: f.id,
                     tableId: mod.id,
                     columnComment: f.name,
@@ -699,7 +717,15 @@ async function handleConfirmSubmit() {
                     isQuery: isQueryVal,
                     isExport: 0,
                     isImport: 0
-                });
+                };
+                // 新增相关字段默认选择数量 99；既有字段保留原 selectLimit
+                const selectLimit = isNewField
+                    ? resolveRelateSelectLimit(f.fieldType, f.selectLimit)
+                    : (isRelateFieldType(f.fieldType) && f.selectLimit != null ? Number(f.selectLimit) : undefined);
+                if (selectLimit != null) {
+                    payload.selectLimit = selectLimit;
+                }
+                allFieldsToSave.push(payload);
             });
         });
 

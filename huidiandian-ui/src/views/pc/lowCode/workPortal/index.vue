@@ -150,6 +150,14 @@
                                         </el-form-item>
                                     </el-col>
                                     <el-col :span="12">
+                                        <el-form-item label="主模块数据">
+                                            <el-radio-group v-model="stage.mainCardColumns">
+                                                <el-radio label="1">一行一个</el-radio>
+                                                <el-radio label="2">一行两个</el-radio>
+                                            </el-radio-group>
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="12">
                                         <el-form-item label="子模块">
                                             <div class="wp-model-select-row">
                                                 <div class="wp-selected-model-tags">
@@ -172,14 +180,14 @@
                                         </el-form-item>
                                     </el-col>
                                     <el-col :span="12">
-                                        <el-form-item label="其他模块">
+                                        <el-form-item label="关联模块">
                                             <div class="wp-model-select-row">
                                                 <div class="wp-selected-model-tags">
                                                     <el-tag v-for="m in resolveStageModels(stage.otherModelIdList, 'other')"
                                                         :key="modelIdKey(m.id)" size="small">
                                                         {{ m.moduleName }} ({{ m.tableName }})
                                                     </el-tag>
-                                                    <span v-if="!stage.otherModelIdList?.length" class="wp-model-placeholder">请选择其他模块</span>
+                                                    <span v-if="!stage.otherModelIdList?.length" class="wp-model-placeholder">请选择关联模块</span>
                                                 </div>
                                                 <el-button icon="Search" @click="openStageModelDialog('other', idx)" />
                                             </div>
@@ -249,7 +257,7 @@
             </template>
         </el-dialog>
 
-        <!-- 选择子模块 / 其他模块（多选） -->
+        <!-- 选择子模块 / 关联模块（多选） -->
         <el-dialog :title="stageModelDialogTitle" v-model="stageModelDialogOpen" width="800px" append-to-body destroy-on-close>
             <el-form :model="stageModelQueryParams" inline @submit.prevent>
                 <el-form-item label="模块名称">
@@ -394,7 +402,7 @@ const stageModelQueryParams = reactive({
 })
 
 const stageModelDialogTitle = computed(() =>
-    stageModelDialogType.value === 'sub' ? '选择子模块' : '选择其他模块'
+    stageModelDialogType.value === 'sub' ? '选择子模块' : '选择关联模块'
 )
 
 const data = reactive({
@@ -754,7 +762,7 @@ async function applyAiAutoConfigResult(resultText, allModelsPrefetch, lockedMain
         const subIds = normalizeAiIdList(s.subModelIds || s.sub_model_ids).filter(id => subIdSet.has(id))
         let otherIds = normalizeAiIdList(s.otherModelIds || s.other_model_ids)
             .filter(id => otherIdSet.has(id) && !isSameModelId(id, mainModelId) && !subIds.includes(id))
-        // AI 未返回其他模块时，从未被选为子模块的候选中补 1~2 个
+        // AI 未返回关联模块时，从未被选为子模块的候选中补 1~2 个
         if (!otherIds.length && otherIdSet.size) {
             const used = new Set([...subIds, modelIdKey(mainModelId)])
             otherIds = Array.from(otherIdSet).filter(id => !used.has(id)).slice(0, 2)
@@ -772,6 +780,7 @@ async function applyAiAutoConfigResult(resultText, allModelsPrefetch, lockedMain
         stage.mainQueryCondition = s.mainQueryCondition || s.main_query_condition || ''
         stage.showMainPagination = s.showMainPagination === '0' || s.show_main_pagination === '0' ? '0' : '1'
         stage.showMainQuery = s.showMainQuery === '0' || s.show_main_query === '0' ? '0' : '1'
+        stage.mainCardColumns = s.mainCardColumns === '1' || s.main_card_columns === '1' ? '1' : '2'
         stage.subModelIdList = subIds
         stage.subLinkType = s.subLinkType === '1' || s.sub_link_type === '1' ? '1' : '0'
         stage.otherModelIdList = otherIds
@@ -809,6 +818,7 @@ function handleUpdate(row) {
             bizStages: (data.bizStages || []).map(s => ({
                 ...s,
                 _tabKey: ++bizStageTabKeySeed,
+                mainCardColumns: s.mainCardColumns === '1' ? '1' : '2',
                 subModelIdList: parseStageIds(s.subModelIds),
                 otherModelIdList: parseStageIds(s.otherModelIds),
                 workbenchPageId: s.workbenchPageId != null ? modelIdKey(s.workbenchPageId) : undefined
@@ -828,6 +838,7 @@ function createBizStage() {
         mainQueryCondition: '',
         showMainPagination: '1',
         showMainQuery: '1',
+        mainCardColumns: '2',
         subModelIdList: [],
         subLinkType: '0',
         otherModelIdList: [],
@@ -949,6 +960,10 @@ function handleGenerate(row) {
         return getPortalConfigJson(row.id)
     }).then(res => {
         const configJson = res.data
+        if (!configJson?.bizStages?.length) {
+            proxy.$modal.msgWarning('请先配置业务阶段后再生成页面')
+            return Promise.reject(new Error('未配置业务阶段'))
+        }
         const servicePrefix = configJson.servicePrefix || ('api_wp_' + row.id)
         const vueSource = buildWorkPortalSfcTemplate(configJson, servicePrefix)
         return generateWorkPortalPage(row.id, vueSource)

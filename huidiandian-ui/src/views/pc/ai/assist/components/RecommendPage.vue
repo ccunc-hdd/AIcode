@@ -587,6 +587,23 @@ async function commitRolePortalWorkbenchRecommend(resultText, row) {
                     mainModelId: item.workbenchMainModelId || item.workbench_main_model_id || item.mainModelId || item.main_model_id
                 };
             }
+            // AI 常只返回 portal：按角色规范从门户合成工作台（同主模块、成对命名）
+            if (!workbenchObj && portalObj) {
+                const portalNameHint = normalizePortalName(roleName, portalObj);
+                workbenchObj = {
+                    workbenchName: pairedWorkbenchName(portalNameHint)
+                        || normalizeWorkbenchName(roleName, portalNameHint, null),
+                    remark: portalObj.remark,
+                    mainModelId: portalObj.mainModelId ?? portalObj.main_model_id
+                };
+            }
+            // 工作台缺 mainModelId 时回退到门户主模块
+            if (workbenchObj && portalObj) {
+                const wbMid = idKey(workbenchObj.mainModelId ?? workbenchObj.main_model_id);
+                if (!wbMid) {
+                    workbenchObj.mainModelId = portalObj.mainModelId ?? portalObj.main_model_id;
+                }
+            }
 
             if (portalObj) {
                 const portalName = normalizePortalName(roleName, portalObj);
@@ -639,7 +656,7 @@ async function commitRolePortalWorkbenchRecommend(resultText, row) {
         } else if (portalAdded + workbenchAdded === 0) {
             proxy.$modal.msgWarning(`未写入有效配置（${parts.join('；')}）`);
         } else {
-            proxy.$modal.msgSuccess(`写入完成：${parts.join('；')}。请展开子系统查看，点击「门户配置/工作台配置」继续完善`);
+            proxy.$modal.msgSuccess(`写入完成：${parts.join('；')}。请展开子系统查看门户与工作台配置，点击「门户配置/工作台配置」继续完善`);
             // 刷新当前子系统节点，使未生成页面的配置立刻出现在树中
             await refreshNode(row);
         }

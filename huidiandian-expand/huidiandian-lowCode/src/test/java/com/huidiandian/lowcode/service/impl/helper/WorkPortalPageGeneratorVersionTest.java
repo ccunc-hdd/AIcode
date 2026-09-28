@@ -208,7 +208,7 @@ class WorkPortalPageGeneratorVersionTest {
     }
 
     @Test
-    void buildConfigJson_baseOtherModules_collectsStageSubAndOtherModels() {
+    void buildConfigJson_stageOtherModels_fromStageConfig() {
         WorkPortalConfigDTO config = sampleConfig();
         SysLcWorkPortalBizStage stage1 = new SysLcWorkPortalBizStage();
         stage1.setId(11L);
@@ -228,17 +228,34 @@ class WorkPortalPageGeneratorVersionTest {
         mainModel.setModuleName("合同");
 
         JSONObject root = generator.buildConfigJsonPublic(config, mainModel);
-        JSONArray baseOthers = root.getJSONArray("baseOtherModules");
-        assertEquals(2, baseOthers.size(), "应汇总各阶段子模块与其他模块并去重");
-        assertEquals("lc_sub", baseOthers.getJSONObject(0).getString("tableName"));
-        assertEquals("lc_other", baseOthers.getJSONObject(1).getString("tableName"));
+        assertTrue(root.getJSONArray("baseOtherModules") == null, "不应再汇总基础数据关联模块");
+        JSONArray stages = root.getJSONArray("bizStages");
+        assertEquals(2, stages.size());
+        JSONArray stage1Others = stages.getJSONObject(0).getJSONArray("otherModels");
+        assertEquals(1, stage1Others.size(), "阶段关联模块应按本阶段配置生成");
+        assertEquals("lc_other", stage1Others.getJSONObject(0).getString("tableName"));
+        assertEquals(0, stages.getJSONObject(1).getJSONArray("otherModels").size());
         assertEquals("status", root.getJSONObject("firstSelectField").getString("columnName"),
                 "应解析主模块第一个选择类字段");
     }
 
     @Test
+    void generate_rejectsWhenBizStagesEmpty() {
+        WorkPortalConfigDTO config = sampleConfig();
+        config.setBizStages(List.of());
+        try {
+            generator.generate(config, "<template><div/></template>");
+            throw new AssertionError("未配置业务阶段时应拒绝生成");
+        } catch (Exception e) {
+            assertTrue(e.getMessage() != null && e.getMessage().contains("业务阶段"),
+                    "异常信息应提示配置业务阶段，实际: " + e.getMessage());
+        }
+    }
+
+    @Test
     void generate_publishesSemverWithVPrefix() throws Exception {
         WorkPortalConfigDTO config = sampleConfig();
+        config.setBizStages(List.of(sampleStage()));
 
         generator.generate(config, "<template><div/></template>");
 
@@ -277,12 +294,14 @@ class WorkPortalPageGeneratorVersionTest {
 
         assertTrue(createdServiceCodes.contains("api_wp_7_biz_11"), "应生成业务阶段数据服务");
         assertTrue(createdServiceCodes.contains("api_wp_7_sub_lc_sub"), "应生成子模块列表数据服务");
-        assertTrue(createdServiceCodes.contains("api_wp_7_other_lc_other"), "应生成其他模块列表数据服务");
+        assertTrue(createdServiceCodes.contains("api_wp_7_other_lc_other"), "应生成关联模块列表数据服务");
     }
 
     @Test
     void generate_bindsPageToMainModel() throws Exception {
-        generator.generate(sampleConfig(), "<template><div/></template>");
+        WorkPortalConfigDTO config = sampleConfig();
+        config.setBizStages(List.of(sampleStage()));
+        generator.generate(config, "<template><div/></template>");
 
         assertEquals(MAIN_MODEL_ID, savedPage.get().getModelId(), "页面应归属主模块");
         assertEquals(50L, savedPage.get().getPageCategory(), "页面分类应为主模块所属子系统");
@@ -297,6 +316,13 @@ class WorkPortalPageGeneratorVersionTest {
         config.setMainModelId(MAIN_MODEL_ID);
         config.setPortalName("合同门户");
         return config;
+    }
+
+    private static SysLcWorkPortalBizStage sampleStage() {
+        SysLcWorkPortalBizStage stage = new SysLcWorkPortalBizStage();
+        stage.setId(11L);
+        stage.setStageName("进行中");
+        return stage;
     }
 
     @FunctionalInterface

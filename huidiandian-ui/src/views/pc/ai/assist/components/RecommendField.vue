@@ -505,7 +505,7 @@ async function saveModuleFields(mod, parsedFields) {
                 relateType = normalizeRelateType(replaceField.relateType || relateType);
             }
 
-            allFieldsToSave.push({
+            const existingPayload = {
                 id: f.id,
                 tableId: mod.id,
                 columnComment: fieldDesc,
@@ -523,7 +523,17 @@ async function saveModuleFields(mod, parsedFields) {
                 isQuery: f.isQuery || 0,
                 isExport: 0,
                 isImport: 0
-            });
+            };
+            const existingSelectLimit = resolveRelateSelectLimit(
+                componentType,
+                needReplace && replaceField
+                    ? (replaceField.selectLimit ?? replaceField.select_limit)
+                    : (f.selectLimit ?? f.select_limit)
+            );
+            if (existingSelectLimit != null) {
+                existingPayload.selectLimit = existingSelectLimit;
+            }
+            allFieldsToSave.push(existingPayload);
         });
 
         // 将AI生成的新字段加入（排除已用于替换的字段）
@@ -566,7 +576,7 @@ async function saveModuleFields(mod, parsedFields) {
                 }
             }
 
-            allFieldsToSave.push({
+            const newPayload = {
                 id: null,
                 tableId: mod.id,
                 columnComment: fieldDesc,
@@ -584,7 +594,12 @@ async function saveModuleFields(mod, parsedFields) {
                 isQuery: isQueryVal,
                 isExport: 0,
                 isImport: 0
-            });
+            };
+            const newSelectLimit = resolveRelateSelectLimit(fieldType, f.selectLimit ?? f.select_limit);
+            if (newSelectLimit != null) {
+                newPayload.selectLimit = newSelectLimit;
+            }
+            allFieldsToSave.push(newPayload);
         });
 
         if (allFieldsToSave.length === 0) {
@@ -631,6 +646,18 @@ function isRelateFieldType(rawType) {
     if (!rawType) return false;
     const type = String(rawType).trim();
     return mapChineseType(type) === 'input-relate' || type === 'input-relate';
+}
+
+/** AI 推荐相关字段：选择数量限制，未指定时默认 99 */
+function resolveRelateSelectLimit(componentType, explicitLimit) {
+    if (!isRelateFieldType(componentType)) {
+        return undefined;
+    }
+    if (explicitLimit != null && explicitLimit !== '') {
+        const n = Number(explicitLimit);
+        return Number.isFinite(n) && n > 0 ? n : 99;
+    }
+    return 99;
 }
 
 /**
@@ -854,10 +881,11 @@ async function parseAndApplyRelatedFields(subsystem, resultText) {
                     name: f.name || '',
                     desc: f.desc || '',
                     columnName: f.columnName || f.name || '',
-                    type: f.type || 'input',
+                    type: f.type || '相关字段',
                     relate: f.relate || '',
                     relateType: f.relateType || '',
-                    options: f.options || []
+                    options: f.options || [],
+                    selectLimit: f.selectLimit ?? f.select_limit ?? 99
                 }));
 
                 await saveModuleFields(targetMod, columnFields);

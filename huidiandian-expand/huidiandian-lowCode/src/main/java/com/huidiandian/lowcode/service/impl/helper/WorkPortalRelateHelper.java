@@ -265,7 +265,7 @@ public class WorkPortalRelateHelper {
     }
 
     /**
-     * 获取主模块查询字段（最多 4 个，对应 is_query=1）。
+     * 获取主模块查询字段（最多 3 个，对应 is_query=1）。
      */
     public JSONArray buildQueryFields(SysLcModelTable mainModel) {
         JSONArray arr = new JSONArray();
@@ -283,9 +283,11 @@ public class WorkPortalRelateHelper {
             item.put("columnComment", StringUtils.isNotEmpty(col.getColumnComment())
                     ? col.getColumnComment() : col.getColumnName());
             item.put("componentType", col.getComponentType());
+            item.put("optionType", col.getOptionType());
+            item.put("options", col.getOptions());
             arr.add(item);
             count++;
-            if (count >= 4) {
+            if (count >= 3) {
                 break;
             }
         }
@@ -351,18 +353,18 @@ public class WorkPortalRelateHelper {
         appendCustomQueryCondition(sql, stage.getMainQueryCondition());
         if ("1".equals(stage.getShowMainQuery())) {
             appendOptionalQueryConditions(sql, limitQueryColumns(filterQueryColumns(
-                    modelService.selectModelColumnList(mainModel.getId())), 4), "t");
+                    modelService.selectModelColumnList(mainModel.getId())), 3), "t");
         }
         sql.append(" ORDER BY t.id DESC");
         return sql.toString();
     }
 
     /**
-     * 业务阶段列表查询入参（与 buildBizStageSql 中可选条件字段一致，最多 4 个）。
+     * 业务阶段列表查询入参（与 buildBizStageSql 中可选条件字段一致，最多 3 个）。
      */
     public String buildBizStageReqParams(SysLcModelTable mainModel) {
         return buildListReqParams(false, limitQueryColumns(
-                filterQueryColumns(modelService.selectModelColumnList(mainModel.getId())), 4));
+                filterQueryColumns(modelService.selectModelColumnList(mainModel.getId())), 3));
     }
 
     private void appendSubModelCountColumns(StringBuilder sql, SysLcModelTable mainModel, JSONArray subModels) {
@@ -536,8 +538,8 @@ public class WorkPortalRelateHelper {
             String ct = c.getComponentType() == null ? "" : c.getComponentType();
             if ("select".equals(ct) || "radio".equals(ct) || "switch".equals(ct)
                     || "cascader".equals(ct) || "tree-select".equals(ct)
-                    || "date".equals(ct) || "datetime".equals(ct) || "number".equals(ct)
-                    || "input-number".equals(ct)) {
+                    || "date".equals(ct) || "datetime".equals(ct) || "date-picker".equals(ct)
+                    || "number".equals(ct) || "input-number".equals(ct)) {
                 appendOptionalEquals(sql, name, alias);
             } else {
                 appendOptionalLike(sql, name, alias);

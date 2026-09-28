@@ -17,6 +17,8 @@ public class SysLcWorkPortalBizStage extends BaseEntity {
     private String showMainPagination;
     /** 主模块查询：0不显示 1显示 */
     private String showMainQuery;
+    /** 主模块数据卡片列数：1一行一个(通栏) 2一行两个 */
+    private String mainCardColumns;
     /** 子模块ID列表(JSON数组) */
     private String subModelIds;
     /** 子模块链接：0主模块数据 1子模块数据 */
@@ -75,6 +77,14 @@ public class SysLcWorkPortalBizStage extends BaseEntity {
 
     public void setShowMainQuery(String showMainQuery) {
         this.showMainQuery = showMainQuery;
+    }
+
+    public String getMainCardColumns() {
+        return mainCardColumns;
+    }
+
+    public void setMainCardColumns(String mainCardColumns) {
+        this.mainCardColumns = mainCardColumns;
     }
 
     public String getSubModelIds() {

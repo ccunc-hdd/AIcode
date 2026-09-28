@@ -1,9 +1,10 @@
 /**
  * 通用工作门户页面生成器（前端版）。
  *
- * 页签：
- * - 基础数据：顶部其他模块卡片（各阶段子模块+其他模块去重，跳转 list）+ 主模块原生列表（增删改）
- * - 业务阶段：顶部其他模块卡片（跳转 list）+ 主模块卡片列表（子模块按钮跳转工作台页签 / 进度条）
+ * 无「基础数据」页签，仅按 bizStages 生成：
+ * - 左侧：各业务阶段页签
+ * - 右侧上方：本阶段「关联模块」卡片（按阶段 otherModels 配置，跳转 list）
+ * - 右侧下方：主模块卡片列表（子模块按钮跳转工作台页签 / 进度条）
  * 子模块按钮：按「子模块链接」打开本阶段工作台并激活对应子模块页签；子模块数据模式带 only=1 仅显示该页签内容。
  * 不使用 lc-* 自定义列表组件。
  */
@@ -24,10 +25,6 @@ function genTemplate(portalConfig) {
     <el-row :gutter="20">
       <el-col :span="5" class="left-panel">
         <div class="tab-container">
-          <div :class="['tab-item', { active: activeStage === 'base' }]" @click="switchStage('base')">
-            <el-icon><DataBoard /></el-icon>
-            <span>基础数据</span>
-          </div>
           <div
             v-for="s in (portalConfig.bizStages || [])"
             :key="s.id"
@@ -41,95 +38,6 @@ function genTemplate(portalConfig) {
       </el-col>
 
       <el-col :span="19" class="right-panel">
-        <!-- 基础数据 -->
-        <div v-show="activeStage === 'base'" class="tab-content">
-          <div v-if="(portalConfig.baseOtherModules || []).length" class="section-block">
-            <div class="section-header">
-              <el-icon><Folder /></el-icon>
-              <span>其他模块</span>
-            </div>
-            <div class="stats-card-grid">
-              <div
-                v-for="(m, idx) in (portalConfig.baseOtherModules || [])"
-                :key="m.id"
-                class="stats-card"
-                @click="openModuleListPage(m)"
-              >
-                <div class="stats-icon" :style="{ background: statsGradients[idx % statsGradients.length] }">
-                  <el-icon><Folder /></el-icon>
-                </div>
-                <div class="stats-content">
-                  <h3>{{ m.moduleName }}</h3>
-                </div>
-                <div class="stats-arrow">
-                  <el-icon><ArrowRight /></el-icon>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="section-block">
-            <div class="section-header">
-              <el-icon><DataBoard /></el-icon>
-              <span>${mainModelName}列表</span>
-            </div>
-            <el-form
-              v-if="(portalConfig.queryFields || []).length"
-              :model="baseQuery"
-              inline
-              class="toolbar"
-            >
-              <el-form-item v-for="f in portalConfig.queryFields" :key="f.columnName" :label="f.columnComment">
-                <el-input
-                  v-model="baseQuery[f.columnName]"
-                  clearable
-                  placeholder="请输入"
-                  @keyup.enter="searchBaseList"
-                />
-              </el-form-item>
-              <el-form-item>
-                <el-button type="primary" icon="Search" @click="searchBaseList">搜索</el-button>
-                <el-button icon="Refresh" @click="resetBaseQuery">重置</el-button>
-              </el-form-item>
-            </el-form>
-            <div class="operation-toolbar mb8">
-              <el-button v-if="hasPerm(portalConfig.mainTableName, 'canAdd')" type="primary" plain icon="Plus" @click="handleBaseAdd">添加</el-button>
-              <el-button v-if="hasPerm(portalConfig.mainTableName, 'canEdit')" type="success" plain icon="Edit" :disabled="baseSingle" @click="handleBaseUpdate()">修改</el-button>
-              <el-button v-if="hasPerm(portalConfig.mainTableName, 'canDelete')" type="danger" plain icon="Delete" :disabled="baseMultiple" @click="handleBaseDelete">删除</el-button>
-            </div>
-            <el-table
-              v-loading="baseLoading"
-              :data="baseRows"
-              border
-              style="width: 100%"
-              @selection-change="handleBaseSelectionChange"
-            >
-              <el-table-column type="selection" width="55" align="center" />
-              <el-table-column type="index" label="序号" width="55" align="center" />
-              <el-table-column
-                v-for="c in (portalConfig.listFields || [])"
-                :key="c.columnName"
-                :prop="c.columnName"
-                :label="c.columnComment"
-                min-width="120"
-                show-overflow-tooltip
-              />
-              <el-table-column label="操作" width="160" align="center" fixed="right">
-                <template #default="scope">
-                  <el-button v-if="hasPerm(portalConfig.mainTableName, 'canEdit')" link type="primary" @click="handleBaseUpdate(scope.row)">修改</el-button>
-                  <el-button v-if="hasPerm(portalConfig.mainTableName, 'canDelete')" link type="primary" @click="handleBaseDelete(scope.row)">删除</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-            <pagination
-              v-if="baseTotal > 0"
-              :total="baseTotal"
-              v-model:page="basePageNum"
-              v-model:limit="basePageSize"
-              @pagination="loadBaseList"
-            />
-          </div>
-        </div>
-
         <!-- 业务阶段 -->
         <div
           v-for="s in (portalConfig.bizStages || [])"
@@ -140,7 +48,7 @@ function genTemplate(portalConfig) {
           <div v-if="(s.otherModels || []).length" class="section-block">
             <div class="section-header">
               <el-icon><Folder /></el-icon>
-              <span>其他模块</span>
+              <span>关联模块</span>
             </div>
             <div class="stats-card-grid">
               <div
@@ -168,26 +76,70 @@ function genTemplate(portalConfig) {
               <span>${mainModelName}列表</span>
             </div>
             <el-form
-              v-if="s.showMainQuery === '1' && (portalConfig.queryFields || []).length"
+              v-if="s.showMainQuery === '1' && visibleQueryFields.length"
               :model="ensureCardQuery(s)"
               inline
-              class="toolbar"
+              class="query-form"
             >
-              <el-form-item v-for="f in portalConfig.queryFields" :key="f.columnName" :label="f.columnComment">
+              <el-form-item v-for="f in visibleQueryFields" :key="f.columnName">
+                <el-date-picker
+                  v-if="isDateQueryField(f)"
+                  v-model="ensureCardQuery(s)[f.columnName]"
+                  type="date"
+                  :placeholder="'请选择' + f.columnComment"
+                  value-format="YYYY-MM-DD"
+                  clearable
+                  style="width: 200px"
+                />
+                <el-cascader
+                  v-else-if="f.componentType === 'cascader'"
+                  v-model="ensureCardQuery(s)[f.columnName]"
+                  :options="[{ id: '', label: '全部' }, ...(queryFieldOptions[f.columnName] || [])]"
+                  :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
+                  :placeholder="'请选择' + f.columnComment"
+                  clearable
+                  style="width: 200px"
+                />
+                <el-tree-select
+                  v-else-if="f.componentType === 'tree-select'"
+                  v-model="ensureCardQuery(s)[f.columnName]"
+                  :data="[{ id: '', label: '全部' }, ...(queryFieldOptions[f.columnName] || [])]"
+                  :props="{ label: 'label', value: 'id', children: 'children' }"
+                  :placeholder="'请选择' + f.columnComment"
+                  clearable
+                  style="width: 200px"
+                />
+                <el-select
+                  v-else-if="isSelectQueryField(f)"
+                  v-model="ensureCardQuery(s)[f.columnName]"
+                  :placeholder="'请选择' + f.columnComment"
+                  clearable
+                  style="width: 200px"
+                >
+                  <el-option label="全部" value="" />
+                  <el-option
+                    v-for="opt in (queryFieldOptions[f.columnName] || [])"
+                    :key="opt.id"
+                    :label="opt.name || opt.label"
+                    :value="opt.id"
+                  />
+                </el-select>
                 <el-input
+                  v-else
                   v-model="ensureCardQuery(s)[f.columnName]"
                   clearable
-                  placeholder="请输入"
+                  :placeholder="'请输入' + f.columnComment"
+                  style="width: 200px"
                   @keyup.enter="searchBizCards(s)"
                 />
               </el-form-item>
-              <el-form-item>
-                <el-button type="primary" @click="searchBizCards(s)">搜索</el-button>
-                <el-button @click="resetBizQuery(s)">重置</el-button>
+              <el-form-item class="query-actions">
+                <el-button type="primary" icon="Search" @click="searchBizCards(s)">查询</el-button>
+                <el-button icon="Refresh" @click="resetBizQuery(s)">重置</el-button>
               </el-form-item>
             </el-form>
 
-            <div v-loading="cardLoading[s.id]" class="card-grid">
+            <div v-loading="cardLoading[s.id]" :class="['card-grid', s.mainCardColumns === '1' ? 'card-grid-one' : 'card-grid-two']">
               <div v-for="row in cardData[s.id] || []" :key="row.id" class="class-card">
                 <div class="card-header">
                   <span class="class-name">{{ getCardTitle(row) }}</span>
@@ -246,122 +198,49 @@ function genTemplate(portalConfig) {
         </div>
       </el-col>
     </el-row>
-
-    <!-- 基础数据主模块表单（非 lc 组件） -->
-    <el-dialog
-      v-model="baseFormOpen"
-      :title="baseFormTitle"
-      width="80%"
-      align-center
-      draggable
-      append-to-body
-      destroy-on-close
-      class="modal-dialog"
-      :show-close="false"
-      @close="baseFormOpen = false"
-    >
-      <dynamic-renderer
-        v-if="baseFormOpen"
-        :path="'/dynamic/' + portalConfig.mainTableName + '/form'"
-        :mode="baseFormMode"
-        :id="baseFormId"
-        @success="handleBaseFormSuccess"
-        @switch-mode="(m) => baseFormMode = m"
-      />
-    </el-dialog>
   </div>
 </template>`
 }
 
 function genScript(portalConfig) {
-  const initialBaseQuery = {}
-  for (const f of portalConfig.queryFields || []) {
-    initialBaseQuery[f.columnName] = ''
-  }
+  const stages = portalConfig.bizStages || []
+  const initialStageId = stages.length ? stages[0].id : null
   return `<script setup>
-import { ref, reactive, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import request from '@/utils/request'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { DataBoard, Setting, Folder, ArrowRight } from '@element-plus/icons-vue'
 import useMetadataStore from '@/store/modules/metadata'
 
 const router = useRouter()
 const metadataStore = useMetadataStore()
 const appId = ref(sessionStorage.getItem('App-Id'))
-const activeStage = ref('base')
+const activeStage = ref(${JSON.stringify(initialStageId)})
 const portalConfig = ref(${JSON.stringify(portalConfig)})
 const cardData = reactive({})
 const cardLoading = reactive({})
 const cardPagination = reactive({})
 const cardQuery = reactive({})
-const modelPerms = reactive({})
 const firstSelectOptions = ref([])
+const queryFieldOptions = reactive({})
 const statsGradients = ${JSON.stringify(STATS_ICON_GRADIENTS)}
+const SELECT_QUERY_TYPES = ['select', 'radio', 'checkbox', 'checkbox-group', 'transfer', 'select-multiple', 'dept']
+const visibleQueryFields = computed(() => (portalConfig.value.queryFields || []).slice(0, 3))
 
-const baseRows = ref([])
-const baseLoading = ref(false)
-const baseTotal = ref(0)
-const basePageNum = ref(1)
-const basePageSize = ref(10)
-const baseQuery = reactive(${JSON.stringify(initialBaseQuery)})
-const baseIds = ref([])
-const baseSingle = ref(true)
-const baseMultiple = ref(true)
-const baseFormOpen = ref(false)
-const baseFormTitle = ref('')
-const baseFormMode = ref('add')
-const baseFormId = ref(undefined)
+function isSelectQueryField(f) {
+  return SELECT_QUERY_TYPES.includes(f?.componentType || '')
+}
+function isDateQueryField(f) {
+  const ct = f?.componentType || ''
+  return ct === 'date-picker' || ct === 'date' || ct === 'datetime' || ct.includes('date')
+}
 
 const btnTypes = ['primary', 'success', 'warning', 'danger', 'info']
 function getBtnType(sm) { return btnTypes[Math.abs(hashCode(sm.moduleName || '')) % btnTypes.length] }
 function hashCode(str) { let h = 0; for (let i = 0; i < str.length; i++) h = ((h << 5) - h) + str.charCodeAt(i); return h }
 
 ${normalizePortalListResult.toString()}
-
-function emptyPerm() {
-  return { loaded: false, canView: 0, canAdd: 0, canEdit: 0, canDelete: 0, canImport: 0, canExport: 0 }
-}
-
-function hasPerm(tableName, key) {
-  if (!tableName) return false
-  const p = modelPerms[tableName]
-  return !!(p && p.loaded && Number(p[key]) === 1)
-}
-
-async function loadPermForModel(modelId, tableName) {
-  if (!modelId || !tableName) return
-  if (!modelPerms[tableName]) modelPerms[tableName] = emptyPerm()
-  try {
-    const res = await request({
-      url: '/lowCode/modelRole/currentUserInfo/' + modelId,
-      method: 'get'
-    })
-    if (res.code === 200 && res.data) {
-      const p = modelPerms[tableName]
-      ;['canView', 'canAdd', 'canEdit', 'canDelete', 'canImport', 'canExport'].forEach(k => {
-        if (res.data[k] !== undefined && res.data[k] !== null) {
-          p[k] = Number(res.data[k]) === 1 ? 1 : 0
-        }
-      })
-      if (res.data.canList != null && res.data.canView == null) {
-        p.canView = Number(res.data.canList) === 1 ? 1 : 0
-      }
-    }
-  } catch (e) {
-    console.error('加载模块权限失败:', e)
-  } finally {
-    modelPerms[tableName].loaded = true
-  }
-}
-
-/** 仅加载主模块权限，供基础列表按钮校验使用 */
-async function loadAllModelPermissions() {
-  const cfg = portalConfig.value || {}
-  if (cfg.mainModelId && cfg.mainTableName) {
-    await loadPermForModel(cfg.mainModelId, cfg.mainTableName)
-  }
-}
 
 function switchStage(id) {
   activeStage.value = id
@@ -483,6 +362,34 @@ async function loadFirstSelectOptions() {
   }
 }
 
+async function loadQueryFieldOptions() {
+  const fields = visibleQueryFields.value
+  const tableName = portalConfig.value.mainTableName
+  for (const f of fields) {
+    if (!f?.columnName) continue
+    if (!isSelectQueryField(f) && f.componentType !== 'cascader' && f.componentType !== 'tree-select') {
+      continue
+    }
+    const optionType = String(f.optionType || '').trim().toLowerCase()
+    if (optionType === 'text') {
+      queryFieldOptions[f.columnName] = parseTextOptions(f.options || '')
+      continue
+    }
+    try {
+      const data = await metadataStore.getCategoryTree(tableName + '_' + f.columnName, appId.value)
+      const ct = f.componentType || ''
+      if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer', 'select-multiple'].includes(ct)) {
+        queryFieldOptions[f.columnName] = (data && data.length > 0 && data[0].children) ? data[0].children : (data || [])
+      } else {
+        queryFieldOptions[f.columnName] = data || []
+      }
+    } catch (e) {
+      console.error('加载查询字段选项失败', f.columnName, e)
+      queryFieldOptions[f.columnName] = []
+    }
+  }
+}
+
 function calcProgress(row, stage) {
   const subs = stage.subModels || []
   if (!subs.length) return 0
@@ -513,7 +420,7 @@ function ensurePagination(stage) {
 function ensureCardQuery(stage) {
   if (!cardQuery[stage.id]) {
     cardQuery[stage.id] = {}
-    for (const f of portalConfig.value.queryFields || []) {
+    for (const f of visibleQueryFields.value) {
       cardQuery[stage.id][f.columnName] = ''
     }
   }
@@ -554,94 +461,6 @@ async function loadBizCards(stage) {
   } finally { cardLoading[stage.id] = false }
 }
 
-async function loadBaseList() {
-  baseLoading.value = true
-  try {
-    const params = { pageNum: basePageNum.value, pageSize: basePageSize.value, ...baseQuery }
-    const res = await request({
-      url: '/lowCode/data/' + portalConfig.value.mainTableName + '/list',
-      method: 'get',
-      params
-    })
-    if (res.code === 200) {
-      baseRows.value = res.rows || []
-      baseTotal.value = res.total || 0
-    } else {
-      baseRows.value = []
-      baseTotal.value = 0
-    }
-  } catch (e) {
-    console.error('加载主模块列表失败', e)
-    baseRows.value = []
-    baseTotal.value = 0
-  } finally {
-    baseLoading.value = false
-  }
-}
-
-function searchBaseList() {
-  basePageNum.value = 1
-  loadBaseList()
-}
-
-function resetBaseQuery() {
-  for (const k of Object.keys(baseQuery)) baseQuery[k] = ''
-  searchBaseList()
-}
-
-function handleBaseSelectionChange(selection) {
-  baseIds.value = selection.map(item => item.id)
-  baseSingle.value = selection.length !== 1
-  baseMultiple.value = !selection.length
-}
-
-function handleBaseAdd() {
-  if (!hasPerm(portalConfig.value.mainTableName, 'canAdd')) {
-    ElMessage.warning('没有新增权限')
-    return
-  }
-  baseFormTitle.value = '添加' + (portalConfig.value.mainModelName || '')
-  baseFormMode.value = 'add'
-  baseFormId.value = undefined
-  baseFormOpen.value = true
-}
-
-function handleBaseUpdate(row) {
-  if (!hasPerm(portalConfig.value.mainTableName, 'canEdit')) {
-    ElMessage.warning('没有修改权限')
-    return
-  }
-  const id = row?.id || baseIds.value[0]
-  if (!id) return
-  baseFormTitle.value = '修改' + (portalConfig.value.mainModelName || '')
-  baseFormMode.value = 'edit'
-  baseFormId.value = id
-  baseFormOpen.value = true
-}
-
-function handleBaseDelete(row) {
-  if (!hasPerm(portalConfig.value.mainTableName, 'canDelete')) {
-    ElMessage.warning('没有删除权限')
-    return
-  }
-  const ids = row?.id ? [row.id] : baseIds.value
-  if (!ids.length) return
-  ElMessageBox.confirm('是否确认删除选中的数据？').then(() => {
-    return request({
-      url: '/lowCode/data/' + portalConfig.value.mainTableName + '/' + ids.join(','),
-      method: 'delete'
-    })
-  }).then(() => {
-    ElMessage.success('删除成功')
-    loadBaseList()
-  }).catch(() => {})
-}
-
-function handleBaseFormSuccess() {
-  baseFormOpen.value = false
-  loadBaseList()
-}
-
 function openModuleListPage(m) {
   if (!m?.tableName) return
   router.push('/dynamic/' + m.tableName + '/list')
@@ -675,17 +494,14 @@ function openSubModule(stage, subModel, row) {
 }
 
 watch(activeStage, (val) => {
-  if (val === 'base') {
-    loadBaseList()
-    return
-  }
   const stage = (portalConfig.value.bizStages || []).find(s => String(s.id) === String(val))
   if (stage) loadBizCards(stage)
 })
 
 onMounted(async () => {
-  await Promise.all([loadAllModelPermissions(), loadFirstSelectOptions()])
-  if (activeStage.value === 'base') loadBaseList()
+  await Promise.all([loadFirstSelectOptions(), loadQueryFieldOptions()])
+  const stage = (portalConfig.value.bizStages || []).find(s => String(s.id) === String(activeStage.value))
+  if (stage) loadBizCards(stage)
 })
 <\/script>`
 }
@@ -790,11 +606,31 @@ function genStyle() {
   gap: 10px;
 }
 
+.query-form {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 15px;
+  overflow-x: auto;
+}
+
+.query-form :deep(.el-form-item) {
+  flex: 0 0 auto;
+  margin-right: 0;
+  margin-bottom: 0;
+}
+
+.query-form :deep(.query-actions .el-button + .el-button) {
+  margin-left: 8px;
+}
+
 .operation-toolbar {
   margin-bottom: 12px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+  overflow-x: auto;
 }
 
 .mb8 {
@@ -803,8 +639,15 @@ function genStyle() {
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
   gap: 20px;
+}
+
+.card-grid-one {
+  grid-template-columns: 1fr;
+}
+
+.card-grid-two {
+  grid-template-columns: repeat(2, 1fr);
 }
 
 .class-card {
@@ -871,9 +714,14 @@ function genStyle() {
 .card-footer {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   padding-top: 10px;
   border-top: 1px solid #ebeef5;
+}
+
+.card-footer :deep(.el-button) {
+  flex-shrink: 0;
 }
 
 .btn-badge {
@@ -986,8 +834,8 @@ function genStyle() {
 }
 
 @media (max-width: 1200px) {
-  .card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  .card-grid-two {
+    grid-template-columns: 1fr;
   }
   .stats-card-grid {
     grid-template-columns: 1fr;
