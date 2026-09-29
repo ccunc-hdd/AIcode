@@ -1,8 +1,10 @@
 /**
  * 门户业务阶段列表：归一化数据服务返回值。
  * AjaxResult.success(TableDataInfo) => { code, data: { rows, total } }
+ *
+ * 供生成器原样嵌入页面源码；勿依赖 Function#toString（构建后函数名会被改写）。
  */
-export function normalizePortalListResult(res) {
+export const NORMALIZE_PORTAL_LIST_RESULT_SRC = `function normalizePortalListResult(res) {
   if (!res) {
     return { rows: [], total: 0 }
   }
@@ -23,4 +25,4 @@ export function normalizePortalListResult(res) {
     ? rows.length
     : (Number(payload?.total ?? res.total) || rows.length || 0)
   return { rows, total }
-}
+}`
