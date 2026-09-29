@@ -1,7 +1,25 @@
 <template>
     <div class="app-container">
+        <el-row :gutter="12">
+            <!-- 左侧：筛选条件树（适配终端 / 功能范围） -->
+            <el-col :span="4" class="lc-filter-side">
+                <el-tree :data="filterTreeData" node-key="id" default-expand-all :expand-on-click-node="false"
+                    class="lc-filter-tree" @node-click="handleFilterNodeClick">
+                    <template #default="{ data }">
+                        <div class="lc-filter-card"
+                            :class="{
+                                'is-group': !data.value,
+                                'is-active': data.value ? activeFilterKeys[data.field] === data.id : activeGroupKey === data.id
+                            }">
+                            {{ data.label }}
+                        </div>
+                    </template>
+                </el-tree>
+            </el-col>
+            <!-- 右侧：列表查询条件与数据列表 -->
+            <el-col :span="20">
         <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="lc-query-form">
-            <el-form-item prop="pageCode">
+            <el-form-item prop="pageCode" style="display: none;">
                 <el-input v-model="queryParams.pageCode" placeholder="请输入页面编码" clearable @keyup.enter="handleQuery" />
             </el-form-item>
             <el-form-item prop="pageName">
@@ -17,13 +35,13 @@
                     :props="{ children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
                     clearable />
             </el-form-item>
-            <el-form-item prop="terminalType">
+            <el-form-item prop="terminalType" style="display: none;">
                 <el-select v-model="queryParams.terminalType" placeholder="请选择终端" clearable>
                     <el-option label="电脑端" value="pc" />
                     <el-option label="移动端" value="mobile" />
                 </el-select>
             </el-form-item>
-            <el-form-item prop="pageScope">
+            <el-form-item prop="pageScope" style="display: none;">
                 <el-select v-model="queryParams.pageScope" placeholder="请选择功能范围" clearable>
                     <el-option label="管理端" value="admin" />
                     <el-option label="游客端" value="visitor" />
@@ -45,26 +63,46 @@
                 <el-button type="warning" plain icon="Document" @click="handleShowGenDialog"
                     v-if="queryParams.modelId" v-hasPermi="['lowcode:model:edit']">生成默认页面</el-button>
             </el-col>
+            <el-col :span="1.5">
+                <el-button type="primary" plain icon="Cpu" :class="{ 'lc-action-off': !isSingleSelected }"
+                    @click="handleToolbarWrite">代码编写</el-button>
+            </el-col>
+            <el-col :span="1.5">
+                <el-button type="primary" plain icon="Edit" :class="{ 'lc-action-off': !isSingleSelected }"
+                    @click="handleToolbarEdit">源码编辑</el-button>
+            </el-col>
+            <el-col :span="1.5">
+                <el-button type="primary" plain icon="Document" :class="{ 'lc-action-off': !isSingleSelected }"
+                    @click="handleToolbarVersion">历史版本</el-button>
+            </el-col>
+            <el-col :span="1.5">
+                <el-button type="primary" plain icon="CopyDocument" :class="{ 'lc-action-off': !isSingleSelected }"
+                    @click="handleToolbarCopy">复制页面</el-button>
+            </el-col>
+            <el-col :span="1.5">
+                <el-button type="danger" plain icon="Delete" :class="{ 'lc-action-off': isNoneSelected }"
+                    @click="handleToolbarDelete">删除页面</el-button>
+            </el-col>
             <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
         </el-row>
 
-        <el-table v-loading="loading" :data="pageList" @selection-change="handleSelectionChange">
+        <el-table class="lc-page-table" v-loading="loading" :data="pageList" @selection-change="handleSelectionChange">
             <el-table-column type="selection" width="55" align="center" />
-            <el-table-column label="页面编码" align="center" prop="pageCode" />
-            <el-table-column label="页面名称" align="center" prop="pageName" />
-            <el-table-column label="终端" width="100" align="center" prop="terminalType">
+            <el-table-column label="页面编码" width="150" align="center" prop="pageCode" show-overflow-tooltip />
+            <el-table-column label="页面名称" min-width="160" align="center" prop="pageName" show-overflow-tooltip />
+            <el-table-column label="终端" width="90" align="center" prop="terminalType">
                 <template #default="scope">
                     <el-tag :type="scope.row.terminalType === 'pc' ? 'info' : 'warning'">
                         {{ scope.row.terminalType === 'pc' ? '电脑端' : '移动端' }}
                     </el-tag>
                 </template>
             </el-table-column>
-            <el-table-column label="功能范围" width="100" align="center">
+            <el-table-column label="功能范围" width="90" align="center">
                 <template #default="scope">
                     <el-tag :type="pageScopeOf(scope.row).type">{{ pageScopeOf(scope.row).name }}</el-tag>
                 </template>
             </el-table-column>
-            <el-table-column label="分类" width="160" align="center" prop="categoryName" />
+            <el-table-column label="分类" width="130" align="center" prop="categoryName" />
             <el-table-column label="功能类型" width="100" align="center" prop="pageFunctionTypeName" />
             <el-table-column label="页面状态" width="100" align="center" prop="status">
                 <template #default="scope">
@@ -73,35 +111,26 @@
                     </el-tag>
                 </template>
             </el-table-column>
-            <el-table-column label="创建时间" align="center" prop="createTime" width="180">
+            <el-table-column v-if="false" label="创建时间" align="center" prop="createTime" width="180"
+                class-name="lc-hidden-column">
                 <template #default="scope">
                     <span>{{ parseTime(scope.row.createTime) }}</span>
                 </template>
             </el-table-column>
-            <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
+            <el-table-column label="操作" width="240" align="center" class-name="small-padding fixed-width lc-op-cell">
                 <template #default="scope">
-                    <el-button link type="primary" icon="Cpu" @click="handleGoWrite(scope.row)">代码编写</el-button>
-                    <el-button link type="primary" icon="RefreshRight" @click="handleRegenerate(scope.row)" v-hasPermi="['lowcode:model:edit']">重新生成</el-button>
-                    <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">源码编辑</el-button>
+                    <el-button link type="primary" icon="RefreshRight" @click="handleRegenerate(scope.row)"
+                        v-hasPermi="['lowcode:model:edit']">生成</el-button>
+                    <el-button link type="primary" icon="Position" @click="handlePublish(scope.row)">编译</el-button>
                     <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
-                    <el-dropdown style="margin: 0 10px; vertical-align: middle;">
-                        <el-button link type="primary" icon="DArrowRight">更多</el-button>
-                        <template #dropdown>
-                            <el-dropdown-menu>
-                                <el-dropdown-item icon="Position" @click="handlePublish(scope.row)">编译发布</el-dropdown-item>
-                                <el-dropdown-item icon="Document" @click="handleVersionHistory(scope.row)">历史版本</el-dropdown-item>
-                                <el-dropdown-item icon="CopyDocument" @click="handleCopy(scope.row)">复制页面</el-dropdown-item>
-                                <el-dropdown-item icon="Delete" @click="handleDelete(scope.row)" style="color: #f56c6c;">删除页面</el-dropdown-item>
-
-                            </el-dropdown-menu>
-                        </template>
-                    </el-dropdown>
                 </template>
             </el-table-column>
         </el-table>
 
         <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum"
             v-model:limit="queryParams.pageSize" @pagination="getList" />
+            </el-col>
+        </el-row>
 
         <!-- 编辑 Vue 源码对话框 -->
         <el-dialog :title="title" v-model="open" width="1000px" append-to-body>
@@ -246,7 +275,7 @@
 </template>
 
 <script setup name="DynamicPage">
-import { ref, reactive, toRefs, getCurrentInstance, onMounted, watch } from 'vue';
+import { ref, reactive, toRefs, computed, getCurrentInstance, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
 import { getModelTable, listModelColumnWithParam, listModelTable } from "@/api/lowCode/model";
@@ -273,6 +302,33 @@ const versionList = ref([]);
 const versionTotal = ref(0);
 const categoryOptions = ref([]);
 const pageFuncOptions = ref([]);
+
+/** 左侧筛选树：适配终端 / 功能范围（点击节点即按该维度筛选） */
+/** 左侧筛选树各维度当前选中的节点：按字段分别记录，两个维度互不影响 */
+const activeFilterKeys = ref({});
+/** 当前点中的一级分组节点（适配终端 / 功能范围），用于一级节点高亮 */
+const activeGroupKey = ref('');
+const filterTreeData = [
+    {
+        id: 'terminal',
+        label: '适配终端',
+        field: 'terminalType',
+        children: [
+            { id: 'terminal:pc', label: '电脑端', field: 'terminalType', value: 'pc' },
+            { id: 'terminal:mobile', label: '移动端', field: 'terminalType', value: 'mobile' }
+        ]
+    },
+    {
+        id: 'scope',
+        label: '功能范围',
+        field: 'pageScope',
+        children: [
+            { id: 'scope:admin', label: '管理端', field: 'pageScope', value: 'admin' },
+            { id: 'scope:visitor', label: '游客端', field: 'pageScope', value: 'visitor' },
+            { id: 'scope:user', label: '用户端', field: 'pageScope', value: 'user' }
+        ]
+    }
+];
 const currentPageCode = ref("");
 const ids = ref([]);
 const single = ref(true);
@@ -377,6 +433,7 @@ function cancel() {
 
 /** 多选框选中数据 */
 function handleSelectionChange(selection) {
+    selectedRows.value = selection || [];
     ids.value = selection.map(item => item.id);
     single.value = selection.length !== 1;
     multiple.value = !selection.length;
@@ -405,6 +462,33 @@ function handleQuery() {
 
 function resetQuery() {
     proxy.resetForm("queryRef");
+    activeFilterKeys.value = {};
+    activeGroupKey.value = '';
+    handleQuery();
+}
+
+/**
+ * 左侧筛选树节点点击：
+ * - 一级节点（适配终端 / 功能范围）：取消该维度已选中的查询条件，相当于该维度重置
+ * - 二级节点：同一维度内单选（两个维度互不影响），重复点击同一节点则取消该维度筛选
+ */
+function handleFilterNodeClick(nodeData) {
+    if (!nodeData.field) {
+        return;
+    }
+    // 一级分组节点：点中即高亮，并清除该维度筛选条件
+    if (!nodeData.value) {
+        activeGroupKey.value = nodeData.id;
+        queryParams.value[nodeData.field] = undefined;
+        activeFilterKeys.value[nodeData.field] = '';
+        handleQuery();
+        return;
+    }
+    // 二级节点：选中自身，同时让其所属一级节点处于点中状态
+    activeGroupKey.value = nodeData.id.split(':')[0];
+    const clicked = activeFilterKeys.value[nodeData.field] === nodeData.id;
+    activeFilterKeys.value[nodeData.field] = clicked ? '' : nodeData.id;
+    queryParams.value[nodeData.field] = clicked ? undefined : nodeData.value;
     handleQuery();
 }
 
@@ -585,15 +669,19 @@ function submitPublish() {
     });
 }
 
-/** 删除操作 */
-async function handleDelete(row) {
-    const pageId = row.id;
-    const pageName = row.pageName || row.pageCode || '';
-    const terminalText = row.terminalType === 'pc' ? '电脑端' : '移动端';
+/** 删除操作（支持单条删除与多选批量删除） */
+async function handleDelete(rowOrRows) {
+    const rows = Array.isArray(rowOrRows) ? rowOrRows : [rowOrRows];
+    if (!rows.length) {
+        return;
+    }
+    const targetText = rows.length > 1
+        ? `选中的 ${rows.length} 个页面`
+        : `${rows[0].terminalType === 'pc' ? '电脑端' : '移动端'} 页面“${rows[0].pageName || rows[0].pageCode || ''}”`;
     try {
         const htmlContent = `
             <div style="font-size: 14px; color: #606266; line-height: 1.8;">
-                <div style="margin-bottom: 12px; font-weight: bold; color: #303133;">请选择 ${terminalText} 页面“${pageName}”的删除方式：</div>
+                <div style="margin-bottom: 12px; font-weight: bold; color: #303133;">请选择 ${targetText} 的删除方式：</div>
                 <div style="margin-bottom: 12px;">
                     <label style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px;">
                         <input type="radio" name="delType" value="logical" checked style="margin-top: 4px;" />
@@ -626,7 +714,9 @@ async function handleDelete(row) {
         const deleteType = checkedRadio ? checkedRadio.value : 'logical';
         const isPhysical = deleteType === 'physical';
 
-        await delPageSource(pageId, isPhysical);
+        for (const row of rows) {
+            await delPageSource(row.id, isPhysical);
+        }
         getList();
         proxy.$modal.msgSuccess("删除成功");
     } catch (e) {
@@ -1065,5 +1155,171 @@ function handleCopy(row) {
 }
 
 
+/* ==================== 列表上方操作按钮：选中态与可用性 ==================== */
+
+/** 表格勾选中的行 */
+const selectedRows = ref([]);
+/** 恰好选中一条：代码编写 / 源码编辑 / 历史版本 / 复制页面 可用 */
+const isSingleSelected = computed(() => selectedRows.value.length === 1);
+/** 一条都未选中：删除页面不可用 */
+const isNoneSelected = computed(() => selectedRows.value.length === 0);
+
+/** 需要恰好选中一条数据，否则提示 */
+function requireSingleRow() {
+    if (selectedRows.value.length !== 1) {
+        proxy.$modal.msgWarning("请选择需要操作的页面");
+        return null;
+    }
+    return selectedRows.value[0];
+}
+
+/** 需要至少选中一条数据（用于批量删除），否则提示 */
+function requireRows() {
+    if (!selectedRows.value.length) {
+        proxy.$modal.msgWarning("请选择需要操作的页面");
+        return null;
+    }
+    return selectedRows.value;
+}
+
+/** 代码编写 */
+function handleToolbarWrite() {
+    const row = requireSingleRow();
+    if (row) {
+        handleGoWrite(row);
+    }
+}
+
+/** 源码编辑 */
+function handleToolbarEdit() {
+    const row = requireSingleRow();
+    if (row) {
+        handleUpdate(row);
+    }
+}
+
+/** 历史版本 */
+function handleToolbarVersion() {
+    const row = requireSingleRow();
+    if (row) {
+        handleVersionHistory(row);
+    }
+}
+
+/** 复制页面 */
+function handleToolbarCopy() {
+    const row = requireSingleRow();
+    if (row) {
+        handleCopy(row);
+    }
+}
+
+/** 删除页面（支持多选批量删除） */
+function handleToolbarDelete() {
+    const rows = requireRows();
+    if (rows) {
+        handleDelete(rows);
+    }
+}
+
 // 移除 redundant getList()，已在 onMounted 中调用
 </script>
+
+<style scoped>
+/* 左侧筛选树 */
+.lc-filter-tree {
+    padding: 4px 0;
+    background: transparent;
+    border-radius: 4px;
+}
+
+.lc-filter-tree :deep(.el-tree-node__content) {
+    height: auto;
+    background: transparent;
+}
+
+/* 隐藏树节点的展开/收起图标（树默认全展开），节省左侧空间 */
+.lc-filter-tree :deep(.el-tree-node__expand-icon) {
+    display: none;
+}
+
+/* 树节点卡片：边框 + 上下左右外边距 + 阴影 */
+.lc-filter-card {
+    flex: 1;
+    margin: 6px 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #303133;
+    background: #fff;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.lc-filter-card:hover {
+    border-color: #409eff;
+    box-shadow: 0 2px 10px rgba(64, 158, 255, 0.28);
+}
+
+/* 一级分组节点（适配终端 / 功能范围）：浅蓝底，与二级节点区分 */
+.lc-filter-card.is-group {
+    font-weight: 600;
+    color: #1f5fa9;
+    background: #e8f3ff;
+    border-color: #b9dcff;
+    cursor: pointer;
+}
+
+.lc-filter-card.is-group:hover {
+    border-color: #409eff;
+    box-shadow: 0 2px 10px rgba(64, 158, 255, 0.28);
+}
+
+/* 二级节点选中态 */
+.lc-filter-card.is-active {
+    color: #409eff;
+    background: #ecf5ff;
+    border-color: #409eff;
+}
+
+/* 一级节点点中态：高亮显示，表示处于点中状态 */
+.lc-filter-card.is-group.is-active {
+    color: #fff;
+    background: #409eff;
+    border-color: #409eff;
+}
+
+/* 左侧区域：浅灰底，与右侧列表区分 */
+.lc-filter-side {
+    min-height: calc(100vh - 150px);
+    padding: 8px 0;
+    background: #f5f7fa;
+    border-radius: 4px;
+}
+
+/* 列表上方操作按钮的不可用态：置灰但仍可点击，点击后给出提示 */
+.lc-action-off {
+    color: #c0c4cc !important;
+    background-color: #f4f4f5 !important;
+    border-color: #e9e9eb !important;
+    cursor: not-allowed !important;
+}
+
+/* 操作列：按钮保持一行显示不换行 */
+:deep(.lc-op-cell .cell) {
+    white-space: nowrap;
+}
+
+/* 主表格各列内容不换行：配合列宽，确保表格宽度 100% 时内容单行显示 */
+:deep(.lc-page-table .cell) {
+    white-space: nowrap;
+}
+
+/* 隐藏 el-table 列（页面状态 / 创建时间）：列渲染在 table 内部，需 :deep 穿透 */
+:deep(.lc-hidden-column) {
+    display: none !important;
+}
+</style>

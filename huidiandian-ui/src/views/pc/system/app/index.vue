@@ -38,6 +38,8 @@
           <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete" v-hasPermi="['system:app:remove']">删除</el-button>
           <el-button type="primary" plain icon="Position" :disabled="single || selectedRows[0]?.status !== '1'"
             @click="handleEnter(selectedRows[0])" v-hasPermi="['system:app:enter']">进入应用</el-button>
+          <el-button type="primary" plain icon="Platform" :disabled="single"
+            @click="handleDevelop(selectedRows[0])" v-hasPermi="['system:app:enter']">应用开发</el-button>
           <el-button type="primary" plain icon="CopyDocument" :disabled="single || selectedRows[0]?.status !== '1'"
             @click="handleCopy(selectedRows[0])" v-hasPermi="['system:app:add']">复制应用</el-button>
           <!-- <el-button type="primary" plain icon="Setting" :disabled="single" @click="handleQuota(selectedRows[0])"
@@ -182,7 +184,7 @@
 </template>
 
 <script setup name="App">
-import { listApp, getApp, delApp, addApp, copyApp, updateApp } from "@/api/system/app";
+import { listApp, getApp, delApp, addApp, copyApp, updateApp, getAppDevUrl } from "@/api/system/app";
 import { getQuota, updateQuota } from "@/api/system/quota";
 import request from "@/utils/request";
 import { useTableRowSelection } from "@/utils/tableRowSelection";
@@ -484,6 +486,24 @@ function handleEnter(row) {
       window.open(url, '_blank');
       proxy.$modal.msgSuccess("正在进入子应用：" + row.appName);
     })
+}
+
+// 应用开发：先同步打开空白窗口，避免异步请求返回后被浏览器拦截
+function handleDevelop(row) {
+  const devWindow = window.open('', '_blank');
+  if (!devWindow) {
+    proxy.$modal.msgError("浏览器拦截了新窗口，请允许本站弹出窗口后重试");
+    return;
+  }
+  getAppDevUrl(row.appId).then(res => {
+    if (!res.url) {
+      throw new Error("未获取到应用开发工作台地址");
+    }
+    devWindow.location.href = res.url;
+  }).catch(err => {
+    devWindow.close();
+    proxy.$modal.msgError(err?.message || "打开应用开发工作台失败");
+  });
 }
 
 getList();
