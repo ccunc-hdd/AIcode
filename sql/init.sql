@@ -1,17 +1,17 @@
 /*
  Navicat Premium Dump SQL
 
- Source Server         : localhost
+ Source Server         : localhost80
  Source Server Type    : MySQL
- Source Server Version : 80046 (8.0.46)
- Source Host           : localhost:3306
+ Source Server Version : 80028 (8.0.28)
+ Source Host           : localhost:33080
  Source Schema         : init
 
  Target Server Type    : MySQL
- Target Server Version : 80046 (8.0.46)
+ Target Server Version : 80028 (8.0.28)
  File Encoding         : 65001
 
- Date: 28/09/2026 15:09:47
+ Date: 29/09/2026 10:56:35
 */
 
 SET NAMES utf8mb4;
@@ -995,20 +995,20 @@ CREATE TABLE `flow_user`  (
 -- ----------------------------
 DROP TABLE IF EXISTS `jimu_dict`;
 CREATE TABLE `jimu_dict`  (
-  `id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
-  `dict_name` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字典名称',
-  `dict_code` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字典编码',
-  `description` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '描述',
+  `id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL,
+  `dict_name` varchar(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字典名称',
+  `dict_code` varchar(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字典编码',
+  `description` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '描述',
   `del_flag` int NULL DEFAULT NULL COMMENT '删除状态',
-  `create_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `create_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
-  `update_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  `update_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `type` int(1) UNSIGNED ZEROFILL NULL DEFAULT 0 COMMENT '字典类型0为string,1为number',
-  `tenant_id` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '多租户标识',
+  `tenant_id` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '多租户标识',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_sd_dict_code`(`dict_code` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of jimu_dict
@@ -1079,23 +1079,23 @@ INSERT INTO `jimu_dict` VALUES ('fc6cd58fde2e8481db10d3a1e68ce70c', '用户状�
 -- ----------------------------
 DROP TABLE IF EXISTS `jimu_dict_item`;
 CREATE TABLE `jimu_dict_item`  (
-  `id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
-  `dict_id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字典id',
-  `item_text` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字典项文本',
-  `item_value` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字典项值',
-  `description` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '描述',
+  `id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL,
+  `dict_id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字典id',
+  `item_text` varchar(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字典项文本',
+  `item_value` varchar(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字典项值',
+  `description` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '描述',
   `sort_order` int NULL DEFAULT NULL COMMENT '排序',
   `status` int NULL DEFAULT NULL COMMENT '状态（1启用 0不启用）',
-  `create_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL,
+  `create_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL,
   `create_time` datetime NULL DEFAULT NULL,
-  `update_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL,
+  `update_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL,
   `update_time` datetime NULL DEFAULT NULL,
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_sdi_role_dict_id`(`dict_id` ASC) USING BTREE,
   INDEX `idx_sdi_role_sort_order`(`sort_order` ASC) USING BTREE,
   INDEX `idx_sdi_status`(`status` ASC) USING BTREE,
   INDEX `idx_sdi_dict_val`(`dict_id` ASC, `item_value` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of jimu_dict_item
@@ -1324,28 +1324,28 @@ INSERT INTO `jimu_dict_item` VALUES ('fe50b23ae5e68434def76f67cef35d2d', '78bda1
 -- ----------------------------
 DROP TABLE IF EXISTS `jimu_report`;
 CREATE TABLE `jimu_report`  (
-  `id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT '主键',
-  `code` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '编码',
-  `name` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '名称',
-  `note` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '说明',
-  `status` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '状态',
-  `type` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '类型',
-  `json_str` longtext CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL COMMENT 'json字符串',
-  `api_url` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '请求地址',
-  `thumb` text CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL COMMENT '缩略图',
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT '主键',
+  `code` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '编码',
+  `name` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '名称',
+  `note` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '说明',
+  `status` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '状态',
+  `type` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '类型',
+  `json_str` longtext CHARACTER SET utf8 COLLATE utf8_general_ci NULL COMMENT 'json字符串',
+  `api_url` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '请求地址',
+  `thumb` text CHARACTER SET utf8 COLLATE utf8_general_ci NULL COMMENT '缩略图',
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '修改人',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '修改人',
   `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
   `del_flag` tinyint(1) NULL DEFAULT NULL COMMENT '删除标识0-正常,1-已删除',
-  `api_method` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '请求方法0-get,1-post',
-  `api_code` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '请求编码',
+  `api_method` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '请求方法0-get,1-post',
+  `api_code` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '请求编码',
   `template` tinyint(1) NULL DEFAULT NULL COMMENT '是否是模板 0-是,1-不是',
   `view_count` bigint NULL DEFAULT 0 COMMENT '浏览次数',
-  `css_str` text CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL COMMENT 'css增强',
-  `js_str` text CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL COMMENT 'js增强',
-  `py_str` text CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL COMMENT 'py增强',
-  `tenant_id` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '多租户标识',
+  `css_str` text CHARACTER SET utf8 COLLATE utf8_general_ci NULL COMMENT 'css增强',
+  `js_str` text CHARACTER SET utf8 COLLATE utf8_general_ci NULL COMMENT 'js增强',
+  `py_str` text CHARACTER SET utf8 COLLATE utf8_general_ci NULL COMMENT 'py增强',
+  `tenant_id` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '多租户标识',
   `update_count` int NULL DEFAULT 0 COMMENT '乐观锁版本',
   `submit_form` tinyint(1) NULL DEFAULT NULL COMMENT '是否填报报表 0不是,1是',
   `is_multi_sheet` tinyint NULL DEFAULT NULL COMMENT '是否多sheet报表 1是 0否',
@@ -1353,7 +1353,7 @@ CREATE TABLE `jimu_report`  (
   UNIQUE INDEX `uniq_jmreport_code`(`code` ASC) USING BTREE,
   INDEX `uniq_jmreport_createby`(`create_by` ASC) USING BTREE,
   INDEX `uniq_jmreport_delflag`(`del_flag` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci COMMENT = '在线excel设计器' ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci COMMENT = '在线excel设计器' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of jimu_report
@@ -1433,9 +1433,9 @@ CREATE TABLE `jimu_report_category`  (
   `parent_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '父级id',
   `iz_leaf` int NULL DEFAULT NULL COMMENT '是否为叶子节点(0 否 1是)',
   `source_type` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '来源类型( report 积木报表 screen 大屏  drag 仪表盘)',
-  `create_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `create_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人',
   `create_time` timestamp NULL DEFAULT NULL COMMENT '创建时间',
-  `update_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  `update_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人',
   `update_time` timestamp NULL DEFAULT NULL COMMENT '更新时间',
   `tenant_id` varchar(11) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '租户id',
   `del_flag` int NULL DEFAULT NULL COMMENT '删除状态(0未删除，1已删除，2临时删除)',
@@ -1474,7 +1474,7 @@ CREATE TABLE `jimu_report_data_source`  (
   `update_by` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '更新人',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新日期',
   `connect_times` int NULL DEFAULT 0 COMMENT '连接失败次数',
-  `tenant_id` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '多租户标识',
+  `tenant_id` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '多租户标识',
   `type` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '类型(report:报表;drag:仪表盘)',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_jmdatasource_report_id`(`report_id` ASC) USING BTREE,
@@ -1494,37 +1494,37 @@ INSERT INTO `jimu_report_data_source` VALUES ('c2d3898bde3b92fca22a4ad44dbcf6fa'
 -- ----------------------------
 DROP TABLE IF EXISTS `jimu_report_db`;
 CREATE TABLE `jimu_report_db`  (
-  `id` varchar(36) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT 'id',
-  `jimu_report_id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '主键字段',
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
+  `id` varchar(36) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT 'id',
+  `jimu_report_id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '主键字段',
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建日期',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新日期',
-  `db_code` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '数据集编码',
-  `db_ch_name` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '数据集名字',
-  `db_type` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '数据源类型',
-  `db_table_name` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '数据库表名',
-  `db_dyn_sql` longtext CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL COMMENT '动态查询SQL',
-  `db_key` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '数据源KEY',
-  `tb_db_key` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '填报数据源',
-  `tb_db_table_name` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '填报数据表',
-  `java_type` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT 'java类数据集  类型（spring:springkey,class:java类名）',
-  `java_value` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT 'java类数据源  数值（bean key/java类名）',
-  `api_url` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '请求地址',
-  `api_method` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '请求方法0-get,1-post',
-  `is_list` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT '0' COMMENT '是否是列表0否1是 默认0',
-  `is_page` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '是否作为分页,0:不分页，1:分页',
-  `db_source` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '数据源',
-  `db_source_type` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '数据库类型 MYSQL ORACLE SQLSERVER',
-  `json_data` text CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL COMMENT 'json数据，直接解析json内容',
-  `api_convert` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT 'api转换器',
+  `db_code` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '数据集编码',
+  `db_ch_name` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '数据集名字',
+  `db_type` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '数据源类型',
+  `db_table_name` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '数据库表名',
+  `db_dyn_sql` longtext CHARACTER SET utf8 COLLATE utf8_general_ci NULL COMMENT '动态查询SQL',
+  `db_key` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '数据源KEY',
+  `tb_db_key` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '填报数据源',
+  `tb_db_table_name` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '填报数据表',
+  `java_type` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT 'java类数据集  类型（spring:springkey,class:java类名）',
+  `java_value` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT 'java类数据源  数值（bean key/java类名）',
+  `api_url` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '请求地址',
+  `api_method` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '请求方法0-get,1-post',
+  `is_list` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT '0' COMMENT '是否是列表0否1是 默认0',
+  `is_page` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '是否作为分页,0:不分页，1:分页',
+  `db_source` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '数据源',
+  `db_source_type` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '数据库类型 MYSQL ORACLE SQLSERVER',
+  `json_data` text CHARACTER SET utf8 COLLATE utf8_general_ci NULL COMMENT 'json数据，直接解析json内容',
+  `api_convert` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT 'api转换器',
   `iz_shared_source` int NULL DEFAULT NULL COMMENT '是否为共享数据源(0 否 1 是)',
-  `jimu_shared_source_id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '指向共享数据集的id',
+  `jimu_shared_source_id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '指向共享数据集的id',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_jmreportdb_db_key`(`db_key` ASC) USING BTREE,
   INDEX `idx_jimu_report_id`(`jimu_report_id` ASC) USING BTREE,
   INDEX `idx_db_source_id`(`db_source` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of jimu_report_db
@@ -1651,28 +1651,28 @@ INSERT INTO `jimu_report_db` VALUES ('f7649b77cfc9e0a9dacdac370cd4036b', '134737
 -- ----------------------------
 DROP TABLE IF EXISTS `jimu_report_db_field`;
 CREATE TABLE `jimu_report_db_field`  (
-  `id` varchar(36) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT 'id',
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
+  `id` varchar(36) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT 'id',
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建日期',
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新日期',
-  `jimu_report_db_id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '数据源ID',
-  `field_name` varchar(80) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字段名',
-  `field_name_physics` varchar(200) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '物理字段名（文件数据集使用，存的是excel的字段标题）',
-  `field_text` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字段文本',
-  `widget_type` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '控件类型',
+  `jimu_report_db_id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '数据源ID',
+  `field_name` varchar(80) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字段名',
+  `field_name_physics` varchar(200) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '物理字段名（文件数据集使用，存的是excel的字段标题）',
+  `field_text` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字段文本',
+  `widget_type` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '控件类型',
   `widget_width` int NULL DEFAULT NULL COMMENT '控件宽度',
   `order_num` int NULL DEFAULT NULL COMMENT '排序',
   `search_flag` int NULL DEFAULT 0 COMMENT '查询标识0否1是 默认0',
   `search_mode` int NULL DEFAULT NULL COMMENT '查询模式1简单2范围',
-  `dict_code` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字典编码支持从表中取数据',
-  `search_value` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '查询默认值',
-  `search_format` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '查询时间格式化表达式',
-  `ext_json` text CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL COMMENT '参数配置',
+  `dict_code` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字典编码支持从表中取数据',
+  `search_value` varchar(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '查询默认值',
+  `search_format` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '查询时间格式化表达式',
+  `ext_json` text CHARACTER SET utf8 COLLATE utf8_general_ci NULL COMMENT '参数配置',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_jrdf_jimu_report_db_id`(`jimu_report_db_id` ASC) USING BTREE,
   INDEX `idx_dbfield_order_num`(`order_num` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of jimu_report_db_field
@@ -2457,25 +2457,25 @@ INSERT INTO `jimu_report_db_field` VALUES ('feeafe4f944ae939a39a3d76d0400191', N
 -- ----------------------------
 DROP TABLE IF EXISTS `jimu_report_db_param`;
 CREATE TABLE `jimu_report_db_param`  (
-  `id` varchar(36) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
-  `jimu_report_head_id` varchar(36) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT '动态报表ID',
-  `param_name` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT '参数字段',
-  `param_txt` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '参数文本',
-  `param_value` varchar(1000) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '参数默认值',
+  `id` varchar(36) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL,
+  `jimu_report_head_id` varchar(36) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT '动态报表ID',
+  `param_name` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT '参数字段',
+  `param_txt` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '参数文本',
+  `param_value` varchar(1000) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '参数默认值',
   `order_num` int NULL DEFAULT NULL COMMENT '排序',
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建日期',
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新日期',
   `search_flag` int NULL DEFAULT NULL COMMENT '查询标识0否1是 默认0',
-  `widget_type` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '查询控件类型',
+  `widget_type` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '查询控件类型',
   `search_mode` int NULL DEFAULT NULL COMMENT '查询模式1简单2范围',
-  `dict_code` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字典',
-  `search_format` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '查询时间格式化表达式',
-  `ext_json` text CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL COMMENT '参数配置',
+  `dict_code` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字典',
+  `search_format` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '查询时间格式化表达式',
+  `ext_json` text CHARACTER SET utf8 COLLATE utf8_general_ci NULL COMMENT '参数配置',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_jrdp_jimu_report_head_id`(`jimu_report_head_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of jimu_report_db_param
@@ -2521,11 +2521,11 @@ CREATE TABLE `jimu_report_export_job`  (
   `receiver_email` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL COMMENT '接收通知的邮件',
   `file_sync_path` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '文件同步路径',
   `status` int NULL DEFAULT NULL COMMENT '状态(0:停止;1:启动)',
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '修改人',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '修改人',
   `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
-  `tenant_id` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '多租户标识',
+  `tenant_id` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '多租户标识',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '积木报表导出计划表' ROW_FORMAT = DYNAMIC;
 
@@ -2539,7 +2539,7 @@ INSERT INTO `jimu_report_export_job` VALUES ('1023736857874235392', '导出实�
 -- ----------------------------
 DROP TABLE IF EXISTS `jimu_report_export_log`;
 CREATE TABLE `jimu_report_export_log`  (
-  `id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
+  `id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL,
   `batch_no` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '批次编号',
   `export_channel` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '导出渠道',
   `export_from` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '发起来源',
@@ -2549,10 +2549,10 @@ CREATE TABLE `jimu_report_export_log`  (
   `download_path` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '下载路径',
   `status` varchar(15) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '状态',
   `err_msg` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL COMMENT '错误消息',
-  `create_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `create_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
-  `tenant_id` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '多租户标识',
+  `tenant_id` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '多租户标识',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '积木报表自动导出记录表' ROW_FORMAT = DYNAMIC;
 
@@ -2711,10 +2711,10 @@ CREATE TABLE `jimu_report_icon_lib`  (
   `id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '主键',
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '图片名称',
   `type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '图片类型',
-  `image_url` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '图片地址',
-  `create_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `image_url` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '图片地址',
+  `create_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
-  `update_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  `update_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `tenant_id` int NULL DEFAULT NULL COMMENT '租户id',
   PRIMARY KEY (`id`) USING BTREE
@@ -2970,19 +2970,19 @@ INSERT INTO `jimu_report_link` VALUES ('845811279070580736', '537521675550674944
 -- ----------------------------
 DROP TABLE IF EXISTS `jimu_report_map`;
 CREATE TABLE `jimu_report_map`  (
-  `id` varchar(64) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT '主键',
-  `label` varchar(125) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '地图名称',
-  `name` varchar(125) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '地图编码',
-  `data` longtext CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL COMMENT '地图数据',
-  `create_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `id` varchar(64) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT '主键',
+  `label` varchar(125) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '地图名称',
+  `name` varchar(125) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '地图编码',
+  `data` longtext CHARACTER SET utf8 COLLATE utf8_general_ci NULL COMMENT '地图数据',
+  `create_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
-  `update_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '修改人',
+  `update_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '修改人',
   `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
-  `del_flag` varchar(1) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '0表示未删除,1表示删除',
-  `sys_org_code` varchar(64) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '所属部门',
+  `del_flag` varchar(1) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '0表示未删除,1表示删除',
+  `sys_org_code` varchar(64) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '所属部门',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uniq_jmreport_map_name`(`name` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci COMMENT = '地图配置表' ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci COMMENT = '地图配置表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of jimu_report_map
@@ -3281,10 +3281,10 @@ CREATE TABLE `onl_drag_comp`  (
   `order_num` int NULL DEFAULT NULL COMMENT '排序',
   `type_id` int NULL DEFAULT NULL COMMENT '组件类型',
   `comp_config` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '组件配置',
-  `status` varchar(2) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT '0' COMMENT '状态0:无效 1:有效',
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
+  `status` varchar(2) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT '0' COMMENT '状态0:无效 1:有效',
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建日期',
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新日期',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '组件库' ROW_FORMAT = DYNAMIC;
@@ -3421,24 +3421,24 @@ INSERT INTO `onl_drag_comp` VALUES ('932219134883299328', '100', '当前时间',
 -- ----------------------------
 DROP TABLE IF EXISTS `onl_drag_dataset_head`;
 CREATE TABLE `onl_drag_dataset_head`  (
-  `id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT 'id',
-  `name` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT '名称',
-  `code` varchar(36) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '编码',
-  `parent_id` varchar(36) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '父id',
-  `db_source` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '动态数据源',
-  `query_sql` varchar(5000) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT '0' COMMENT '查询数据SQL',
-  `content` varchar(1000) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '描述',
-  `iz_agent` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT '0' COMMENT 'iz_agent',
-  `data_type` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '数据类型',
-  `api_method` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT 'api方法：get/post',
+  `id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT 'id',
+  `name` varchar(100) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT '名称',
+  `code` varchar(36) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '编码',
+  `parent_id` varchar(36) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '父id',
+  `db_source` varchar(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '动态数据源',
+  `query_sql` varchar(5000) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT '0' COMMENT '查询数据SQL',
+  `content` varchar(1000) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '描述',
+  `iz_agent` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT '0' COMMENT 'iz_agent',
+  `data_type` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '数据类型',
+  `api_method` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT 'api方法：get/post',
   `create_time` datetime NULL DEFAULT NULL,
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL,
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL,
   `update_time` datetime NULL DEFAULT NULL,
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL,
-  `low_app_id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '应用ID',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL,
+  `low_app_id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '应用ID',
   `tenant_id` int NULL DEFAULT NULL COMMENT '租户ID',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of onl_drag_dataset_head
@@ -3536,27 +3536,27 @@ INSERT INTO `onl_drag_dataset_head` VALUES ('970251620641243136', '统计不同�
 -- ----------------------------
 DROP TABLE IF EXISTS `onl_drag_dataset_item`;
 CREATE TABLE `onl_drag_dataset_item`  (
-  `id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT 'id',
-  `head_id` varchar(36) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT '主表ID',
-  `field_name` varchar(36) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字段名',
-  `field_txt` varchar(1000) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字段文本',
-  `field_type` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字段类型',
-  `widget_type` varchar(30) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '控件类型',
-  `dict_code` varchar(500) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字典Code',
-  `dict_table` varchar(125) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL,
-  `dict_text` varchar(125) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL,
-  `iz_show` varchar(5) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '是否列表显示',
-  `iz_search` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '是否查询',
-  `iz_total` varchar(5) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '是否计算总计（仅对数值有效）',
-  `search_mode` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '查询模式',
+  `id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT 'id',
+  `head_id` varchar(36) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT '主表ID',
+  `field_name` varchar(36) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字段名',
+  `field_txt` varchar(1000) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字段文本',
+  `field_type` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字段类型',
+  `widget_type` varchar(30) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '控件类型',
+  `dict_code` varchar(500) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字典Code',
+  `dict_table` varchar(125) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL,
+  `dict_text` varchar(125) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL,
+  `iz_show` varchar(5) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '是否列表显示',
+  `iz_search` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '是否查询',
+  `iz_total` varchar(5) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '是否计算总计（仅对数值有效）',
+  `search_mode` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '查询模式',
   `order_num` int NULL DEFAULT NULL COMMENT '排序',
-  `create_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `create_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
-  `update_by` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '修改人',
+  `update_by` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '修改人',
   `update_time` datetime NULL DEFAULT NULL COMMENT '修改时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_oddi_head_id`(`head_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of onl_drag_dataset_item
@@ -3799,23 +3799,23 @@ INSERT INTO `onl_drag_dataset_item` VALUES ('911889086230872064', '9118890861637
 -- ----------------------------
 DROP TABLE IF EXISTS `onl_drag_dataset_param`;
 CREATE TABLE `onl_drag_dataset_param`  (
-  `id` varchar(36) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
-  `head_id` varchar(36) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT '动态报表ID',
-  `param_name` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL COMMENT '参数字段',
-  `param_txt` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '参数文本',
-  `param_value` varchar(1000) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '参数默认值',
+  `id` varchar(36) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL,
+  `head_id` varchar(36) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT '动态报表ID',
+  `param_name` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL COMMENT '参数字段',
+  `param_txt` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '参数文本',
+  `param_value` varchar(1000) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '参数默认值',
   `order_num` int NULL DEFAULT NULL COMMENT '排序',
   `iz_search` int NULL DEFAULT NULL COMMENT '查询标识0否1是 默认0',
-  `widget_type` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '查询控件类型',
+  `widget_type` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '查询控件类型',
   `search_mode` int NULL DEFAULT NULL COMMENT '查询模式1简单2范围',
-  `dict_code` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '字典',
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
+  `dict_code` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '字典',
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建日期',
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新日期',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_oddp_head_id`(`head_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of onl_drag_dataset_param
@@ -3845,9 +3845,9 @@ CREATE TABLE `onl_drag_page`  (
   `protection_code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '保护码',
   `type` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '文件夹类',
   `iz_template` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '是否模板(1:是；0不是)',
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建日期',
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新日期',
   `low_app_id` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '应用ID',
   `tenant_id` int NULL DEFAULT NULL COMMENT '租户ID',
@@ -3919,9 +3919,9 @@ CREATE TABLE `onl_drag_page_comp`  (
   `comp_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '组件库ID',
   `component` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '组件名称',
   `config` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '组件配置',
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建日期',
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新日期',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '可视化拖拽页面组件' ROW_FORMAT = DYNAMIC;
@@ -4921,9 +4921,9 @@ CREATE TABLE `onl_drag_table_relation`  (
   `del_flag` tinyint(1) NULL DEFAULT NULL COMMENT '删除状态(0-正常,1-已删除)',
   `low_app_id` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '应用ID',
   `tenant_id` int NULL DEFAULT NULL COMMENT '租户ID',
-  `create_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
+  `create_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '创建人登录名称',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建日期',
-  `update_by` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
+  `update_by` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '更新人登录名称',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新日期',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_aggregation_name`(`aggregation_name` ASC) USING BTREE,
@@ -6032,6 +6032,11 @@ CREATE TABLE `sys_lc_model_column`  (
   `tab_display` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '选项卡显示(非空时该字段放入对应名称的选项卡中)',
   `option_type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '选项数据源类型：remote远程分类树 / text文本选项',
   `options` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '文本选项内容（option_type=text 时使用）',
+  `short_hint` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '简短提示（显示在输入区右侧，如：（万元））',
+  `tip_text` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '提示说明（校验不通过时弹出，并显示在字段附近）',
+  `remark_text` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注说明（仅作字段备注，不参与页面渲染）',
+  `auto_write` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否启用自动编写（1是，0否）',
+  `auto_write_prompt_id` bigint NULL DEFAULT NULL COMMENT '自动编写提示词ID（ai_prompt.id）',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_table_id`(`table_id` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1905151443000000215 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码模型字段元数据' ROW_FORMAT = DYNAMIC;
@@ -6039,187 +6044,187 @@ CREATE TABLE `sys_lc_model_column`  (
 -- ----------------------------
 -- Records of sys_lc_model_column
 -- ----------------------------
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000200, 343400000000000100, 'id', '分类ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000201, 343400000000000100, 'category_type', '类别编码(用于隔离不同维度的树，如 region, product_type)', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000202, 343400000000000100, 'parent_id', '父级ID(0代表顶级节点)', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000203, 343400000000000100, 'ancestors', '祖级列表(逗号分隔，如 0,1,5)', 'varchar(255)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000204, 343400000000000100, 'node_name', '节点名称', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000205, 343400000000000100, 'node_value', '节点值(供程序读取的关键value)', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000206, 343400000000000100, 'order_num', '显示顺序', 'int', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000207, 343400000000000100, 'status', '状态(0正常 1停用)', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000208, 343400000000000100, 'ext_data', '极高扩展性：特定树的额外属性可存在这个JSON里(例如商品树的logo图url)', 'json', 'textarea', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000209, 343400000000000100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 10, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000210, 343400000000000100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 11, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000211, 343400000000000100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000000212, 343400000000000100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002200, 343400000000002100, 'id', '部门ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002201, 343400000000002100, 'parent_id', '父部门id', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002202, 343400000000002100, 'ancestors', '祖级列表', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002203, 343400000000002100, 'dept_name', '部门名称', 'varchar(30)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002204, 343400000000002100, 'order_num', '显示顺序', 'int', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002205, 343400000000002100, 'leader', '负责人', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002206, 343400000000002100, 'phone', '联系电话', 'varchar(11)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002207, 343400000000002100, 'email', '邮箱', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002208, 343400000000002100, 'status', '部门状态（0正常 1停用）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002209, 343400000000002100, 'del_flag', '删除标志（0代表存在 2代表删除）', 'char(1)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 10, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002210, 343400000000002100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 11, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002211, 343400000000002100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002212, 343400000000002100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000002213, 343400000000002100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 14, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005200, 343400000000005100, 'id', '文件ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005201, 343400000000005100, 'original_name', '原始文件名', 'varchar(255)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005202, 343400000000005100, 'file_path', '文件物理路径', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005203, 343400000000005100, 'file_size', '文件大小(字节)', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005204, 343400000000005100, 'file_ext', '文件后缀', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005205, 343400000000005100, 'folder_id', '所属文件夹ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005206, 343400000000005100, 'model_id', '关联业务模型ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005207, 343400000000005100, 'record_id', '关联业务记录ID', 'varchar(64)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005208, 343400000000005100, 'module_name', '所属模块名称', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005209, 343400000000005100, 'status', '状态（0临时 1正式）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005210, 343400000000005100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 11, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005211, 343400000000005100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000005212, 343400000000005100, 'user_id', '用户ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000011200, 343400000000011100, 'id', '主键', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000011201, 343400000000011100, 'main_table', '主表物理表名', 'varchar(64)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000011202, 343400000000011100, 'main_id', '主表数据ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000011203, 343400000000011100, 'field_name', '主表中的字段名', 'varchar(64)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000011204, 343400000000011100, 'relate_table', '关联的子表物理表名', 'varchar(64)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000011205, 343400000000011100, 'relate_id', '关联的子表数据ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000011206, 343400000000011100, 'sort_order', '多选时的排序值', 'int', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029200, 343400000000029100, 'id', '消息ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029201, 343400000000029100, 'message_type', '消息类型（system通知/work工作消息/personal个人消息）', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029202, 343400000000029100, 'subject', '消息主题', 'varchar(200)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029203, 343400000000029100, 'content', '消息内容', 'text', 'textarea', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029204, 343400000000029100, 'summary', '消息摘要', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029205, 343400000000029100, 'priority', '优先级（normal普通/important重要/urgent紧急）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029206, 343400000000029100, 'sender_id', '发件人ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029207, 343400000000029100, 'sender_name', '发件人姓名', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029208, 343400000000029100, 'sender_dept', '发件人部门', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029209, 343400000000029100, 'folder', '所在文件夹（inbox收件箱/sent已发送/drafts草稿箱/trash垃圾箱）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029210, 343400000000029100, 'original_folder', '原始文件夹（移入垃圾箱前所在文件夹，用于恢复时还原）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 11, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029211, 343400000000029100, 'is_starred', '是否星标（0否1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 12, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029212, 343400000000029100, 'is_read', '是否已读（0否 1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 13, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029213, 343400000000029100, 'read_time', '阅读时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 14, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029214, 343400000000029100, 'need_reply', '是否需要回复（0否 1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 15, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029215, 343400000000029100, 'has_attachment', '是否有附件（0否 1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 16, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029216, 343400000000029100, 'status', '发送状态（draft草稿/sent已发送/delivered已送达/read已阅读/failed发送失败）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 17, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029217, 343400000000029100, 'deleter_id', '删除人ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 18, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029218, 343400000000029100, 'deleter_name', '删除人姓名', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 19, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029219, 343400000000029100, 'delete_time', '删除时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 20, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029220, 343400000000029100, 'expire_date', '过期日期（垃圾箱消息自动清理日期）', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 21, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029221, 343400000000029100, 'scheduled_send_time', '定时发送时间（为空表示立即发送）', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 22, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029222, 343400000000029100, 'biz_type', '业务类型（如workflow表示工作流消息）', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 23, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029223, 343400000000029100, 'biz_data', '业务数据JSON（存储工作流上下文等）', 'text', 'textarea', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 24, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029224, 343400000000029100, 'remark', '备注', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 25, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029225, 343400000000029100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 26, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029226, 343400000000029100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 27, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029227, 343400000000029100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 28, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000029228, 343400000000029100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 29, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032200, 343400000000032100, 'id', '收件人记录ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032201, 343400000000032100, 'message_id', '消息ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032202, 343400000000032100, 'recipient_id', '收件人ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032203, 343400000000032100, 'recipient_name', '收件人姓名', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032204, 343400000000032100, 'recipient_dept', '收件人部门', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032205, 343400000000032100, 'recipient_type', '收件人类型（user用户/role角色/department部门）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032206, 343400000000032100, 'is_read', '是否已读（0否 1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032207, 343400000000032100, 'read_time', '阅读时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032208, 343400000000032100, 'is_starred', '是否星标（0否 1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032209, 343400000000032100, 'status', '状态（delivered已送达/read已阅读/failed失败）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000032210, 343400000000032100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 11, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000035200, 343400000000035100, 'id', '公告ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000035201, 343400000000035100, 'notice_title', '公告标题', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000035202, 343400000000035100, 'notice_type', '公告类型（1通知 2公告）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000035203, 343400000000035100, 'notice_content', '公告内容', 'longblob', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000035204, 343400000000035100, 'status', '公告状态（0正常 1关闭）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000035205, 343400000000035100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000035206, 343400000000035100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000035207, 343400000000035100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000035208, 343400000000035100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 9, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000035209, 343400000000035100, 'remark', '备注', 'varchar(255)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000036200, 343400000000036100, 'read_id', '已读主键', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000036201, 343400000000036100, 'notice_id', '公告id', 'int', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000036202, 343400000000036100, 'user_id', '用户id', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 3, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000036203, 343400000000036100, 'read_time', '阅读时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000038200, 343400000000038100, 'id', '岗位ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000038201, 343400000000038100, 'post_code', '岗位编码', 'varchar(64)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000038202, 343400000000038100, 'post_name', '岗位名称', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000038203, 343400000000038100, 'post_sort', '显示顺序', 'int', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000038204, 343400000000038100, 'status', '状态（0正常 1停用）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000038205, 343400000000038100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000038206, 343400000000038100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000038207, 343400000000038100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000038208, 343400000000038100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 9, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000038209, 343400000000038100, 'remark', '备注', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039200, 343400000000039100, 'id', '角色ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039201, 343400000000039100, 'role_name', '角色名称', 'varchar(30)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039202, 343400000000039100, 'role_key', '角色权限字符串', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039203, 343400000000039100, 'role_sort', '显示顺序', 'int', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039204, 343400000000039100, 'data_scope', '数据范围（1：全部数据权限 2：自定数据权限 3：本部门数据权限 4：本部门及以下数据权限）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039205, 343400000000039100, 'menu_check_strictly', '菜单树选择项是否关联显示', 'tinyint(1)', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039206, 343400000000039100, 'dept_check_strictly', '部门树选择项是否关联显示', 'tinyint(1)', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039207, 343400000000039100, 'status', '角色状态（0正常 1停用）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039208, 343400000000039100, 'admin_flag', '数据管理员标志（Y是 N否）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039209, 343400000000039100, 'del_flag', '删除标志（0代表存在 2代表删除）', 'char(1)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 10, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039210, 343400000000039100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 11, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039211, 343400000000039100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039212, 343400000000039100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039213, 343400000000039100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 14, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000039214, 343400000000039100, 'remark', '备注', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 15, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000045200, 343400000000045100, 'user_id', '用户ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (343400000000045201, 343400000000045100, 'role_id', '角色ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942464, 349110370654359552, 'id', '主键', 'BIGINT', 'input-number', 1, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 24, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942465, 349110370654359552, 'title', '内容标题', 'VARCHAR(255)', 'input', 0, 1, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942466, 349110370654359552, 'summary', '内容摘要', 'VARCHAR(1000)', 'textarea', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942467, 349110370654359552, 'category_id', '所属栏目', 'VARCHAR(255)', 'radio', 0, 1, '2026-08-21 16:39:59', '2026-09-07 09:55:06', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 0, 1, 1, 1, 0, 0, 1, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, 'text', '通知公告,政策文件,学习资源,培训动态,考试信息,其他');
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942468, 349110370654359552, 'attachment', '附件资料', 'TEXT', 'upload', 0, 1, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 18, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942469, 349110370654359552, 'user_id', '创建者id', 'BIGINT', 'input-number', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 25, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942470, 349110370654359552, 'dept_id', '创建者所在部门id', 'BIGINT', 'input-number', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 26, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942471, 349110370654359552, 'unit_id', '创建者所在单位id', 'BIGINT', 'input-number', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 27, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942472, 349110370654359552, 'create_time', '创建时间', 'DATETIME', 'date-picker', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 28, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942473, 349110370654359552, 'update_time', '修改时间', 'DATETIME', 'date-picker', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 29, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942474, 349110370654359552, 'audit_status', '数据审核状态', 'VARCHAR(32)', 'input', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 30, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (349110370666942475, 349110370654359552, 'del_flag', '逻辑删除标识', 'CHAR(1)', 'input', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 31, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (349122183206932480, 349110370654359552, 'subtitle', '副标题', 'VARCHAR(255)', 'input', 0, 0, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122183462785024, 349110370654359552, 'content_type', '内容类型', 'VARCHAR(255)', 'select', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, 'text', '网络课程,网络培训班,在线试卷,在线考场,图文资讯,通知公告');
-INSERT INTO `sys_lc_model_column` VALUES (349122183878021120, 349110370654359552, 'resource_url', '资源链接', 'VARCHAR(255)', 'input', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 17, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122184129679360, 349110370654359552, 'source', '来源', 'VARCHAR(255)', 'input', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122184389726208, 349110370654359552, 'author', '作者', 'VARCHAR(255)', 'input', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122184637190144, 349110370654359552, 'content', '正文内容', 'VARCHAR(255)', 'editor', 0, 0, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 23, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122184893042688, 349110370654359552, 'cover_image', '封面图片', 'VARCHAR(255)', 'image-upload', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 19, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122185132118016, 349110370654359552, 'video_file', '视频文件', 'VARCHAR', 'audio', 0, 0, '2026-08-21 17:26:55', '2026-09-08 14:31:46', 'business', '0', NULL, NULL, NULL, NULL, NULL, 20, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122185358610432, 349110370654359552, 'audio_file', '音频文件', 'VARCHAR', 'video', 0, 0, '2026-08-21 17:26:55', '2026-09-08 14:31:46', 'business', '0', NULL, NULL, NULL, NULL, NULL, 21, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122185585102848, 349110370654359552, 'link_url', '外链地址', 'VARCHAR(255)', 'input', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 16, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122185799012352, 349110370654359552, 'publish_date', '发布日期', 'VARCHAR(255)', 'date-picker', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122186004533248, 349110370654359552, 'view_count', '浏览量', 'VARCHAR(255)', 'input-number', 0, 1, '2026-08-21 17:26:56', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122186226831360, 349110370654359552, 'is_top', '是否置顶', 'VARCHAR(255)', 'switch', 0, 0, '2026-08-21 17:26:56', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122186444935168, 349110370654359552, 'is_recommend', '是否推荐', 'VARCHAR(255)', 'switch', 0, 0, '2026-08-21 17:26:56', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 11, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '');
-INSERT INTO `sys_lc_model_column` VALUES (349122186679816192, 349110370654359552, 'audit_state', '审核状态', 'VARCHAR(255)', 'select', 0, 1, '2026-08-21 17:26:56', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 14, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, 'text', '待审核,审核通过,审核不通过');
-INSERT INTO `sys_lc_model_column` VALUES (354189574165106688, 349110370654359552, 'jbxx', '基本信息', 'text', 'remark', 0, 0, '2026-09-04 17:02:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 24, '0', NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (354189574748114944, 349110370654359552, 'fbsz', '发布设置', 'text', 'remark', 0, 0, '2026-09-04 17:02:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 24, '0', NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (354189575150768128, 349110370654359552, 'mtzy', '媒体资源', 'text', 'remark', 0, 0, '2026-09-04 17:02:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 15, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 24, '0', NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (354189575532449792, 349110370654359552, 'qtxx', '其他信息', 'text', 'remark', 0, 0, '2026-09-04 17:02:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 22, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 24, '0', NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000101, 19051514430000001, 'id', '用户ID', 'bigint', 'input-number', 0, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000102, 1905151443000000001, 'user_name', '用户账号', 'varchar(30)', 'input', 1, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 0, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000103, 1905151443000000001, 'nick_name', '用户昵称', 'varchar(30)', 'input', 1, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000104, 1905151443000000001, 'dept_id', '所属部门', 'BIGINT', 'relate-dept', 1, 1, '2026-05-15 06:49:47', '2026-05-15 06:49:47', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000105, 1905151443000000001, 'email', '用户邮箱', 'varchar(50)', 'input', 0, 0, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000106, 1905151443000000001, 'phonenumber', '手机号码', 'varchar(11)', 'input', 0, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000108, 1905151443000000001, 'remark', '备注', 'varchar(500)', 'textarea', 0, 0, '2026-05-15 06:49:57', '2026-06-22 10:04:53', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 24, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000200, 1905151443000000001, 'id', '用户ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 100, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000201, 1905151443000000001, 'unit_id', '单位ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 101, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000202, 1905151443000000001, 'user_type', '用户类型（00系统用户）', 'varchar(2)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 102, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000203, 1905151443000000001, 'sex', '用户性别（0男 1女 2未知）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 103, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000204, 1905151443000000001, 'avatar', '头像地址', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 104, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000205, 1905151443000000001, 'password', '密码', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 105, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000206, 1905151443000000001, 'status', '账号状态（0正常 1停用）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 106, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000207, 1905151443000000001, 'del_flag', '删除标志（0代表存在 2代表删除）', 'char(1)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 107, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000208, 1905151443000000001, 'login_ip', '最后登录IP', 'varchar(128)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 108, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000209, 1905151443000000001, 'login_date', '最后登录时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 109, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000210, 1905151443000000001, 'pwd_update_date', '密码最后更新时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 110, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000211, 1905151443000000001, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 111, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000212, 1905151443000000001, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 112, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000213, 1905151443000000001, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 113, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000214, 1905151443000000001, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 114, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000200, 343400000000000100, 'id', '分类ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000201, 343400000000000100, 'category_type', '类别编码(用于隔离不同维度的树，如 region, product_type)', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000202, 343400000000000100, 'parent_id', '父级ID(0代表顶级节点)', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000203, 343400000000000100, 'ancestors', '祖级列表(逗号分隔，如 0,1,5)', 'varchar(255)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000204, 343400000000000100, 'node_name', '节点名称', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000205, 343400000000000100, 'node_value', '节点值(供程序读取的关键value)', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000206, 343400000000000100, 'order_num', '显示顺序', 'int', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000207, 343400000000000100, 'status', '状态(0正常 1停用)', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000208, 343400000000000100, 'ext_data', '极高扩展性：特定树的额外属性可存在这个JSON里(例如商品树的logo图url)', 'json', 'textarea', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000209, 343400000000000100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 10, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000210, 343400000000000100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 11, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000211, 343400000000000100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000000212, 343400000000000100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002200, 343400000000002100, 'id', '部门ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002201, 343400000000002100, 'parent_id', '父部门id', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002202, 343400000000002100, 'ancestors', '祖级列表', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002203, 343400000000002100, 'dept_name', '部门名称', 'varchar(30)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002204, 343400000000002100, 'order_num', '显示顺序', 'int', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002205, 343400000000002100, 'leader', '负责人', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002206, 343400000000002100, 'phone', '联系电话', 'varchar(11)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002207, 343400000000002100, 'email', '邮箱', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002208, 343400000000002100, 'status', '部门状态（0正常 1停用）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002209, 343400000000002100, 'del_flag', '删除标志（0代表存在 2代表删除）', 'char(1)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 10, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002210, 343400000000002100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 11, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002211, 343400000000002100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002212, 343400000000002100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000002213, 343400000000002100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 14, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005200, 343400000000005100, 'id', '文件ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005201, 343400000000005100, 'original_name', '原始文件名', 'varchar(255)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005202, 343400000000005100, 'file_path', '文件物理路径', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005203, 343400000000005100, 'file_size', '文件大小(字节)', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005204, 343400000000005100, 'file_ext', '文件后缀', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005205, 343400000000005100, 'folder_id', '所属文件夹ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005206, 343400000000005100, 'model_id', '关联业务模型ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005207, 343400000000005100, 'record_id', '关联业务记录ID', 'varchar(64)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005208, 343400000000005100, 'module_name', '所属模块名称', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005209, 343400000000005100, 'status', '状态（0临时 1正式）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005210, 343400000000005100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 11, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005211, 343400000000005100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000005212, 343400000000005100, 'user_id', '用户ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000011200, 343400000000011100, 'id', '主键', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000011201, 343400000000011100, 'main_table', '主表物理表名', 'varchar(64)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000011202, 343400000000011100, 'main_id', '主表数据ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000011203, 343400000000011100, 'field_name', '主表中的字段名', 'varchar(64)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000011204, 343400000000011100, 'relate_table', '关联的子表物理表名', 'varchar(64)', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000011205, 343400000000011100, 'relate_id', '关联的子表数据ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000011206, 343400000000011100, 'sort_order', '多选时的排序值', 'int', 'input', 0, 1, '2026-08-04 15:46:36', '2026-08-04 15:46:36', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029200, 343400000000029100, 'id', '消息ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029201, 343400000000029100, 'message_type', '消息类型（system通知/work工作消息/personal个人消息）', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029202, 343400000000029100, 'subject', '消息主题', 'varchar(200)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029203, 343400000000029100, 'content', '消息内容', 'text', 'textarea', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029204, 343400000000029100, 'summary', '消息摘要', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029205, 343400000000029100, 'priority', '优先级（normal普通/important重要/urgent紧急）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029206, 343400000000029100, 'sender_id', '发件人ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029207, 343400000000029100, 'sender_name', '发件人姓名', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029208, 343400000000029100, 'sender_dept', '发件人部门', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029209, 343400000000029100, 'folder', '所在文件夹（inbox收件箱/sent已发送/drafts草稿箱/trash垃圾箱）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029210, 343400000000029100, 'original_folder', '原始文件夹（移入垃圾箱前所在文件夹，用于恢复时还原）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 11, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029211, 343400000000029100, 'is_starred', '是否星标（0否1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 12, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029212, 343400000000029100, 'is_read', '是否已读（0否 1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 13, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029213, 343400000000029100, 'read_time', '阅读时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 14, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029214, 343400000000029100, 'need_reply', '是否需要回复（0否 1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 15, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029215, 343400000000029100, 'has_attachment', '是否有附件（0否 1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 16, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029216, 343400000000029100, 'status', '发送状态（draft草稿/sent已发送/delivered已送达/read已阅读/failed发送失败）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 17, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029217, 343400000000029100, 'deleter_id', '删除人ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 18, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029218, 343400000000029100, 'deleter_name', '删除人姓名', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 19, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029219, 343400000000029100, 'delete_time', '删除时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 20, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029220, 343400000000029100, 'expire_date', '过期日期（垃圾箱消息自动清理日期）', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 21, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029221, 343400000000029100, 'scheduled_send_time', '定时发送时间（为空表示立即发送）', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 22, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029222, 343400000000029100, 'biz_type', '业务类型（如workflow表示工作流消息）', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 23, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029223, 343400000000029100, 'biz_data', '业务数据JSON（存储工作流上下文等）', 'text', 'textarea', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 24, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029224, 343400000000029100, 'remark', '备注', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 25, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029225, 343400000000029100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 26, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029226, 343400000000029100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 27, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029227, 343400000000029100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 28, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000029228, 343400000000029100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 29, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032200, 343400000000032100, 'id', '收件人记录ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032201, 343400000000032100, 'message_id', '消息ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032202, 343400000000032100, 'recipient_id', '收件人ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032203, 343400000000032100, 'recipient_name', '收件人姓名', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032204, 343400000000032100, 'recipient_dept', '收件人部门', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032205, 343400000000032100, 'recipient_type', '收件人类型（user用户/role角色/department部门）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032206, 343400000000032100, 'is_read', '是否已读（0否 1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032207, 343400000000032100, 'read_time', '阅读时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032208, 343400000000032100, 'is_starred', '是否星标（0否 1是）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032209, 343400000000032100, 'status', '状态（delivered已送达/read已阅读/failed失败）', 'varchar(20)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000032210, 343400000000032100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 11, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000035200, 343400000000035100, 'id', '公告ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000035201, 343400000000035100, 'notice_title', '公告标题', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000035202, 343400000000035100, 'notice_type', '公告类型（1通知 2公告）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000035203, 343400000000035100, 'notice_content', '公告内容', 'longblob', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000035204, 343400000000035100, 'status', '公告状态（0正常 1关闭）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000035205, 343400000000035100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000035206, 343400000000035100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000035207, 343400000000035100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000035208, 343400000000035100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 9, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000035209, 343400000000035100, 'remark', '备注', 'varchar(255)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000036200, 343400000000036100, 'read_id', '已读主键', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000036201, 343400000000036100, 'notice_id', '公告id', 'int', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000036202, 343400000000036100, 'user_id', '用户id', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 3, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000036203, 343400000000036100, 'read_time', '阅读时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000038200, 343400000000038100, 'id', '岗位ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000038201, 343400000000038100, 'post_code', '岗位编码', 'varchar(64)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000038202, 343400000000038100, 'post_name', '岗位名称', 'varchar(50)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000038203, 343400000000038100, 'post_sort', '显示顺序', 'int', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000038204, 343400000000038100, 'status', '状态（0正常 1停用）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000038205, 343400000000038100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000038206, 343400000000038100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000038207, 343400000000038100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000038208, 343400000000038100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 9, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000038209, 343400000000038100, 'remark', '备注', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039200, 343400000000039100, 'id', '角色ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039201, 343400000000039100, 'role_name', '角色名称', 'varchar(30)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039202, 343400000000039100, 'role_key', '角色权限字符串', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039203, 343400000000039100, 'role_sort', '显示顺序', 'int', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039204, 343400000000039100, 'data_scope', '数据范围（1：全部数据权限 2：自定数据权限 3：本部门数据权限 4：本部门及以下数据权限）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039205, 343400000000039100, 'menu_check_strictly', '菜单树选择项是否关联显示', 'tinyint(1)', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039206, 343400000000039100, 'dept_check_strictly', '部门树选择项是否关联显示', 'tinyint(1)', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039207, 343400000000039100, 'status', '角色状态（0正常 1停用）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039208, 343400000000039100, 'admin_flag', '数据管理员标志（Y是 N否）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039209, 343400000000039100, 'del_flag', '删除标志（0代表存在 2代表删除）', 'char(1)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 10, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039210, 343400000000039100, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 11, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039211, 343400000000039100, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039212, 343400000000039100, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039213, 343400000000039100, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 14, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000039214, 343400000000039100, 'remark', '备注', 'varchar(500)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 15, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000045200, 343400000000045100, 'user_id', '用户ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (343400000000045201, 343400000000045100, 'role_id', '角色ID', 'bigint', 'input-number', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942464, 349110370654359552, 'id', '主键', 'BIGINT', 'input-number', 1, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 24, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942465, 349110370654359552, 'title', '内容标题', 'VARCHAR(255)', 'input', 0, 1, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942466, 349110370654359552, 'summary', '内容摘要', 'VARCHAR(1000)', 'textarea', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942467, 349110370654359552, 'category_id', '所属栏目', 'VARCHAR(255)', 'radio', 0, 1, '2026-08-21 16:39:59', '2026-09-07 09:55:06', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 0, 1, 1, 1, 0, 0, 1, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, 'text', '通知公告,政策文件,学习资源,培训动态,考试信息,其他', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942468, 349110370654359552, 'attachment', '附件资料', 'TEXT', 'upload', 0, 1, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 18, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942469, 349110370654359552, 'user_id', '创建者id', 'BIGINT', 'input-number', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 25, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942470, 349110370654359552, 'dept_id', '创建者所在部门id', 'BIGINT', 'input-number', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 26, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942471, 349110370654359552, 'unit_id', '创建者所在单位id', 'BIGINT', 'input-number', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 27, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942472, 349110370654359552, 'create_time', '创建时间', 'DATETIME', 'date-picker', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 28, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942473, 349110370654359552, 'update_time', '修改时间', 'DATETIME', 'date-picker', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 29, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942474, 349110370654359552, 'audit_status', '数据审核状态', 'VARCHAR(32)', 'input', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 30, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349110370666942475, 349110370654359552, 'del_flag', '逻辑删除标识', 'CHAR(1)', 'input', 0, 0, '2026-08-21 16:39:59', '2026-09-04 17:02:56', 'default', '0', NULL, NULL, NULL, NULL, NULL, 31, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122183206932480, 349110370654359552, 'subtitle', '副标题', 'VARCHAR(255)', 'input', 0, 0, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122183462785024, 349110370654359552, 'content_type', '内容类型', 'VARCHAR(255)', 'select', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, 'text', '网络课程,网络培训班,在线试卷,在线考场,图文资讯,通知公告', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122183878021120, 349110370654359552, 'resource_url', '资源链接', 'VARCHAR(255)', 'input', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 17, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122184129679360, 349110370654359552, 'source', '来源', 'VARCHAR(255)', 'input', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 7, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122184389726208, 349110370654359552, 'author', '作者', 'VARCHAR(255)', 'input', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122184637190144, 349110370654359552, 'content', '正文内容', 'VARCHAR(255)', 'editor', 0, 0, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 23, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122184893042688, 349110370654359552, 'cover_image', '封面图片', 'VARCHAR(255)', 'image-upload', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 19, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122185132118016, 349110370654359552, 'video_file', '视频文件', 'VARCHAR', 'audio', 0, 0, '2026-08-21 17:26:55', '2026-09-08 14:31:46', 'business', '0', NULL, NULL, NULL, NULL, NULL, 20, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122185358610432, 349110370654359552, 'audio_file', '音频文件', 'VARCHAR', 'video', 0, 0, '2026-08-21 17:26:55', '2026-09-08 14:31:46', 'business', '0', NULL, NULL, NULL, NULL, NULL, 21, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122185585102848, 349110370654359552, 'link_url', '外链地址', 'VARCHAR(255)', 'input', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 16, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122185799012352, 349110370654359552, 'publish_date', '发布日期', 'VARCHAR(255)', 'date-picker', 0, 1, '2026-08-21 17:26:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 12, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122186004533248, 349110370654359552, 'view_count', '浏览量', 'VARCHAR(255)', 'input-number', 0, 1, '2026-08-21 17:26:56', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 13, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122186226831360, 349110370654359552, 'is_top', '是否置顶', 'VARCHAR(255)', 'switch', 0, 0, '2026-08-21 17:26:56', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 10, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122186444935168, 349110370654359552, 'is_recommend', '是否推荐', 'VARCHAR(255)', 'switch', 0, 0, '2026-08-21 17:26:56', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 11, 1, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, '', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (349122186679816192, 349110370654359552, 'audit_state', '审核状态', 'VARCHAR(255)', 'select', 0, 1, '2026-08-21 17:26:56', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 14, 0, 1, 1, 1, 0, 0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, 'text', '待审核,审核通过,审核不通过', NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (354189574165106688, 349110370654359552, 'jbxx', '基本信息', 'text', 'remark', 0, 0, '2026-09-04 17:02:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 24, '0', NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (354189574748114944, 349110370654359552, 'fbsz', '发布设置', 'text', 'remark', 0, 0, '2026-09-04 17:02:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 9, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 24, '0', NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (354189575150768128, 349110370654359552, 'mtzy', '媒体资源', 'text', 'remark', 0, 0, '2026-09-04 17:02:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 15, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 24, '0', NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (354189575532449792, 349110370654359552, 'qtxx', '其他信息', 'text', 'remark', 0, 0, '2026-09-04 17:02:55', '2026-09-04 17:02:56', 'business', '0', NULL, NULL, NULL, NULL, NULL, 22, 0, 0, 0, 0, 0, 0, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 24, '0', NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000101, 19051514430000001, 'id', '用户ID', 'bigint', 'input-number', 0, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000102, 1905151443000000001, 'user_name', '用户账号', 'varchar(30)', 'input', 1, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 0, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000103, 1905151443000000001, 'nick_name', '用户昵称', 'varchar(30)', 'input', 1, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000104, 1905151443000000001, 'dept_id', '所属部门', 'BIGINT', 'relate-dept', 1, 1, '2026-05-15 06:49:47', '2026-05-15 06:49:47', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000105, 1905151443000000001, 'email', '用户邮箱', 'varchar(50)', 'input', 0, 0, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000106, 1905151443000000001, 'phonenumber', '手机号码', 'varchar(11)', 'input', 0, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000108, 1905151443000000001, 'remark', '备注', 'varchar(500)', 'textarea', 0, 0, '2026-05-15 06:49:57', '2026-06-22 10:04:53', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 24, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000200, 1905151443000000001, 'id', '用户ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 100, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000201, 1905151443000000001, 'unit_id', '单位ID', 'bigint', 'input-number', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 101, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000202, 1905151443000000001, 'user_type', '用户类型（00系统用户）', 'varchar(2)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 102, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000203, 1905151443000000001, 'sex', '用户性别（0男 1女 2未知）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 103, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000204, 1905151443000000001, 'avatar', '头像地址', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 104, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000205, 1905151443000000001, 'password', '密码', 'varchar(100)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 105, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000206, 1905151443000000001, 'status', '账号状态（0正常 1停用）', 'char(1)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 106, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000207, 1905151443000000001, 'del_flag', '删除标志（0代表存在 2代表删除）', 'char(1)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 107, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000208, 1905151443000000001, 'login_ip', '最后登录IP', 'varchar(128)', 'input', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 108, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000209, 1905151443000000001, 'login_date', '最后登录时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 109, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000210, 1905151443000000001, 'pwd_update_date', '密码最后更新时间', 'datetime', 'date-picker', 0, 1, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'business', '0', NULL, NULL, NULL, NULL, NULL, 110, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000211, 1905151443000000001, 'create_by', '创建者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 111, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000212, 1905151443000000001, 'create_time', '创建时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 112, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000213, 1905151443000000001, 'update_by', '更新者', 'varchar(64)', 'input', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 113, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000214, 1905151443000000001, 'update_time', '更新时间', 'datetime', 'date-picker', 0, 0, '2026-08-04 15:46:37', '2026-08-04 15:46:37', 'default', '0', NULL, NULL, NULL, NULL, NULL, 114, 0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, NULL, 12, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL);
 
 -- ----------------------------
 -- Table structure for sys_lc_model_data_scope
@@ -7678,20 +7683,20 @@ CREATE TABLE `sys_visitor_register_config`  (
 DROP TABLE IF EXISTS `test_customer`;
 CREATE TABLE `test_customer`  (
   `id` int NOT NULL AUTO_INCREMENT,
-  `code` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '客户编号',
-  `name` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '客户名称',
-  `address` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '客户地址',
-  `yylx` varchar(2) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '营业类型',
-  `zyyw` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '主营业务',
+  `code` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '客户编号',
+  `name` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '客户名称',
+  `address` varchar(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '客户地址',
+  `yylx` varchar(2) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '营业类型',
+  `zyyw` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '主营业务',
   `clsj` date NULL DEFAULT NULL COMMENT '成立时间',
-  `fzr` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '负责人',
-  `phone` varchar(11) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '手机号',
-  `khyj` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '客户意见',
-  `xypd` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '信用评定',
-  `tbr` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '填表人',
-  `depts` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '部门',
+  `fzr` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '负责人',
+  `phone` varchar(11) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '手机号',
+  `khyj` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '客户意见',
+  `xypd` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '信用评定',
+  `tbr` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '填表人',
+  `depts` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '部门',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of test_customer
@@ -7703,18 +7708,18 @@ INSERT INTO `test_customer` VALUES (1, '001', '北京科技', '北京朝阳区',
 -- ----------------------------
 DROP TABLE IF EXISTS `test_order`;
 CREATE TABLE `test_order`  (
-  `id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
-  `order_name` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '订单名称',
-  `order_no` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '订单编号',
+  `id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL,
+  `order_name` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '订单名称',
+  `order_no` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '订单编号',
   `order_sign_date` datetime NULL DEFAULT NULL COMMENT '订单签订日期',
   `order_delivery_date` datetime NULL DEFAULT NULL COMMENT '订单交付日期',
-  `order_coms` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '客户名称',
-  `order_pers` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '客户联系人',
-  `order_phone` varchar(15) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '客户联系方式',
-  `fzr` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '负责人',
-  `depts` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '负责人部门',
+  `order_coms` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '客户名称',
+  `order_pers` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '客户联系人',
+  `order_phone` varchar(15) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '客户联系方式',
+  `fzr` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '负责人',
+  `depts` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '负责人部门',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of test_order
@@ -7725,16 +7730,16 @@ CREATE TABLE `test_order`  (
 -- ----------------------------
 DROP TABLE IF EXISTS `test_order_pros`;
 CREATE TABLE `test_order_pros`  (
-  `id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL,
-  `pro_name` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '产品名称',
-  `pro_no` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '产品编号',
-  `pro_count` varchar(11) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '产品数量',
+  `id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL,
+  `pro_name` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '产品名称',
+  `pro_no` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '产品编号',
+  `pro_count` varchar(11) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '产品数量',
   `pro_price` decimal(10, 2) NULL DEFAULT NULL COMMENT '产品单价',
-  `pro_unit` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '单位',
-  `pro_model` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '型号',
-  `main_id` varchar(32) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '外键',
+  `pro_unit` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '单位',
+  `pro_model` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '型号',
+  `main_id` varchar(32) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '外键',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of test_order_pros
@@ -7746,23 +7751,23 @@ CREATE TABLE `test_order_pros`  (
 DROP TABLE IF EXISTS `test_resume`;
 CREATE TABLE `test_resume`  (
   `id` int NOT NULL AUTO_INCREMENT,
-  `name` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '姓名',
-  `sex` varchar(2) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '性别',
+  `name` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '姓名',
+  `sex` varchar(2) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '性别',
   `birthday` date NULL DEFAULT NULL COMMENT '出生日期',
-  `phone` varchar(11) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '手机号',
-  `email` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '邮箱',
-  `address` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '现住址',
-  `native_place` varchar(200) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '籍贯',
-  `nation` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '民族',
-  `political_outlook` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '政治面貌',
-  `education` varchar(10) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '学历',
-  `graduation_school` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '毕业院校',
-  `self_evaluation` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '自我评价',
+  `phone` varchar(11) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '手机号',
+  `email` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '邮箱',
+  `address` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '现住址',
+  `native_place` varchar(200) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '籍贯',
+  `nation` varchar(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '民族',
+  `political_outlook` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '政治面貌',
+  `education` varchar(10) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '学历',
+  `graduation_school` varchar(50) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '毕业院校',
+  `self_evaluation` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '自我评价',
   `salary_expectation` decimal(10, 2) NULL DEFAULT NULL COMMENT '期望薪资',
-  `edu_experience` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '教育经历',
-  `work_experience` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '工作经历',
+  `edu_experience` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '教育经历',
+  `work_experience` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '工作经历',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 3 CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB AUTO_INCREMENT = 3 CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of test_resume
@@ -7775,13 +7780,13 @@ INSERT INTO `test_resume` VALUES (2, '12', '2', '2025-01-02', '18611788532', '11
 -- ----------------------------
 DROP TABLE IF EXISTS `tmp_report_data_1`;
 CREATE TABLE `tmp_report_data_1`  (
-  `monty` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL COMMENT '月份',
+  `monty` varchar(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL COMMENT '月份',
   `main_income` decimal(10, 2) NULL DEFAULT NULL,
   `total` decimal(10, 2) NULL DEFAULT NULL,
   `his_lowest` decimal(10, 2) NULL DEFAULT NULL,
   `his_average` decimal(10, 2) NULL DEFAULT NULL,
   `his_highest` decimal(10, 2) NULL DEFAULT NULL
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of tmp_report_data_1
@@ -7804,7 +7809,7 @@ INSERT INTO `tmp_report_data_1` VALUES ('12月', 0.00, 39231395.39, NULL, NULL, 
 -- ----------------------------
 DROP TABLE IF EXISTS `tmp_report_data_income`;
 CREATE TABLE `tmp_report_data_income`  (
-  `biz_income` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL DEFAULT NULL,
+  `biz_income` varchar(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL DEFAULT NULL,
   `bx_jj_yongjin` decimal(10, 2) NULL DEFAULT NULL,
   `bx_zx_money` decimal(10, 2) NULL DEFAULT NULL,
   `chengbao_gz_money` decimal(10, 2) NULL DEFAULT NULL,
@@ -7812,7 +7817,7 @@ CREATE TABLE `tmp_report_data_income`  (
   `tb_zx_money` decimal(10, 2) NULL DEFAULT NULL,
   `neikong_zx_money` decimal(10, 2) NULL DEFAULT NULL,
   `total` decimal(10, 2) NULL DEFAULT NULL
-) ENGINE = InnoDB CHARACTER SET = utf8mb3 COLLATE = utf8mb3_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of tmp_report_data_income
