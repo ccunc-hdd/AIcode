@@ -93,6 +93,12 @@ public class SysAppServiceImpl implements ISysAppService {
     @Value("${huidiandian.buildServiceToken}")
     private String buildServiceToken;
 
+    @Value("${dsh.baseUrl:http://127.0.0.1:3081}")
+    private String dshBaseUrl;
+
+    @Value("${dsh.integrationToken:${huidiandian.buildServiceToken}}")
+    private String dshIntegrationToken;
+
     @Value("${rocketmq.enabled:false}")
     private boolean mqEnabled;
 
@@ -491,6 +497,141 @@ public class SysAppServiceImpl implements ISysAppService {
                 ? buildServiceUrl.substring(0, buildServiceUrl.length() - "/build".length())
                 : buildServiceUrl.replaceAll("/+$", "");
         return baseUrl + endpointPath;
+    }
+
+    /**
+     * 幂等创建本应用的原型归档目录。
+     *
+     * 目录由构建服务落盘：输出根（`huidiandian-ui/public/modules`）归它持有，
+     * 于是后端跑在容器里、前端工程在宿主机上时也能建到正确位置。失败只记日志，
+     * 不阻断「应用开发」跳转——DSH 侧写原型时还会再兜底建一次。
+     * @param appKey 应用标识，即工作区目录名与 `/app/{appKey}` 里的那一段
+     */
+    private void ensurePrototypeDir(String appKey) {
+        String endpoint = resolveBuildServiceEndpoint("/prototype/init");
+        HttpURLConnection connection = null;
+        try {
+            JSONObject requestBody = new JSONObject();
+            requestBody.put("appId", appKey);
+
+            connection = (HttpURLConnection) new URL(endpoint).openConnection();
+            connection.setDoOutput(true);
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Content-Type", "application/json;charset=utf-8");
+            connection.setRequestProperty("x-build-token", buildServiceToken);
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(15000);
+            try (OutputStream outputStream = connection.getOutputStream()) {
+                outputStream.write(requestBody.toJSONString().getBytes(StandardCharsets.UTF_8));
+                outputStream.flush();
+            }
+            int responseCode = connection.getResponseCode();
+            if (responseCode < 200 || responseCode >= 300) {
+                log.warn("创建原型归档目录失败, appKey={}, endpoint={}, status={}", appKey, endpoint, responseCode);
+                return;
+            }
+            try (InputStream inputStream = connection.getInputStream()) {
+                inputStream.transferTo(OutputStream.nullOutputStream());
+            }
+            log.info("原型归档目录已就绪, appKey={}, dir={}", appKey, appKey + "-prototype");
+        } catch (Exception e) {
+            log.warn("创建原型归档目录异常, appKey=" + appKey + ", endpoint=" + endpoint, e);
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    @Override
+    public String buildAppDevUrl(Long appId, String platformBaseUrl) {
+        SysApp app = selectSysAppByAppId(appId);
+        if (app == null || StringUtils.isEmpty(app.getAppKey())) {
+            throw new ServiceException("应用不存在或缺少应用标识，无法打开应用开发工作台");
+        }
+        // 原型归档目录先就绪：DSH 的原型步骤随后把系统原型与启动页写进
+        // <构建输出根>/<appKey>/<appKey>-prototype/，该目录由前端工程静态托管，
+        // 因此可以用 URL 直接打开。建目录失败只为日志，不阻断进入工作台。
+        ensurePrototypeDir(app.getAppKey());
+        // appKey 原样透传，不做任何转换；backUrl 由调用方按操作者访问地址拼装
+        JSONObject requestBody = new JSONObject();
+        requestBody.put("appKey", app.getAppKey());
+        requestBody.put("appName", app.getAppName());
+        requestBody.put("backUrl", platformBaseUrl + "/app/" + app.getAppKey() + "/index");
+
+        String endpoint = dshBaseUrl.replaceAll("/+$", "") + "/integration/launch";
+        try {
+            HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
+            connection.setDoOutput(true);
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Content-Type", "application/json;charset=utf-8");
+            connection.setRequestProperty("X-Integration-Token", dshIntegrationToken);
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(30000);
+            try {
+                try (OutputStream outputStream = connection.getOutputStream()) {
+                    outputStream.write(requestBody.toJSONString().getBytes(StandardCharsets.UTF_8));
+                    outputStream.flush();
+                }
+                int responseCode = connection.getResponseCode();
+                InputStream responseStream = responseCode >= 200 && responseCode < 300
+                        ? connection.getInputStream() : connection.getErrorStream();
+                StringBuilder responseText = new StringBuilder();
+                if (responseStream != null) {
+                    try (BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(responseStream, StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            responseText.append(line);
+                        }
+                    }
+                }
+                if (responseCode < 200 || responseCode >= 300) {
+                    // 响应体可能含 DSH 内部细节，只落日志，不回传前端
+                    log.error("调用 DSH 应用开发接口失败, appKey={}, status={}, body={}",
+                            app.getAppKey(), responseCode, responseText);
+                    throw new ServiceException(resolveDshLaunchError(responseCode));
+                }
+                JSONObject response = responseText.length() == 0
+                        ? null : JSONObject.parseObject(responseText.toString());
+                String url = response == null ? null : response.getString("url");
+                if (StringUtils.isEmpty(url)) {
+                    log.error("DSH 应用开发接口未返回跳转地址, appKey={}, body={}", app.getAppKey(), responseText);
+                    throw new ServiceException("应用开发工作台未返回跳转地址，请检查 DSH 服务配置");
+                }
+                return url;
+            } finally {
+                connection.disconnect();
+            }
+        } catch (ServiceException e) {
+            throw e;
+        } catch (Exception e) {
+            // 连接失败、超时等：仅服务端日志保留异常，前端只看到中文提示
+            log.error("调用 DSH 应用开发接口异常, appKey=" + app.getAppKey() + ", endpoint=" + endpoint, e);
+            throw new ServiceException("无法连接应用开发工作台（DSH），请确认服务已启动");
+        }
+    }
+
+    /**
+     * 将 DSH 集成接口的状态码转为中文提示；不回传共享密钥与响应体原文。
+     */
+    private String resolveDshLaunchError(int responseCode) {
+        switch (responseCode) {
+            case 400:
+                return "应用标识不合法，应用开发工作台拒绝注册";
+            case 401:
+                return "应用开发工作台鉴权失败，请检查集成 Token 配置";
+            case 405:
+                return "应用开发工作台接口不支持该请求方式";
+            case 413:
+                return "应用信息超出应用开发工作台限制";
+            case 500:
+                return "应用开发工作台注册工作区失败";
+            case 503:
+                return "应用开发工作台未配置工作区根目录";
+            default:
+                return "应用开发工作台返回状态码 " + responseCode;
+        }
     }
 
     private void updateCopiedFrontendPaths(

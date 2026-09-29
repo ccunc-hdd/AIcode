@@ -78,6 +78,7 @@ function addIframe() {
   width: 100%;
   position: relative;
   overflow-y: auto;
+  padding: 10px;
   padding-bottom: 36px;
 }
 

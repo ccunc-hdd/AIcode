@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
@@ -74,6 +75,20 @@ public class SysAppController extends BaseController {
     @GetMapping(value = "/{appId}")
     public AjaxResult getInfo(@PathVariable("appId") Long appId) {
         return success(sysAppService.selectSysAppByAppId(appId));
+    }
+
+    /**
+     * 获取应用开发（DeepSeek Harness 工作台）跳转地址
+     */
+    @PreAuthorize("@ss.hasPermi('system:app:enter')")
+    @GetMapping(value = "/{appId}/dev-url")
+    public AjaxResult devUrl(@PathVariable("appId") Long appId, HttpServletRequest request) {
+        // 回跳地址按操作者实际访问的 scheme/host/port 拼装，兼容不同部署地址
+        String platformBaseUrl = request.getScheme() + "://" + request.getServerName() + ":"
+                + request.getServerPort();
+        AjaxResult ajax = AjaxResult.success();
+        ajax.put("url", sysAppService.buildAppDevUrl(appId, platformBaseUrl));
+        return ajax;
     }
 
     @PreAuthorize("@ss.hasPermi('system:app:add')")
