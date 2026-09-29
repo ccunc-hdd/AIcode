@@ -35,6 +35,7 @@
 - [ ] **[列表选项列 id→文本]** 列表中 select / radio / checkbox-group / cascader / tree-select 列是否均通过 `getLabel(options, row.field)`（或 SQL `字段名Name`）展示文本，**未直接显示原始 id**？
 - [ ] **[表单组件精准映射]** 编写表单项时，是否已严格根据 `sys_lc_model_column.component_type` 参照 `pc-element.js` 策略映射表选取对应的 Element Plus 或自定义组件？
 - [ ] **[富文本查看态 — v-html]** 凡 `editor` / 富文本字段，查看/只读态是否使用 `<div v-html="…" class="editor-content-view">`？是否**未**用 `{{ form.xxx }}` 导致 HTML 标签原样显示？编辑态是否用全局 `<Editor>`（未 import `@/components/*`）？
+- [ ] **[自动编写 — AutoWrite]** 白名单/快照中带 `[自动编写(prompt-id=…,column-id=…)]` 标记的 `editor` / `input-relate` 字段，编辑态是否已在对应控件**前**加全局 `<AutoWrite>`（editor=`mode="editor"`；input-relate=`mode="relate"` + `table-name`/`column-name`）？`prompt-id`/`column-id` 是否为静态字符串属性（未写成数字字面量/数字绑定）？`:data-id="currentId"` 是否传了当前数据 ID？是否**未** import `@/components/*`？
 - [ ] **[上传 action — 禁止双重前缀]** `getUploadAction` / 上传组件 `:action` 是否仅为 `/lowCode/file/upload/${tableName}`？是否**未**再拼 `__HC_BASE_API__` / `VITE_APP_BASE_API` / `__HC_API_URL__`？
 - [ ] **[禁止臆想 — 最高优先]** 代码中所有 `el-form-item prop`、`el-table-column prop`、SQL 物理列名是否**全部来自白名单**（`sys_lc_model_column` / 已注入元数据）？有无任何凭猜测拼写的字段名？写 SQL 前是否完成 G3 字段审计清单？
 - [ ] **[禁止臆想 — 最高优先]** SQL 中的表名是否**全部来自 `sys_lc_model_table.table_name`**？有无自行推测的表名？

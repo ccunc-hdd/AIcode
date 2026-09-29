@@ -215,6 +215,7 @@ public class AgentPromptMetadataHelper {
             }
             appendFormNav(block, page, tables);
             appendRoutes(block, page, folder);
+            appendAutoWriteInfo(block, tables);
             block.append("【G2 已通过】以上白名单由平台注入；编写 Vue/SQL 时表名/字段名必须 ⊆ 本清单，")
                     .append(StringUtils.isNotEmpty(whitelistSnapshot)
                             ? "快照已固化，禁止为核对白名单查库。\n"
@@ -669,13 +670,21 @@ public class AgentPromptMetadataHelper {
                 line.append(", ");
             }
             // 白名单行只保留 column_name(注释)，压缩体积避免截断丢列；
-            // component_type 等仍用于收集 category_options，不写入 columns 行。
+            // component_type 等仍用于收集 category_options，不写入 columns 行；
+            // 例外：自动编写字段必须带标记，否则 Agent 无从得知要生成 <AutoWrite>
             line.append(column.getColumnName());
             if (StringUtils.isNotEmpty(column.getColumnComment())) {
                 line.append('(').append(column.getColumnComment()).append(')');
             }
             // 收集需要预查的分类树 categoryType
             String compType = column.getComponentType();
+            if (isAutoWriteEnabled(column, compType)) {
+                line.append("[自动编写(");
+                if (column.getAutoWritePromptId() != null) {
+                    line.append("prompt-id=").append(column.getAutoWritePromptId()).append(',');
+                }
+                line.append("column-id=").append(column.getId()).append(")]");
+            }
             if (tableName != null && compType != null
                     && ("select".equals(compType) || "radio".equals(compType)
                         || "checkbox-group".equals(compType) || "cascader".equals(compType)
@@ -684,6 +693,59 @@ public class AgentPromptMetadataHelper {
             }
         }
         return line.toString();
+    }
+
+    /** 是否启用自动编写（仅富文本 editor 与相关字段 input-relate 支持，对齐 pc-element.js） */
+    private static boolean isAutoWriteEnabled(SysLcModelColumn column, String componentType) {
+        if (column == null || !Integer.valueOf(1).equals(column.getAutoWrite())) {
+            return false;
+        }
+        return "editor".equals(componentType) || "input-relate".equals(componentType);
+    }
+
+    /**
+     * 白名单检出自动编写字段（editor/input-relate）时追加生成规则，
+     * 引导 Agent 按 pc-element.js 生成全局 <AutoWrite> 组件；无此类字段时不输出。
+     */
+    private void appendAutoWriteInfo(StringBuilder block, List<SysLcModelTable> tables) {
+        List<String> lines = new ArrayList<>();
+        if (tables != null) {
+            for (SysLcModelTable table : tables) {
+                if (table == null || table.getId() == null) {
+                    continue;
+                }
+                List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+                if (columns == null) {
+                    continue;
+                }
+                for (SysLcModelColumn column : columns) {
+                    String compType = column.getComponentType();
+                    if (!isAutoWriteEnabled(column, compType)) {
+                        continue;
+                    }
+                    StringBuilder line = new StringBuilder("- ").append(table.getTableName()).append('.')
+                            .append(column.getColumnName())
+                            .append(" mode=\"").append("editor".equals(compType) ? "editor" : "relate").append('\"')
+                            .append(" column-id=\"").append(column.getId()).append('\"');
+                    if (column.getAutoWritePromptId() != null) {
+                        line.append(" prompt-id=\"").append(column.getAutoWritePromptId()).append('\"');
+                    }
+                    lines.add(line.toString());
+                }
+            }
+        }
+        if (lines.isEmpty()) {
+            return;
+        }
+        block.append("【自动编写】以下字段已配置 AI 自动编写：\n");
+        for (String line : lines) {
+            block.append(line).append('\n');
+        }
+        block.append("- 编写编辑表单时须在对应控件前放置全局组件 <AutoWrite>（禁止 import @/components/*）\n");
+        block.append("- editor：<AutoWrite v-model=\"form.列名\" mode=\"editor\" field-comment=\"字段注释\" prompt-id=\"ID\" column-id=\"ID\" :module-id=\"modelId\" :data-id=\"currentId\" :form-data=\"form\" :read-only=\"isReadOnly\" />\n");
+        block.append("- input-relate：同上但 mode=\"relate\"，并增加 table-name=\"主表物理名\" column-name=\"列名\"，位置须在 <RelatedField> 之前\n");
+        block.append("- prompt-id、column-id 必须写成静态字符串属性（雪花ID超出 JS 安全整数范围，禁止数字字面量或数字绑定）；")
+                .append(":data-id 传当前数据 ID（route.query.id 或 form.id），新增态为空时按钮自动隐藏\n");
     }
 
     private void appendCategoryOptions(StringBuilder block, Set<String> categoryTypes) {

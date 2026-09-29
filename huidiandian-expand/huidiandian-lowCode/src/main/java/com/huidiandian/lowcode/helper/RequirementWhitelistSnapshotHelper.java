@@ -255,6 +255,14 @@ public class RequirementWhitelistSnapshotHelper {
                 line.append('(').append(column.getColumnComment()).append(')');
             }
             String compType = column.getComponentType();
+            // 自动编写字段（富文本/相关字段）行内标注，供 CLI Agent 生成 <AutoWrite>
+            if (isAutoWriteEnabled(column, compType)) {
+                line.append("[自动编写(");
+                if (column.getAutoWritePromptId() != null) {
+                    line.append("prompt-id=").append(column.getAutoWritePromptId()).append(',');
+                }
+                line.append("column-id=").append(column.getId()).append(")]");
+            }
             if (tableName != null && compType != null
                     && ("select".equals(compType) || "radio".equals(compType)
                         || "checkbox-group".equals(compType) || "cascader".equals(compType)
@@ -263,6 +271,14 @@ public class RequirementWhitelistSnapshotHelper {
             }
         }
         return line.toString();
+    }
+
+    /** 是否启用自动编写（仅富文本 editor 与相关字段 input-relate 支持，对齐 pc-element.js） */
+    private static boolean isAutoWriteEnabled(SysLcModelColumn column, String componentType) {
+        if (column == null || !Integer.valueOf(1).equals(column.getAutoWrite())) {
+            return false;
+        }
+        return "editor".equals(componentType) || "input-relate".equals(componentType);
     }
 
     private void appendCategoryOptions(StringBuilder block, Set<String> categoryTypes) {

@@ -768,6 +768,10 @@ function buildPrompt(skillCode, componentCodes) {
       + '禁止 import { getInfo } from "@/api/login"；模型权限用 request({ url: "/lowCode/modelRole/currentUserInfo/" + modelId, method: "get" })。'
       + 'Script 禁止用单/双引号跨行写多行文案（会触发 Unterminated string constant）；ElMessageBox.alert 等多行提示须用反引号 ` 模板字符串或 \\n。'
       + '落盘前自检：vue_source 中不得出现 from \'@/api/ 或 from \'@/store/。',
+    '【自动编写】元数据白名单/快照中带 [自动编写(prompt-id=…,column-id=…)] 标记的 editor / input-relate 字段，编写编辑表单时须在对应控件前放置全局组件 <AutoWrite>（main.js 已注册，禁止 import @/components/*）：'
+      + 'editor 用 mode="editor"；input-relate 用 mode="relate" 并加 table-name（主表物理名）、column-name。'
+      + 'prompt-id、column-id 必须写成静态字符串属性（雪花ID超出 JS 安全整数范围，禁止数字字面量/数字绑定）；:module-id="modelId"、:data-id="currentId"（route.query.id 或 form.id，新增态为空时按钮自动隐藏）。'
+      + '模板见 skill reference/09-form-components.md。',
     skillCode === 'vue-page-optimize-online'
       ? '【优化任务】基于当前页面现状做增量优化；禁止抛弃现有实现后整页重写。'
       : skillCode === 'lowcode-static-to-dynamic'

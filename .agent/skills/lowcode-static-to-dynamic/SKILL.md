@@ -122,6 +122,7 @@ description: CLI 在线「静态转动态」：对已存在 Vue 页面做增量�
 
 - 字段名 ⊆ metadata 白名单（含需求快照）；G4 Unknown column 后才补查
 - **富文本查看态（CRITICAL）**：`component_type=editor`，或需求/注释含「富文本」、静态页已用 `<Editor>` / 存 HTML 的字段，查看/只读态**必须**改为 `<div v-html="…" class="editor-content-view"></div>`；**禁止**保留或写成 `{{ form.xxx }}`（会露出 `<p>`/`<br>` 标签）。编辑态用全局 `<Editor>`（禁止 `import '@/components/*'`）。细则对齐 vue-one-click-write-online reference 控件表 `editor` 行与 `pc-element.js`
+- **自动编写（CRITICAL）**：白名单行/字段快照带 `[自动编写(prompt-id=…,column-id=…)]` 标记的 `editor` / `input-relate` 字段，编辑态须在对应控件**前**放置全局组件 `<AutoWrite>`（禁止 `import '@/components/*'`）：editor 用 `mode="editor"`；input-relate 用 `mode="relate"` 并加 `table-name`（主表物理名）、`column-name`。`prompt-id`、`column-id` 必须写成静态字符串属性（雪花ID超出 JS 安全整数范围，禁止数字字面量/数字绑定），`:module-id="modelId"`、`:data-id="currentId"`（新增态为空时按钮自动隐藏）。模板见 `../vue-one-click-write-online/reference/09-form-components.md`
 - **上传 action（CRITICAL）**：`image-upload` / `file-upload` / `audio` / `video` 的 `:action` **只传** `/lowCode/file/upload/${tableName}`（可用 `getUploadAction`）；组件内部已拼 `VITE_APP_BASE_API`。**禁止** `${window.__HC_BASE_API__||''}/lowCode/file/upload/...` 等双重前缀。若预置 vue_source 已错误拼接，改造时必须改掉
 - **链接**：需求「页面链接说明」> metadata `routes`/`form_nav` > 系统 default_form/list；**禁止臆造**
 - 子应用前缀：沿用预置 vue_source 的 `getRoutePath` 写法

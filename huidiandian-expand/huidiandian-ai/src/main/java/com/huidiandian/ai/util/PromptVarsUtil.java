@@ -77,6 +77,13 @@ public class PromptVarsUtil {
     private static final String CATEGORY_TYPE_NODE = "module_type";
     /** 清洗版数据信息中单个字段值的最大长度（超出截断，避免长文本污染提示词） */
     private static final int CLEAN_DATA_FIELD_MAX_LENGTH = 500;
+    /** 自动编写规则说明（字段清单中检出自动编写字段时注入清单开头，引导 AI 生成全局 <AutoWrite> 组件） */
+    private static final String AUTO_WRITE_RULE = "> 【自动编写】标注「自动编写(prompt-id=xx,column-id=xx)」的字段已配置 AI 自动编写："
+            + "编写编辑表单时须在对应控件前放置全局组件 <AutoWrite>（禁止 import @/components/*）。"
+            + "editor 字段模板：<AutoWrite v-model=\"form.列名\" mode=\"editor\" field-comment=\"字段注释\" prompt-id=\"提示词ID\" column-id=\"字段ID\" :module-id=\"modelId\" :data-id=\"currentId\" :form-data=\"form\" :read-only=\"isReadOnly\" />。"
+            + "input-relate 字段模板：同上但 mode=\"relate\"，并增加 table-name=\"主表物理名\" column-name=\"列名\"，位置须在 <RelatedField> 之前。"
+            + "prompt-id、column-id 必须写成静态字符串属性（雪花ID超出 JS 安全整数范围，禁止数字字面量或数字绑定）；"
+            + ":data-id 传当前数据 ID（route.query.id 或 form.id），新增态为空时按钮自动隐藏。";
 
     @Autowired
     private ISysConfigService configService;
@@ -1815,6 +1822,7 @@ public class PromptVarsUtil {
     /** 构建所有模块字段文本（先按子系统序号、再按模块序号排序，含所属子系统） */
     private String buildAllModulesColumnsWithName() {
         StringBuilder sb = new StringBuilder();
+        boolean hasAutoWrite = false;
         List<SysDictData> dictCache = DictUtils.getDictCache("lc_component_to_mysql_type");
         List<SysCategoryTree> nodes = queryNodes(null);
         nodes.sort(Comparator.comparing(SysCategoryTree::getOrderNum, Comparator.nullsLast(Integer::compareTo)));
@@ -1823,6 +1831,7 @@ public class PromptVarsUtil {
             List<SysLcModelTable> tables = queryModulesByNodeId(node.getId());
             for (SysLcModelTable table : tables) {
                 List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+                hasAutoWrite |= columns.stream().anyMatch(c -> isAutoWriteEnabled(c));
                 String cols = columns.stream()
                         .filter(c -> "business".equals(c.getColumnCategory()))
                         .map(c -> formatBusinessColumnDesc(c, dictCache))
@@ -1835,7 +1844,7 @@ public class PromptVarsUtil {
                 }
             }
         }
-        return sb.toString();
+        return (hasAutoWrite ? AUTO_WRITE_RULE + "\n" : "") + sb;
     }
 
     /** 构建所有子系统模块相关字段 */
@@ -1863,8 +1872,10 @@ public class PromptVarsUtil {
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         List<SysDictData> dictCache = DictUtils.getDictCache("lc_component_to_mysql_type");
         StringBuilder sb = new StringBuilder();
+        boolean hasAutoWrite = false;
         for (SysLcModelTable table : tables) {
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+            hasAutoWrite |= columns.stream().anyMatch(c -> isAutoWriteEnabled(c));
             String cols = columns.stream()
                     .map(c -> {
                         String comment = c.getColumnComment();
@@ -1920,10 +1931,11 @@ public class PromptVarsUtil {
                                 inner.append(",").append(remark);
                             }
                             appendRelateModuleInfo(inner, c);
+                            appendAutoWriteInfo(inner, c);
                             inner.append(extra);
                             return comment + "[" + inner + "]";
                         } else {
-                            return comment + extra;
+                            return comment + extra + buildAutoWriteExtra(c);
                         }
                     })
                     .collect(Collectors.joining("、"));
@@ -1932,7 +1944,7 @@ public class PromptVarsUtil {
                         .append(cols).append("\n");
             }
         }
-        return sb.toString();
+        return (hasAutoWrite ? AUTO_WRITE_RULE + "\n" : "") + sb;
     }
 
     /**
@@ -1954,6 +1966,7 @@ public class PromptVarsUtil {
             inner.append(",").append(remark);
         }
         appendRelateModuleInfo(inner, column);
+        appendAutoWriteInfo(inner, column);
         return column.getColumnComment() + "[" + inner + "]";
     }
 
@@ -1992,6 +2005,40 @@ public class PromptVarsUtil {
             sb.append(relateTableName);
         }
         sb.append("）");
+        return sb.toString();
+    }
+
+    /** 是否启用自动编写（仅富文本 editor 与相关字段 input-relate 支持，对齐 pc-element.js） */
+    private static boolean isAutoWriteEnabled(SysLcModelColumn column) {
+        if (column == null || !Integer.valueOf(1).equals(column.getAutoWrite())) {
+            return false;
+        }
+        String componentType = column.getComponentType();
+        return "editor".equals(componentType) || "input-relate".equals(componentType);
+    }
+
+    /** 括号内追加自动编写信息：,自动编写(prompt-id=xx,column-id=xx) */
+    private void appendAutoWriteInfo(StringBuilder sb, SysLcModelColumn column) {
+        if (!isAutoWriteEnabled(column)) {
+            return;
+        }
+        sb.append(",自动编写(");
+        if (column.getAutoWritePromptId() != null) {
+            sb.append("prompt-id=").append(column.getAutoWritePromptId()).append(",");
+        }
+        sb.append("column-id=").append(column.getId()).append(")");
+    }
+
+    /** 括号外展示自动编写信息：（自动编写 prompt-id=xx,column-id=xx） */
+    private String buildAutoWriteExtra(SysLcModelColumn column) {
+        if (!isAutoWriteEnabled(column)) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder("（自动编写 ");
+        if (column.getAutoWritePromptId() != null) {
+            sb.append("prompt-id=").append(column.getAutoWritePromptId()).append(",");
+        }
+        sb.append("column-id=").append(column.getId()).append("）");
         return sb.toString();
     }
 
