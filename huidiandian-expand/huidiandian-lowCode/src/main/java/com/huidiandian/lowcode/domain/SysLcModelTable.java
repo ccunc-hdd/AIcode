@@ -68,6 +68,9 @@ public class SysLcModelTable implements Serializable {
     /** 时间轴/日历/甘特图展示形式对应的时间字段（列名） */
     private String displayTimeField;
 
+    /** 日历/甘特图展示形式对应的结束时间字段（列名）；为空时按单日事件展示 */
+    private String displayEndTimeField;
+
     /** 画廊/图文展示形式对应的图片字段（列名） */
     private String displayImageField;
 
@@ -114,6 +117,14 @@ public class SysLcModelTable implements Serializable {
 
     public void setDisplayTimeField(String displayTimeField) {
         this.displayTimeField = displayTimeField;
+    }
+
+    public String getDisplayEndTimeField() {
+        return displayEndTimeField;
+    }
+
+    public void setDisplayEndTimeField(String displayEndTimeField) {
+        this.displayEndTimeField = displayEndTimeField;
     }
 
     public String getDisplayImageField() {
@@ -254,6 +265,7 @@ public class SysLcModelTable implements Serializable {
                 ", tabPosition='" + tabPosition + '\'' +
                 ", listDisplayType='" + listDisplayType + '\'' +
                 ", displayTimeField='" + displayTimeField + '\'' +
+                ", displayEndTimeField='" + displayEndTimeField + '\'' +
                 ", displayImageField='" + displayImageField + '\'' +
                 ", mobileFormStyle='" + mobileFormStyle + '\'' +
                 '}';

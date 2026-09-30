@@ -356,19 +356,32 @@ function getDate(row, mod) {
   const v = row[col]
   return v == null ? '' : String(v)
 }
+function nextDayStr(s) {
+  if (!s) return ''
+  const d = new Date(String(s).substring(0, 10))
+  if (isNaN(d.getTime())) return ''
+  d.setDate(d.getDate() + 1)
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+}
 function calendarOptionsFor(mod) {
   const rows = moduleData[mod.id] || []
   const dateCol = mod.displayTimeField || ''
-  const events = rows.map(row => ({
-    id: row.id,
-    title: getTitle(row, mod) || '(无标题)',
-    start: dateCol && row[dateCol] ? String(row[dateCol]).substring(0, 10) : undefined,
-    allDay: true,
-    backgroundColor: '#409eff',
-    borderColor: '#409eff',
-    textColor: '#fff',
-    extendedProps: { modId: mod.id, row }
-  })).filter(e => e.start)
+  const endCol = mod.displayEndTimeField || ''
+  const events = rows.map(row => {
+    const start = dateCol && row[dateCol] ? String(row[dateCol]).substring(0, 10) : ''
+    const end = endCol && row[endCol] ? String(row[endCol]).substring(0, 10) : ''
+    return {
+      id: row.id,
+      title: getTitle(row, mod) || '(无标题)',
+      start: start || undefined,
+      end: end && end > start ? nextDayStr(end) : undefined,
+      allDay: true,
+      backgroundColor: '#409eff',
+      borderColor: '#409eff',
+      textColor: '#fff',
+      extendedProps: { modId: mod.id, row }
+    }
+  }).filter(e => e.start)
   return {
     plugins: [
       window?.FullCalendarPlugins?.dayGridPlugin,
@@ -394,22 +407,30 @@ function renderGantt(mod) {
   const el = ganttRefs[mod.id]
   if (!gantt || !el) return
   const dateCol = mod.displayTimeField || ''
+  const endCol = mod.displayEndTimeField || ''
   const rows = moduleData[mod.id] || []
   const tasks = {
     data: rows.map((row, idx) => {
       const start = dateCol && row[dateCol] ? String(row[dateCol]).substring(0, 10) : ''
-      return {
+      const end = endCol && row[endCol] ? String(row[endCol]).substring(0, 10) : ''
+      const task = {
         id: row.id || idx + 1,
         text: getTitle(row, mod) || '(无标题)',
         start_date: start || undefined,
-        duration: 1,
         progress: 0
       }
+      if (end && end > start) { task.end_date = nextDayStr(end) } else { task.duration = 1 }
+      return task
     }).filter(t => t.start_date)
   }
   // dhtmlx-gantt 为全局单例，切换页签时按当前容器重绑
   try { gantt.clearAll() } catch (e) {}
   gantt.i18n.setLocale('cn')
+  // 只读展示：禁止拖动/拉伸任务条（时间编辑通过表单进行）
+  gantt.config.drag_move = false
+  gantt.config.drag_resize = false
+  gantt.config.drag_progress = false
+  gantt.config.drag_links = false
   gantt.config.columns = [
     { name: 'text', label: '名称', tree: true, width: '*' },
     { name: 'start_date', label: '开始', align: 'center', width: 90 },

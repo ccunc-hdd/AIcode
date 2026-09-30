@@ -53,7 +53,11 @@ ${cellBuffer.join('\n')}
 
   return `<template>
   <div class="mobile-form-container form-${formStyle}">
-    <van-nav-bar :title="modeText" left-arrow @click-left="onBack" />
+    <van-nav-bar :title="modeText" left-arrow @click-left="onBack">
+      <template #right>
+        <van-button v-if="currentMode === 'view' && modelPerm.canEdit === 1" size="small" type="primary" plain @click="handleEdit">编辑</van-button>
+      </template>
+    </van-nav-bar>
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh" style="min-height: calc(100vh - 46px);">
       <van-form @submit="onSubmit" class="custom-form">
 ${formItems}
@@ -154,7 +158,7 @@ const props = defineProps({
 
 const router = useRouter();
 const route = useRoute();
-const emit = defineEmits(['success', 'cancel']);
+const emit = defineEmits(['success', 'cancel', 'switch-mode']);
 
 const currentMode = computed(() => props.mode || route.query?.mode || 'add');
 const currentId = computed(() => props.id || route.query?.id);
@@ -314,6 +318,14 @@ ${submitLogic}
 const onBack = () => {
   if (props.mode) emit('cancel');
   else router.back();
+};
+
+const handleEdit = () => {
+  if (!modelPerm.loaded || modelPerm.canEdit !== 1) {
+    vant.showToast('没有修改权限');
+    return;
+  }
+  emit('switch-mode', 'edit');
 };
 
 const onSelectLocation = (columnName) => {

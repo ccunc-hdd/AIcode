@@ -224,15 +224,18 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     /**
      * 补充特殊列表展示形式所需的展示字段。
-     * 时间轴/日历/甘特图依赖 display_time_field、画廊/图文依赖 display_image_field，
-     * 这两个字段未勾选"列表显示"(isList) 时不会出现在 SELECT 列中，导致前端拿不到渲染数据。
-     * 仅从本表合法字段集合中补充，防止 SQL 注入。
+     * 时间轴/日历/甘特图依赖 display_time_field（日历/甘特图可另配 display_end_time_field 按时间段展示），
+     * 画廊/图文依赖 display_image_field，这些字段未勾选"列表显示"(isList) 时不会出现在 SELECT 列中，
+     * 导致前端拿不到渲染数据。仅从本表合法字段集合中补充，防止 SQL 注入。
      */
     private List<SysLcModelColumn> mergeDisplayFields(List<SysLcModelColumn> listColumns,
             List<SysLcModelColumn> allColumns, SysLcModelTable table) {
         Set<String> displayFields = new HashSet<>();
         if (StringUtils.isNotEmpty(table.getDisplayTimeField())) {
             displayFields.add(table.getDisplayTimeField());
+        }
+        if (StringUtils.isNotEmpty(table.getDisplayEndTimeField())) {
+            displayFields.add(table.getDisplayEndTimeField());
         }
         if (StringUtils.isNotEmpty(table.getDisplayImageField())) {
             displayFields.add(table.getDisplayImageField());

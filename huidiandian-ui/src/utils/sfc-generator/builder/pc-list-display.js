@@ -115,14 +115,17 @@ function genImageUtils(columns, preferredColumnName, requireExplicit) {
   };
 }
 
-/** 生成日期提取表达式（preferredColumnName：管理端配置的时间字段，优先使用） */
-function genDateUtils(columns, preferredColumnName) {
+/** 生成日期提取表达式（preferredColumnName：管理端配置的时间字段，优先使用；preferredEndColumnName：日历/甘特图结束时间字段，可空） */
+function genDateUtils(columns, preferredColumnName, preferredEndColumnName) {
   if (!Array.isArray(columns)) return null;
   const dateCols = columns.filter(c => DATE_COMPONENTS.includes(c.componentType));
   if (!dateCols.length) return null;
   const dateCol = (preferredColumnName && dateCols.find(c => c.columnName === preferredColumnName)) || dateCols[0];
+  const endCol = (preferredEndColumnName && preferredEndColumnName !== dateCol.columnName
+    && dateCols.find(c => c.columnName === preferredEndColumnName)) || null;
   return {
     columnName: dateCol.columnName,
+    endColumnName: endCol ? endCol.columnName : null,
     parseFn: `function getDate(row) {
   return row?.['${dateCol.columnName}'] || '';
 }`
@@ -141,10 +144,16 @@ function genThumbHtml(size = 80) {
 </div>`;
 }
 
-/** 生成两行标准文字 HTML */
-function genTwoLineTextHtml() {
+/** 生成两行标准文字 HTML（withSelect 为 true 时标题行左侧带选择复选框，选中联动工具栏） */
+function genTwoLineTextHtml(withSelect) {
+  const titleLine = withSelect
+    ? `  <div style="display:flex;align-items:center;gap:6px;">
+    <el-checkbox class="gallery-select" :model-value="isRowSelected(row)" @change="(val) => toggleRowSelect(row, val)" @click.stop style="flex-shrink:0;margin-right:0;height:auto;" />
+    <div class="display-title" style="flex:1;min-width:0;font-size:15px;font-weight:600;color:#303133;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ getTitle(row) }}</div>
+  </div>`
+    : `  <div class="display-title" style="font-size:15px;font-weight:600;color:#303133;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ getTitle(row) }}</div>`;
   return `<div class="display-text" style="flex:1;min-width:0;overflow:hidden;">
-  <div class="display-title" style="font-size:15px;font-weight:600;color:#303133;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ getTitle(row) }}</div>
+${titleLine}
   <div class="display-content" style="font-size:13px;color:#909399;margin-top:4px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;">{{ getContent(row) }}</div>
 </div>`;
 }
@@ -199,7 +208,8 @@ ${toolbarHtml}
               </div>
               <div class="image-text-main">
                 <div class="image-text-title-row">
-                  <div class="image-text-title">{{ getTitle(row) }}</div>
+                  <el-checkbox class="gallery-select" :model-value="isRowSelected(row)" @change="(val) => toggleRowSelect(row, val)" @click.stop style="flex-shrink:0;margin-right:0;height:auto;align-self:center;" />
+                  <div class="image-text-title" style="flex:1;min-width:0;">{{ getTitle(row) }}</div>
                   <i class="fa-solid fa-angle-right image-text-title-arrow"></i>
                 </div>
                 <div class="image-text-summary">{{ getContent(row) }}</div>
@@ -255,7 +265,7 @@ ${toolbarHtml}
         <div v-loading="loading" class="display-mode-list text-only-list">
           <div v-for="row in dataList" :key="row.id" class="display-item text-only-item" @click="handleView(row)" style="display:flex;padding:14px 16px;border-bottom:1px solid #ebeef5;cursor:pointer;">
             <div style="flex:1;min-width:0;">
-              ${genTwoLineTextHtml()}
+              ${genTwoLineTextHtml(true)}
             </div>
             <div style="margin-left:auto;padding-left:12px;display:flex;align-items:center;color:#c0c4cc;font-size:18px;">
               <el-icon><ArrowRight /></el-icon>
@@ -321,7 +331,13 @@ ${toolbarHtml}
                 <i :class="thumbIcon(row)" class="gallery-cover-ph-icon"></i>
               </div>
             </div>
-            <div style="padding:12px;">${genTwoLineTextHtml()}</div>
+            <div style="padding:12px;"><div class="display-text" style="flex:1;min-width:0;overflow:hidden;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <el-checkbox class="gallery-select" :model-value="isRowSelected(row)" @change="(val) => toggleRowSelect(row, val)" @click.stop style="flex-shrink:0;margin-right:0;height:auto;" />
+                <div class="display-title" style="font-size:15px;font-weight:600;color:#303133;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ getTitle(row) }}</div>
+              </div>
+              <div class="display-content" style="font-size:13px;color:#909399;margin-top:4px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;">{{ getContent(row) }}</div>
+            </div></div>
           </div>
           <el-empty v-if="!dataList.length && !loading" description="暂无数据" style="grid-column:1/-1;" />
         </div>
@@ -401,7 +417,7 @@ ${toolbarHtml}
         <div v-loading="loading" class="display-mode-list card-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;">
           <div v-for="row in dataList" :key="row.id" class="card-item" style="background:#fff;border-radius:10px;border:1px solid #ebeef5;overflow:hidden;cursor:pointer;transition:all .25s;" @click="handleView(row)">
 ${imageAreaHtml}            <div style="padding:12px;">
-              ${genTwoLineTextHtml()}
+              ${genTwoLineTextHtml(true)}
             </div>
           </div>
           <el-empty v-if="!dataList.length && !loading" description="暂无数据" style="grid-column:1/-1;" />
@@ -464,7 +480,10 @@ ${toolbarHtml}
                 <div style="display:flex;align-items:center;width:100%;overflow:hidden;padding-right:30px;">
                   ${thumbHtml}
                   <div style="flex:1;min-width:0;padding-left:10px;">
-                    <div style="font-size:14px;font-weight:600;color:#303133;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ getTitle(row) }}</div>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <el-checkbox class="gallery-select" :model-value="isRowSelected(row)" @change="(val) => toggleRowSelect(row, val)" @click.stop style="flex-shrink:0;margin-right:0;height:auto;" />
+                      <div style="flex:1;min-width:0;font-size:14px;font-weight:600;color:#303133;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ getTitle(row) }}</div>
+                    </div>
                     <div style="font-size:12px;color:#909399;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ getContent(row) }}</div>
                   </div>
                 </div>
@@ -490,7 +509,7 @@ ${previewHtml}
 </template>`;
 }
 
-function genTimelineTemplate(table, listCols, isFlow, treeCol) {
+function genTimelineTemplate(table, listCols, isFlow, treeCol, imageInfo, dateInfo) {
   const treeRowStartHtml = genTreeRowStartHtml(treeCol);
   const treeRowEndHtml = genTreeRowEndHtml(treeCol);
   const queryHtml = genQueryFormHtml(table, listCols);
@@ -501,6 +520,10 @@ function genTimelineTemplate(table, listCols, isFlow, treeCol) {
   const batchHtml = genBatchDialogHtml();
   const advancedQueryHtml = genAdvancedQueryDrawerHtml(listCols, isFlow);
   const previewHtml = genPreviewDialogHtml();
+  // 缩略图（无可用图片字段时不生成，避免出现无处配置的「暂无图片」占位）
+  const thumbHtml = imageInfo ? genThumbHtml(60) : '';
+  // 分页（配置了日期字段的时间轴按该字段降序全量展示，不渲染分页；否则保持原分页行为）
+  const paginationHtml = dateInfo ? '' : `        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />\n`;
 
   return `<template>
   <div class="app-container" style="padding:20px">
@@ -523,7 +546,7 @@ ${toolbarHtml}
           <el-timeline v-if="dataList.length">
             <el-timeline-item v-for="row in dataList" :key="row.id" :timestamp="getDate(row)" placement="top">
               <div style="display:flex;gap:12px;padding:8px 0;cursor:pointer;" @click="handleView(row)">
-                ${genThumbHtml(60)}
+                ${thumbHtml}
                 <div style="flex:1;min-width:0;">
                   ${genTwoLineTextHtml()}
                 </div>
@@ -533,8 +556,7 @@ ${toolbarHtml}
           <el-empty v-if="!dataList.length && !loading" description="暂无数据" />
         </div>
 
-        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
-${treeRowEndHtml}
+${paginationHtml}${treeRowEndHtml}
 ${galleryHtml}
 ${formDialogHtml}
 ${importHtml}
@@ -924,10 +946,27 @@ function genScript(table, columns, { treeCol = null, queryCols = [], listCols = 
   const queryColNames = new Set(queryCols.map(c => c.columnName));
   const imageUtils = genImageUtils(columns, table?.displayImageField, EXPLICIT_IMAGE_MODES.includes(displayType));
   const isVideoMode = !!(imageUtils && imageUtils.isVideo);
-  const dateUtils = genDateUtils(columns, table?.displayTimeField);
+  const dateUtils = genDateUtils(columns, table?.displayTimeField, table?.displayEndTimeField);
   const imgColName = imageUtils ? imageUtils.columnName : null;
   const dateColName = dateUtils ? dateUtils.columnName : null;
+  const endDateColName = dateUtils && dateUtils.endColumnName ? dateUtils.endColumnName : null;
   const firstColName = listCols.length ? listCols[0].columnName : 'id';
+
+  // 时间轴（配置了日期字段时）：全量加载并按该字段降序，避免分页下时间序断裂
+  const timelineFullLoad = displayType === 'timeline' && dateColName ? `  // 时间轴全量加载（与日历模式一致）
+  queryParams.value.pageSize = 9999;
+` : '';
+  const timelineRowsAssign = displayType === 'timeline' && dateColName ? `    // 按配置的日期字段降序（最新在前，空值沉底）
+    const rows = res.rows || [];
+    rows.sort((a, b) => {
+      const va = a['${dateColName}'] == null ? '' : String(a['${dateColName}']);
+      const vb = b['${dateColName}'] == null ? '' : String(b['${dateColName}']);
+      if (!va && !vb) return 0;
+      if (!va) return 1;
+      if (!vb) return -1;
+      return vb.localeCompare(va);
+    });
+    dataList.value = rows;` : `    dataList.value = res.rows || [];`;
 
   // 图文/画廊模式：无图时按标题 hash 生成稳定的渐变占位（与门户端列表一致）
   const gradientLogic = (displayType === 'image-text' || displayType === 'gallery') ? `
@@ -946,6 +985,36 @@ function hashIdx(str) {
 }
 function thumbGradient(row) { return GRADIENTS[hashIdx(getTitle(row) || row.id)]; }
 function thumbIcon(row) { return THUMB_ICONS[hashIdx(getTitle(row) || row.id) % THUMB_ICONS.length]; }
+` : '';
+
+  // 画廊/图文/题文/卡片/折叠面板模式：列表项标题左侧复选框（选中联动工具栏：修改/删除/复制/导出所选/批量操作）
+  const selectModeLabels = { gallery: '画廊', 'image-text': '图文', 'text-only': '题文', card: '卡片', collapse: '折叠面板' };
+  const selectLabel = selectModeLabels[displayType];
+  const gallerySelectLogic = selectLabel ? `
+// === ${selectLabel}选择（复选框选中与工具栏联动） ===
+const isRowSelected = (row) => selectedRows.value.some(r => String(r.id) === String(row.id));
+const toggleRowSelect = (row, val) => {
+  if (val) {
+    if (!isRowSelected(row)) selectedRows.value = selectedRows.value.concat([row]);
+  } else {
+    selectedRows.value = selectedRows.value.filter(r => String(r.id) !== String(row.id));
+  }
+  ids.value = selectedRows.value.map(r => r.id);
+  single.value = ids.value.length !== 1;
+  multiple.value = ids.value.length === 0;
+};
+
+// 数据刷新后同步：已不在列表中的选中行移除（工具栏按钮回到禁用态）
+watch(dataList, () => {
+  const idSet = new Set(dataList.value.map(r => String(r.id)));
+  const keptRows = selectedRows.value.filter(r => idSet.has(String(r.id)));
+  if (keptRows.length !== selectedRows.value.length) {
+    selectedRows.value = keptRows;
+    ids.value = keptRows.map(r => r.id);
+    single.value = ids.value.length !== 1;
+    multiple.value = ids.value.length === 0;
+  }
+});
 ` : '';
 
   // 所有有远程数据源的列
@@ -974,11 +1043,22 @@ function thumbIcon(row) { return THUMB_ICONS[hashIdx(getTitle(row) || row.id) % 
   const titleExpr = genTitleExpr(listCols);
   const contentExpr = genContentExpr(columns, listCols);
 
-  // 日历模式（FullCalendar）
-  const calendarLogic = displayType === 'calendar' ? `
-/** 将业务数据转换为 FullCalendar 事件格式 */
-const calendarEvents = computed(() => {
-  return dataList.value.map(row => ({
+  // 日历模式（FullCalendar）：配置结束字段时事件按「开始~结束」时间段展示
+  const calendarEventsBody = endDateColName ? `row => {
+    const start = row['${dateColName}'] ? String(row['${dateColName}']).substring(0, 10) : '';
+    const end = row['${endDateColName}'] ? String(row['${endDateColName}']).substring(0, 10) : '';
+    return {
+      id: row.id,
+      title: getTitle(row) || '(无标题)',
+      start: start || undefined,
+      end: end && end > start ? nextDayStr(end) : undefined,
+      allDay: true,
+      backgroundColor: '#409eff',
+      borderColor: '#409eff',
+      textColor: '#fff',
+      extendedProps: { ...row }
+    };
+  }` : `row => ({
     id: row.id,
     title: getTitle(row) || '(无标题)',
     start: row['${dateColName || ''}'] ? String(row['${dateColName || ''}']).substring(0, 10) : undefined,
@@ -987,7 +1067,16 @@ const calendarEvents = computed(() => {
     borderColor: '#409eff',
     textColor: '#fff',
     extendedProps: { ...row }
-  })).filter(e => e.start);
+  })`;
+  /** 结束字段已配置：按「与视窗重叠」查询（开始 < 视窗末 且 结束 >= 视窗初），避免跨期事件漏查 */
+  const calendarDateQuery = endDateColName
+    ? `queryParams.value['${dateColName}_lt'] = endStr;
+    queryParams.value['${endDateColName}_gte'] = startStr;`
+    : `queryParams.value['${dateColName || ''}'] = startStr + ',' + endStr;`;
+  const calendarLogic = displayType === 'calendar' ? `
+/** 将业务数据转换为 FullCalendar 事件格式 */
+const calendarEvents = computed(() => {
+  return dataList.value.map(${calendarEventsBody}).filter(e => e.start);
 });
 
 /** FullCalendar 配置项 */
@@ -1020,7 +1109,7 @@ const calendarOptions = computed(() => ({
     const end = new Date(info.end);
     const startStr = \`\${start.getFullYear()}-\${String(start.getMonth()+1).padStart(2,'0')}-\${String(start.getDate()).padStart(2,'0')}\`;
     const endStr = \`\${end.getFullYear()}-\${String(end.getMonth()+1).padStart(2,'0')}-\${String(end.getDate()).padStart(2,'0')}\`;
-    queryParams.value['${dateColName || ''}'] = startStr + ',' + endStr;
+    ${calendarDateQuery}
     queryParams.value.pageSize = 9999;
     queryParams.value.pageNum = 1;
     getList();
@@ -1028,20 +1117,69 @@ const calendarOptions = computed(() => ({
 }));
 ` : '';
 
-  // 甘特图（dhtmlx-gantt）
-  const ganttLogic = displayType === 'gantt' ? `
-const ganttContainer = ref(null);
-
-/** 将业务数据转换为 dhtmlx-gantt 任务格式 */
-function buildGanttTasks() {
-  return dataList.value.map(row => ({
+  // 甘特图（dhtmlx-gantt）：配置结束字段时任务条按「开始~结束」时间段展示
+  const ganttTasksBody = endDateColName ? `row => {
+    const start = row['${dateColName}'] ? String(row['${dateColName}']).substring(0, 10) : '';
+    const end = row['${endDateColName}'] ? String(row['${endDateColName}']).substring(0, 10) : '';
+    const task = {
+      id: row.id,
+      text: getTitle(row) || '(无标题)',
+      start_date: start || new Date().toISOString().substring(0, 10),
+      progress: Math.random() * 0.8 + 0.1,
+      open: true
+    };
+    if (end && end > start) { task.end_date = nextDayStr(end); } else { task.duration = 1; }
+    return task;
+  }` : `row => ({
     id: row.id,
     text: getTitle(row) || '(无标题)',
     start_date: row['${dateColName || ''}'] ? String(row['${dateColName || ''}']).substring(0, 10) : new Date().toISOString().substring(0, 10),
     duration: 1,
     progress: Math.random() * 0.8 + 0.1,
     open: true
-  }));
+  })`;
+  const ganttLogic = displayType === 'gantt' ? `
+const ganttContainer = ref(null);
+let ganttReady = false;
+
+/** 将业务数据转换为 dhtmlx-gantt 任务格式 */
+function buildGanttTasks() {
+  return dataList.value.map(${ganttTasksBody});
+}
+
+/** 按 Vue 选中集合同步 grid 行复选框 DOM（复选框仅作展示，状态以 selectedRows 为准） */
+function syncGanttCheckboxes() {
+  const gantt = window.gantt;
+  if (!gantt || !ganttContainer.value) return;
+  const sel = new Set(selectedRows.value.map(r => String(r.id)));
+  dataList.value.forEach(r => {
+    const rowNode = gantt.getTaskRowNode(String(r.id));
+    const inp = rowNode ? rowNode.querySelector('input.gantt-row-checkbox') : null;
+    if (inp) {
+      const should = sel.has(String(r.id));
+      if (inp.checked !== should) inp.checked = should;
+    }
+  });
+}
+
+/** 清空甘特图内部选中（多选插件下 unselectTask() 无参仅清最后一条，需按集合逐条清除） */
+function clearGanttSelection() {
+  const gantt = window.gantt;
+  if (!gantt) return;
+  if (typeof gantt.getSelectedTasks === 'function') {
+    gantt.getSelectedTasks().slice().forEach((tid) => gantt.unselectTask(tid));
+  }
+  gantt.unselectTask();
+}
+
+/** 按 Vue 选中集合重建 dhtmlx 选中态（先全清再逐条追加，支持多选） */
+function restoreGanttSelection() {
+  const gantt = window.gantt;
+  if (!gantt) return;
+  clearGanttSelection();
+  ids.value.forEach((tid) => {
+    if (gantt.isTaskExists(tid)) gantt.selectTask(tid);
+  });
 }
 
 /** 初始化/刷新甘特图 */
@@ -1049,24 +1187,95 @@ function renderGantt() {
   if (!ganttContainer.value) return;
   const gantt = window.gantt;
   if (!gantt) return;
-  gantt.i18n.setLocale('cn');
-  gantt.attachEvent('onTaskClick', (id) => {
-    const row = dataList.value.find(r => String(r.id) === String(id));
-    if (row) handleView(row);
-    return false;
-  });
-  gantt.config.columns = [
-    { name: 'text', label: '任务名称', width: '*', tree: true },
-    { name: 'start_date', label: '开始日期', align: 'center', width: 120 },
-    { name: 'duration', label: '工期', align: 'center', width: 60 },
-    { name: 'progress', label: '进度', align: 'center', width: 80, template: (obj) => Math.round(obj.progress * 100) + '%' }
-  ];
-  gantt.init(ganttContainer.value);
+  if (!ganttReady) {
+    gantt.i18n.setLocale('cn');
+    /** 只读展示：禁止拖动/拉伸任务条（时间编辑通过表单进行） */
+    gantt.config.drag_move = false;
+    gantt.config.drag_resize = false;
+    gantt.config.drag_progress = false;
+    gantt.config.drag_links = false;
+    /** 启用多选插件：复选框可勾选多行（dhtmlx 多选需插件激活，config.multiselect 单独设置无效） */
+    gantt.plugins({ multiselect: true });
+    /** 点复选框列时阻止多选插件默认单选（改由 onTaskClick 中复选框切换逻辑接管） */
+    gantt.attachEvent('onBeforeMultiSelect', (e) => {
+      const hit = e && (e.target || e.srcElement);
+      if (hit && hit.classList && hit.classList.contains('gantt-row-checkbox')) return false;
+      return true;
+    });
+    /** 点击任务条/行：点复选框切换多选；点其它区域单选并打开详情 */
+    gantt.attachEvent('onTaskClick', (id, e) => {
+      const row = dataList.value.find(r => String(r.id) === String(id));
+      if (!row) return false;
+      const hit = e && (e.target || e.srcElement);
+      /** 点复选框列：切换该行多选（不打开详情） */
+      if (hit && hit.classList && hit.classList.contains('gantt-row-checkbox')) {
+        e.preventDefault();
+        const exists = selectedRows.value.some(r => String(r.id) === String(id));
+        if (exists) {
+          selectedRows.value = selectedRows.value.filter(r => String(r.id) !== String(id));
+          gantt.unselectTask(id);
+        } else {
+          selectedRows.value = selectedRows.value.concat([row]);
+          gantt.selectTask(id);
+        }
+        ids.value = selectedRows.value.map(r => r.id);
+        single.value = ids.value.length !== 1;
+        multiple.value = ids.value.length === 0;
+        if (hit.checked !== !exists) hit.checked = !exists;
+        return false;
+      }
+      /** 点其它区域：单选选中并打开详情 */
+      ids.value = [row.id];
+      selectedRows.value = [row];
+      single.value = false;
+      multiple.value = false;
+      clearGanttSelection();
+      gantt.selectTask(id);
+      syncGanttCheckboxes();
+      handleView(row);
+      return false;
+    });
+    /** 点击空白区域：取消选中（工具栏按钮同步回禁用态） */
+    gantt.attachEvent('onEmptyClick', () => {
+      ids.value = [];
+      selectedRows.value = [];
+      single.value = true;
+      multiple.value = true;
+      clearGanttSelection();
+      syncGanttCheckboxes();
+    });
+    gantt.config.columns = [
+      { name: 'checkbox', label: '', width: 44, align: 'center', template: (obj) => (selectedRows.value.some(r => String(r.id) === String(obj.id)) ? "<input type='checkbox' class='gantt-row-checkbox' checked />" : "<input type='checkbox' class='gantt-row-checkbox' />") },
+      { name: 'text', label: '任务名称', width: '*', tree: true },
+      { name: 'start_date', label: '开始日期', align: 'center', width: 120 },
+      { name: 'duration', label: '工期', align: 'center', width: 60 },
+      { name: 'progress', label: '进度', align: 'center', width: 80, template: (obj) => Math.round(obj.progress * 100) + '%' }
+    ];
+    gantt.init(ganttContainer.value);
+    ganttReady = true;
+  }
   gantt.clearAll();
   gantt.parse({ data: buildGanttTasks(), links: [] });
+  /** 重建后恢复选中高亮（clearAll 会清掉 dhtmlx 选中状态，与 Vue 侧 ids 保持同步；支持多选） */
+  restoreGanttSelection();
 }
 
-watch(dataList, () => { nextTick(() => renderGantt()); }, { deep: true });
+watch(dataList, () => {
+  nextTick(() => {
+    renderGantt();
+    // 数据刷新后同步选择：已不在列表中的数据取消选中（工具栏按钮回到禁用态）
+    const idSet = new Set(dataList.value.map(r => String(r.id)));
+    const keptRows = selectedRows.value.filter(r => idSet.has(String(r.id)));
+    if (keptRows.length !== selectedRows.value.length) {
+      selectedRows.value = keptRows;
+      ids.value = keptRows.map(r => r.id);
+      single.value = ids.value.length !== 1;
+      multiple.value = ids.value.length === 0;
+      restoreGanttSelection();
+      syncGanttCheckboxes();
+    }
+  });
+}, { deep: true });
 
 onBeforeUnmount(() => { if (window.gantt) window.gantt.destructor(); });
 ` : '';
@@ -1328,10 +1537,19 @@ ${contentExpr}
 ${imageUtils ? imageUtils.parseFn : `function getImages(row) { return []; }`}
 
 // === 日期处理 ===
-${dateUtils ? dateUtils.parseFn : `function getDate(row) { return ''; }`}
+${dateUtils ? dateUtils.parseFn : `function getDate(row) { return ''; }`}${endDateColName && (displayType === 'calendar' || displayType === 'gantt') ? `
+/** 结束日期次日的日期串（FullCalendar/gantt 结束边界为排斥语义，闭区间末日需 +1 天） */
+function nextDayStr(s) {
+  if (!s) return '';
+  const d = new Date(String(s).substring(0, 10));
+  if (isNaN(d.getTime())) return '';
+  d.setDate(d.getDate() + 1);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+` : ''}
 
 // === 无图占位渐变（图文/画廊模式） ===
-${gradientLogic}
+${gradientLogic}${gallerySelectLogic}
 
 // === 字段格式化（上传/图片组件提取文件名，避免显示 [object Object]） ===
 ${hasUploadCols ? `
@@ -1403,12 +1621,12 @@ ${treeCol ? `  // 加载左树数据
 
 const getList = () => {
   loading.value = true;
-  request({
+${timelineFullLoad}  request({
     url: "/lowCode/data/" + tableName.value + "/list",
     method: "get",
     params: queryParams.value
   }).then(res => {
-    dataList.value = res.rows || [];
+${timelineRowsAssign}
     total.value = res.total || 0;
     loading.value = false;
   });
@@ -1861,6 +2079,10 @@ function genStyle() {
   border-radius: 4px;
   border: 1px solid #ebeef5;
 }
+/* 甘特图选中任务条高亮（强化 dhtmlx 默认弱阴影，明确反馈工具栏选中对象） */
+.gantt-view :deep(.gantt_task_line.gantt_selected) {
+  box-shadow: 0 0 0 2px #409eff, 0 0 10px rgba(64, 158, 255, 0.55) !important;
+}
 
 /* 图片占位 */
 .img-placeholder {
@@ -1953,6 +2175,8 @@ export function buildListDisplaySfc(table, columns, displayType) {
   const templateGen = DISPLAY_TYPE_MAP[displayType];
   // 卡片/折叠面板：需显式配置图片/视频字段，未配置则不生成图片展示
   const imageInfo = genImageUtils(columns, table?.displayImageField, EXPLICIT_IMAGE_MODES.includes(displayType));
+  // 时间轴：配置了日期字段时按该字段降序全量展示（不再分页）
+  const timelineDateInfo = displayType === 'timeline' ? genDateUtils(columns, table?.displayTimeField, table?.displayEndTimeField) : null;
   let template = '';
 
   switch (displayType) {
@@ -1972,7 +2196,7 @@ export function buildListDisplaySfc(table, columns, displayType) {
       template = genCollapseTemplate(table, listCols, isFlow, treeCol, imageInfo);
       break;
     case 'timeline':
-      template = genTimelineTemplate(table, listCols, isFlow, treeCol);
+      template = genTimelineTemplate(table, listCols, isFlow, treeCol, imageInfo, timelineDateInfo);
       break;
     case 'calendar':
       template = genCalendarTemplate(table, listCols, isFlow, treeCol);

@@ -389,10 +389,22 @@
                                 <el-form-item label="时间字段" prop="displayTimeField"
                                     v-if="canConfigListDisplay && TIME_DISPLAY_TYPES.includes(moduleForm.listDisplayType)">
                                     <el-select v-model="moduleForm.displayTimeField" style="width:100%" clearable
-                                        placeholder="请选择对应时间字段" no-data-text="当前模块暂无日期选择字段">
+                                        placeholder="请选择对应时间字段" no-data-text="当前模块暂无日期选择字段"
+                                        @change="handleTimeFieldChange">
                                         <el-option v-for="field in timeFieldOptions" :key="field.columnName"
                                             :label="field.columnComment" :value="field.columnName" />
                                     </el-select>
+                                </el-form-item>
+                                <el-form-item label="结束时间字段" prop="displayEndTimeField"
+                                    v-if="canConfigListDisplay && END_TIME_DISPLAY_TYPES.includes(moduleForm.listDisplayType)">
+                                    <el-select v-model="moduleForm.displayEndTimeField" style="width:100%" clearable
+                                        placeholder="可选，配置后按时间段展示" no-data-text="当前模块暂无日期选择字段">
+                                        <el-option v-for="field in endTimeFieldOptions" :key="field.columnName"
+                                            :label="field.columnComment" :value="field.columnName" />
+                                    </el-select>
+                                    <div style="margin-top:4px;font-size:12px;color:#909399;">
+                                        配置后日历/甘特图按「开始~结束」时间段展示，不配置则为单日展示
+                                    </div>
                                 </el-form-item>
                                 <el-form-item :label="allowVideoField ? '图片/视频字段' : '图片字段'" prop="displayImageField"
                                     v-if="canConfigListDisplay && IMAGE_DISPLAY_TYPES.includes(moduleForm.listDisplayType)">
@@ -516,6 +528,9 @@ const TREE_DISPLAY_COMPONENTS = ["select", "radio", "cascader", "tree-select"];
 // 列表页展示形式中需要选择时间字段的样式
 const TIME_DISPLAY_TYPES = ['timeline', 'calendar', 'gantt'];
 
+// 列表页展示形式中支持配置结束时间字段的样式（日历/甘特图按时间段展示）
+const END_TIME_DISPLAY_TYPES = ['calendar', 'gantt'];
+
 // 列表页展示形式中需要选择图片字段的样式（卡片/折叠面板需显式配置，未配置则不展示图片）
 const IMAGE_DISPLAY_TYPES = ['gallery', 'image-text', 'card', 'collapse'];
 
@@ -526,6 +541,10 @@ const VIDEO_FIELD_MODES = ['card', 'collapse'];
 const canConfigListDisplay = computed(() => !!moduleForm.value.id);
 /** 时间字段候选（已保存的日期选择类字段） */
 const timeFieldOptions = computed(() => fields.value.filter(f => f.componentType === 'date-picker'));
+/** 结束时间字段候选（排除已选的时间字段，避免同一字段既作开始又作结束） */
+const endTimeFieldOptions = computed(() =>
+    timeFieldOptions.value.filter(f => f.columnName !== moduleForm.value.displayTimeField)
+);
 /** 当前展示形式是否支持视频字段 */
 const allowVideoField = computed(() => VIDEO_FIELD_MODES.includes(moduleForm.value.listDisplayType));
 /** 图片字段候选（已保存的图片上传字段；卡片/折叠面板额外支持视频字段） */
@@ -583,6 +602,7 @@ const moduleForm = ref({
     tabPosition: 'top',
     listDisplayType: 'table',
     displayTimeField: '',
+    displayEndTimeField: '',
     displayImageField: '',
     mobileFormStyle: 'single-plain'
 });
@@ -633,6 +653,7 @@ watch(modelTable, (val) => {
             tabPosition: val.tabPosition || 'top',
             listDisplayType: val.listDisplayType || 'table',
             displayTimeField: val.displayTimeField || '',
+            displayEndTimeField: val.displayEndTimeField || '',
             displayImageField: val.displayImageField || '',
             mobileFormStyle: val.mobileFormStyle || 'single-plain'
         };
@@ -1278,6 +1299,13 @@ function handleModuleFormNameInput(value) {
     }
 }
 
+/** 时间字段变更：与结束时间字段相同时清空结束字段，避免同一字段既作开始又作结束 */
+function handleTimeFieldChange(value) {
+    if (value && moduleForm.value.displayEndTimeField === value) {
+        moduleForm.value.displayEndTimeField = '';
+    }
+}
+
 /** 启用工作流开关切换 */
 function handleModuleFormWorkflowChange(value) {
     if (value === '0') {
@@ -1318,6 +1346,9 @@ function submitModuleForm() {
             // 与列表展示形式无关的字段配置不落库，避免残留旧值
             if (!TIME_DISPLAY_TYPES.includes(payload.listDisplayType)) {
                 payload.displayTimeField = '';
+            }
+            if (!END_TIME_DISPLAY_TYPES.includes(payload.listDisplayType)) {
+                payload.displayEndTimeField = '';
             }
             if (!IMAGE_DISPLAY_TYPES.includes(payload.listDisplayType)) {
                 payload.displayImageField = '';

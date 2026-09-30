@@ -109,6 +109,7 @@ export const VANT_COMPONENTS_STRATEGY = {
           <van-date-picker
             type="date"
             title="选择日期"
+            :model-value="${value} ? String(${value}).substring(0, 10).split('-') : undefined"
             @confirm="(val) => { ${value} = val.selectedValues.join('-'); show${col.columnName}Picker = false; }"
             @cancel="show${col.columnName}Picker = false"
           />

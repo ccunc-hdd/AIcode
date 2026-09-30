@@ -178,6 +178,7 @@ public class RoleWorkPortalPageGenerator {
             m.put("listDisplayType", listDisplayType);
             m.put("displayImageField", model.getDisplayImageField());
             m.put("displayTimeField", model.getDisplayTimeField());
+            m.put("displayEndTimeField", model.getDisplayEndTimeField());
             fillDisplayFieldMeta(m, model);
             mainModels.add(m);
         }
