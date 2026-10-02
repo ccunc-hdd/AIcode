@@ -27,13 +27,13 @@
             <div class="range-cell" @click="openDatePicker('end')">{{ dateRange[1] || '结束日期' }}</div>
           </div>
         </div>
-        <div class="dept-filter" :class="{ active: !!queryParams.deptId }" @click="deptDrawerVisible = true">
-          <van-icon name="apps-o" />
-          <span class="dept-filter-text">{{ deptFilterText }}</span>
-          <van-icon name="arrow" />
+        <!-- 操作按钮：查询 / 重置 / 高级查询 固定一行 -->
+        <div class="query-actions">
+          <van-button type="primary" round size="small" class="search-btn" @click="handleQuery">查询</van-button>
+          <van-button plain round size="small" class="reset-btn" @click="resetQuery">重置</van-button>
+          <van-button plain round size="small" class="advanced-btn" :class="{ active: !!queryParams.deptId }"
+            @click="deptDrawerVisible = true">高级查询</van-button>
         </div>
-        <van-button type="primary" round block size="small" class="search-btn" @click="handleQuery">查询</van-button>
-        <van-button plain round block size="small" class="reset-btn" @click="resetQuery">重置</van-button>
       </div>
 
       <!-- 状态筛选 -->
@@ -48,10 +48,6 @@
         <span class="toolbar-tip">已选 {{ selectedRows.length }} 条</span>
         <div class="toolbar-actions">
           <span v-if="selectedRows.length > 0" class="toolbar-btn" @click="clearSelection">取消选择</span>
-          <span class="toolbar-btn primary" :class="{ disabled: selectedRows.length !== 1 }"
-            @click="handleResetPwd(selectedRows[0])" v-hasPermi="['system:user:resetPwd']">重置密码</span>
-          <span class="toolbar-btn primary" :class="{ disabled: selectedRows.length !== 1 }"
-            @click="handleAuthRole(selectedRows[0])" v-hasPermi="['system:user:edit']">分配角色</span>
         </div>
       </div>
 
@@ -90,6 +86,8 @@
                   {{ user.status === '0' ? '停用' : '启用' }}
                 </span>
               </template>
+              <span v-hasPermi="['system:user:resetPwd']" class="card-action"
+                @click.stop="handleResetPwd(user)">重置密码</span>
             </div>
           </div>
 
@@ -275,44 +273,6 @@
       </div>
     </van-popup>
 
-    <!-- 分配角色 -->
-    <van-popup v-model:show="authRoleVisible" position="bottom" round :style="{ height: '78%' }"
-      @closed="handleAuthRoleClosed">
-      <div class="pick-panel">
-        <div class="panel-header">
-          <h3 class="panel-title">分配角色</h3>
-          <span class="panel-action" @click="authRoleVisible = false">
-            <van-icon name="cross" size="18" />
-          </span>
-        </div>
-        <div class="pick-body">
-          <van-cell-group :border="false">
-            <van-cell title="用户昵称" :value="authRoleForm.nickName || '-'" />
-            <van-cell title="登录账号" :value="authRoleForm.userName || '-'" />
-          </van-cell-group>
-          <div class="pick-section-title">角色信息</div>
-          <van-checkbox-group v-model="authRoleIds">
-            <van-cell-group :border="false">
-              <van-cell v-for="role in authRoleList" :key="role.id" :title="role.roleName"
-                :label="(role.roleKey || '') + (role.status != '0' ? ' · 已停用' : '')" clickable
-                @click="toggleAuthRole(role)">
-                <template #right-icon>
-                  <van-checkbox :name="role.id" :disabled="role.status != '0'" @click.stop />
-                </template>
-              </van-cell>
-            </van-cell-group>
-          </van-checkbox-group>
-          <van-empty v-if="authRoleList.length === 0" description="暂无可分配角色" />
-        </div>
-        <div class="panel-footer">
-          <van-button round block plain class="footer-btn" @click="authRoleVisible = false">取消</van-button>
-          <van-button round block type="primary" class="footer-btn" :loading="authRoleSaving" @click="submitAuthRole">
-            提交
-          </van-button>
-        </div>
-      </div>
-    </van-popup>
-
     <!-- 创建时间选择 -->
     <van-popup v-model:show="datePickerVisible" position="bottom" round>
       <van-date-picker v-model="datePickerValue" :title="datePickerTitle" :min-date="minDate" :max-date="maxDate"
@@ -359,53 +319,7 @@
 </template>
 
 <script>
-import { defineComponent } from 'vue'
-
-/** 部门树节点：递归渲染部门列表，命中搜索词或含命中子节点时展示 */
-const DeptTreeNode = defineComponent({
-  name: 'DeptTreeNode',
-  props: {
-    nodes: { type: Array, default: () => [] },
-    filterText: { type: String, default: '' },
-    selectedId: { type: [String, Number], default: undefined },
-    parentHit: { type: Boolean, default: false }
-  },
-  emits: ['select'],
-  setup(props, { emit }) {
-    const isExpanded = (node) => {
-      if (props.filterText) return true
-      return node.expanded !== false
-    }
-    /** 命中搜索词，或子节点中含命中项 */
-    const matches = (node) => {
-      const keyword = (props.filterText || '').trim()
-      if (!keyword) return true
-      if (node.label && node.label.indexOf(keyword) !== -1) return true
-      return (node.children || []).some(child => matches(child))
-    }
-    const handleSelect = (node) => {
-      emit('select', node)
-    }
-    return { isExpanded, matches, handleSelect }
-  },
-  template: `
-    <div class="dept-node">
-      <template v-for="node in nodes" :key="node.id">
-        <div v-if="parentHit || matches(node)" class="dept-node-item">
-          <div class="dept-node-row" :class="{ active: selectedId === node.id }" @click="handleSelect(node)">
-            <van-icon :name="node.children && node.children.length ? 'cluster-o' : 'label-o'" class="dept-node-icon" />
-            <span class="dept-node-title">{{ node.label }}</span>
-            <van-icon v-if="selectedId === node.id" name="success" class="dept-node-check" />
-          </div>
-          <div v-if="node.children && node.children.length && isExpanded(node)" class="dept-node-children">
-            <dept-tree-node :nodes="node.children" :filter-text="parentHit ? '' : filterText" :selected-id="selectedId"
-              @select="handleSelect" />
-          </div>
-        </div>
-      </template>
-    </div>
-  `
-})
+import DeptTreeNode from './DeptTreeNode.vue'
 
 export default {
   name: 'MobileUser',
@@ -419,7 +333,7 @@ import { showToast, showSuccessToast, showFailToast, showConfirmDialog } from 'v
 import { getToken } from '@/utils/auth'
 import {
   changeUserStatus, listUser, resetUserPwd, delUser, getUser, updateUser, addUser,
-  deptTreeSelect, getAuthRole, updateAuthRole
+  deptTreeSelect
 } from '@/api/system/user'
 import MobilePageHeader from '@/views/mobile/components/MobilePageHeader.vue'
 
@@ -483,11 +397,6 @@ const resetPwdPassword = ref('')
 const resetPwdSaving = ref(false)
 const resetPwdUser = ref({})
 const resetPwdFormRef = ref(null)
-const authRoleVisible = ref(false)
-const authRoleList = ref([])
-const authRoleIds = ref([])
-const authRoleForm = ref({})
-const authRoleSaving = ref(false)
 const datePickerVisible = ref(false)
 const datePickerTarget = ref('start')
 const datePickerValue = ref([])
@@ -521,12 +430,6 @@ const data = reactive({
 const { queryParams, form } = toRefs(data)
 
 const hasMore = computed(() => userList.value.length < total.value)
-
-const deptFilterText = computed(() => {
-  if (!queryParams.value.deptId) return '全部部门'
-  const node = findDeptNode(deptOptions.value, queryParams.value.deptId)
-  return node ? node.label : '已选部门'
-})
 
 const formDeptLabel = computed(() => getDeptLabel(form.value.deptId))
 const formUnitLabel = computed(() => getDeptLabel(form.value.unitId))
@@ -674,12 +577,8 @@ function isSelected(user) {
   return selectedRows.value.some(item => item.id === user.id)
 }
 
-/** 卡片点击：未勾选时直接进入修改，已勾选时切换勾选状态（供批量删除） */
+/** 卡片点击：切换选中状态（修改 / 删除等操作走底部操作条） */
 function handleCardClick(user) {
-  if (selectedRows.value.length === 0) {
-    handleUpdate(user)
-    return
-  }
   toggleSelect(user)
 }
 
@@ -931,58 +830,6 @@ function handleResetPwdClosed() {
   getList()
 }
 
-/** 分配角色弹层关闭后刷新背后数据 */
-function handleAuthRoleClosed() {
-  authRoleSaving.value = false
-  selectedRows.value = []
-  getList()
-}
-
-/** 分配角色按钮操作 */
-function handleAuthRole(row) {
-  const target = row || (selectedRows.value.length === 1 ? selectedRows.value[0] : undefined)
-  if (!target) {
-    showToast('请选择一条用户数据')
-    return
-  }
-  getAuthRole(target.id).then(response => {
-    authRoleForm.value = response.user || {}
-    authRoleList.value = response.roles || []
-    authRoleIds.value = authRoleList.value.filter(role => role.flag).map(role => role.id)
-    authRoleVisible.value = true
-  }).catch(() => {
-    showToast('角色数据加载失败')
-  })
-}
-
-function toggleAuthRole(role) {
-  if (role.status != '0') {
-    showToast('该角色已停用，不可分配')
-    return
-  }
-  const index = authRoleIds.value.indexOf(role.id)
-  if (index > -1) {
-    authRoleIds.value.splice(index, 1)
-  } else {
-    authRoleIds.value.push(role.id)
-  }
-}
-
-function submitAuthRole() {
-  const userId = authRoleForm.value.id
-  const rIds = authRoleIds.value.join(',')
-  authRoleSaving.value = true
-  updateAuthRole({ id: userId, roleIds: rIds }).then(() => {
-    showSuccessToast('授权成功')
-    authRoleVisible.value = false
-    getList()
-  }).catch(() => {
-    showFailToast('授权失败')
-  }).finally(() => {
-    authRoleSaving.value = false
-  })
-}
-
 /** 创建时间选择 */
 function openDatePicker(target) {
   datePickerTarget.value = target
@@ -1188,41 +1035,30 @@ onMounted(() => {
     }
   }
 
-  .dept-filter {
+  /* 操作按钮：一行内依次显示 查询 / 重置 / 高级查询 */
+  .query-actions {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .search-btn,
+  .reset-btn,
+  .advanced-btn {
+    flex: 1;
+    min-width: 0;
     min-height: 44px;
-    padding: 0 12px;
-    margin-top: 4px;
-    border-radius: 10px;
-    background: #F8FAFC;
+    margin: 0;
+    padding: 0 6px;
     font-size: 13px;
-    color: #64748B;
-
-    .dept-filter-text {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    }
-
-    &.active {
-      color: #3B82F6;
-      background: #EFF6FF;
-    }
   }
 
-  .search-btn {
-    min-height: 44px;
-    margin-top: 8px;
-  }
-
-  .reset-btn {
-    min-height: 44px;
-    margin-top: 8px;
-    margin-left: 0;
+  .advanced-btn.active {
+    color: #3B82F6;
+    border-color: #3B82F6;
+    background: #EFF6FF;
   }
 }
 
@@ -1654,57 +1490,6 @@ onMounted(() => {
     font-size: 13px;
     font-weight: 600;
     color: #64748B;
-  }
-}
-</style>
-
-<style lang="scss">
-/* 部门树节点（递归组件，需非 scoped 样式以作用到子层） */
-.dept-node {
-  .dept-node-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: 10px;
-    background: #fff;
-    margin-bottom: 6px;
-    font-size: 14px;
-    color: #1E293B;
-
-    &:active {
-      background-color: #F1F5F9;
-    }
-
-    &.active {
-      background: #EFF6FF;
-      color: #3B82F6;
-      font-weight: 600;
-    }
-
-    .dept-node-icon {
-      flex-shrink: 0;
-      font-size: 15px;
-      color: #3B82F6;
-    }
-
-    .dept-node-title {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    }
-
-    .dept-node-check {
-      flex-shrink: 0;
-      color: #3B82F6;
-    }
-  }
-
-  .dept-node-children {
-    padding-left: 12px;
   }
 }
 </style>

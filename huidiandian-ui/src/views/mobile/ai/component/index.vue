@@ -12,10 +12,12 @@
         </span>
       </div>
 
-      <!-- 组件分类筛选 -->
+      <!-- 组件分类筛选：选择类条件（5 项）不常驻，点击入口 chip 唤起左侧抽屉 -->
       <div class="filter-chips">
-        <span v-for="item in categoryOptions" :key="item.value" class="chip"
-          :class="{ active: activeCategory === item.value }" @click="setCategory(item.value)">{{ item.label }}</span>
+        <span class="chip" :class="{ active: activeCategory !== 'all' }" @click="categoryDrawerVisible = true">
+          <van-icon name="apps-o" size="14" />{{ categoryFilterLabel }}
+          <van-icon name="arrow-down" size="12" />
+        </span>
       </div>
 
       <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
@@ -112,6 +114,23 @@
         </div>
       </div>
     </van-popup>
+
+    <!-- 组件分类筛选抽屉（选择类条件：侧边弹出） -->
+    <van-popup v-model:show="categoryDrawerVisible" position="left" :style="{ width: '78%' }">
+      <div class="category-panel">
+        <div class="category-header">
+          <h3>组件分类</h3>
+          <van-icon name="cross" size="18" @click="categoryDrawerVisible = false" />
+        </div>
+        <div class="category-body">
+          <div v-for="item in categoryOptions" :key="item.value" class="category-item"
+            :class="{ active: activeCategory === item.value }" @click="selectCategory(item.value)">
+            <span class="category-label">{{ item.label }}</span>
+            <van-icon v-if="activeCategory === item.value" name="success" size="16" color="#3B82F6" />
+          </div>
+        </div>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -139,6 +158,15 @@ const componentList = ref([])
 const activeCategory = ref('all')
 const searchQuery = ref('')
 const pageNum = ref(1)
+
+/** 分类筛选抽屉 */
+const categoryDrawerVisible = ref(false)
+
+/** 分类入口文案：未筛选时显示条件名称，筛选后显示当前选中项 */
+const categoryFilterLabel = computed(() => {
+  const current = categoryOptions.find(item => item.value === activeCategory.value)
+  return current ? current.label : '组件分类'
+})
 
 const detailVisible = ref(false)
 const currentComponent = ref({})
@@ -226,6 +254,13 @@ function handleQuery() {
 function setCategory(value) {
   activeCategory.value = value
   pageNum.value = 1
+}
+
+/** 分类选中：回填、关闭抽屉并触发查询 */
+function selectCategory(value) {
+  setCategory(value)
+  categoryDrawerVisible.value = false
+  handleQuery()
 }
 
 /** 加载更多 */
@@ -342,17 +377,91 @@ onMounted(() => {
   .chip {
     display: inline-flex;
     align-items: center;
+    gap: 4px;
+    max-width: 100%;
     min-height: 44px;
     padding: 0 14px;
     border-radius: 22px;
     background: #fff;
     color: #64748B;
     font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 
     &.active {
       background: #3B82F6;
       color: #fff;
       font-weight: 600;
+    }
+  }
+}
+
+/* 分类筛选抽屉 */
+.category-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #F8FAFC;
+
+  .category-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    padding: 0 14px;
+    background: #fff;
+    flex-shrink: 0;
+
+    h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #0F172A;
+    }
+
+    .van-icon {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      min-width: 44px;
+      min-height: 44px;
+      color: #64748B;
+    }
+  }
+
+  .category-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px;
+
+    .category-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 12px;
+      margin-bottom: 6px;
+      border-radius: 10px;
+      background: #fff;
+      color: #334155;
+      font-size: 13px;
+
+      &.active {
+        background: #EFF6FF;
+        color: #3B82F6;
+        font-weight: 600;
+      }
+
+      .category-label {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     }
   }
 }

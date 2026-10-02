@@ -48,16 +48,18 @@
         </div>
       </div>
 
-      <!-- 页面分类 / 功能类型：树形结构不常驻，点按从底部弹出选择 -->
-      <div class="filter-selects">
-        <div class="filter-select" :class="{ active: !!queryParams.pageCategory }" @click="openTreePicker('queryCategory')">
-          <span class="select-text">{{ queryCategoryLabel || '全部分类' }}</span>
-          <van-icon name="arrow-down" />
-        </div>
-        <div class="filter-select" :class="{ active: !!queryParams.pageFunctionType }" @click="openTreePicker('queryFunc')">
-          <span class="select-text">{{ queryFuncLabel || '全部功能类型' }}</span>
-          <van-icon name="arrow-down" />
-        </div>
+      <!-- 页面分类 / 功能类型：选项较多不常驻，点按从左侧抽屉选择 -->
+      <div class="filter-chips entry-chips">
+        <span class="chip entry-chip" :class="{ active: !!queryParams.pageCategory }"
+          @click="openQueryDrawer('queryCategory')">
+          <span class="entry-text">{{ queryCategoryLabel || '页面分类' }}</span>
+          <van-icon name="arrow-down" size="12" />
+        </span>
+        <span class="chip entry-chip" :class="{ active: !!queryParams.pageFunctionType }"
+          @click="openQueryDrawer('queryFunc')">
+          <span class="entry-text">{{ queryFuncLabel || '功能类型' }}</span>
+          <van-icon name="arrow-down" size="12" />
+        </span>
       </div>
 
       <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
@@ -348,6 +350,27 @@
       </div>
     </van-popup>
 
+    <!-- 页面分类 / 功能类型筛选（选择类条件：左侧弹出） -->
+    <van-popup v-model:show="queryDrawerOpen" position="left" :style="{ width: '78%' }">
+      <div class="filter-panel">
+        <div class="panel-header">
+          <h3 class="panel-title">{{ queryDrawerTitle }}</h3>
+          <span class="panel-action" @click="queryDrawerOpen = false">
+            <van-icon name="cross" size="18" />
+          </span>
+        </div>
+        <div class="panel-body">
+          <div class="tree-list">
+            <div v-for="node in queryDrawerOptions" :key="node.value === '' ? 'all' : node.value" class="tree-item"
+              :class="{ active: (queryDrawerValue || '') === node.value }" @click="selectQueryNode(node)">
+              <span class="tree-text">{{ node.text }}</span>
+              <van-icon v-if="(queryDrawerValue || '') === node.value" name="success" class="tree-check" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </van-popup>
+
     <!-- 删除页面 -->
     <van-popup v-model:show="deleteOpen" position="bottom" round :style="popupStyle('delete', '62%')"
       @closed="onDeleteClosed">
@@ -492,6 +515,10 @@ const treePickerTitle = ref('')
 const treePickerNodes = ref([])
 const treePickerValue = ref(undefined)
 
+/** 页面分类 / 功能类型筛选抽屉 */
+const queryDrawerOpen = ref(false)
+const queryDrawerTarget = ref('')
+
 const deleteOpen = ref(false)
 const deleteType = ref('logical')
 const deleteRow = ref({})
@@ -504,6 +531,20 @@ const queryCategoryLabel = computed(() => findTreeNodeLabel(categoryOptions.valu
 const queryFuncLabel = computed(() => findTreeNodeLabel(pageFuncOptions.value, queryParams.pageFunctionType))
 const formCategoryLabel = computed(() => findTreeNodeLabel(categoryOptions.value, form.value.pageCategory))
 const formFuncLabel = computed(() => findTreeNodeLabel(pageFuncOptions.value, form.value.pageFunctionType))
+
+/** 筛选抽屉标题：查询条件名称 */
+const queryDrawerTitle = computed(() => (queryDrawerTarget.value === 'queryFunc' ? '功能类型' : '页面分类'))
+
+/** 筛选抽屉当前选中值 */
+const queryDrawerValue = computed(() =>
+  queryDrawerTarget.value === 'queryFunc' ? queryParams.pageFunctionType : queryParams.pageCategory
+)
+
+/** 筛选抽屉选项：首项固定「全部」，其余沿用分类 / 功能类型树的原有数据与字段名 */
+const queryDrawerOptions = computed(() => [
+  { text: '全部', value: '' },
+  ...flattenTree(queryDrawerTarget.value === 'queryFunc' ? pageFuncOptions.value : categoryOptions.value)
+])
 
 const deleteTargetText = computed(() => {
   const row = deleteRow.value
@@ -728,57 +769,55 @@ function flattenTree(nodes, level = 0) {
   return result
 }
 
-/** 打开分类 / 功能类型选择 */
+/** 打开页面分类 / 功能类型筛选抽屉 */
+function openQueryDrawer(target) {
+  queryDrawerTarget.value = target
+  queryDrawerOpen.value = true
+}
+
+/** 筛选抽屉选中：回填、关闭抽屉并触发查询；选「全部」清空该条件 */
+function selectQueryNode(node) {
+  const value = node.value === '' ? undefined : node.value
+  if (queryDrawerTarget.value === 'queryFunc') {
+    queryParams.pageFunctionType = value
+  } else {
+    queryParams.pageCategory = value
+  }
+  queryDrawerOpen.value = false
+  getList(true)
+}
+
+/** 打开分类 / 功能类型选择（表单） */
 function openTreePicker(target) {
   treePickerTarget.value = target
-  if (target === 'queryCategory' || target === 'formCategory') {
+  if (target === 'formCategory') {
     treePickerTitle.value = '选择页面分类'
     treePickerNodes.value = flattenTree(categoryOptions.value)
-    treePickerValue.value = target === 'queryCategory' ? queryParams.pageCategory : form.value.pageCategory
+    treePickerValue.value = form.value.pageCategory
   } else {
     treePickerTitle.value = '选择功能类型'
     treePickerNodes.value = flattenTree(pageFuncOptions.value)
-    treePickerValue.value = target === 'queryFunc' ? queryParams.pageFunctionType : form.value.pageFunctionType
+    treePickerValue.value = form.value.pageFunctionType
   }
   treePickerOpen.value = true
 }
 
-/** 选择分类 / 功能类型：筛选场景直接查列表，表单场景仅回填 */
+/** 选择分类 / 功能类型（表单）：仅回填表单字段 */
 function handleTreeConfirm(node) {
-  const target = treePickerTarget.value
-  if (target === 'queryCategory') {
-    queryParams.pageCategory = node.value
-    treePickerOpen.value = false
-    getList(true)
-    return
-  }
-  if (target === 'queryFunc') {
-    queryParams.pageFunctionType = node.value
-    treePickerOpen.value = false
-    getList(true)
-    return
-  }
-  if (target === 'formCategory') {
+  if (treePickerTarget.value === 'formCategory') {
     form.value.pageCategory = node.value
-  } else if (target === 'formFunc') {
+  } else {
     form.value.pageFunctionType = node.value
   }
   treePickerOpen.value = false
 }
 
-/** 清空当前选择 */
+/** 清空表单中的分类 / 功能类型选择 */
 function clearTreePicker() {
-  const target = treePickerTarget.value
   treePickerOpen.value = false
-  if (target === 'queryCategory') {
-    queryParams.pageCategory = undefined
-    getList(true)
-  } else if (target === 'queryFunc') {
-    queryParams.pageFunctionType = undefined
-    getList(true)
-  } else if (target === 'formCategory') {
+  if (treePickerTarget.value === 'formCategory') {
     form.value.pageCategory = undefined
-  } else if (target === 'formFunc') {
+  } else {
     form.value.pageFunctionType = undefined
   }
 }
@@ -1222,36 +1261,23 @@ onMounted(() => {
   }
 }
 
-.filter-selects {
-  display: flex;
-  gap: 10px;
-  padding: 0 0 12px;
-  min-width: 0;
+/* 页面分类 / 功能类型入口：选项较多，点按唤起左侧抽屉 */
+.entry-chips {
+  padding: 0 0 10px;
 
-  .filter-select {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: 12px;
-    background: #fff;
-    font-size: 13px;
-    color: #64748B;
+  .entry-chip {
+    max-width: 48%;
+    gap: 4px;
 
-    .select-text {
-      flex: 1;
+    .entry-text {
       min-width: 0;
       overflow: hidden;
-      white-space: nowrap;
       text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
-    &.active {
-      color: #3B82F6;
-      background: #EFF6FF;
+    .van-icon {
+      flex-shrink: 0;
     }
   }
 }
@@ -1470,6 +1496,14 @@ onMounted(() => {
 }
 
 .form-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #F8FAFC;
+}
+
+/* 筛选抽屉面板（左侧弹出） */
+.filter-panel {
   display: flex;
   flex-direction: column;
   height: 100%;

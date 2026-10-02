@@ -19,7 +19,7 @@
         <span class="filter-label">类别</span>
         <div class="filter-chips">
           <span class="chip" :class="{ active: !queryParams.categoryId }" @click="setCategory(undefined)">全部</span>
-          <span class="chip" :class="{ active: !!queryParams.categoryId }" @click="categoryVisible = true">
+          <span class="chip" :class="{ active: !!queryParams.categoryId }" @click="categoryFilterVisible = true">
             {{ categoryLabel }}<van-icon name="arrow-down" class="chip-caret" />
           </span>
         </div>
@@ -72,6 +72,36 @@
         </div>
       </van-pull-refresh>
     </div>
+
+    <!-- 类别查询条件：选择类条件不常驻，从左侧抽屉展开 -->
+    <van-popup v-model:show="categoryFilterVisible" position="left" :style="{ width: '78%' }">
+      <div class="picker-panel">
+        <div class="panel-header">
+          <h3 class="panel-title">类别</h3>
+          <span class="panel-action" @click="categoryFilterVisible = false">
+            <van-icon name="cross" size="18" />
+          </span>
+        </div>
+
+        <div class="panel-body">
+          <div class="pick-row" :class="{ active: !queryParams.categoryId }" :style="indent(0)"
+            @click="selectCategoryFilter(undefined)">
+            <span class="pick-label">全部</span>
+            <van-icon v-if="!queryParams.categoryId" name="success" class="pick-check" />
+          </div>
+
+          <div v-for="node in categoryNodes" :key="node.id" class="pick-row"
+            :class="{ active: queryParams.categoryId === node.id }" :style="indent(node._depth)"
+            @click="selectCategoryFilter(node.id)">
+            <span class="pick-label">{{ node.label }}</span>
+            <van-icon v-if="queryParams.categoryId === node.id" name="success" class="pick-check" />
+          </div>
+
+          <van-loading v-if="categoryLoading" class="list-loading" size="20px">加载中...</van-loading>
+          <van-empty v-if="!categoryLoading && categoryNodes.length === 0" description="暂无可选类别" />
+        </div>
+      </div>
+    </van-popup>
 
     <!-- 添加 / 修改子系统 -->
     <van-popup v-model:show="open" position="bottom" round :style="popupStyle('form', '90%')" @closed="onFormClosed">
@@ -200,6 +230,8 @@ const hasMore = computed(() => subsystemList.value.length < total.value)
 const categoryOptions = ref([])
 const categoryLoading = ref(false)
 const categoryVisible = ref(false)
+// 类别查询条件抽屉（与表单的 categoryVisible 分开，避免两个入口互相干扰）
+const categoryFilterVisible = ref(false)
 
 // 表单
 const open = ref(false)
@@ -282,6 +314,12 @@ function handleQuery() {
 function setCategory(categoryId) {
   queryParams.categoryId = categoryId
   getList(true)
+}
+
+/** 类别查询条件选中：回填 queryParams、关闭左侧抽屉并触发查询；选「全部」清空该条件 */
+function selectCategoryFilter(categoryId) {
+  categoryFilterVisible.value = false
+  setCategory(categoryId)
 }
 
 /** 状态筛选 */

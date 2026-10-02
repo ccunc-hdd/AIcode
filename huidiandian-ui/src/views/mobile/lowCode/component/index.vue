@@ -15,13 +15,13 @@
         </div>
       </div>
 
-      <!-- 组件分类筛选 -->
+      <!-- 组件分类筛选：选项 5 个，不常驻平铺，点击唤起左侧抽屉 -->
       <div class="filter-label">组件分类</div>
       <div class="filter-chips">
-        <span class="chip" :class="{ active: queryParams.category === undefined }"
-          @click="setCategory(undefined)">全部</span>
-        <span v-for="item in categoryOptions" :key="item.value" class="chip"
-          :class="{ active: queryParams.category === item.value }" @click="setCategory(item.value)">{{ item.text }}</span>
+        <span class="chip" :class="{ active: !!queryParams.category }" @click="categoryDrawerVisible = true">
+          <van-icon name="label-o" size="14" />{{ categoryFilterLabel }}
+          <van-icon name="arrow-down" size="12" />
+        </span>
       </div>
 
       <!-- 组件状态筛选 -->
@@ -69,6 +69,30 @@
         </div>
       </van-pull-refresh>
     </div>
+
+    <!-- 组件分类筛选抽屉（选择类条件：侧边弹出） -->
+    <van-popup v-model:show="categoryDrawerVisible" position="left" :style="{ width: '78%' }">
+      <div class="filter-panel">
+        <div class="filter-panel-header">
+          <h3>组件分类</h3>
+          <span class="panel-action" @click="categoryDrawerVisible = false">
+            <van-icon name="cross" size="18" />
+          </span>
+        </div>
+        <div class="filter-panel-body">
+          <div class="filter-item" :class="{ active: queryParams.category === undefined }"
+            @click="setCategory(undefined)">
+            <span class="filter-item-label">全部</span>
+            <van-icon v-if="queryParams.category === undefined" name="success" size="16" color="#3B82F6" />
+          </div>
+          <div v-for="item in categoryOptions" :key="item.value" class="filter-item"
+            :class="{ active: queryParams.category === item.value }" @click="setCategory(item.value)">
+            <span class="filter-item-label">{{ item.text }}</span>
+            <van-icon v-if="queryParams.category === item.value" name="success" size="16" color="#3B82F6" />
+          </div>
+        </div>
+      </div>
+    </van-popup>
 
     <!-- 底部操作条 -->
     <div class="action-bar">
@@ -204,6 +228,9 @@ const form = ref({})
 const categoryPickerVisible = ref(false)
 const fileInputRef = ref(null)
 
+/** 组件分类筛选抽屉（选择类条件：侧边弹出） */
+const categoryDrawerVisible = ref(false)
+
 const upload = reactive({
   open: false,
   title: '',
@@ -232,6 +259,11 @@ const hasMore = computed(() => componentList.value.length < total.value)
 const canEditOrRemove = computed(() => proxy.$auth.hasPermiOr(['lowcode:component:edit', 'lowcode:component:remove']))
 
 const categoryPickerValue = computed(() => (form.value.category ? [form.value.category] : []))
+
+/** 筛选入口文案：未选分类时显示条件名称，选中后显示选中项文本 */
+const categoryFilterLabel = computed(() =>
+  queryParams.category ? getCategoryLabel(queryParams.category) : '组件分类'
+)
 
 /** 查询组件列表 */
 function getList(reset = false) {
@@ -272,8 +304,10 @@ function resetQuery() {
   handleQuery()
 }
 
+/** 组件分类选中：回填、关闭抽屉并触发查询；选「全部」清空筛选 */
 function setCategory(category) {
   queryParams.category = category
+  categoryDrawerVisible.value = false
   handleQuery()
 }
 
@@ -591,17 +625,91 @@ onMounted(() => {
   .chip {
     display: inline-flex;
     align-items: center;
+    gap: 4px;
+    max-width: 100%;
     min-height: 44px;
     padding: 0 16px;
     border-radius: 22px;
     background: #fff;
     color: #64748B;
     font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 
     &.active {
       background: #3B82F6;
       color: #fff;
       font-weight: 600;
+    }
+  }
+}
+
+/* 组件分类筛选抽屉 */
+.filter-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #F8FAFC;
+
+  .filter-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    padding: 0 14px;
+    background: #fff;
+    flex-shrink: 0;
+
+    h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #0F172A;
+    }
+
+    .panel-action {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      min-width: 44px;
+      min-height: 44px;
+      color: #64748B;
+    }
+  }
+
+  .filter-panel-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px;
+
+    .filter-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 12px;
+      margin-bottom: 6px;
+      border-radius: 10px;
+      background: #fff;
+      color: #334155;
+      font-size: 13px;
+
+      &.active {
+        background: #EFF6FF;
+        color: #3B82F6;
+        font-weight: 600;
+      }
+
+      .filter-item-label {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     }
   }
 }

@@ -6,10 +6,13 @@
       <van-search v-model="queryParams.nodeName" placeholder="搜索任务名称" shape="round" @search="handleQuery"
         @clear="handleQuery" />
 
-      <!-- 流程状态筛选 -->
-      <van-dropdown-menu class="status-filter">
-        <van-dropdown-item v-model="flowStatusFilter" :options="flowStatusOptions" @change="handleQuery" />
-      </van-dropdown-menu>
+      <!-- 流程状态筛选入口：选择类条件（11 项）不常驻，点击后从左侧抽屉展开 -->
+      <div class="filter-chips">
+        <span class="chip" :class="{ active: flowStatusFiltered }" @click="flowStatusDrawerVisible = true">
+          {{ flowStatusFilterLabel }}
+          <van-icon name="arrow-down" size="12" />
+        </span>
+      </div>
 
       <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
         <div class="todo-list">
@@ -38,6 +41,23 @@
         </div>
       </van-pull-refresh>
     </div>
+
+    <!-- 流程状态筛选抽屉（选择类条件：侧边弹出） -->
+    <van-popup v-model:show="flowStatusDrawerVisible" position="left" :style="{ width: '78%' }">
+      <div class="status-panel">
+        <div class="status-header">
+          <h3>流程状态</h3>
+          <van-icon name="cross" size="18" @click="flowStatusDrawerVisible = false" />
+        </div>
+        <div class="status-body">
+          <div v-for="item in flowStatusOptions" :key="item.text" class="status-item"
+            :class="{ active: isFlowStatusActive(item.value) }" @click="selectFlowStatus(item.value)">
+            <span class="status-label">{{ item.text }}</span>
+            <van-icon v-if="isFlowStatusActive(item.value)" name="success" size="16" color="#3B82F6" />
+          </div>
+        </div>
+      </div>
+    </van-popup>
 
     <!-- 办理面板 -->
     <flow-approve-popup v-model:show="approveVisible" :business-id="approveBusinessId" :task-id="approveTaskId"
@@ -83,12 +103,36 @@ const queryParams = reactive({
   flowStatus: undefined
 })
 
-const flowStatusFilter = ref('')
+/** 流程状态筛选抽屉 */
+const flowStatusDrawerVisible = ref(false)
 
 const flowStatusOptions = computed(() => [
-  { text: '全部状态', value: '' },
+  { text: '全部', value: '' },
   ...flow_status.value.map(d => ({ text: d.label, value: d.value }))
 ])
+
+/** 已选中状态的字符串形式：未选时为空串 */
+const flowStatusValue = computed(() =>
+  queryParams.flowStatus === undefined || queryParams.flowStatus === null ? '' : String(queryParams.flowStatus)
+)
+
+/** 筛选入口文案：未选时显示条件名称，选中后显示选中项文本 */
+const flowStatusFilterLabel = computed(() => getFlowStatusLabel(queryParams.flowStatus, '流程状态'))
+
+/** 是否已按流程状态筛选（控制入口高亮） */
+const flowStatusFiltered = computed(() => flowStatusValue.value !== '')
+
+/** 抽屉选项是否为当前选中项 */
+function isFlowStatusActive(value) {
+  return flowStatusValue.value === String(value)
+}
+
+/** 流程状态选中：回填、关闭抽屉并触发查询；选「全部」即清空该条件 */
+function selectFlowStatus(value) {
+  queryParams.flowStatus = value
+  flowStatusDrawerVisible.value = false
+  handleQuery()
+}
 
 const hasMore = computed(() => taskList.value.length < total.value)
 
@@ -114,7 +158,6 @@ function getList(reset = false) {
 }
 
 function handleQuery() {
-  queryParams.flowStatus = flowStatusFilter.value
   getList(true)
 }
 
@@ -128,9 +171,9 @@ function onRefresh() {
   getList(true)
 }
 
-function getFlowStatusLabel(value) {
+function getFlowStatusLabel(value, fallback = '未知') {
   const dict = flow_status.value.find(d => String(d.value) === String(value))
-  return dict ? dict.label : '未知'
+  return dict ? dict.label : fallback
 }
 
 function getStatusType(value) {
@@ -197,11 +240,102 @@ onMounted(() => {
   padding: 12px;
 }
 
-.status-filter {
+/* 选择类条件入口：不常驻选项，点击唤起左侧抽屉 */
+.filter-chips {
+  display: flex;
+  align-items: center;
   margin-bottom: 12px;
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: none;
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 18px;
+    background: #fff;
+    color: #64748B;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &.active {
+      background: #3B82F6;
+      color: #fff;
+      font-weight: 600;
+    }
+  }
+}
+
+/* 流程状态筛选抽屉 */
+.status-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #F8FAFC;
+
+  .status-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    padding: 0 14px;
+    background: #fff;
+    flex-shrink: 0;
+
+    h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #0F172A;
+    }
+
+    .van-icon {
+      min-width: 44px;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      color: #64748B;
+    }
+  }
+
+  .status-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px;
+
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 12px;
+      margin-bottom: 6px;
+      border-radius: 10px;
+      background: #fff;
+      color: #334155;
+      font-size: 13px;
+
+      &.active {
+        background: #EFF6FF;
+        color: #3B82F6;
+        font-weight: 600;
+      }
+
+      .status-label {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+  }
 }
 
 .todo-list {

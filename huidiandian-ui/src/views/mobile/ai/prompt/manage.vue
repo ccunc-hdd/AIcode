@@ -26,15 +26,16 @@
         <div class="mode-tip">{{ modeTip }}</div>
       </template>
 
-      <!-- 类别筛选 -->
+      <!-- 类别筛选：可选项 >= 5，不常驻，点击入口 chip 从左侧抽屉展开 -->
       <div class="filter-group">
         <span class="filter-label">类别</span>
         <div class="filter-chips">
-          <span class="chip" :class="{ active: queryParams.category === undefined }"
-            @click="setCategory(undefined)">全部</span>
-          <span v-for="dict in ai_prompt_category" :key="dict.value" class="chip"
-            :class="{ active: queryParams.category === dict.value }"
-            @click="setCategory(dict.value)">{{ dict.label }}</span>
+          <span class="chip entry-chip" :class="{ active: !!queryParams.category }"
+            @click="categoryDrawerVisible = true">
+            <van-icon name="label-o" size="14" />
+            <span class="chip-text">{{ categoryFilterLabel }}</span>
+            <van-icon name="arrow-down" size="12" />
+          </span>
         </div>
       </div>
 
@@ -171,6 +172,24 @@
         </div>
       </div>
     </van-popup>
+
+    <!-- 类别筛选抽屉（选择类查询条件：侧边弹出） -->
+    <van-popup v-model:show="categoryDrawerVisible" position="left" :style="{ width: '78%' }">
+      <div class="category-panel">
+        <div class="category-header">
+          <h3>类别</h3>
+          <van-icon name="cross" size="18" @click="categoryDrawerVisible = false" />
+        </div>
+        <div class="category-body">
+          <div v-for="item in categoryFilterOptions" :key="item.value === undefined ? 'all' : item.value"
+            class="category-item" :class="{ active: queryParams.category === item.value }"
+            @click="setCategory(item.value)">
+            <span class="category-label">{{ item.text }}</span>
+            <van-icon v-if="queryParams.category === item.value" name="success" size="16" color="#3B82F6" />
+          </div>
+        </div>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -232,6 +251,18 @@ const categoryColumns = computed(() => (ai_prompt_category.value || []).map(item
   value: item.value
 })))
 
+/** 类别筛选抽屉 */
+const categoryDrawerVisible = ref(false)
+
+/** 类别筛选项：第一项固定「全部」，其余取自字典 ai_prompt_category */
+const categoryFilterOptions = computed(() => [
+  { text: '全部', value: undefined },
+  ...(ai_prompt_category.value || []).map(item => ({ text: item.label, value: item.value }))
+])
+
+/** 筛选入口文案：未选类别时显示条件名称，选中后显示选中项文本 */
+const categoryFilterLabel = computed(() => getCategoryLabel(queryParams.category, '类别'))
+
 /** 标识标签库 */
 const tagVisible = ref(false)
 const tagFilter = ref('')
@@ -270,8 +301,10 @@ function handleQuery() {
   getList(true)
 }
 
+/** 类别选中：回填、关闭抽屉并触发查询；选「全部」清空筛选 */
 function setCategory(value) {
   queryParams.category = value
+  categoryDrawerVisible.value = false
   getList(true)
 }
 
@@ -303,9 +336,9 @@ function onRefresh() {
 }
 
 /** 字典翻译 */
-function getCategoryLabel(value) {
+function getCategoryLabel(value, fallback = '未分类') {
   const dict = (ai_prompt_category.value || []).find(item => item.value === value)
-  return dict ? dict.label : '未分类'
+  return dict ? dict.label : fallback
 }
 
 function getOutputTypeLabel(value) {
@@ -535,6 +568,88 @@ onMounted(() => {
       background: #3B82F6;
       color: #fff;
       font-weight: 600;
+    }
+  }
+
+  /* 选择类条件入口 chip：只显示条件名/当前值，点击唤起左侧抽屉 */
+  .entry-chip {
+    gap: 4px;
+    max-width: 100%;
+
+    .chip-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+/* 类别筛选抽屉 */
+.category-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: #F8FAFC;
+
+  .category-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    height: 52px;
+    padding: 0 14px;
+    background: #fff;
+
+    h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #0F172A;
+    }
+
+    .van-icon {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      min-width: 44px;
+      min-height: 44px;
+      color: #64748B;
+    }
+  }
+
+  .category-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px;
+
+    .category-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 12px;
+      margin-bottom: 6px;
+      border-radius: 10px;
+      background: #fff;
+      color: #334155;
+      font-size: 13px;
+
+      &.active {
+        background: #EFF6FF;
+        color: #3B82F6;
+        font-weight: 600;
+      }
+
+      .category-label {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     }
   }
 }
