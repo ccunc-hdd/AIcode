@@ -184,16 +184,28 @@ export async function runDynamicPageGuard(to, from) {
 
   // 3. 本地没有，且是 404 路由，则去后台查询注册信息，并从 public/modules 动态加载
   try {
-    const res = await request({
-      url: '/api/lowcode/page/registry',
-      method: 'get',
-      params: { route: requestRoute, version: to.query._version },
-      headers: isRegisterPagePath
-        ? { ignoreGlobalError: true, isToken: false }
-        : { ignoreGlobalError: true }
-    })
+    const queryRegistry = async (route) => {
+      const res = await request({
+        url: '/api/lowcode/page/registry',
+        method: 'get',
+        params: { route, version: to.query._version },
+        headers: isRegisterPagePath
+          ? { ignoreGlobalError: true, isToken: false }
+          : { ignoreGlobalError: true }
+      })
+      return res.data || res
+    }
 
-    const pageInfo = res.data || res
+    let pageInfo = await queryRegistry(requestRoute)
+
+    // 手机端本端没有注册手机版动态页面时，回退查询 PC 版注册记录：
+    // 让「没有手机版页面」的菜单也能在手机壳内直接展示电脑版页面。
+    // 注意 URL 必须保持 /mobile/dynamic/... 不变（下面的 addRoute 用 to.path），
+    // 否则会再次命中上方 isMobile() 的移动端重写，造成两条路径之间往复跳转。
+    if ((!pageInfo || !pageInfo.remoteUrl) && requestRoute.includes('/mobile/dynamic/')) {
+      pageInfo = await queryRegistry(requestRoute.replace('/mobile/dynamic/', '/dynamic/'))
+    }
+
     // 如果也没有低代码注册页面，那就让它堂堂正正的404
     if (!pageInfo || !pageInfo.remoteUrl) {
       if (to.path.includes('/dynamic/') || isRegisterPagePath) {

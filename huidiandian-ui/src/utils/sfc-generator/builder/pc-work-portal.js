@@ -160,7 +160,17 @@ function genTemplate(portalConfig) {
                     <span class="value">{{ row[f.columnName] ?? '—' }}</span>
                   </div>
                 </div>
-                <div v-if="s.subModels && s.subModels.length" class="card-footer">
+                <div v-if="(s.subModels && s.subModels.length) || s.workbenchRoute" class="card-footer">
+                  <el-button
+                    v-if="s.workbenchRoute"
+                    size="small"
+                    type="primary"
+                    class="workbench-entry-btn"
+                    @click="openWorkbench(s, row)"
+                  >
+                    <el-icon><Grid /></el-icon>
+                    <span>工作台</span>
+                  </el-button>
                   <el-button
                     v-for="sm in s.subModels"
                     :key="sm.id"
@@ -210,7 +220,7 @@ import { ref, reactive, computed, watch, onMounted } from 'vue'
 import request from '@/utils/request'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { DataBoard, Setting, Folder, ArrowRight } from '@element-plus/icons-vue'
+import { DataBoard, Setting, Folder, ArrowRight, Grid } from '@element-plus/icons-vue'
 import useMetadataStore from '@/store/modules/metadata'
 
 const router = useRouter()
@@ -464,6 +474,22 @@ async function loadBizCards(stage) {
 function openModuleListPage(m) {
   if (!m?.tableName) return
   router.push('/dynamic/' + m.tableName + '/list')
+}
+
+/**
+ * 工作台入口按钮：打开本阶段配置的工作台，不带子模块参数，进入工作台默认页签。
+ * 与子模块按钮的区别：子模块按钮会额外传 node 以激活对应子模块页签。
+ */
+function openWorkbench(stage, row) {
+  if (!row?.id) return
+  if (!stage?.workbenchRoute) {
+    ElMessage.warning('请先为该业务阶段配置工作台页面')
+    return
+  }
+  router.push({
+    path: stage.workbenchRoute,
+    query: { id: row.id }
+  })
 }
 
 /**
@@ -722,6 +748,10 @@ function genStyle() {
 
 .card-footer :deep(.el-button) {
   flex-shrink: 0;
+}
+
+.workbench-entry-btn :deep(.el-icon) {
+  margin-right: 4px;
 }
 
 .btn-badge {

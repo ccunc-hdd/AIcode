@@ -31,7 +31,7 @@ import { isMobile } from '@/utils/device'
 const baseConstantRoutes = [
   {
     path: '/redirect',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     children: [
       {
@@ -62,7 +62,7 @@ const baseConstantRoutes = [
   },
   {
     path: '/columns',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     children: [
       {
@@ -117,7 +117,7 @@ const baseConstantRoutes = [
   },
   {
     path: '/dev',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     redirect: '/dev/index',
     children: [
@@ -143,7 +143,7 @@ const baseConstantRoutes = [
   },
   {
     path: '/lowCode/model',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     children: [
       {
@@ -179,7 +179,7 @@ export const NotFoundRoute = {
 const baseDynamicRoutes = [
   {
     path: '/system/user-auth',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['system:user:edit'],
     children: [
@@ -193,7 +193,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/system/role-auth',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['system:role:edit'],
     children: [
@@ -207,7 +207,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/system/role-portal',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['system:role:edit'],
     children: [
@@ -221,7 +221,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/system/dict-data',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['system:dict:list'],
     children: [
@@ -235,7 +235,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/monitor/job-log',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['monitor:job:list'],
     children: [
@@ -249,7 +249,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/flow/flow-design',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['flow:definition:design'],
     children: [
@@ -263,7 +263,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/done/done-list',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['flow:execute:doneList'],
     children: [
@@ -277,7 +277,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/flow/assign',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['flow:assign:list'],
     children: [
@@ -291,7 +291,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/thirdParty',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['ai:assist:query'],
     children: [
@@ -323,13 +323,17 @@ const baseDynamicRoutes = [
   },
   {
     path: '/ai',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['ai:assist:query'], // 必须有权限标识才能通过 filterDynamicRoutes
     children: [
       {
         path: 'assist',
-        component: () => import('@/views/pc/ai/assist/index'),
+        // 静态路由的注册与匹配优先级均高于菜单动态路由，此处必须同样做设备判定，
+        // 否则手机端会被这里的 PC 组件抢先匹配，导致 views/mobile/ai/assist 的手机版页面失效
+        component: () => isMobile()
+          ? import('@/views/mobile/ai/assist/index.vue')
+          : import('@/views/pc/ai/assist/index'),
         name: 'Assist',
         meta: { title: 'AI助手', activeMenu: '/ai/assist' }
       },
@@ -341,7 +345,10 @@ const baseDynamicRoutes = [
       },
       {
         path: 'requirementAnalysis',
-        component: () => import('@/views/pc/ai/requirementAnalysis/index'),
+        // 同上：静态路由优先于菜单动态路由，需在此做设备判定
+        component: () => isMobile()
+          ? import('@/views/mobile/ai/requirementAnalysis/index.vue')
+          : import('@/views/pc/ai/requirementAnalysis/index'),
         name: 'RequirementAnalysis',
         meta: { title: '需求分析', activeMenu: '/ai/assist' }
       }
@@ -349,7 +356,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/system/categoryTree',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['system:categoryTree:edit'],
     children: [
@@ -369,7 +376,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/lowCode/subsystem',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
     hidden: true,
     permissions: ['ai:assist:edit'],
     children: [

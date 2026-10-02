@@ -381,7 +381,7 @@ function reset() {
       isCache: "0",
       visible: "0",
       status: "0",
-      isMobile: "1",
+      isMobile: "0",
       displayRange: "0",
       displayRangeArr: ["0"]
    }
