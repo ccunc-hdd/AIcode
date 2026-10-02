@@ -288,6 +288,36 @@ function deleteAppArtifacts(outputDir, appId) {
   return { success: true, deleted };
 }
 
+/**
+ * 原型归档目录：`<outputDir>/<appId>/<appId>-prototype/`。
+ *
+ * 与已发布的页面模块同级。前端工程的 `public/` 被原样静态托管，所以这个目录
+ * 下的 `index.html` 可以直接用 URL 打开，DSH 工作区产出的系统原型归档到这里。
+ * @param {string} [outputDir] 输出根，缺省为 {@link getDefaultOutputDir}
+ * @param {string} appId 应用标识（appKey）
+ * @returns {string} 原型归档目录的绝对路径
+ */
+function prototypeDirOf(outputDir, appId) {
+  const baseDir = outputDir || getDefaultOutputDir();
+  if (!validateArtifactId(appId)) {
+    throw new Error('Invalid appId');
+  }
+  return path.join(baseDir, appId, `${appId}-prototype`);
+}
+
+/**
+ * 幂等创建原型归档目录。
+ * @param {string} [outputDir] 输出根，缺省为 {@link getDefaultOutputDir}
+ * @param {string} appId 应用标识（appKey）
+ * @returns {{ success: boolean, dir: string, created: boolean }} 目录路径与是否新建
+ */
+function ensurePrototypeDir(outputDir, appId) {
+  const dir = prototypeDirOf(outputDir, appId);
+  const created = !fs.existsSync(dir);
+  fs.mkdirSync(dir, { recursive: true });
+  return { success: true, dir, created };
+}
+
 module.exports = {
   ARTIFACT_ID_REGEX,
   SOURCE_HASH_REGEX,
@@ -306,4 +336,6 @@ module.exports = {
   createHashConflictError,
   cloneAppArtifacts,
   deleteAppArtifacts,
+  prototypeDirOf,
+  ensurePrototypeDir,
 };

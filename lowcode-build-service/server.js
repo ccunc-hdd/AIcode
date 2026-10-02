@@ -21,6 +21,7 @@ const {
     validateSourceHash,
     cloneAppArtifacts,
     deleteAppArtifacts,
+    ensurePrototypeDir,
 } = require('./artifact.js');
 
 const app = express();
@@ -294,6 +295,24 @@ app.post('/clone-app-artifacts', (req, res) => {
         res.json(result);
     } catch (err) {
         logToFile(`[ARTIFACT CLONE ERROR] source=${sourceAppId} target=${targetAppId} error=${err.message}`);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+app.post('/prototype/init', (req, res) => {
+    if (!requireBuildToken(req, res)) {
+        return;
+    }
+    const { appId } = req.body || {};
+    if (!validateArtifactId(appId)) {
+        return res.status(400).json({ error: 'Invalid appId' });
+    }
+    try {
+        const result = ensurePrototypeDir(getDefaultOutputDir(), appId);
+        logToFile(`[PROTOTYPE INIT] appId=${appId} dir=${result.dir} created=${result.created}`);
+        res.json(result);
+    } catch (err) {
+        logToFile(`[PROTOTYPE INIT ERROR] appId=${appId} error=${err.message}`);
         res.status(500).json({ success: false, error: err.message });
     }
 });
