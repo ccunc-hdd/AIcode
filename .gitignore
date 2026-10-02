@@ -75,3 +75,6 @@ Thumbs.db
 # 部署密钥（仅提交 .env.example）
 deploy/ai-agent/.env
 
+# 生产部署作业目录（含生产配置与密钥、数据库导出、部署产物与日志，仅本地留存，不进仓库）
+deploy/prod/
+
