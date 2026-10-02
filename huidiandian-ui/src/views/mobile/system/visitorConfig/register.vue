@@ -21,8 +21,8 @@
           <span class="chip" :class="{ active: queryParams.status === '1' }" @click="setStatus('1')">停用</span>
         </div>
         <div class="search-actions">
-          <van-button round block type="primary" class="search-btn" @click="handleQuery">查询</van-button>
-          <van-button round block plain class="search-btn" @click="resetQuery">重置</van-button>
+          <van-button round type="primary" class="search-btn" @click="handleQuery">查询</van-button>
+          <van-button round plain class="search-btn" @click="resetQuery">重置</van-button>
         </div>
       </div>
 
@@ -1391,10 +1391,12 @@ onMounted(() => {
 
   .search-actions {
     display: flex;
+    flex-wrap: nowrap;
     gap: 10px;
 
     .search-btn {
       flex: 1;
+      min-width: 0;
       min-height: 44px;
       margin: 0;
     }

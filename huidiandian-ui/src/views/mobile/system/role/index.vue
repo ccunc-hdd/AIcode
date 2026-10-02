@@ -13,8 +13,8 @@
         <van-field v-model="queryParams.roleKey" placeholder="请输入权限字符" clearable class="search-field"
           @keyup.enter="handleQuery" />
         <div class="search-actions">
-          <van-button type="primary" round block size="small" class="search-btn" @click="handleQuery">查询</van-button>
-          <van-button round block size="small" class="search-btn" @click="resetQuery">重置</van-button>
+          <van-button type="primary" round size="small" class="search-btn" @click="handleQuery">查询</van-button>
+          <van-button round size="small" class="search-btn" @click="resetQuery">重置</van-button>
         </div>
       </div>
 
@@ -836,6 +836,7 @@ onMounted(() => {
 
   .search-actions {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 10px;
     margin-top: 6px;
@@ -843,7 +844,11 @@ onMounted(() => {
 
   .search-btn {
     flex: 1;
+    min-width: 0;
     min-height: 44px;
+    margin: 0;
+    padding: 0 6px;
+    font-size: 13px;
   }
 }
 

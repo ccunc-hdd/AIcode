@@ -8,8 +8,8 @@
         <van-field v-model="queryParams.menuName" placeholder="请输入菜单名称" clearable class="search-field"
           @keyup.enter="handleQuery" />
         <div class="search-actions">
-          <van-button round block plain size="small" class="search-btn" @click="resetQuery">重置</van-button>
-          <van-button round block type="primary" size="small" class="search-btn" @click="handleQuery">查询</van-button>
+          <van-button round plain size="small" class="search-btn" @click="resetQuery">重置</van-button>
+          <van-button round type="primary" size="small" class="search-btn" @click="handleQuery">查询</van-button>
         </div>
       </div>
 
@@ -788,14 +788,16 @@ onMounted(() => {
 
   .search-actions {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 10px;
   }
 
   .search-btn {
     flex: 1;
+    min-width: 0;
     min-height: 44px;
-    margin-top: 6px;
+    margin: 0;
   }
 }
 

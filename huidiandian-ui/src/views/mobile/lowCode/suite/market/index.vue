@@ -17,8 +17,8 @@
         <van-field v-model="queryParams.suiteCode" placeholder="搜索套件唯一编码" clearable class="search-field"
           @keyup.enter="handleQuery" />
         <div class="search-actions">
-          <van-button round block type="primary" class="search-btn" @click="handleQuery">查询</van-button>
-          <van-button round block plain class="search-btn" @click="resetQuery">重置</van-button>
+          <van-button round type="primary" class="search-btn" @click="handleQuery">查询</van-button>
+          <van-button round plain class="search-btn" @click="resetQuery">重置</van-button>
         </div>
       </div>
 
@@ -599,6 +599,7 @@ onMounted(() => {
 
   .search-actions {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 10px;
     min-width: 0;
@@ -607,6 +608,7 @@ onMounted(() => {
       flex: 1;
       min-width: 0;
       min-height: 44px;
+      margin: 0;
       font-size: 15px;
     }
   }

@@ -7,8 +7,8 @@
         <van-field v-model="queryParams.suiteName" placeholder="搜索套件名称" clearable class="search-field" />
         <van-field v-model="queryParams.suiteCode" placeholder="搜索套件唯一编码" clearable class="search-field" />
         <div class="search-actions">
-          <van-button type="primary" round block size="small" class="search-btn" @click="handleQuery">查询</van-button>
-          <van-button plain round block size="small" class="reset-btn" @click="resetQuery">重置</van-button>
+          <van-button type="primary" round size="small" class="search-btn" @click="handleQuery">查询</van-button>
+          <van-button plain round size="small" class="reset-btn" @click="resetQuery">重置</van-button>
         </div>
       </div>
 
@@ -950,6 +950,7 @@ onMounted(() => {
 
   .search-actions {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 10px;
     margin-top: 8px;
@@ -958,7 +959,9 @@ onMounted(() => {
   .search-btn,
   .reset-btn {
     flex: 1;
+    min-width: 0;
     min-height: 44px;
+    margin: 0;
   }
 }
 
