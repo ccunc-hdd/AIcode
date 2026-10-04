@@ -16,6 +16,7 @@ import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.enums.BusinessType;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.dto.RoleWorkPortalConfigDTO;
 import com.huidiandian.lowcode.service.ISysLcRoleWorkPortalService;
 
@@ -76,8 +77,10 @@ public class SysLcRoleWorkPortalController extends BaseController {
     public AjaxResult generate(@PathVariable Long roleId, @RequestBody(required = false) Map<String, String> body)
             throws Exception {
         String vueSource = body != null ? body.get("vueSource") : null;
-        Long pageId = roleWorkPortalService.generate(roleId, vueSource);
-        return AjaxResult.success("工作门户生成成功", pageId);
+        String terminalType = body != null ? body.get("terminalType") : null;
+        Long pageId = roleWorkPortalService.generate(roleId, vueSource, terminalType);
+        boolean mobile = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType);
+        return AjaxResult.success(mobile ? "手机版工作门户生成成功" : "工作门户生成成功", pageId);
     }
 
     /**

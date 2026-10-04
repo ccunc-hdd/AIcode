@@ -23,6 +23,9 @@ public interface ISysLcWorkPortalConfigService {
     /** 生成工作门户页面、数据服务并发布 */
     Long generatePortalPage(Long configId, String vueSource) throws Exception;
 
+    /** 生成工作门户页面（按终端类型：pc 电脑版 / mobile 手机版），手机版与电脑版共用 pageCode 与数据服务 */
+    Long generatePortalPage(Long configId, String vueSource, String terminalType) throws Exception;
+
     Object buildConfigJson(Long configId);
 
     /** 查询子系统下模块列表 */

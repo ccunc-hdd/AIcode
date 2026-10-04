@@ -35,6 +35,12 @@ public interface ISysLcRoleWorkPortalService {
     Long generate(Long roleId, String vueSource) throws Exception;
 
     /**
+     * 生成工作门户页面（pc 电脑版 / mobile 手机版）。
+     * 手机版与电脑版共用同一 pageCode 与数据服务，路由为 /mobile/dynamic/role_portal/{pageCode}，且不生成菜单。
+     */
+    Long generate(Long roleId, String vueSource, String terminalType) throws Exception;
+
+    /**
      * 构建前端生成页所需配置 JSON
      */
     Object buildConfigJson(Long roleId);

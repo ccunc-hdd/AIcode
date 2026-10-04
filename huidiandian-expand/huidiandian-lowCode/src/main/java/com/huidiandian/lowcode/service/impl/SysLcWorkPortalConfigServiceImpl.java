@@ -118,6 +118,14 @@ public class SysLcWorkPortalConfigServiceImpl implements ISysLcWorkPortalConfigS
             if (stage.getSubLinkType() == null) {
                 stage.setSubLinkType("0");
             }
+            if (stage.getMainListStyle() == null || stage.getMainListStyle().isEmpty()) {
+                stage.setMainListStyle("card");
+            }
+            if (stage.getMainButtons() == null) {
+                stage.setMainButtons("[]");
+            } else if (!stage.getMainButtons().startsWith("[")) {
+                stage.setMainButtons(JSON.toJSONString(stage.getMainButtons().split(",")));
+            }
             if (stage.getSubModelIds() != null && !(stage.getSubModelIds().startsWith("["))) {
                 stage.setSubModelIds(JSON.toJSONString(stage.getSubModelIds().split(",")));
             }
@@ -142,19 +150,28 @@ public class SysLcWorkPortalConfigServiceImpl implements ISysLcWorkPortalConfigS
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long generatePortalPage(Long configId, String vueSource) throws Exception {
+        return generatePortalPage(configId, vueSource, LowCodeConstants.TERMINAL_PC);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long generatePortalPage(Long configId, String vueSource, String terminalType) throws Exception {
         WorkPortalConfigDTO dto = selectById(configId);
         if (dto == null) {
             throw new com.huidiandian.common.exception.ServiceException("配置不存在");
         }
-        Long pageId = pageGenerator.generate(dto, vueSource);
+        Long pageId = pageGenerator.generate(dto, vueSource, terminalType);
 
-        SysLcWorkPortalConfig update = new SysLcWorkPortalConfig();
-        update.setId(configId);
-        update.setPageId(pageId);
-        update.setPublishStatus("1");
-        update.setUpdateTime(DateUtils.getNowDate());
-        update.setUpdateBy(SecurityUtils.getUsername());
-        configMapper.update(update);
+        // 配置表只记录电脑版页面 id，生成手机版不回写 pageId
+        if (!LowCodeConstants.TERMINAL_MOBILE.equals(terminalType)) {
+            SysLcWorkPortalConfig update = new SysLcWorkPortalConfig();
+            update.setId(configId);
+            update.setPageId(pageId);
+            update.setPublishStatus("1");
+            update.setUpdateTime(DateUtils.getNowDate());
+            update.setUpdateBy(SecurityUtils.getUsername());
+            configMapper.update(update);
+        }
         return pageId;
     }
 

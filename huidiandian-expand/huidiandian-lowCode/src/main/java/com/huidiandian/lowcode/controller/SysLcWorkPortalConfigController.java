@@ -5,6 +5,7 @@ import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.enums.BusinessType;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcWorkPortalConfig;
 import com.huidiandian.lowcode.dto.WorkPortalConfigDTO;
 import com.huidiandian.lowcode.service.ISysLcWorkPortalConfigService;
@@ -74,8 +75,10 @@ public class SysLcWorkPortalConfigController extends BaseController {
     @PostMapping("/generate/{id}")
     public AjaxResult generate(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) throws Exception {
         String vueSource = body != null ? body.get("vueSource") : null;
-        Long pageId = workPortalConfigService.generatePortalPage(id, vueSource);
-        return AjaxResult.success("页面生成并发布成功", pageId);
+        String terminalType = body != null ? body.get("terminalType") : null;
+        Long pageId = workPortalConfigService.generatePortalPage(id, vueSource, terminalType);
+        boolean mobile = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType);
+        return AjaxResult.success(mobile ? "手机版页面生成并发布成功" : "页面生成并发布成功", pageId);
     }
 
     @PreAuthorize("@ss.hasPermi('lowcode:workPortal:query')")

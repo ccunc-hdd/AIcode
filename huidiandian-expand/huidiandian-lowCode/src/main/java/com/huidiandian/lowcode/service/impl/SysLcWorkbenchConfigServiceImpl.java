@@ -3,6 +3,7 @@ package com.huidiandian.lowcode.service.impl;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcWorkbenchCategory;
 import com.huidiandian.lowcode.domain.SysLcWorkbenchConfig;
@@ -108,19 +109,28 @@ public class SysLcWorkbenchConfigServiceImpl implements ISysLcWorkbenchConfigSer
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long generateWorkbench(Long configId, String vueSource) throws Exception {
+        return generateWorkbench(configId, vueSource, LowCodeConstants.TERMINAL_PC);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long generateWorkbench(Long configId, String vueSource, String terminalType) throws Exception {
         WorkbenchConfigDTO dto = selectById(configId);
         if (dto == null) {
             throw new com.huidiandian.common.exception.ServiceException("配置不存在");
         }
-        Long pageId = pageGenerator.generate(dto, vueSource);
+        Long pageId = pageGenerator.generate(dto, vueSource, terminalType);
 
-        SysLcWorkbenchConfig update = new SysLcWorkbenchConfig();
-        update.setId(configId);
-        update.setPageId(pageId);
-        update.setPublishStatus("1");
-        update.setUpdateTime(DateUtils.getNowDate());
-        update.setUpdateBy(SecurityUtils.getUsername());
-        configMapper.update(update);
+        // 配置表只记录电脑版页面 id，生成手机版不回写 pageId
+        if (!LowCodeConstants.TERMINAL_MOBILE.equals(terminalType)) {
+            SysLcWorkbenchConfig update = new SysLcWorkbenchConfig();
+            update.setId(configId);
+            update.setPageId(pageId);
+            update.setPublishStatus("1");
+            update.setUpdateTime(DateUtils.getNowDate());
+            update.setUpdateBy(SecurityUtils.getUsername());
+            configMapper.update(update);
+        }
         return pageId;
     }
 

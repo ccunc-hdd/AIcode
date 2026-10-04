@@ -63,6 +63,17 @@ public class WorkPortalPageGenerator {
     private RedisTemplate<Object, Object> redisTemplate;
 
     public Long generate(WorkPortalConfigDTO config, String vueSource) throws Exception {
+        return generate(config, vueSource, LowCodeConstants.TERMINAL_PC);
+    }
+
+    /**
+     * 生成并发布工作门户页面。
+     * <p>电脑版与手机版共用同一 pageCode（sys_lc_page_source 唯一键含 terminal_type），
+     * 数据服务两端共用，手机版只换页面形态与路由前缀（/mobile/dynamic/...）。</p>
+     *
+     * @param terminalType pc 电脑版；mobile 手机版
+     */
+    public Long generate(WorkPortalConfigDTO config, String vueSource, String terminalType) throws Exception {
         SysLcModelTable mainModel = modelService.getModelTableById(config.getMainModelId());
         if (mainModel == null) {
             throw new ServiceException("主模块不存在");
@@ -74,12 +85,21 @@ public class WorkPortalPageGenerator {
             throw new ServiceException("页面源码不能为空，请由前端生成器构建 vueSource 后提交");
         }
 
+        String resolvedTerminal = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType)
+                ? LowCodeConstants.TERMINAL_MOBILE : LowCodeConstants.TERMINAL_PC;
+        boolean mobile = LowCodeConstants.TERMINAL_MOBILE.equals(resolvedTerminal);
         String pageCode = "wp_" + config.getId();
         String servicePrefix = "api_wp_" + config.getId();
 
         // 先落库页面（挂主模块），再只生成业务阶段列表数据服务并绑定 pageId
         // 配置已写入 vueSource，不再落 _config 型数据服务
-        SysLcPageSource pageSource = buildPageSource(config, mainModel, pageCode, vueSource);
+        SysLcPageSource pageSource = buildPageSource(config, mainModel, pageCode, vueSource, resolvedTerminal);
+        if (mobile) {
+            SysLcPageSource existing = selectPageSource(pageCode, resolvedTerminal, mainModel.getId());
+            if (existing != null) {
+                pageSource.setId(existing.getId());
+            }
+        }
         dynamicPageService.saveSource(pageSource);
         Long pageId = pageSource.getId();
 
@@ -97,9 +117,9 @@ public class WorkPortalPageGenerator {
         publishDTO.setPageCode(pageCode);
         publishDTO.setModelId(mainModel.getId());
         publishDTO.setVersionNum(dynamicPageService.getNextVersion(
-                pageCode, LowCodeConstants.TERMINAL_PC, mainModel.getId()));
-        publishDTO.setRoutePath("/dynamic/" + mainModel.getTableName() + "/" + pageCode);
-        publishDTO.setTerminalType(LowCodeConstants.TERMINAL_PC);
+                pageCode, resolvedTerminal, mainModel.getId()));
+        publishDTO.setRoutePath((mobile ? "/mobile" : "") + "/dynamic/" + mainModel.getTableName() + "/" + pageCode);
+        publishDTO.setTerminalType(resolvedTerminal);
         dynamicPageService.publishVersion(publishDTO);
 
         // 直写 Mapper 不走 @CacheEvict，事务提交后再清，避免接口继续跑旧 SQL
@@ -108,20 +128,32 @@ public class WorkPortalPageGenerator {
         return pageId;
     }
 
+    /** 按（页面编码 + 终端 + 模型）查页面源码记录，用于手机版记录的更新而非重复新增 */
+    private SysLcPageSource selectPageSource(String pageCode, String terminalType, Long modelId) {
+        SysLcPageSource query = new SysLcPageSource();
+        query.setPageCode(pageCode);
+        query.setTerminalType(terminalType);
+        query.setModelId(modelId);
+        List<SysLcPageSource> list = dynamicPageService.selectSourceList(query);
+        return (list == null || list.isEmpty()) ? null : list.get(0);
+    }
+
     private SysLcPageSource buildPageSource(WorkPortalConfigDTO config, SysLcModelTable mainModel,
-            String pageCode, String vueSource) {
+            String pageCode, String vueSource, String terminalType) {
+        boolean mobile = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType);
         SysLcPageSource pageSource = new SysLcPageSource();
         pageSource.setPageCode(pageCode);
-        pageSource.setPageName(config.getPortalName());
+        pageSource.setPageName(config.getPortalName() + (mobile ? "（手机版）" : ""));
         pageSource.setVueSource(vueSource);
         pageSource.setStatus("0");
-        pageSource.setTerminalType(LowCodeConstants.TERMINAL_PC);
+        pageSource.setTerminalType(terminalType);
         pageSource.setModelId(mainModel.getId());
         pageSource.setPageCategory(mainModel.getCategoryId());
         pageSource.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_PORTAL);
         pageSource.setPageType("list");
-        pageSource.setPageDescription("通用工作门户：" + config.getPortalName());
-        if (config.getPageId() != null) {
+        pageSource.setPageDescription("通用工作门户：" + config.getPortalName() + (mobile ? "（手机版）" : ""));
+        // 配置表只保存电脑版页面 id，手机版记录按（编码+终端+模型）定位
+        if (!mobile && config.getPageId() != null) {
             pageSource.setId(config.getPageId());
         }
         return pageSource;
@@ -172,6 +204,8 @@ public class WorkPortalPageGenerator {
                 item.put("showMainPagination", stage.getShowMainPagination());
                 item.put("showMainQuery", stage.getShowMainQuery());
                 item.put("mainCardColumns", "1".equals(stage.getMainCardColumns()) ? "1" : "2");
+                item.put("mainButtons", parseJsonArray(stage.getMainButtons()));
+                item.put("mainListStyle", "table".equals(stage.getMainListStyle()) ? "table" : "card");
                 item.put("subLinkType", stage.getSubLinkType());
                 item.put("workbenchPageId", stage.getWorkbenchPageId());
                 item.put("workbenchRoute", relateHelper.resolvePageRoute(stage.getWorkbenchPageId()));

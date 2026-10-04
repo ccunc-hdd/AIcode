@@ -19,6 +19,10 @@ public class SysLcWorkPortalBizStage extends BaseEntity {
     private String showMainQuery;
     /** 主模块数据卡片列数：1一行一个(通栏) 2一行两个 */
     private String mainCardColumns;
+    /** 主模块按钮(JSON数组：add添加 edit修改 delete删除) */
+    private String mainButtons;
+    /** 主模块数据列表样式：card卡片样式 table表格样式 */
+    private String mainListStyle;
     /** 子模块ID列表(JSON数组) */
     private String subModelIds;
     /** 子模块链接：0主模块数据 1子模块数据 */
@@ -85,6 +89,22 @@ public class SysLcWorkPortalBizStage extends BaseEntity {
 
     public void setMainCardColumns(String mainCardColumns) {
         this.mainCardColumns = mainCardColumns;
+    }
+
+    public String getMainButtons() {
+        return mainButtons;
+    }
+
+    public void setMainButtons(String mainButtons) {
+        this.mainButtons = mainButtons;
+    }
+
+    public String getMainListStyle() {
+        return mainListStyle;
+    }
+
+    public void setMainListStyle(String mainListStyle) {
+        this.mainListStyle = mainListStyle;
     }
 
     public String getSubModelIds() {

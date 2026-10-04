@@ -583,12 +583,18 @@ public class SysLcRoleWorkPortalServiceImpl implements ISysLcRoleWorkPortalServi
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long generate(Long roleId, String vueSource) throws Exception {
+        return generate(roleId, vueSource, LowCodeConstants.TERMINAL_PC);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long generate(Long roleId, String vueSource, String terminalType) throws Exception {
         RoleWorkPortalConfigDTO dto = selectByRoleId(roleId);
         if (dto == null) {
             throw new ServiceException("请先保存工作门户配置");
         }
         validateConfig(dto);
-        return pageGenerator.generate(dto, vueSource);
+        return pageGenerator.generate(dto, vueSource, terminalType);
     }
 
     @Override

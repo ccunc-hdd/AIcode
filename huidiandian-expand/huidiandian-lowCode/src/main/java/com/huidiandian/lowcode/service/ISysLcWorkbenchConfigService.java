@@ -21,6 +21,9 @@ public interface ISysLcWorkbenchConfigService {
 
     Long generateWorkbench(Long configId, String vueSource) throws Exception;
 
+    /** 生成工作台页面（pc 电脑版 / mobile 手机版），手机版与电脑版共用 pageCode 与数据服务 */
+    Long generateWorkbench(Long configId, String vueSource, String terminalType) throws Exception;
+
     Object buildConfigJson(Long configId);
 
     /**

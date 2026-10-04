@@ -66,6 +66,18 @@ public class RoleWorkPortalPageGenerator {
     private SysLcRoleWorkPortalMapper portalMapper;
 
     public Long generate(RoleWorkPortalConfigDTO config, String vueSource) throws Exception {
+        return generate(config, vueSource, LowCodeConstants.TERMINAL_PC);
+    }
+
+    /**
+     * 生成并发布角色工作门户页面。
+     * <p>电脑版与手机版共用同一 pageCode（sys_lc_page_source 唯一键含 terminal_type），
+     * 数据服务两端共用；手机版只换页面形态与路由前缀，且<b>不生成菜单</b>
+     * （路由 /mobile/dynamic/role_portal/{pageCode}，手机用户经设备改写链路从 PC 菜单进入）。</p>
+     *
+     * @param terminalType pc 电脑版；mobile 手机版
+     */
+    public Long generate(RoleWorkPortalConfigDTO config, String vueSource, String terminalType) throws Exception {
         if (config == null || config.getId() == null) {
             throw new ServiceException("配置不存在");
         }
@@ -73,6 +85,8 @@ public class RoleWorkPortalPageGenerator {
             throw new ServiceException("页面源码不能为空，请由前端生成器构建 vueSource 后提交");
         }
         JSONObject configJson = buildConfigJson(config);
+        boolean mobile = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType);
+        String resolvedTerminal = mobile ? LowCodeConstants.TERMINAL_MOBILE : LowCodeConstants.TERMINAL_PC;
         String pageCode = "rwp_" + config.getId();
         String servicePrefix = "api_rwp_" + config.getId();
 
@@ -85,17 +99,22 @@ public class RoleWorkPortalPageGenerator {
         // 先落库页面，再创建数据服务并绑定 pageId（与通用工作门户一致）
         SysLcPageSource pageSource = new SysLcPageSource();
         pageSource.setPageCode(pageCode);
-        pageSource.setPageName(config.getPortalName());
+        pageSource.setPageName(config.getPortalName() + (mobile ? "（手机版）" : ""));
         pageSource.setVueSource(vueSource);
         pageSource.setStatus("0");
-        pageSource.setTerminalType(LowCodeConstants.TERMINAL_PC);
+        pageSource.setTerminalType(resolvedTerminal);
         pageSource.setModelId(firstModelId);
         pageSource.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_DATA_DETAIL);
         pageSource.setPageType("list");
-        pageSource.setPageDescription("角色工作门户：" + config.getPortalName());
+        pageSource.setPageDescription("角色工作门户：" + config.getPortalName() + (mobile ? "（手机版）" : ""));
         // 使用 data_detail 功能类型，避免 publishVersion 异步再挂一份自动菜单；
-        // 菜单统一由本生成器挂到「我的工作门户」目录下。
-        if (config.getPageId() != null) {
+        // 菜单统一由本生成器挂到「我的工作门户」目录下（手机版不挂菜单）。
+        if (mobile) {
+            SysLcPageSource existing = selectPageSource(pageCode, resolvedTerminal, firstModelId);
+            if (existing != null) {
+                pageSource.setId(existing.getId());
+            }
+        } else if (config.getPageId() != null) {
             pageSource.setId(config.getPageId());
         }
         dynamicPageService.saveSource(pageSource);
@@ -104,15 +123,19 @@ public class RoleWorkPortalPageGenerator {
         createDataServices(config, configJson, servicePrefix, pageId);
         bindPageIdToServices(servicePrefix, pageId, configJson);
 
-        String routePath = "/dynamic/role_portal/" + pageCode;
+        String routePath = (mobile ? "/mobile" : "") + "/dynamic/role_portal/" + pageCode;
         PagePublishDTO publishDTO = new PagePublishDTO();
         publishDTO.setPageCode(pageCode);
         publishDTO.setModelId(firstModelId);
-        publishDTO.setVersionNum(dynamicPageService.getNextVersion(
-                pageCode, LowCodeConstants.TERMINAL_PC, firstModelId));
+        publishDTO.setVersionNum(dynamicPageService.getNextVersion(pageCode, resolvedTerminal, firstModelId));
         publishDTO.setRoutePath(routePath);
-        publishDTO.setTerminalType(LowCodeConstants.TERMINAL_PC);
+        publishDTO.setTerminalType(resolvedTerminal);
         dynamicPageService.publishVersion(publishDTO);
+
+        if (mobile) {
+            // 手机版不生成菜单，也不回写配置表的电脑版页面/菜单 id
+            return pageId;
+        }
 
         Long dirMenuId = getOrCreateMyPortalDirectory();
         Long pageMenuId = createOrUpdatePortalMenu(config, routePath, dirMenuId, pageCode, firstModelId);
@@ -128,6 +151,16 @@ public class RoleWorkPortalPageGenerator {
         config.setMenuId(pageMenuId);
 
         return pageId;
+    }
+
+    /** 按（页面编码 + 终端 + 模型）查页面源码记录，用于手机版记录的更新而非重复新增 */
+    private SysLcPageSource selectPageSource(String pageCode, String terminalType, Long modelId) {
+        SysLcPageSource query = new SysLcPageSource();
+        query.setPageCode(pageCode);
+        query.setTerminalType(terminalType);
+        query.setModelId(modelId);
+        List<SysLcPageSource> list = dynamicPageService.selectSourceList(query);
+        return (list == null || list.isEmpty()) ? null : list.get(0);
     }
 
     public JSONObject buildConfigJson(RoleWorkPortalConfigDTO config) {

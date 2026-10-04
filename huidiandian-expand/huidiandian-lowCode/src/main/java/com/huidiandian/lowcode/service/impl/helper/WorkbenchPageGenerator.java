@@ -73,6 +73,17 @@ public class WorkbenchPageGenerator {
     private RedisTemplate<Object, Object> redisTemplate;
 
     public Long generate(WorkbenchConfigDTO config, String vueSource) throws Exception {
+        return generate(config, vueSource, LowCodeConstants.TERMINAL_PC);
+    }
+
+    /**
+     * 生成并发布工作台页面。
+     * <p>电脑版与手机版共用同一 pageCode（sys_lc_page_source 唯一键含 terminal_type），
+     * 关联列表数据服务两端共用；手机版只换页面形态与路由前缀 /mobile/dynamic/...</p>
+     *
+     * @param terminalType pc 电脑版；mobile 手机版
+     */
+    public Long generate(WorkbenchConfigDTO config, String vueSource, String terminalType) throws Exception {
         SysLcModelTable mainModel = modelService.getModelTableById(config.getMainModelId());
         if (mainModel == null) {
             throw new ServiceException("主模块不存在");
@@ -81,21 +92,28 @@ public class WorkbenchPageGenerator {
             throw new ServiceException("页面源码不能为空，请由前端生成器构建 vueSource 后提交");
         }
 
+        boolean mobile = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType);
+        String resolvedTerminal = mobile ? LowCodeConstants.TERMINAL_MOBILE : LowCodeConstants.TERMINAL_PC;
         String pageCode = "workbench_" + config.getId();
         String servicePrefix = "api_wb_" + config.getId();
 
         // 先落库页面，再把数据服务按 pageId 绑到生成页
         SysLcPageSource pageSource = new SysLcPageSource();
         pageSource.setPageCode(pageCode);
-        pageSource.setPageName(config.getWorkbenchName());
+        pageSource.setPageName(config.getWorkbenchName() + (mobile ? "（手机版）" : ""));
         pageSource.setVueSource(vueSource);
         pageSource.setStatus("0");
-        pageSource.setTerminalType(LowCodeConstants.TERMINAL_PC);
+        pageSource.setTerminalType(resolvedTerminal);
         pageSource.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_WORKBENCH);
         pageSource.setPageType("detail");
         pageSource.setModelId(mainModel.getId());
-        pageSource.setPageDescription("通用工作台：" + config.getWorkbenchName());
-        if (config.getPageId() != null) {
+        pageSource.setPageDescription("通用工作台：" + config.getWorkbenchName() + (mobile ? "（手机版）" : ""));
+        if (mobile) {
+            SysLcPageSource existing = selectPageSource(pageCode, resolvedTerminal, mainModel.getId());
+            if (existing != null) {
+                pageSource.setId(existing.getId());
+            }
+        } else if (config.getPageId() != null) {
             pageSource.setId(config.getPageId());
         }
         dynamicPageService.saveSource(pageSource);
@@ -107,15 +125,24 @@ public class WorkbenchPageGenerator {
         PagePublishDTO publishDTO = new PagePublishDTO();
         publishDTO.setPageCode(pageCode);
         publishDTO.setModelId(mainModel.getId());
-        publishDTO.setVersionNum(dynamicPageService.getNextVersion(
-                pageCode, LowCodeConstants.TERMINAL_PC, mainModel.getId()));
-        publishDTO.setRoutePath("/dynamic/" + mainModel.getTableName() + "/" + pageCode);
-        publishDTO.setTerminalType(LowCodeConstants.TERMINAL_PC);
+        publishDTO.setVersionNum(dynamicPageService.getNextVersion(pageCode, resolvedTerminal, mainModel.getId()));
+        publishDTO.setRoutePath((mobile ? "/mobile" : "") + "/dynamic/" + mainModel.getTableName() + "/" + pageCode);
+        publishDTO.setTerminalType(resolvedTerminal);
         dynamicPageService.publishVersion(publishDTO);
         // 事务提交后再清，避免并发请求把提交前的旧 SQL 重新写入缓存
         refreshWorkbenchCacheAfterCommit(servicePrefix);
 
         return pageId;
+    }
+
+    /** 按（页面编码 + 终端 + 模型）查页面源码记录，用于手机版记录的更新而非重复新增 */
+    private SysLcPageSource selectPageSource(String pageCode, String terminalType, Long modelId) {
+        SysLcPageSource query = new SysLcPageSource();
+        query.setPageCode(pageCode);
+        query.setTerminalType(terminalType);
+        query.setModelId(modelId);
+        List<SysLcPageSource> list = dynamicPageService.selectSourceList(query);
+        return (list == null || list.isEmpty()) ? null : list.get(0);
     }
 
     public JSONObject buildConfigJsonPublic(WorkbenchConfigDTO config) {
