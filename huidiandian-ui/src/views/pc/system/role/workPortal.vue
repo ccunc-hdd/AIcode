@@ -7,6 +7,8 @@
       <el-button type="success" icon="Promotion" :loading="generating" @click="handleGenerate">生成工作门户</el-button>
       <el-button icon="EditPen" :disabled="!canWrite" @click="handleGoWrite">代码编写</el-button>
       <el-button icon="View" :disabled="!canPreview" @click="handlePreview">预览</el-button>
+      <el-button type="success" plain icon="Iphone" :loading="generatingMobile" @click="handleGenerateMobile">生成手机版</el-button>
+      <el-button icon="Cellphone" @click="handlePreviewMobile">预览手机版</el-button>
     </div>
 
     <el-form ref="formRef" :model="form" :rules="rules" label-width="120px" v-loading="loading">
@@ -158,11 +160,11 @@
 import { getRoleWorkPortalByRole, getRoleWorkPortalDefaults, saveRoleWorkPortal, generateRoleWorkPortal, getRoleWorkPortalConfigJson } from '@/api/lowCode/roleWorkPortal'
 import { listPortalModels } from '@/api/lowCode/workPortal'
 import { listModelColumnWithParam } from '@/api/lowCode/model'
-import { getPageSource } from '@/api/lowCode/dynamicPage'
+import { getPageSource, listPageSource } from '@/api/lowCode/dynamicPage'
 import { smartAuthRole } from '@/api/system/role'
 import { getAppPath } from '@/utils/huidiandian'
 import { buildDynamicPageRoutePath } from '@/utils/dynamicPageRoute'
-import { buildRoleWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
+import { buildRoleWorkPortalSfcTemplate, buildMobileRoleWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
 import { getToken } from '@/utils/auth'
 import request from '@/utils/request'
 
@@ -203,6 +205,7 @@ const displayRoleName = ref(props.roleName || (route.query.roleName ? decodeURIC
 const loading = ref(false)
 const saving = ref(false)
 const generating = ref(false)
+const generatingMobile = ref(false)
 const autoConfiguring = ref(false)
 const publishStatus = ref('0')
 const pageId = ref(null)
@@ -1221,6 +1224,64 @@ async function handlePreview() {
     window.open(window.location.origin + routePath, '_blank')
   } catch (e) {
     console.error(e)
+    proxy.$modal.msgError('预览失败，请稍后重试')
+  } finally {
+    proxy.$modal.closeLoading()
+  }
+}
+
+/** 手机版页面编码与电脑版相同（rwp_{configId}），仅终端类型不同 */
+function mobilePageCode() {
+  return form.id ? 'rwp_' + form.id : ''
+}
+
+function handleGenerateMobile() {
+  proxy.$refs.formRef.validate(valid => {
+    if (!valid) return
+    for (const s of form.stats) {
+      if (!s.modelId || !s.statType || !s.columnName) {
+        proxy.$modal.msgWarning('请完善统计分析后再生成')
+        return
+      }
+    }
+    proxy.$modal.confirm('将保存配置并生成手机版工作门户页面（不生成菜单），是否继续？').then(() => {
+      generatingMobile.value = true
+      return saveRoleWorkPortal(buildPayload())
+    }).then(() => {
+      return getRoleWorkPortalConfigJson(resolvedRoleId.value)
+    }).then(res => {
+      const vueSource = buildMobileRoleWorkPortalSfcTemplate(res.data)
+      return generateRoleWorkPortal(resolvedRoleId.value, vueSource, 'mobile')
+    }).then(() => {
+      proxy.$modal.msgSuccess('生成手机版工作门户成功')
+      return loadPage()
+    }).catch(() => {}).finally(() => {
+      generatingMobile.value = false
+    })
+  })
+}
+
+async function handlePreviewMobile() {
+  if (!form.id) {
+    proxy.$modal.msgWarning('请先保存工作门户配置')
+    return
+  }
+  proxy.$modal.loading('正在打开手机版预览...')
+  try {
+    const mobileRes = await listPageSource({ pageCode: mobilePageCode(), terminalType: 'mobile' })
+    const rows = mobileRes.rows || mobileRes.data?.records || mobileRes.data || []
+    if (!rows.length) {
+      proxy.$modal.msgWarning('尚未生成手机版，请先点击「生成手机版」')
+      return
+    }
+    // rwp_ 前缀的模块段固定为 role_portal（见 dynamicPageRoute.js）
+    const routePath = getAppPath(buildDynamicPageRoutePath({
+      pageCode: mobilePageCode(),
+      terminalType: 'mobile'
+    }))
+    window.open(window.location.origin + routePath, '_blank')
+  } catch (e) {
+    console.error('角色工作门户手机版预览失败', e)
     proxy.$modal.msgError('预览失败，请稍后重试')
   } finally {
     proxy.$modal.closeLoading()

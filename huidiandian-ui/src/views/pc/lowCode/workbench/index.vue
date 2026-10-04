@@ -57,6 +57,9 @@
                             <el-dropdown-menu>
                                 <el-dropdown-item icon="Promotion" @click="handleGenerate(scope.row)"
                                     v-hasPermi="['lowcode:workbench:generate']">生成</el-dropdown-item>
+                                <el-dropdown-item icon="Iphone" @click="handleGenerateMobile(scope.row)"
+                                    v-hasPermi="['lowcode:workbench:generate']">生成手机版</el-dropdown-item>
+                                <el-dropdown-item icon="View" @click="handlePreviewMobile(scope.row)">预览手机版</el-dropdown-item>
                                 <el-dropdown-item icon="Cpu" @click="handleGoWrite(scope.row)"
                                     v-hasPermi="['lowcode:workbench:edit']">代码编写</el-dropdown-item>
                                 <el-dropdown-item icon="Delete" @click="handleDelete(scope.row)"
@@ -230,9 +233,9 @@ import {
     listWorkbenchRelatedModels
 } from '@/api/lowCode/workbench'
 import { listPortalModels, listPortalSubModels } from '@/api/lowCode/workPortal'
-import { getPageSource } from '@/api/lowCode/dynamicPage'
+import { getPageSource, listPageSource } from '@/api/lowCode/dynamicPage'
 import { getAppPath } from '@/utils/huidiandian'
-import { buildWorkbenchSfcTemplate } from '@/utils/sfcGenerator'
+import { buildWorkbenchSfcTemplate, buildMobileWorkbenchSfcTemplate } from '@/utils/sfcGenerator'
 import { extractJsonObject, idKey, normalizeAiIdList, runAutoConfigPrompt } from '@/utils/aiAutoConfig'
 
 /** 与 doc/sql/portal_workbench_auto_config_all.sql 中提示词 id 保持一致 */
@@ -681,6 +684,50 @@ function handleGenerate(row) {
         proxy.$modal.msgSuccess(res.msg || '生成成功')
         getList()
     }).catch(() => {})
+}
+
+/** 手机版页面编码与电脑版相同（workbench_{configId}），仅终端类型不同 */
+function mobilePageCode(configId) {
+    return 'workbench_' + configId
+}
+
+function handleGenerateMobile(row) {
+    proxy.$modal.confirm('确认生成手机版工作台页面？将由前端组装手机版源码并自动编译发布。').then(() => {
+        return getWorkbenchConfigJson(row.id)
+    }).then(res => {
+        const vueSource = buildMobileWorkbenchSfcTemplate(res.data || {})
+        return generateWorkbench(row.id, vueSource, 'mobile')
+    }).then(res => {
+        proxy.$modal.msgSuccess(res.msg || '手机版生成成功')
+        getList()
+    }).catch(() => {})
+}
+
+async function handlePreviewMobile(row) {
+    proxy.$modal.loading('正在打开手机版预览...')
+    try {
+        const mobileRes = await listPageSource({ pageCode: mobilePageCode(row.id), terminalType: 'mobile' })
+        const mobileRows = mobileRes.rows || mobileRes.data?.records || mobileRes.data || []
+        if (!mobileRows.length) {
+            proxy.$modal.msgWarning('尚未生成手机版，请先点击「生成手机版」')
+            return
+        }
+        const configRes = await getWorkbenchConfigJson(row.id)
+        const tableName = configRes.data?.mainTableName
+        if (!tableName) {
+            proxy.$modal.msgWarning('缺少主模块信息，请重新保存配置后再预览')
+            return
+        }
+        const appId = sessionStorage.getItem('App-Id')
+        // 手机版需要在工作台内带入主模块记录 id（与电脑版一致，运行时可再切换）
+        const routePath = `/mobile/dynamic/${tableName}/${mobilePageCode(row.id)}`
+        window.open(window.location.origin + (appId ? `/app/${appId}` : '') + routePath, '_blank')
+    } catch (e) {
+        console.error('工作台手机版预览失败', e)
+        proxy.$modal.msgError('预览失败，请稍后重试')
+    } finally {
+        proxy.$modal.closeLoading()
+    }
 }
 
 function handleGoWrite(row) {

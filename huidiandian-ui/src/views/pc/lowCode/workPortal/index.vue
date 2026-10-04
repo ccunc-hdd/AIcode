@@ -56,6 +56,9 @@
                             <el-dropdown-menu>
                                 <el-dropdown-item icon="Promotion" @click="handleGenerate(scope.row)"
                                     v-hasPermi="['lowcode:workPortal:generate']">生成页面</el-dropdown-item>
+                                <el-dropdown-item icon="Iphone" @click="handleGenerateMobile(scope.row)"
+                                    v-hasPermi="['lowcode:workPortal:generate']">生成手机版</el-dropdown-item>
+                                <el-dropdown-item icon="View" @click="handlePreviewMobile(scope.row)">预览手机版</el-dropdown-item>
                                 <el-dropdown-item icon="Cpu" @click="handleGoWrite(scope.row)"
                                     v-hasPermi="['lowcode:workPortal:edit']">代码编写</el-dropdown-item>
                                 <el-dropdown-item icon="Delete" @click="handleDelete(scope.row)"
@@ -150,6 +153,25 @@
                                         </el-form-item>
                                     </el-col>
                                     <el-col :span="12">
+                                        <el-form-item label="主模块按钮">
+                                            <el-checkbox-group v-model="stage.mainButtons">
+                                                <el-checkbox label="add">添加</el-checkbox>
+                                                <el-checkbox label="edit">修改</el-checkbox>
+                                                <el-checkbox label="delete">删除</el-checkbox>
+                                                <el-checkbox label="import">导入</el-checkbox>
+                                                <el-checkbox label="export">导出</el-checkbox>
+                                            </el-checkbox-group>
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="12">
+                                        <el-form-item label="主模块数据列表">
+                                            <el-radio-group v-model="stage.mainListStyle">
+                                                <el-radio label="card">卡片样式</el-radio>
+                                                <el-radio label="table">表格样式</el-radio>
+                                            </el-radio-group>
+                                        </el-form-item>
+                                    </el-col>
+                                    <el-col :span="12" v-if="stage.mainListStyle !== 'table'">
                                         <el-form-item label="主模块数据">
                                             <el-radio-group v-model="stage.mainCardColumns">
                                                 <el-radio label="1">一行一个</el-radio>
@@ -297,9 +319,9 @@ import {
     delWorkPortal, generateWorkPortalPage, getPortalConfigJson, listPortalModels, listPortalSubModels,
     listPortalPages
 } from '@/api/lowCode/workPortal'
-import { getPageSource } from '@/api/lowCode/dynamicPage'
+import { getPageSource, listPageSource } from '@/api/lowCode/dynamicPage'
 import { listModelColumnWithParam } from '@/api/lowCode/model'
-import { buildWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
+import { buildWorkPortalSfcTemplate, buildMobileWorkPortalSfcTemplate } from '@/utils/sfcGenerator'
 import { getAppPath } from '@/utils/huidiandian'
 import { extractJsonObject, idKey, normalizeAiIdList, runAutoConfigPrompt } from '@/utils/aiAutoConfig'
 import { getCurrentInstance, reactive, ref, toRefs, computed, nextTick, onMounted } from 'vue'
@@ -819,6 +841,8 @@ function handleUpdate(row) {
                 ...s,
                 _tabKey: ++bizStageTabKeySeed,
                 mainCardColumns: s.mainCardColumns === '1' ? '1' : '2',
+                mainButtons: parseMainButtons(s.mainButtons),
+                mainListStyle: s.mainListStyle === 'table' ? 'table' : 'card',
                 subModelIdList: parseStageIds(s.subModelIds),
                 otherModelIdList: parseStageIds(s.otherModelIds),
                 workbenchPageId: s.workbenchPageId != null ? modelIdKey(s.workbenchPageId) : undefined
@@ -839,6 +863,8 @@ function createBizStage() {
         showMainPagination: '1',
         showMainQuery: '1',
         mainCardColumns: '2',
+        mainButtons: [],
+        mainListStyle: 'card',
         subModelIdList: [],
         subLinkType: '0',
         otherModelIdList: [],
@@ -846,6 +872,25 @@ function createBizStage() {
         orderNum: (form.value.bizStages?.length || 0) + 1,
         remark: undefined
     }
+}
+
+/** 主模块按钮(JSON数组字符串)转数组，兼容逗号分隔与历史空值 */
+function parseMainButtons(raw) {
+    if (Array.isArray(raw)) {
+        return raw.map(v => modelIdKey(v)).filter(Boolean)
+    }
+    if (!raw) {
+        return []
+    }
+    const text = String(raw).trim()
+    if (text.startsWith('[')) {
+        try {
+            return parseMainButtons(JSON.parse(text))
+        } catch {
+            return []
+        }
+    }
+    return text.split(',').map(v => v.trim()).filter(Boolean)
 }
 
 function getBizStageTabLabel(stage, idx) {
@@ -884,6 +929,7 @@ function buildSubmitData() {
         const { subModelIdList, otherModelIdList, _tabKey, ...rest } = s
         return {
             ...rest,
+            mainButtons: JSON.stringify((s.mainButtons || []).filter(Boolean)),
             subModelIds: JSON.stringify((subModelIdList || []).map(id => modelIdKey(id)).filter(Boolean)),
             otherModelIds: JSON.stringify((otherModelIdList || []).map(id => modelIdKey(id)).filter(Boolean))
         }
@@ -971,6 +1017,56 @@ function handleGenerate(row) {
         proxy.$modal.msgSuccess('页面生成并发布成功')
         getList()
     }).catch(() => {})
+}
+
+/** 手机版页面编码与电脑版相同（wp_{configId}），仅终端类型不同 */
+function mobilePageCode(configId) {
+    return 'wp_' + configId
+}
+
+/** 生成手机版：写入 terminal_type='mobile' 的页面记录并发布到 /mobile/dynamic/... */
+function handleGenerateMobile(row) {
+    proxy.$modal.confirm('将根据当前配置生成手机版页面并自动编译发布，是否继续？').then(() => {
+        return getPortalConfigJson(row.id)
+    }).then(res => {
+        const configJson = res.data
+        if (!configJson?.bizStages?.length) {
+            proxy.$modal.msgWarning('请先配置业务阶段后再生成页面')
+            return Promise.reject(new Error('未配置业务阶段'))
+        }
+        const servicePrefix = configJson.servicePrefix || ('api_wp_' + row.id)
+        const vueSource = buildMobileWorkPortalSfcTemplate(configJson, servicePrefix)
+        return generateWorkPortalPage(row.id, vueSource, 'mobile')
+    }).then(() => {
+        proxy.$modal.msgSuccess('手机版页面生成并发布成功')
+        getList()
+    }).catch(() => {})
+}
+
+async function handlePreviewMobile(row) {
+    proxy.$modal.loading('正在打开手机版预览...')
+    try {
+        const mobileRes = await listPageSource({ pageCode: mobilePageCode(row.id), terminalType: 'mobile' })
+        const mobileRows = mobileRes.rows || mobileRes.data?.records || mobileRes.data || []
+        if (!mobileRows.length) {
+            proxy.$modal.msgWarning('尚未生成手机版，请先点击「生成手机版」')
+            return
+        }
+        const configRes = await getPortalConfigJson(row.id)
+        const tableName = configRes.data?.mainTableName
+        if (!tableName) {
+            proxy.$modal.msgWarning('缺少主模块信息，请重新保存配置后再预览')
+            return
+        }
+        const appId = sessionStorage.getItem('App-Id')
+        const routePath = `/mobile/dynamic/${tableName}/${mobilePageCode(row.id)}`
+        window.open(window.location.origin + (appId ? `/app/${appId}` : '') + routePath, '_blank')
+    } catch (e) {
+        console.error('工作门户手机版预览失败', e)
+        proxy.$modal.msgError('预览失败，请稍后重试')
+    } finally {
+        proxy.$modal.closeLoading()
+    }
 }
 
 function handleQuery() {

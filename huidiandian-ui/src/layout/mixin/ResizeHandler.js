@@ -1,7 +1,5 @@
 import store from '@/store'
-
-const { body } = document
-const WIDTH = 992 // refer to Bootstrap's responsive design
+import { isMobile } from '@/utils/device'
 
 export default {
   watch: {
@@ -27,9 +25,10 @@ export default {
   methods: {
     // use $_ for mixins properties
     // https://vuejs.org/v2/style-guide/index.html#Private-property-names-essential
+    // 与站点级的 isMobile() 保持同一口径（UA 命中 或 窗口宽度 < 700），
+    // 避免布局的 device 与「手机版/PC 版页面」的选择不一致
     $_isMobile() {
-      const rect = body.getBoundingClientRect()
-      return rect.width - 1 < WIDTH
+      return isMobile()
     },
     $_resizeHandler() {
       if (!document.hidden) {
