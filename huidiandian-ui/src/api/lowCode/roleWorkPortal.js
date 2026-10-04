@@ -22,11 +22,18 @@ export function saveRoleWorkPortal(data) {
   })
 }
 
-export function generateRoleWorkPortal(roleId, vueSource) {
+export function generateRoleWorkPortal(roleId, vueSource, terminalType) {
+  const data = {}
+  if (vueSource) {
+    data.vueSource = vueSource
+  }
+  if (terminalType) {
+    data.terminalType = terminalType
+  }
   return request({
     url: '/lowcode/roleWorkPortal/generate/' + roleId,
     method: 'post',
-    data: vueSource ? { vueSource } : {},
+    data,
     timeout: 120000
   })
 }

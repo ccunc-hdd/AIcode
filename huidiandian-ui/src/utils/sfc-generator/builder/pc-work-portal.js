@@ -76,11 +76,12 @@ function genTemplate(portalConfig) {
               <span>${mainModelName}列表</span>
             </div>
             <el-form
-              v-if="s.showMainQuery === '1' && visibleQueryFields.length"
+              v-if="s.showMainQuery === '1' || hasMainButtons(s)"
               :model="ensureCardQuery(s)"
               inline
               class="query-form"
             >
+              <template v-if="s.showMainQuery === '1'">
               <el-form-item v-for="f in visibleQueryFields" :key="f.columnName">
                 <el-date-picker
                   v-if="isDateQueryField(f)"
@@ -133,14 +134,37 @@ function genTemplate(portalConfig) {
                   @keyup.enter="searchBizCards(s)"
                 />
               </el-form-item>
+              </template>
               <el-form-item class="query-actions">
-                <el-button type="primary" icon="Search" @click="searchBizCards(s)">查询</el-button>
-                <el-button icon="Refresh" @click="resetBizQuery(s)">重置</el-button>
+                <el-button v-if="s.showMainQuery === '1'" type="primary" icon="Search" @click="searchBizCards(s)">查询</el-button>
+                <el-button v-if="s.showMainQuery === '1'" icon="Refresh" @click="resetBizQuery(s)">重置</el-button>
+                <el-button v-if="hasMainButton(s, 'add')" type="primary" plain icon="Plus" @click="openMainForm(s, 'add')">添加</el-button>
+                <el-button v-if="hasMainButton(s, 'edit')" type="success" plain icon="Edit" :disabled="!selectedIdOf(s)" @click="openMainForm(s, 'edit')">修改</el-button>
+                <el-button v-if="hasMainButton(s, 'delete')" type="danger" plain icon="Delete" :disabled="!selectedIdOf(s)" @click="handleMainDelete(s)">删除</el-button>
+                <el-button v-if="hasMainButton(s, 'import')" type="info" plain icon="Upload" @click="handleMainImport(s)">导入</el-button>
+                <el-dropdown v-if="hasMainButton(s, 'export')" trigger="click" @command="(mode) => handleMainExport(s, mode)">
+                  <el-button type="warning" plain icon="Download">
+                    导出<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="selected" :disabled="!selectedIdOf(s)">导出所选</el-dropdown-item>
+                      <el-dropdown-item command="all">导出全部</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </el-form-item>
             </el-form>
 
+            <!-- 卡片样式：点击卡片选中，选中后「修改/删除」可用 -->
+            <template v-if="s.mainListStyle !== 'table'">
             <div v-loading="cardLoading[s.id]" :class="['card-grid', s.mainCardColumns === '1' ? 'card-grid-one' : 'card-grid-two']">
-              <div v-for="row in cardData[s.id] || []" :key="row.id" class="class-card">
+              <div
+                v-for="row in cardData[s.id] || []"
+                :key="row.id"
+                :class="['class-card', { 'is-selected': isMainRowSelected(s, row) }]"
+                @click="selectMainRow(s, row)"
+              >
                 <div class="card-header">
                   <span class="class-name">{{ getCardTitle(row) }}</span>
                   <el-tag
@@ -196,6 +220,30 @@ function genTemplate(portalConfig) {
                 description="暂无数据"
               />
             </div>
+            </template>
+
+            <!-- 表格样式：点击行选中，选中后「修改/删除」可用 -->
+            <el-table
+              v-else
+              :key="'main-table-' + s.id + '-' + selectedIdOf(s)"
+              v-loading="cardLoading[s.id]"
+              :data="cardData[s.id] || []"
+              class="main-data-table"
+              :row-class-name="({ row }) => (isMainRowSelected(s, row) ? 'row-selected' : '')"
+              @row-click="(row) => selectMainRow(s, row)"
+            >
+              <el-table-column
+                v-for="f in mainListFields"
+                :key="f.columnName"
+                :prop="f.columnName"
+                :label="f.columnComment"
+                align="left"
+                show-overflow-tooltip
+              />
+              <template #empty>
+                <el-empty description="暂无数据" :image-size="60" />
+              </template>
+            </el-table>
 
             <pagination
               v-if="s.showMainPagination === '1' && cardPagination[s.id]?.total > 0"
@@ -208,6 +256,55 @@ function genTemplate(portalConfig) {
         </div>
       </el-col>
     </el-row>
+
+    <!-- 主模块数据添加/修改：弹窗内嵌主模块表单页 -->
+    <el-dialog
+      v-model="mainFormOpen"
+      :title="mainFormTitle"
+      width="80%"
+      align-center
+      draggable
+      append-to-body
+      destroy-on-close
+      class="main-form-dialog"
+      :show-close="false"
+      @close="mainFormId = null"
+    >
+      <dynamic-renderer
+        v-if="mainFormOpen"
+        :path="getMainFormPath()"
+        :mode="mainFormMode"
+        :id="mainFormId"
+        @success="handleMainFormSuccess"
+        @switch-mode="switchMainFormMode"
+      />
+    </el-dialog>
+
+    <!-- 主模块数据导入 -->
+    <el-dialog v-model="importDialogVisible" title="数据导入" width="500px" append-to-body destroy-on-close>
+      <div class="import-area">
+        <el-button icon="Download" @click="downloadMainTemplate" style="margin-bottom:15px">下载模板</el-button>
+        <el-upload
+          ref="uploadRef"
+          :action="mainImportUploadUrl"
+          :auto-upload="false"
+          :on-change="handleMainImportFileChange"
+          :limit="1"
+          accept=".xlsx,.xls,.csv"
+          drag
+        >
+          <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+          <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
+          <template #tip>
+            <div class="el-upload__tip text-center">支持 .xlsx .xls .csv 格式</div>
+          </template>
+        </el-upload>
+      </div>
+      <template #footer>
+        <el-button @click="importDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleMainImportSubmit" :loading="importLoading">确认导入</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>`
 }
@@ -219,8 +316,8 @@ function genScript(portalConfig) {
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import request from '@/utils/request'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { DataBoard, Setting, Folder, ArrowRight, Grid } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { DataBoard, Setting, Folder, ArrowRight, Grid, Plus, Edit, Delete, UploadFilled } from '@element-plus/icons-vue'
 import useMetadataStore from '@/store/modules/metadata'
 
 const router = useRouter()
@@ -236,7 +333,38 @@ const firstSelectOptions = ref([])
 const queryFieldOptions = reactive({})
 const statsGradients = ${JSON.stringify(STATS_ICON_GRADIENTS)}
 const SELECT_QUERY_TYPES = ['select', 'radio', 'checkbox', 'checkbox-group', 'transfer', 'select-multiple', 'dept']
-const visibleQueryFields = computed(() => (portalConfig.value.queryFields || []).slice(0, 3))
+/** 数据列表上方查询条件最多显示 2 个，避免一行内容过多出现横向滚动 */
+const visibleQueryFields = computed(() => (portalConfig.value.queryFields || []).slice(0, 2))
+const mainListFields = computed(() => portalConfig.value.listFields || [])
+
+// 主模块数据选中行（按阶段分别记录，单选）
+const selectedRowId = reactive({})
+
+function hasMainButton(stage, key) {
+  const buttons = Array.isArray(stage?.mainButtons) ? stage.mainButtons : []
+  return buttons.includes(key)
+}
+
+function hasMainButtons(stage) {
+  const buttons = Array.isArray(stage?.mainButtons) ? stage.mainButtons : []
+  return buttons.length > 0
+}
+
+function selectedIdOf(stage) {
+  return stage ? (selectedRowId[stage.id] || '') : ''
+}
+
+function isMainRowSelected(stage, row) {
+  if (!stage || !row || row.id === undefined || row.id === null) {
+    return false
+  }
+  return String(selectedRowId[stage.id] || '') === String(row.id)
+}
+
+function selectMainRow(stage, row) {
+  if (!stage) return
+  selectedRowId[stage.id] = row && row.id !== undefined && row.id !== null ? row.id : ''
+}
 
 function isSelectQueryField(f) {
   return SELECT_QUERY_TYPES.includes(f?.componentType || '')
@@ -254,6 +382,144 @@ ${NORMALIZE_PORTAL_LIST_RESULT_SRC}
 
 function switchStage(id) {
   activeStage.value = id
+}
+
+// 主模块数据表单弹窗状态
+const mainFormOpen = ref(false)
+const mainFormMode = ref('add')
+const mainFormId = ref(null)
+const mainFormTitle = ref('')
+
+function currentStage() {
+  return (portalConfig.value.bizStages || []).find(s => String(s.id) === String(activeStage.value))
+}
+
+function getMainFormPath() {
+  return '/dynamic/' + portalConfig.value.mainTableName + '/form'
+}
+
+function openMainForm(stage, mode) {
+  const isEdit = mode === 'edit'
+  const id = isEdit ? selectedIdOf(stage) : null
+  if (isEdit && !id) {
+    ElMessage.warning('请先选择一条数据')
+    return
+  }
+  mainFormMode.value = isEdit ? 'edit' : 'add'
+  mainFormId.value = id
+  mainFormTitle.value = (portalConfig.value.mainModelName || '主模块') + (isEdit ? ' - 修改' : ' - 添加')
+  mainFormOpen.value = true
+}
+
+function switchMainFormMode(mode) {
+  mainFormMode.value = mode
+  mainFormTitle.value = (portalConfig.value.mainModelName || '主模块') + (mode === 'edit' ? ' - 修改' : ' - 添加')
+}
+
+function handleMainFormSuccess() {
+  mainFormOpen.value = false
+  const stage = currentStage()
+  if (stage) loadBizCards(stage)
+}
+
+function handleMainDelete(stage) {
+  const id = selectedIdOf(stage)
+  if (!id) {
+    ElMessage.warning('请先选择一条数据')
+    return
+  }
+  ElMessageBox.confirm('是否确认删除选中的数据项？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    return request({ url: '/lowCode/data/' + portalConfig.value.mainTableName + '/' + id, method: 'delete' })
+  }).then(() => {
+    ElMessage.success('删除成功')
+    if (stage) selectedRowId[stage.id] = ''
+    loadBizCards(stage)
+  }).catch(() => {})
+}
+
+// 主模块数据导入/导出
+const importDialogVisible = ref(false)
+const importLoading = ref(false)
+const importFile = ref(null)
+const uploadRef = ref(null)
+const importStageId = ref('')
+const mainImportUploadUrl = computed(() => buildMainDataUrl('/import'))
+
+function buildMainDataUrl(subPath, query) {
+  const params = new URLSearchParams()
+  Object.entries(query || {}).forEach(([key, val]) => {
+    if (key === 'pageNum' || key === 'pageSize') return
+    if (val !== undefined && val !== null && val !== '') {
+      params.set(key, val)
+    }
+  })
+  const qs = params.toString()
+  const path = '/lowCode/data/' + portalConfig.value.mainTableName + subPath + (qs ? '?' + qs : '')
+  return typeof window.__HC_API_URL__ === 'function'
+    ? window.__HC_API_URL__(path)
+    : (import.meta.env.VITE_APP_BASE_API || '') + path
+}
+
+function handleMainImport(stage) {
+  importFile.value = null
+  importStageId.value = stage ? stage.id : ''
+  uploadRef.value?.clearFiles?.()
+  importDialogVisible.value = true
+}
+
+function downloadMainTemplate() {
+  window.open(buildMainDataUrl('/importTemplate'), '_blank')
+}
+
+function handleMainImportFileChange(file) {
+  importFile.value = file.raw
+}
+
+async function handleMainImportSubmit() {
+  if (!importFile.value) {
+    ElMessage.warning('请选择文件')
+    return
+  }
+  importLoading.value = true
+  try {
+    const formData = new FormData()
+    formData.append('file', importFile.value)
+    const res = await request({
+      url: '/lowCode/data/' + portalConfig.value.mainTableName + '/import',
+      method: 'post',
+      data: formData,
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    if (res.code === 200) {
+      ElMessage.success('导入成功')
+      importDialogVisible.value = false
+      const stage = (portalConfig.value.bizStages || []).find(s => String(s.id) === String(importStageId.value))
+      if (stage) loadBizCards(stage)
+    } else {
+      ElMessage.error(res.msg || '导入失败')
+    }
+  } catch (e) {
+    ElMessage.error('导入失败')
+  } finally {
+    importLoading.value = false
+  }
+}
+
+function handleMainExport(stage, mode) {
+  const query = Object.assign({}, (stage && cardQuery[stage.id]) || {})
+  if (mode === 'selected') {
+    const id = selectedIdOf(stage)
+    if (!id) {
+      ElMessage.warning('请先选择要导出的数据')
+      return
+    }
+    query.ids = id
+  }
+  window.open(buildMainDataUrl('/export', query), '_blank')
 }
 
 function getSubCount(row, sm) {
@@ -634,11 +900,10 @@ function genStyle() {
 
 .query-form {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-bottom: 15px;
-  overflow-x: auto;
 }
 
 .query-form :deep(.el-form-item) {
@@ -689,6 +954,49 @@ function genStyle() {
 .class-card:hover {
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
   border-color: #c0c4cc;
+}
+
+/* 选中态：卡片点击选中后「修改/删除」可用 */
+.class-card.is-selected {
+  border-color: #409eff;
+  box-shadow: 0 4px 15px rgba(64, 158, 255, 0.25);
+}
+
+/* 表格样式主模块数据列表（选中行高亮） */
+.main-data-table {
+  width: 100%;
+}
+
+.main-data-table :deep(.row-selected > td.el-table__cell) {
+  background: #ecf5ff;
+}
+
+/* 主模块数据表单弹窗 */
+.main-form-dialog {
+  display: flex;
+  flex-direction: column;
+  height: 90vh;
+}
+
+.main-form-dialog :deep(.el-dialog__header) {
+  margin: 0 !important;
+  padding: 15px 20px;
+  border-bottom: 1px solid #f2f2f2;
+  cursor: move;
+}
+
+.main-form-dialog :deep(.el-dialog__body) {
+  padding: 0 !important;
+  flex: 1;
+  overflow: auto;
+}
+
+.main-form-dialog :deep(.app-container) {
+  padding: 0 !important;
+}
+
+.main-form-dialog :deep(.el-card) {
+  border: none;
 }
 
 .card-header {

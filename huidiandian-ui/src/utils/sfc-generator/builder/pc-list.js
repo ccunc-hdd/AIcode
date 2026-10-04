@@ -1,5 +1,6 @@
 import { REMOTE_DATA_COMPONENTS, isTextOptionType, buildTextOptionsAssign, findLeftTreeColumn } from '../config';
 import { buildListDisplaySfc } from './pc-list-display.js';
+import { buildTreeNodeCardsHtml, buildTreeNodeCardsScript, buildTreeNodeCardsStyle } from './tree-cards.js';
 
 function buildAllQueryParams(queryCols, isFlow) {
   const items = queryCols.map(c => ({
@@ -75,13 +76,13 @@ function buildOptionsLoadLine(table, column, treeCol) {
 
 function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batchCols) {
   const treeHtml = treeCol ? `    <el-row :gutter="20">
-      <!-- 左侧树 -->
+      <!-- 左侧分类节点树：卡片式节点，支持多级展开 -->
       <el-col :span="showTree ? 4 : 0" :xs="24" v-if="showTree" class="tree-column">
         <div class="head-container">
-          <el-input v-model="filterText" placeholder="搜索内容" clearable prefix-icon="Search" style="margin-bottom: 20px" />
+          <el-input v-model="filterText" placeholder="搜索内容" clearable prefix-icon="Search" style="margin-bottom: 16px" />
         </div>
         <div class="head-container">
-          <el-tree :data="${treeCol.columnName}Options" :props="{ children: 'children' }" :expand-on-click-node="false" :filter-node-method="filterNode" ref="treeRef" node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
+${buildTreeNodeCardsHtml()}
         </div>
       </el-col>
       <el-col :span="showTree ? 20 : 24" :xs="24" style="position: relative">
@@ -192,8 +193,22 @@ ${innerHtml}
           </el-select>`
   ).join('\n');
 
-  const flowAuditToolbarHtml = isFlow ? `          <el-button v-if="modelPerm.canEdit === 1" type="success" plain icon="Promotion" :disabled="multiple" @click="handleBatchSubmitReview">批量提审</el-button>
-          <el-button v-if="modelPerm.canEdit === 1" type="warning" plain icon="Checked" :disabled="multiple" @click="handleBatchAudit">批量审核</el-button>` : '';
+  // 次要操作统一收进「更多操作」下拉：复制、批量提审、批量审核、批量操作
+  const flowAuditItemsHtml = isFlow ? `
+                <el-dropdown-item command="batchSubmitReview" v-if="modelPerm.canEdit === 1" :disabled="multiple">批量提审</el-dropdown-item>
+                <el-dropdown-item command="batchAudit" v-if="modelPerm.canEdit === 1" :disabled="multiple">批量审核</el-dropdown-item>` : '';
+
+  const moreActionsHtml = `          <el-dropdown v-if="modelPerm.canAdd === 1 || modelPerm.canEdit === 1" trigger="click" @command="handleMoreAction">
+            <el-button type="primary" plain icon="MoreFilled">
+              更多操作<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="copy" v-if="modelPerm.canAdd === 1" :disabled="single">复制</el-dropdown-item>${flowAuditItemsHtml}
+                <el-dropdown-item command="batchOperate" v-if="modelPerm.canEdit === 1">批量操作</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>`;
 
   const endTreeHtml = treeCol ? `      </el-col>\n    </el-row>` : '';
 
@@ -211,8 +226,6 @@ ${advancedQueryButtonHtml}
           <el-button v-if="modelPerm.canAdd === 1" type="primary" plain icon="Plus" @click="handleAdd">添加</el-button>
           <el-button v-if="modelPerm.canEdit === 1" type="success" plain icon="Edit" :disabled="single" @click="handleUpdate()">修改</el-button>
           <el-button v-if="modelPerm.canDelete === 1" type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button>
-          <el-button v-if="modelPerm.canAdd === 1" type="info" plain icon="CopyDocument" :disabled="single" @click="handleCopy()">复制</el-button>
-${flowAuditToolbarHtml}
           <el-button v-if="modelPerm.canImport === 1" type="info" plain icon="Upload" @click="handleImport">导入</el-button>
           <el-dropdown v-if="modelPerm.canExport === 1" @command="handleExport">
             <el-button type="warning" plain icon="Download">
@@ -225,7 +238,7 @@ ${flowAuditToolbarHtml}
               </el-dropdown-menu>
             </template>
           </el-dropdown>
-          <el-button v-if="modelPerm.canEdit === 1" type="primary" plain icon="Operation" @click="showBatchDialog = true">批量操作</el-button>
+${moreActionsHtml}
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
         </div>
 
@@ -411,19 +424,9 @@ ${resetAdvancedFieldLines}
 
   const optionsInit = uniqueRemoteCols.map(c => `const ${c.columnName}Options = ref([]);`).join('\n');
 
-  const treeWatchAndMethods = treeCol ? `watch(filterText, (val) => {
-  treeRef.value?.filter(val);
-});
-
-function filterNode(value, data) {
-  if (!value) return true;
-  return data.label.indexOf(value) !== -1;
-}
-
-function handleNodeClick(data) {
-  queryParams.value.${treeCol.columnName} = data.id;
-  handleQuery();
-}` : '';
+  const treeWatchAndMethods = treeCol
+    ? buildTreeNodeCardsScript(`${treeCol.columnName}Options`, treeCol.columnName)
+    : '';
 
   const optionsLoad = uniqueRemoteCols.map((c) => buildOptionsLoadLine(table, c, treeCol)).join('\n');
 
@@ -535,8 +538,22 @@ const handleBatchAudit = async () => {
   }
 };` : '';
 
+  const moreActionsScript = `const moreActionHandlers = {
+  copy: () => handleCopy(),
+  batchOperate: () => {
+    showBatchDialog.value = true;
+  }${isFlow ? `,
+  batchSubmitReview: () => handleBatchSubmitReview(),
+  batchAudit: () => handleBatchAudit()` : ''}
+};
+
+const handleMoreAction = (command) => {
+  const handler = moreActionHandlers[command];
+  if (handler) handler();
+};`;
+
   return `<script setup>
-import { ref, reactive, toRefs, onMounted, watch, computed } from 'vue';
+import { ref, reactive, toRefs, onMounted, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useRouter } from 'vue-router';
 import request from '@/utils/request';
@@ -562,7 +579,6 @@ const multiple = ref(true);
 const total = ref(0);
 const dataList = ref([]);
 const filterText = ref('');
-const treeRef = ref(null);
 
 // 表单对话框状态
 const formOpen = ref(false);
@@ -683,7 +699,7 @@ const resetQuery = () => {
   queryParams.value.pageSize = 10;
 ${resetQueryFieldLines}
 ${hasAdvancedQuery ? resetAdvancedFieldLines : ''}
-${treeCol ? `  if (treeRef.value) treeRef.value.setCurrentKey(null);` : ''}
+${treeCol ? '  resetTreeNodeSelection();' : ''}
   handleQuery();
 };
 ${advancedQueryScript}
@@ -955,6 +971,8 @@ const handleBatchSubmit = async () => {
 
 ${flowSubmitLogic}
 
+${moreActionsScript}
+
 const handleDelete = (row) => {
   if (!modelPerm.loaded || modelPerm.canDelete !== 1) {
     ElMessage.warning('没有删除权限');
@@ -971,7 +989,7 @@ const handleDelete = (row) => {
 </script>`;
 }
 
-function genStyle() {
+function genStyle(treeCol) {
   return `<style scoped>
 .tree-column {
   border-right: 1px solid #ebeef5;
@@ -1008,15 +1026,16 @@ function genStyle() {
   display: flex;
   flex-wrap: nowrap;
   gap: 12px;
-  margin-bottom: 15px;
+  margin-bottom: 10px;
   background: #fff;
-  padding: 15px 15px 0 15px;
+  padding: 8px 0 0;
   border-radius: 4px;
   overflow: hidden;
 }
 .query-form :deep(.el-form-item) {
   flex: 0 0 ${INLINE_QUERY_CONTROL_WIDTH};
   margin-right: 0;
+  margin-bottom: 8px;
 }
 .operation-toolbar {
   display: flex;
@@ -1068,6 +1087,7 @@ function genStyle() {
   padding: 15px 20px;
   border-bottom: 1px solid #f2f2f2;
 }
+${treeCol ? buildTreeNodeCardsStyle() : ''}
 </style>`;
 }
 
@@ -1103,7 +1123,7 @@ export function buildListSfcFromParts(table, columns, { treeCol = null, queryCol
   return [
     genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batchCols),
     genScript(table, treeCol, queryCols, isFlow, uniqueRemoteCols, batchCols),
-    genStyle()
+    genStyle(treeCol)
   ].join('\n\n');
 }
 

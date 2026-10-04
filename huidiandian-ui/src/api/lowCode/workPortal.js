@@ -39,11 +39,18 @@ export function delWorkPortal(ids) {
     })
 }
 
-export function generateWorkPortalPage(id, vueSource) {
+export function generateWorkPortalPage(id, vueSource, terminalType) {
+    const data = {}
+    if (vueSource) {
+        data.vueSource = vueSource
+    }
+    if (terminalType) {
+        data.terminalType = terminalType
+    }
     return request({
         url: '/lowcode/workPortal/generate/' + id,
         method: 'post',
-        data: vueSource ? { vueSource } : {}
+        data
     })
 }
 
