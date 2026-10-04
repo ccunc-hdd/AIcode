@@ -31,7 +31,7 @@ import { isMobile } from '@/utils/device'
 const baseConstantRoutes = [
   {
     path: '/redirect',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     children: [
       {
@@ -62,7 +62,7 @@ const baseConstantRoutes = [
   },
   {
     path: '/columns',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     children: [
       {
@@ -117,7 +117,7 @@ const baseConstantRoutes = [
   },
   {
     path: '/dev',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     redirect: '/dev/index',
     children: [
@@ -143,7 +143,7 @@ const baseConstantRoutes = [
   },
   {
     path: '/lowCode/model',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     children: [
       {
@@ -179,7 +179,7 @@ export const NotFoundRoute = {
 const baseDynamicRoutes = [
   {
     path: '/system/user-auth',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['system:user:edit'],
     children: [
@@ -193,7 +193,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/system/role-auth',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['system:role:edit'],
     children: [
@@ -207,7 +207,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/system/role-portal',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['system:role:edit'],
     children: [
@@ -221,7 +221,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/system/dict-data',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['system:dict:list'],
     children: [
@@ -235,7 +235,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/monitor/job-log',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['monitor:job:list'],
     children: [
@@ -249,7 +249,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/flow/flow-design',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['flow:definition:design'],
     children: [
@@ -263,7 +263,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/done/done-list',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['flow:execute:doneList'],
     children: [
@@ -277,7 +277,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/flow/assign',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['flow:assign:list'],
     children: [
@@ -291,7 +291,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/thirdParty',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['ai:assist:query'],
     children: [
@@ -323,7 +323,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/ai',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['ai:assist:query'], // 必须有权限标识才能通过 filterDynamicRoutes
     children: [
@@ -356,7 +356,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/system/categoryTree',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['system:categoryTree:edit'],
     children: [
@@ -376,7 +376,7 @@ const baseDynamicRoutes = [
   },
   {
     path: '/lowCode/subsystem',
-    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
     hidden: true,
     permissions: ['ai:assist:edit'],
     children: [
