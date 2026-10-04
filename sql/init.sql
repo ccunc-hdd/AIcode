@@ -6593,6 +6593,8 @@ CREATE TABLE `sys_lc_work_portal_biz_stage`  (
   `show_main_pagination` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '1' COMMENT '主模块分页：0不显示 1显示',
   `show_main_query` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '1' COMMENT '主模块查询：0不显示 1显示',
   `main_card_columns` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '2' COMMENT '主模块数据卡片列数：1一行一个 2一行两个',
+  `main_buttons` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '主模块按钮(JSON数组：add添加 edit修改 delete删除)',
+  `main_list_style` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'card' COMMENT '主模块数据列表样式：card卡片样式 table表格样式',
   `sub_model_ids` varchar(2000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '子模块ID列表(JSON数组)',
   `sub_link_type` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '子模块链接：0主模块数据(激活工作台页签) 1子模块数据(仅显示该页签)',
   `other_model_ids` varchar(2000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '其他模块ID列表(JSON数组)',
