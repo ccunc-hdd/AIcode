@@ -246,14 +246,15 @@ function genTemplate(portalConfig) {
         </div>
 
         <!-- 子模块 / 工作台入口（选中该行后出现） -->
-        <div v-if="selectedRowOf(s) && ((s.subModels || []).length || s.workbenchRoute)" class="lc-action-bar">
+        <div v-if="selectedRowOf(s) && ((s.subModels || []).length || (s.workbenches || []).length)" class="lc-action-bar">
           <van-button
-            v-if="s.workbenchRoute"
+            v-for="wb in (s.workbenches || [])"
+            :key="wb.pageId"
             size="small"
             type="primary"
             icon="apps-o"
-            @click="openWorkbench(s, selectedRowOf(s))"
-          >工作台</van-button>
+            @click="openWorkbench(s, selectedRowOf(s), wb)"
+          >{{ wb.name }}</van-button>
           <van-button
             v-for="sm in (s.subModels || [])"
             :key="sm.id"
@@ -447,11 +448,11 @@ ${pickerFields.map((c) => `const show${pascal(c.columnName)}Picker = ref(false)`
 /** 主模块按钮配置（与电脑版 mainButtons 取值一致） */
 const MAIN_BUTTONS = ${JSON.stringify(MAIN_BUTTONS.map((b) => ({ key: b.key, label: b.label, icon: b.icon, type: b.type })))}
 
-function currentStage() {
+function resolveActiveStage() {
   return (portalConfig.value.bizStages || []).find(s => String(s.id) === String(activeStage.value))
 }
 function activeStageObj() {
-  return currentStage()
+  return resolveActiveStage()
 }
 function switchStage(id) {
   activeStage.value = id
@@ -526,13 +527,13 @@ function ensureCardQuery(stage) {
 ;(portalConfig.value.bizStages || []).forEach(s => ensureCardQuery(s))
 
 function setQueryField(columnName, value) {
-  const stage = currentStage()
+  const stage = resolveActiveStage()
   if (!stage) return
   ensureCardQuery(stage)
   cardQuery[stage.id][columnName] = value
 }
 function pickerLabel(columnName) {
-  const stage = currentStage()
+  const stage = resolveActiveStage()
   const raw = stage && cardQuery[stage.id] ? cardQuery[stage.id][columnName] : ''
   if (raw === '' || raw === undefined || raw === null) return ''
   return getLabel(queryFieldOptions[columnName] || [], raw)
@@ -838,17 +839,19 @@ function openModuleListPage(m) {
   if (!m?.tableName) return
   router.push('/dynamic/' + m.tableName + '/list')
 }
-function openWorkbench(stage, row) {
+function openWorkbench(stage, row, wb) {
   if (!row?.id) return
-  if (!stage?.workbenchRoute) {
+  const route = wb?.route || stage?.workbenchRoute
+  if (!route) {
     vant.showToast('请先为该业务阶段配置工作台页面')
     return
   }
-  router.push({ path: stage.workbenchRoute, query: { id: row.id } })
+  router.push({ path: route, query: { id: row.id } })
 }
 function openSubModule(stage, subModel, row) {
   if (!subModel || !row?.id) return
-  if (!stage?.workbenchRoute) {
+  const wbRoute = stage?.workbenchRoute || (stage?.workbenches || [])[0]?.route
+  if (!wbRoute) {
     vant.showToast('请先为该业务阶段配置工作台页面')
     return
   }
@@ -859,7 +862,7 @@ function openSubModule(stage, subModel, row) {
   }
   const query = { id: row.id, node }
   if (String(stage.subLinkType) === '1') query.only = '1'
-  router.push({ path: stage.workbenchRoute, query })
+  router.push({ path: wbRoute, query })
 }
 
 watch(activeStage, (val) => {
@@ -869,7 +872,7 @@ watch(activeStage, (val) => {
 
 onMounted(async () => {
   await Promise.all([loadFirstSelectOptions(), loadQueryFieldOptions()])
-  const stage = currentStage()
+  const stage = resolveActiveStage()
   if (stage) loadBizCards(stage, false)
 })
 <\/script>`

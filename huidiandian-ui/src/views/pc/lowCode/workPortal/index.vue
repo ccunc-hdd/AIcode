@@ -217,7 +217,9 @@
                                     </el-col>
                                     <el-col :span="12">
                                         <el-form-item label="工作台">
-                                            <el-select v-model="stage.workbenchPageId" placeholder="选择工作台页面" clearable filterable style="width: 100%">
+                                            <el-select v-model="stage.workbenchPageIdList" multiple collapse-tags
+                                                collapse-tags-tooltip clearable filterable
+                                                placeholder="选择工作台页面（可多选）" style="width: 100%">
                                                 <el-option v-for="p in pageOptions" :key="modelIdKey(p.id)" :label="p.pageName" :value="modelIdKey(p.id)" />
                                             </el-select>
                                         </el-form-item>
@@ -789,13 +791,17 @@ async function applyAiAutoConfigResult(resultText, allModelsPrefetch, lockedMain
             const used = new Set([...subIds, modelIdKey(mainModelId)])
             otherIds = Array.from(otherIdSet).filter(id => !used.has(id)).slice(0, 2)
         }
-        let workbenchPageId = idKey(s.workbenchPageId ?? s.workbench_page_id)
-        if (workbenchPageId && !pageIdSet.has(workbenchPageId)) {
-            workbenchPageId = ''
+        let workbenchPageIdList = normalizeAiIdList(s.workbenchPageIds || s.workbench_page_ids)
+            .filter(id => pageIdSet.has(id))
+        if (!workbenchPageIdList.length) {
+            const singleWb = idKey(s.workbenchPageId ?? s.workbench_page_id)
+            if (singleWb && pageIdSet.has(singleWb)) {
+                workbenchPageIdList = [singleWb]
+            }
         }
         // AI 未返回或无效时，回退到当前主模块下第一个工作台页
-        if (!workbenchPageId && pageOptions.value.length) {
-            workbenchPageId = modelIdKey(pageOptions.value[0].id)
+        if (!workbenchPageIdList.length && pageOptions.value.length) {
+            workbenchPageIdList = [modelIdKey(pageOptions.value[0].id)]
         }
         const stage = createBizStage()
         stage.stageName = s.stageName || s.stage_name || `阶段 ${idx + 1}`
@@ -806,7 +812,7 @@ async function applyAiAutoConfigResult(resultText, allModelsPrefetch, lockedMain
         stage.subModelIdList = subIds
         stage.subLinkType = s.subLinkType === '1' || s.sub_link_type === '1' ? '1' : '0'
         stage.otherModelIdList = otherIds
-        stage.workbenchPageId = workbenchPageId || undefined
+        stage.workbenchPageIdList = workbenchPageIdList
         stage.orderNum = Number.isFinite(Number(s.orderNum ?? s.order_num)) ? Number(s.orderNum ?? s.order_num) : (idx + 1)
         stage.remark = s.remark || undefined
         stages.push(stage)
@@ -814,7 +820,7 @@ async function applyAiAutoConfigResult(resultText, allModelsPrefetch, lockedMain
     if (!stages.length) {
         const stage = createBizStage()
         if (pageOptions.value.length) {
-            stage.workbenchPageId = modelIdKey(pageOptions.value[0].id)
+            stage.workbenchPageIdList = [modelIdKey(pageOptions.value[0].id)]
         }
         const fallbackOther = Array.from(otherIdSet)
             .filter(id => !isSameModelId(id, mainModelId))
@@ -845,7 +851,7 @@ function handleUpdate(row) {
                 mainListStyle: s.mainListStyle === 'table' ? 'table' : 'card',
                 subModelIdList: parseStageIds(s.subModelIds),
                 otherModelIdList: parseStageIds(s.otherModelIds),
-                workbenchPageId: s.workbenchPageId != null ? modelIdKey(s.workbenchPageId) : undefined
+                workbenchPageIdList: parseStageWorkbenchIds(s)
             }))
         }
         activeBizStageTab.value = form.value.bizStages[0] ? String(form.value.bizStages[0]._tabKey) : ''
@@ -868,10 +874,39 @@ function createBizStage() {
         subModelIdList: [],
         subLinkType: '0',
         otherModelIdList: [],
-        workbenchPageId: undefined,
+        workbenchPageIdList: [],
         orderNum: (form.value.bizStages?.length || 0) + 1,
         remark: undefined
     }
+}
+
+/**
+ * 业务阶段的工作台页面ID列表：优先取多选字段(JSON数组)，为空时回退历史单选字段。
+ * 兼容后端返回值与 AI 推荐结果（驼峰/下划线两种命名）。
+ */
+function parseStageWorkbenchIds(stage) {
+    if (!stage) {
+        return []
+    }
+    const raw = stage.workbenchPageIds ?? stage.workbench_page_ids
+    let list = []
+    if (Array.isArray(raw)) {
+        list = raw.map(v => modelIdKey(v)).filter(Boolean)
+    } else if (typeof raw === 'string' && raw.trim()) {
+        try {
+            const parsed = JSON.parse(raw)
+            list = Array.isArray(parsed) ? parsed.map(v => modelIdKey(v)).filter(Boolean) : []
+        } catch (e) {
+            list = raw.split(',').map(v => modelIdKey(v.trim())).filter(Boolean)
+        }
+    }
+    if (!list.length) {
+        const single = idKey(stage.workbenchPageId ?? stage.workbench_page_id)
+        if (single) {
+            list = [single]
+        }
+    }
+    return Array.from(new Set(list))
 }
 
 /** 主模块按钮(JSON数组字符串)转数组，兼容逗号分隔与历史空值 */
@@ -926,12 +961,15 @@ function removeBizStage(index) {
 function buildSubmitData() {
     const payload = { ...form.value }
     payload.bizStages = (payload.bizStages || []).map(s => {
-        const { subModelIdList, otherModelIdList, _tabKey, ...rest } = s
+        const { subModelIdList, otherModelIdList, workbenchPageIdList, _tabKey, ...rest } = s
+        const wbIds = (workbenchPageIdList || []).map(id => modelIdKey(id)).filter(Boolean)
         return {
             ...rest,
             mainButtons: JSON.stringify((s.mainButtons || []).filter(Boolean)),
             subModelIds: JSON.stringify((subModelIdList || []).map(id => modelIdKey(id)).filter(Boolean)),
-            otherModelIds: JSON.stringify((otherModelIdList || []).map(id => modelIdKey(id)).filter(Boolean))
+            otherModelIds: JSON.stringify((otherModelIdList || []).map(id => modelIdKey(id)).filter(Boolean)),
+            workbenchPageIds: JSON.stringify(wbIds),
+            workbenchPageId: wbIds.length ? wbIds[0] : null
         }
     })
     return payload

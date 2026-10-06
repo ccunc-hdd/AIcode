@@ -63,6 +63,13 @@ export async function runDynamicPageGuard(to, from) {
   let pageTitle = '动态页面'
   const routeName = 'DynPage_' + to.path.replace(/\//g, '_')
 
+  // 剥离终端工作模式前缀（如 /dev, /user-mode, /portal）以及子应用前缀（如 /app/:appKey）
+  // 这样才能匹配发布时生成的无前缀干净路径：/dynamic/... 或 /mobile/dynamic/... 或 /register/...
+  let requestRoute = to.path.replace(/\/$/, '')
+  requestRoute = requestRoute.replace(/\/(dev|user-mode|portal)(\/|$)/, '$2')
+  requestRoute = requestRoute.replace(/^\/app\/[^/]+/, '')
+  if (!requestRoute.startsWith('/')) requestRoute = '/' + requestRoute
+
   if (match) {
     const pageSubPath = match[2]
     const segments = pageSubPath.split('/')
@@ -92,6 +99,21 @@ export async function runDynamicPageGuard(to, from) {
         LocalComponent = module.default || module
       } catch (err) {
         console.error('[DynamicPageGuard] Failed to load local component:', err)
+      }
+      // 本地文件命中时默认用页面编码作标题，这里补取菜单/页面名称，取不到再回退为页面编码
+      try {
+        const res = await request({
+          url: '/api/lowcode/page/registry',
+          method: 'get',
+          params: { route: requestRoute, version: to.query._version },
+          headers: { ignoreGlobalError: true, isToken: !isRegisterPagePath }
+        })
+        const registryInfo = res.data || res
+        if (registryInfo && registryInfo.title) {
+          pageTitle = registryInfo.title
+        }
+      } catch (err) {
+        // 页面未发布或接口异常时保持页面编码作为标题
       }
     }
   }
@@ -169,13 +191,6 @@ export async function runDynamicPageGuard(to, from) {
       }
     }
   }
-
-  // 剥离终端工作模式前缀（如 /dev, /user-mode, /portal）以及子应用前缀（如 /app/:appKey）
-  // 这样才能匹配发布时生成的无前缀干净路径：/dynamic/... 或 /mobile/dynamic/... 或 /register/...
-  let requestRoute = to.path.replace(/\/$/, '')
-  requestRoute = requestRoute.replace(/\/(dev|user-mode|portal)(\/|$)/, '$2')
-  requestRoute = requestRoute.replace(/^\/app\/[^/]+/, '')
-  if (!requestRoute.startsWith('/')) requestRoute = '/' + requestRoute
 
   // 严格二次校验，防止非法或静态页面路由请求后端接口
   if (!/\/(mobile\/)?dynamic\//.test(requestRoute) && !isVisitorRegisterPath(requestRoute)) {

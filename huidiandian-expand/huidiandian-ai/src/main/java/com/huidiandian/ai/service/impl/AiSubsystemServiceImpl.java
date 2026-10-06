@@ -579,6 +579,8 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             typeValue = LowCodeConstants.PAGE_FUNC_NODE_FLOW_AUDIT;
         } else if (type.contains("详情")) {
             typeValue = LowCodeConstants.PAGE_FUNC_NODE_DATA_DETAIL;
+        } else if (type.contains("工作台")) {
+            typeValue = LowCodeConstants.PAGE_FUNC_NODE_WORKBENCH;
         } else {
             typeValue = LowCodeConstants.PAGE_FUNC_NODE_MANAGE;
         }

@@ -6599,6 +6599,7 @@ CREATE TABLE `sys_lc_work_portal_biz_stage`  (
   `sub_link_type` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '子模块链接：0主模块数据(激活工作台页签) 1子模块数据(仅显示该页签)',
   `other_model_ids` varchar(2000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '其他模块ID列表(JSON数组)',
   `workbench_page_id` bigint NULL DEFAULT NULL COMMENT '工作台页面ID',
+  `workbench_page_ids` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '工作台页面ID列表(JSON数组，支持多选，可配置多个工作台入口)',
   `order_num` int NULL DEFAULT 0 COMMENT '排序号',
   `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '创建者',
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
@@ -6689,6 +6690,39 @@ CREATE TABLE `sys_lc_workbench_config`  (
 
 -- ----------------------------
 -- Records of sys_lc_workbench_config
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for sys_lc_resource_alloc_config
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_lc_resource_alloc_config`;
+CREATE TABLE `sys_lc_resource_alloc_config`  (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `config_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '名称',
+  `main_model_id` bigint NOT NULL COMMENT '选择资源模块ID（关联sys_lc_model_table.id，只能选择一条）',
+  `sub_model_id` bigint NULL DEFAULT NULL COMMENT '选择子资源ID（资源模块关联的子模块，可为空）',
+  `business_field_desc` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '业务字段说明（作为提示词交给AI生成分配表业务字段）',
+  `detail_button_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '详情按钮名称',
+  `detail_page_id` bigint NULL DEFAULT NULL COMMENT '详情页面ID（关联sys_lc_page_source.id）',
+  `usage_button_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '资源使用按钮名称',
+  `usage_workbench_page_id` bigint NULL DEFAULT NULL COMMENT '资源使用工作台页面ID（关联sys_lc_page_source.id）',
+  `page_id` bigint NULL DEFAULT NULL COMMENT '生成的分配工作台页面ID',
+  `my_page_id` bigint NULL DEFAULT NULL COMMENT '生成的我的资源列表页ID',
+  `main_alloc_table` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '主模块分配表名',
+  `sub_alloc_table` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '子模块分配表名',
+  `publish_status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '生成状态：0未生成 1已生成',
+  `remark` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '创建者',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '更新者',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_main_model_id`(`main_model_id` ASC) USING BTREE,
+  INDEX `idx_sub_model_id`(`sub_model_id` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '资源分配工作台配置' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of sys_lc_resource_alloc_config
 -- ----------------------------
 
 -- ----------------------------
@@ -6797,6 +6831,12 @@ INSERT INTO `sys_menu` VALUES (302, '工作台新增', 300, 2, '', NULL, NULL, '
 INSERT INTO `sys_menu` VALUES (303, '工作台修改', 300, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workbench:edit', '#', 'admin', '2026-09-14 08:20:09', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (304, '工作台删除', 300, 4, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workbench:remove', '#', 'admin', '2026-09-14 08:20:10', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (305, '工作台生成', 300, 5, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:workbench:generate', '#', 'admin', '2026-09-14 08:20:10', '', NULL, '', '0', '0');
+INSERT INTO `sys_menu` VALUES (306, '资源分配工作台', 5, 8, 'resourceAlloc', 'lowCode/resourceAlloc/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:resourceAlloc:list', 'dashboard', 'admin', '2026-10-06 10:00:00', 'admin', '2026-10-06 10:00:00', '资源分配工作台配置管理', '0', '0');
+INSERT INTO `sys_menu` VALUES (307, '配置查询', 306, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:resourceAlloc:query', '#', 'admin', '2026-10-06 10:00:00', '', NULL, '', '0', '0');
+INSERT INTO `sys_menu` VALUES (308, '配置新增', 306, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:resourceAlloc:add', '#', 'admin', '2026-10-06 10:00:00', '', NULL, '', '0', '0');
+INSERT INTO `sys_menu` VALUES (309, '配置修改', 306, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:resourceAlloc:edit', '#', 'admin', '2026-10-06 10:00:00', '', NULL, '', '0', '0');
+INSERT INTO `sys_menu` VALUES (310, '配置删除', 306, 4, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:resourceAlloc:remove', '#', 'admin', '2026-10-06 10:00:00', '', NULL, '', '0', '0');
+INSERT INTO `sys_menu` VALUES (311, '页面生成', 306, 5, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:resourceAlloc:generate', '#', 'admin', '2026-10-06 10:00:00', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (500, '操作日志', 108, 1, 'operlog', 'monitor/operlog/index', '', '', 1, 0, 'C', '0', '0', 'monitor:operlog:list', 'form', 'admin', '2026-02-02 10:07:38', '', NULL, '操作日志菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (501, '登录日志', 108, 2, 'logininfor', 'monitor/logininfor/index', '', '', 1, 0, 'C', '0', '0', 'monitor:logininfor:list', 'logininfor', 'admin', '2026-02-02 10:07:38', '', NULL, '登录日志菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (1000, '用户查询', 100, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'system:user:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0', '0');
@@ -7830,5 +7870,155 @@ INSERT INTO `tmp_report_data_income` VALUES ('中国石油全资（股份所属�
 INSERT INTO `tmp_report_data_income` VALUES ('中石油控股或有控股权', 310628.11, 369298.64, 0.00, 0.00, 0.00, 0.00, 679926.75);
 INSERT INTO `tmp_report_data_income` VALUES ('中石油参股', 72062.45, 0.00, 0.00, 0.00, 0.00, 0.00, 72062.75);
 INSERT INTO `tmp_report_data_income` VALUES ('非中石油', 1486526.90, 212070.72, 0.00, 0.00, 0.00, 226415.09, 1698597.62);
+
+-- =============================================================================
+-- 资源分配工作台：分配表业务字段设计 提示词模板
+-- 参照 ai_prompt.id=141「生成当前模块字段」的结构编写，用于根据资源分配工作台
+-- 的配置信息与用户填写的业务字段说明，让大模型为分配表设计业务字段。
+-- 适用库：主库 base-ry、子应用库 db_{appKey}（两处都要执行）
+-- 执行方式：
+--   mysql --default-character-set=utf8mb4 -h <host> -P <port> -uroot -p -D <库名> -e "source <本文件>"
+-- 占位符由后端 ResourceAllocTableGenerator 替换，清单：
+--   {config_name} {main_module_name} {main_module_table} {main_module_columns}
+--   {sub_module_name} {sub_module_table} {sub_module_columns}
+--   {business_field_desc} {alloc_table_name} {alloc_table_role} {base_columns}
+-- =============================================================================
+
+INSERT INTO ai_prompt (id, title, category, output_type, description, content, status, remark, del_flag, prompt_mode)
+SELECT 352030000000000001, '资源分配表字段设计', 'general', '0',
+'根据资源分配工作台配置与业务字段说明，为分配表设计业务字段',
+'1、背景情况。
+当前资源分配工作台的配置信息如下：
+（1）配置名称：{config_name}
+（2）资源模块：{main_module_name}，物理表名：{main_module_table}
+（3）资源模块已包含的字段：
+{main_module_columns}
+（4）子资源模块：{sub_module_name}，物理表名：{sub_module_table}
+（5）子资源模块已包含的字段：
+{sub_module_columns}
+（6）用户填写的业务字段说明如下。
+－－－－－－业务字段说明开始－－－－－－
+{business_field_desc}
+－－－－－－业务字段说明结束－－－－－－
+
+2、概念定义。
+（1）资源分配表用于记录"某个用户被分配了某条资源数据"，以及该用户使用这条资源的过程数据与结果数据。
+（2）本次需要设计业务字段的分配表是：{alloc_table_name}，它在业务上属于{alloc_table_role}。
+（3）该分配表已经具备以下基础字段，不需要重复设计：
+{base_columns}
+（4）字段类型只能从以下 6 种中选择，必须严格使用给定的类型名称：
+文本（短文本，映射为 varchar(255)）、多行文本（映射为 text）、数字（整数，映射为 int）、小数（映射为 decimal(12,2)）、日期（日期时间，映射为 datetime）、开关（映射为 char(1)）。
+（5）命名规范：字段物理名只能使用小写字母、数字与下划线，不要使用 title、desc、status、id、user_id、dept_id、unit_id、create_time 等保留字或已有字段名。
+
+3、具体提问。
+请根据上述配置信息与业务字段说明，为 {alloc_table_name} 这张{alloc_table_role}设计业务字段。
+要求覆盖该资源从"被分配"到"使用完成"全过程中需要记录的过程与结果数据，例如：使用时长、使用进度、完成状态、开始时间、最后使用时间、授权开始时间、授权结束时间等（以上仅为示例，请以用户填写的业务字段说明和资源模块的实际业务场景为准）。
+
+4、要求。
+（1）请以 {"table":"{alloc_table_name}","columns":[{"name":"字段物理名","desc":"中文名","type":"字段类型"}]} 的形式返回。
+（2）desc 为字段中文名，字数不超过 8 个字。
+（3）只返回一个合法的 JSON 对象，不要包含 markdown 代码块标记，不要任何解释性文字。
+（4）字段总数控制在 4 到 16 个之间。',
+'0', '资源分配工作台-分配表业务字段设计', '0', '0'
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM ai_prompt WHERE id = 352030000000000001);
+
+UPDATE ai_prompt
+SET title = '资源分配表字段设计',
+    category = 'general',
+    output_type = '0',
+    description = '根据资源分配工作台配置与业务字段说明，为分配表设计业务字段',
+    status = '0',
+    remark = '资源分配工作台-分配表业务字段设计',
+    del_flag = '0',
+    prompt_mode = '0'
+WHERE id = 352030000000000001;
+
+-- =============================================================================
+-- 资源分配工作台：「资源分配页面详细设计」提示词模板
+-- 参照 ai_prompt.id=305159229076017152「推荐模块基础页面」的结构编写，
+-- 用于开发助手-推荐页面 模块节点右侧的「资源分配」按钮，
+-- 要求大模型恰好返回 2 条页面记录：资源使用概况页面 + 资源使用工作台页面。
+-- 适用库：主库 base-ry、子应用库 db_{appKey}（两处都要执行）
+-- 执行方式：
+--   mysql --default-character-set=utf8mb4 -h <host> -P <port> -uroot -p -D <库名> -e "source <本文件>"
+-- 占位符由 PromptVarsUtil 统一替换，仅使用其已支持的占位符。
+-- =============================================================================
+
+INSERT INTO ai_prompt (id, title, category, output_type, description, content, status, remark, del_flag, prompt_mode)
+SELECT 352020000000000001, '资源分配页面详细设计', 'general', '0',
+'为模块推荐资源使用概况页面与资源使用工作台页面，并输出完整页面详细设计说明',
+'1、背景情况。
+1.1 需求说明。
+{web_info}的{target_node}子系统的主要功能需求说明如下。
+------{target_node}子系统的主要功能需求说明开始------
+{target_node_summary}
+------{target_node}子系统的主要功能需求说明结束------
+{target_node}子系统的需求响应说明如下。
+－－－－－－－{target_node}子系统的需求响应说明开始－－－－－－－
+{target_node_requirement_response}
+－－－－－－－{target_node}子系统的需求响应说明结束－－－－－－－
+
+1.2 表结构说明。
+（1）模块说明。
+{web_info}有以下几个子系统：{child_nodes}。
+{web_info}的{target_node}子系统的类别是{target_node_type}。
+{target_node}子系统有以下几个模块：{target_node_modules}。
+（2）各模块表结构说明。
+{target_node_modules_columns}。
+
+2、概念定义。
+2.1 资源分配的概念定义。
+资源分配是指把某个业务模块（以下称资源模块）的一条数据分配给一个或多个用户使用，并在使用过程中记录用户对该资源的使用过程数据与结果数据。资源分配业务通常涉及四类数据表：
+（1）资源主模块表：被分配的资源本体，例如课程。
+（2）资源子模块表：资源的下一级内容，例如课程章节，一条资源对应多条子模块数据。
+（3）主模块分配表：记录某个用户被分配了某条资源，以及该用户对这条资源整体的使用过程与结果字段，例如学习时长、学习进度、完成状态、结业状态、开始学习时间、最后学习时间、授权开始时间、授权结束时间。
+（4）子模块分配表：记录某个用户被分配了某条资源的某个子模块，以及该用户对这个子模块的使用过程与结果字段，例如已学时长、完成状态、本次开始时间、本次结束时间。
+
+2.2 资源使用概况页面。
+（1）页面定位：面向使用者的资源使用结果总览页面，从我的资源列表或个人工作台进入，是独立主页面，不要在弹窗、模态窗或新窗口打开。
+（2）数据来源：需要关联查询资源主模块表、资源子模块表、主模块分配表、子模块分配表，只读取当前登录用户自己的数据。
+（3）显示内容：既要显示资源主模块资源与子模块资源的基本信息，也要显示分配表中的基本信息与分配表中的业务字段信息，例如学习时长、完成状态、开始学习时间、最后学习时间、已完成章节数、未完成章节数。
+（4）布局要求：顶部区域显示资源基本信息和总体使用统计；下方区域显示使用明细与子模块完成情况列表；主体内容超高时内部出现纵向滚动条。
+
+2.3 资源使用工作台页面。
+（1）页面定位：面向使用者的资源使用操作页面，用于逐个使用资源下的子模块内容。
+（2）进入页面时要先执行一次数据写入：根据当前用户ID与当前主模块数据ID，查询当前主模块数据ID关联的子模块数据，把尚不存在分配记录的子模块写入子模块分配表，已经存在的不重复写入。
+（3）布局要求：顶部通栏显示主模块数据标题与主模块其余基本信息；主体采用左右两栏布局，左侧显示主模块基本信息（关联查询主模块表与主模块分配表）和子模块列表（关联查询主模块表、子模块表与子模块分配表），右侧显示当前选中子模块的使用内容，页面高度为百分之百，主体内容超高时内部出现纵向滚动条，确保顶部通栏和左侧操作区始终可见。
+（4）计时要求：从用户打开子模块开始计时，记录本次开始时间与本次结束时间，并且每隔30秒更新一次使用时长与使用进度字段。
+
+2.4 页面链接规则。
+（1）页面类型取值：工作门户、工作台、数据管理、数据详情、数据可视化、门户网站、其他页面。资源使用概况页面属于数据详情类页面，资源使用工作台页面属于工作台类页面。
+（2）页面入口：这两个页面都从我的资源列表页的卡片按钮进入，概况页面对应详情按钮，工作台页面对应资源使用按钮。
+
+3、具体提问。
+3.1 页面推荐。请根据实际业务需求和行业最佳实践，为{web_info}的{target_node}子系统的{target_module}模块推荐两个资源分配相关页面：资源使用概况页面（页面名称为{target_module}使用概况）、资源使用工作台页面（页面名称为{target_module}使用工作台）。请为这两个页面编写完整的页面详细设计说明，详细描述页面的布局、每个布局中需要显示的内容、每个布局的主要功能说明；需要分析说明每个页面每个区块的关联表说明（需要关联查询或关联更新的数据表）和链接说明（各区块数据列表中的数据或操作列所链接的页面、各区块数据列表上方的按纽所链接的页面、各区块带链接的页面元素所链接的页面）。每个页面的页面详细设计说明不少于500字。
+3.2 页面归属。这两个页面的 level 都是模块，都归属于{target_module}这个模块。
+
+4、内容格式要求。
+（1）返回的内容格式为：[{"name": "页面名称", "type": "页面类型", "level": "模块", "belong": "模块名称", "content": "页面内容布局和功能说明"}]。不需要返回其他任何内容。
+（2）必须恰好返回 2 个元素，第一个元素是资源使用概况页面，第二个元素是资源使用工作台页面。
+（3）页面内容布局和功能说明的内容格式：不要使用 markdown 格式，要使用纯文本格式。每个标题前要加序号，一级标题的序号格式为1、，二级标题的序号格式为1.1 ，三级标题的序号格式为1.1.1 ，要细分到三级标题。标题下方的内容要点前方要加序号，形如（1）。
+（4）请严格按以下 JSON 数组格式返回推荐结果，不要返回任何描述性文字，也不要使用 markdown 代码块包裹，确保首尾字符分别为 [ 和 ]：
+注意：
+1）必须返回标准的、合法的单个 JSON 数组，必须以 [ 开始，以 ] 结束。
+2）属性名（name、type、level、belong、content）以及属性值必须全部使用双引号包裹，严禁使用单引号，也严禁漏掉引号。
+3）这两个页面的 level 字段必须为 模块，belong 属性值必须是该页面归属的模块名称。
+4）严禁将结果拆分为多个独立的 JSON 数组块输出，所有推荐页面必须作为元素存放在同一个唯一的 JSON 数组中。
+5）确保 JSON 格式完全合法无误，严禁在 JSON 数组之外包含任何前导、后置、或者行间的解释性、描述性、分析性文字。',
+'0', '开发助手推荐页面-资源分配按钮', '0', '0'
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM ai_prompt WHERE id = 352020000000000001);
+
+UPDATE ai_prompt
+SET title = '资源分配页面详细设计',
+    category = 'general',
+    output_type = '0',
+    description = '为模块推荐资源使用概况页面与资源使用工作台页面，并输出完整页面详细设计说明',
+    status = '0',
+    remark = '开发助手推荐页面-资源分配按钮',
+    del_flag = '0',
+    prompt_mode = '0'
+WHERE id = 352020000000000001;
 
 SET FOREIGN_KEY_CHECKS = 1;

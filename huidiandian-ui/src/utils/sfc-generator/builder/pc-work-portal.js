@@ -184,16 +184,17 @@ function genTemplate(portalConfig) {
                     <span class="value">{{ row[f.columnName] ?? '—' }}</span>
                   </div>
                 </div>
-                <div v-if="(s.subModels && s.subModels.length) || s.workbenchRoute" class="card-footer">
+                <div v-if="(s.subModels && s.subModels.length) || (s.workbenches || []).length" class="card-footer">
                   <el-button
-                    v-if="s.workbenchRoute"
+                    v-for="wb in (s.workbenches || [])"
+                    :key="wb.pageId"
                     size="small"
                     type="primary"
                     class="workbench-entry-btn"
-                    @click="openWorkbench(s, row)"
+                    @click="openWorkbench(s, row, wb)"
                   >
                     <el-icon><Grid /></el-icon>
-                    <span>工作台</span>
+                    <span>{{ wb.name }}</span>
                   </el-button>
                   <el-button
                     v-for="sm in s.subModels"
@@ -240,6 +241,24 @@ function genTemplate(portalConfig) {
                 align="left"
                 show-overflow-tooltip
               />
+              <el-table-column
+                v-if="(s.workbenches || []).length"
+                label="操作"
+                width="220"
+                align="center"
+                fixed="right"
+              >
+                <template #default="scope">
+                  <el-button
+                    v-for="wb in (s.workbenches || [])"
+                    :key="wb.pageId"
+                    link
+                    type="primary"
+                    size="small"
+                    @click.stop="openWorkbench(s, scope.row, wb)"
+                  >{{ wb.name }}</el-button>
+                </template>
+              </el-table-column>
               <template #empty>
                 <el-empty description="暂无数据" :image-size="60" />
               </template>
@@ -390,7 +409,7 @@ const mainFormMode = ref('add')
 const mainFormId = ref(null)
 const mainFormTitle = ref('')
 
-function currentStage() {
+function resolveActiveStage() {
   return (portalConfig.value.bizStages || []).find(s => String(s.id) === String(activeStage.value))
 }
 
@@ -418,7 +437,7 @@ function switchMainFormMode(mode) {
 
 function handleMainFormSuccess() {
   mainFormOpen.value = false
-  const stage = currentStage()
+  const stage = resolveActiveStage()
   if (stage) loadBizCards(stage)
 }
 
@@ -746,14 +765,15 @@ function openModuleListPage(m) {
  * 工作台入口按钮：打开本阶段配置的工作台，不带子模块参数，进入工作台默认页签。
  * 与子模块按钮的区别：子模块按钮会额外传 node 以激活对应子模块页签。
  */
-function openWorkbench(stage, row) {
+function openWorkbench(stage, row, wb) {
   if (!row?.id) return
-  if (!stage?.workbenchRoute) {
+  const route = wb?.route || stage?.workbenchRoute
+  if (!route) {
     ElMessage.warning('请先为该业务阶段配置工作台页面')
     return
   }
   router.push({
-    path: stage.workbenchRoute,
+    path: route,
     query: { id: row.id }
   })
 }
@@ -765,7 +785,8 @@ function openWorkbench(stage, row) {
  */
 function openSubModule(stage, subModel, row) {
   if (!subModel || !row?.id) return
-  if (!stage?.workbenchRoute) {
+  const wbRoute = stage?.workbenchRoute || (stage?.workbenches || [])[0]?.route
+  if (!wbRoute) {
     ElMessage.warning('请先为该业务阶段配置工作台页面')
     return
   }
@@ -780,7 +801,7 @@ function openSubModule(stage, subModel, row) {
     query.only = '1'
   }
   router.push({
-    path: stage.workbenchRoute,
+    path: wbRoute,
     query
   })
 }

@@ -16,6 +16,7 @@
         <result property="subLinkType" column="sub_link_type"/>
         <result property="otherModelIds" column="other_model_ids"/>
         <result property="workbenchPageId" column="workbench_page_id"/>
+        <result property="workbenchPageIds" column="workbench_page_ids"/>
         <result property="orderNum" column="order_num"/>
         <result property="createBy" column="create_by"/>
         <result property="createTime" column="create_time"/>
@@ -49,6 +50,7 @@
             <if test="subLinkType != null">sub_link_type,</if>
             <if test="otherModelIds != null">other_model_ids,</if>
             <if test="workbenchPageId != null">workbench_page_id,</if>
+            <if test="workbenchPageIds != null">workbench_page_ids,</if>
             <if test="orderNum != null">order_num,</if>
             <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
@@ -70,6 +72,7 @@
             <if test="subLinkType != null">#{subLinkType},</if>
             <if test="otherModelIds != null">#{otherModelIds},</if>
             <if test="workbenchPageId != null">#{workbenchPageId},</if>
+            <if test="workbenchPageIds != null">#{workbenchPageIds},</if>
             <if test="orderNum != null">#{orderNum},</if>
             <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>

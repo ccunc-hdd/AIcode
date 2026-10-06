@@ -812,7 +812,7 @@ function handleRegenerateFormPage() {
             const existingForm = pageSources.find(p => p.pageType === 'form' && p.pageCode === 'form')
                 || pageSources.find(p => p.pageType === 'form' && Number(p.pageFunctionType) !== 2246 && p.pageCode !== 'workbench');
             const existingWorkbench = pageSources.find(p => p.pageType === 'form' && (Number(p.pageFunctionType) === 2246 || p.pageCode === 'workbench'));
-            const existingList = pageSources.find(p => p.pageType === 'list');
+            const existingList = pageSources.find(p => p.pageType === 'list' && p.pageCode === 'list');
 
             const terminalSuffix = terminal === 'pc' ? '' : '（移动端）';
 

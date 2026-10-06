@@ -14,6 +14,7 @@ import com.huidiandian.lowcode.domain.SysLcWorkPortalBizStage;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.WorkPortalConfigDTO;
 import com.huidiandian.lowcode.mapper.SysLcDataServiceMapper;
+import com.huidiandian.lowcode.mapper.SysLcPageSourceMapper;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.common.utils.spring.SpringUtils;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
@@ -31,6 +32,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
@@ -58,6 +60,9 @@ public class WorkPortalPageGenerator {
 
     @Autowired
     private WorkPortalRelateHelper relateHelper;
+
+    @Autowired
+    private SysLcPageSourceMapper pageSourceMapper;
 
     @Autowired(required = false)
     private RedisTemplate<Object, Object> redisTemplate;
@@ -209,6 +214,7 @@ public class WorkPortalPageGenerator {
                 item.put("subLinkType", stage.getSubLinkType());
                 item.put("workbenchPageId", stage.getWorkbenchPageId());
                 item.put("workbenchRoute", relateHelper.resolvePageRoute(stage.getWorkbenchPageId()));
+                item.put("workbenches", buildWorkbenchEntries(stage));
                 item.put("serviceCode", servicePrefix + "_biz_" + stage.getId());
                 item.put("subModels", subModels);
                 item.put("otherModels", resolveOtherModelMeta(parseJsonArray(stage.getOtherModelIds()), servicePrefix));
@@ -217,6 +223,69 @@ public class WorkPortalPageGenerator {
         }
         root.put("bizStages", bizArr);
         return root;
+    }
+
+    /**
+     * 构建业务阶段的工作台入口列表（支持多选）。
+     * <p>优先读取 workbench_page_ids（JSON 数组），为空时回退到历史的单选 workbench_page_id；
+     * 未发布（无注册路由）的工作台不会生成入口。</p>
+     *
+     * @param stage 业务阶段
+     * @return 工作台入口数组，元素为 {pageId, route, name}
+     */
+    private JSONArray buildWorkbenchEntries(SysLcWorkPortalBizStage stage) {
+        JSONArray arr = new JSONArray();
+        if (stage == null) {
+            return arr;
+        }
+        for (Long pageId : parseWorkbenchIds(stage.getWorkbenchPageIds(), stage.getWorkbenchPageId())) {
+            String route = relateHelper.resolvePageRoute(pageId);
+            if (StringUtils.isEmpty(route)) {
+                log.warn("[WorkPortal] 工作台页面 {} 尚未发布，跳过入口生成", pageId);
+                continue;
+            }
+            SysLcPageSource page = pageSourceMapper.selectById(pageId);
+            JSONObject wb = new JSONObject();
+            wb.put("pageId", pageId);
+            wb.put("route", route);
+            wb.put("name", page != null && StringUtils.isNotEmpty(page.getPageName())
+                    ? page.getPageName() : "工作台");
+            arr.add(wb);
+        }
+        return arr;
+    }
+
+    /**
+     * 解析工作台页面ID列表：JSON 数组优先，兼容逗号分隔字符串与历史单选字段
+     */
+    private List<Long> parseWorkbenchIds(String idsText, Long fallbackId) {
+        List<Long> result = new ArrayList<>();
+        if (StringUtils.isNotEmpty(idsText)) {
+            try {
+                JSONArray arr = JSON.parseArray(idsText);
+                for (int i = 0; i < arr.size(); i++) {
+                    Long v = arr.getLong(i);
+                    if (v != null && !result.contains(v)) {
+                        result.add(v);
+                    }
+                }
+            } catch (Exception e) {
+                for (String part : idsText.split(",")) {
+                    try {
+                        Long v = Long.valueOf(part.trim());
+                        if (!result.contains(v)) {
+                            result.add(v);
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // 非法片段忽略
+                    }
+                }
+            }
+        }
+        if (result.isEmpty() && fallbackId != null) {
+            result.add(fallbackId);
+        }
+        return result;
     }
 
     private void enrichSubModelServiceCodes(JSONArray subModels, String servicePrefix) {

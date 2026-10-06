@@ -96,6 +96,9 @@
                                     <el-divider direction="vertical" />
                                     <el-button link type="info" size="small"
                                         @click="toDynamicPage(scope.row)">自带基础页面</el-button>
+                                    <el-divider direction="vertical" />
+                                    <el-button link type="warning" size="small"
+                                        @click="handleRecommendResourceAlloc(scope.row)">资源分配</el-button>
                                 </div>
                             </template>
 
@@ -172,6 +175,9 @@ import { extractJsonItems, idKey } from '@/utils/aiAutoConfig';
 
 /** 子系统行：按业务角色同时推荐门户+工作台（仅名称/说明/主模块） */
 const SUBSYSTEM_ROLE_PORTAL_PROMPT_ID = '352010000000000004';
+
+/** 模块行：资源分配页面详细设计（返回 2 条页面：资源使用概况 + 资源使用工作台） */
+const RESOURCE_ALLOC_PROMPT_ID = '352020000000000001';
 
 const { proxy } = getCurrentInstance();
 const router = useRouter();
@@ -385,6 +391,34 @@ function handleRecommendDynamic(row) {
         proxy.$modal.msgSuccess(`正在为模块"${row.name}"生成基础页面方案...`);
         const pageList = parseAiResult(resultText);
         await commitPages(pageList, row, 'module');
+    });
+}
+
+/**
+ * 模块：资源分配页面详细设计
+ * 调用提示词模板生成「资源使用概况页 + 资源使用工作台页」的详细设计，并写入页面资源表（恰好 2 条）
+ */
+function handleRecommendResourceAlloc(row) {
+    if (!openAiDialog) return;
+    openAiDialog('资源分配页面详细设计', {
+        id: RESOURCE_ALLOC_PROMPT_ID,
+        nodeId: row.parentId,
+        moduleId: row.id,
+        templateId: '',
+        columnId: '',
+        dataServiceId: '',
+        selectedModelIds: '',
+        dataId: ''
+    }, async (resultText) => {
+        const pageList = parseAiResult(resultText);
+        if (!pageList || pageList.length === 0) {
+            proxy.$modal.msgWarning('未解析到资源分配页面数据，请重试');
+            return;
+        }
+        if (pageList.length !== 2) {
+            proxy.$modal.msgWarning(`预期 2 条资源分配页面，实际解析到 ${pageList.length} 条，已按前 2 条提交`);
+        }
+        await commitPages(pageList.slice(0, 2), row, 'module');
     });
 }
 

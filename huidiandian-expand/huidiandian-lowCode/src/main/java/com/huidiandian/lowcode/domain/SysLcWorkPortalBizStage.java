@@ -30,6 +30,8 @@ public class SysLcWorkPortalBizStage extends BaseEntity {
     /** 其他模块ID列表(JSON数组) */
     private String otherModelIds;
     private Long workbenchPageId;
+    /** 工作台页面ID列表(JSON数组，支持多选，可配置多个工作台入口) */
+    private String workbenchPageIds;
     private Integer orderNum;
 
     /** 非数据库字段 */
@@ -133,6 +135,14 @@ public class SysLcWorkPortalBizStage extends BaseEntity {
 
     public Long getWorkbenchPageId() {
         return workbenchPageId;
+    }
+
+    public String getWorkbenchPageIds() {
+        return workbenchPageIds;
+    }
+
+    public void setWorkbenchPageIds(String workbenchPageIds) {
+        this.workbenchPageIds = workbenchPageIds;
     }
 
     public void setWorkbenchPageId(Long workbenchPageId) {
