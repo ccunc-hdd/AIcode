@@ -31,7 +31,7 @@ public class LowcodeWriteMappingConfirmHelper {
 
     private static final Set<String> TABLE_REQUIRED_COMPONENTS = new HashSet<>(Arrays.asList(
             "lc-list", "lc-form", "lc-relate-form-list", "lc-stats", "lc-chart",
-            "lc-calendar", "lc-gantt"));
+            "lc-calendar", "lc-gantt", "lc-x6-designer"));
 
     /** 数据走自定义服务、不强制绑单表的组件 */
     private static final Set<String> SERVICE_BACKED_COMPONENTS = new HashSet<>(Arrays.asList(

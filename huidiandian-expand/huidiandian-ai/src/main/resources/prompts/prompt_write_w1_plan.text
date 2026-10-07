@@ -14,7 +14,7 @@
 
 ## 0. 成功标准
 1. 准确判定 `pageType`（四类之一）。
-2. 为每个数据区块指定合适的组件类型——既可以是低代码组件（`lc-list` / `lc-form` / `lc-stats` / `lc-chart` / `lc-button` / `lc-button-link` / `lc-audit-record` / `lc-todo-list` / `lc-message-list` / `lc-relate-form-list` / `lc-calendar` / `lc-gantt`），也可以是 `native`（原生 Vue + ElementPlus 实现）。
+2. 为每个数据区块指定合适的组件类型——既可以是低代码组件（`lc-list` / `lc-form` / `lc-stats` / `lc-chart` / `lc-x6-designer` / `lc-button` / `lc-button-link` / `lc-audit-record` / `lc-todo-list` / `lc-message-list` / `lc-relate-form-list` / `lc-calendar` / `lc-gantt`），也可以是 `native`（原生 Vue + ElementPlus 实现）。
 3. **⚠️ CRITICAL - 所有 `tableName` 必须 100% 来自附录 B 的物理表名清单 `{child_nodes_modules_tableNames}`，绝对禁止捏造、猜测或使用任何不在白名单中的表名！**
    - 🚫 严禁拼音/缩写捏造表名：如把「证书数据」拼写成 `lc_zssj`、把「课程管理」拼写成 `lc_kcgl`。
    - 🚫 严禁猜测列名：如猜测 `lc_kczj` 的外键列为 `kc_id`（必须查白名单真实列名如 `course_id`）。
@@ -346,7 +346,7 @@
 
 ### 6.2.1 分区表结构映射确认字段（CRITICAL — 供用户确认闸门）
 
-凡需要绑定业务表的分区（`lc-list` / `lc-form` / `lc-relate-form-list` / `lc-stats` / `lc-chart` / `lc-todo-list`（带 tableName）/ `lc-calendar` / `lc-gantt`，以及依赖物理表的 `nativeBlocks`），**必须**输出下列字段；并同步汇总到 `zoneTableMappings[]`：
+凡需要绑定业务表的分区（`lc-list` / `lc-form` / `lc-relate-form-list` / `lc-stats` / `lc-chart` / `lc-x6-designer` / `lc-todo-list`（带 tableName）/ `lc-calendar` / `lc-gantt`，以及依赖物理表的 `nativeBlocks`），**必须**输出下列字段；并同步汇总到 `zoneTableMappings[]`：
 
 | 字段 | 类型 | 含义 |
 |------|------|------|
@@ -375,7 +375,7 @@
 }
 ```
 
-`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list` | `lc-calendar` | `lc-gantt`。
+`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-x6-designer` | `lc-button` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list` | `lc-calendar` | `lc-gantt`。
 
 ### 6.3 lc-list 左树字段规划规则（CRITICAL）
 

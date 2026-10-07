@@ -22,6 +22,7 @@ function extractMissingPackages(vueSource) {
   const allowed = [
     'vue', 'vue-router', 'echarts', 'vant', 'element-plus',
     '@element-plus/icons-vue', 'vuedraggable', 'chart.js/auto', 'chart.js', 'vue-echarts',
+    '@antv/x6',
     '@vueuse/core', '@vueuse/head', '@unhead/vue'
   ];
 
@@ -424,11 +425,15 @@ function transformVueSource(vueSource, installedPkgs = []) {
   // 工作门户：AI 常混用 currentStage，平台统一为 activeStage 并补全 ref
   const isPortalStagePage = /stage-nav-cards|switchStage|handleStageChange/.test(transformed)
     || (/\bstageList\b/.test(transformed) && /\b(?:activeStage|currentStage)\b/.test(transformed));
-  if (isPortalStagePage && /\bcurrentStage\b/.test(transformed)) {
+  const hasActiveStageDef = /^[ \t]*const\s+activeStage\s*=/m.test(transformed);
+  // 仅当页面尚未定义 activeStage 时才做归一化：
+  // 若页面已定义 const activeStage，说明它已采用平台规范命名，此时的 currentStage
+  // 往往是语义不同的其它标识符（例如生成器中的辅助函数名），强行全局改名会与已有
+  // activeStage 撞名，导致 Vue 编译失败（Identifier 'activeStage' has already been declared）
+  if (isPortalStagePage && !hasActiveStageDef && /\bcurrentStage\b/.test(transformed)) {
     transformed = transformed.replace(/\bcurrentStage\b/g, 'activeStage');
     console.log('[BUILD] Normalized currentStage -> activeStage');
   }
-  const hasActiveStageDef = /^[ \t]*const\s+activeStage\s*=/m.test(transformed);
   const usesActiveStage = /\bactiveStage\b/.test(transformed);
   if (isPortalStagePage && usesActiveStage && !hasActiveStageDef) {
     const stageKeyMatch = transformed.match(/activeStage\s*===\s*['"]([^'"]+)['"]/);
@@ -879,6 +884,7 @@ function transformVueSource(vueSource, installedPkgs = []) {
       const allowed = [
         'vue', 'vue-router', 'echarts', 'vant', 'element-plus',
         '@element-plus/icons-vue', 'vuedraggable', 'chart.js/auto', 'chart.js', 'vue-echarts',
+        '@antv/x6',
         '@vueuse/core'
       ];
       if (allowed.includes(moduleName)) {
@@ -1094,7 +1100,8 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
             'chart.js/auto',
             'chart.js',
             'vant',
-            'vue-echarts'
+            'vue-echarts',
+            '@antv/x6'
           ],
           output: {
             entryFileNames: 'page.js',
@@ -1116,7 +1123,8 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
               'chart.js/auto': '/chart-proxy.js',
               'chart.js': '/chart-proxy.js',
               'vant': '/vant-proxy.js',
-              'vue-echarts': '/vue-echarts-proxy.js'
+              'vue-echarts': '/vue-echarts-proxy.js',
+              '@antv/x6': '/x6-proxy.js'
             }
           }
         }
@@ -1571,7 +1579,15 @@ export default VueViewer;
       .replace(/import\s+(\w+)\s+from\s+['"]\/vant-proxy\.js['"];?/g, 'const $1 = window.vant;')
 
       // 8. vue-echarts
-      .replace(/import\s+(\w+)\s+from\s+['"]\/vue-echarts-proxy\.js['"];?/g, 'const $1 = window.__HC_VUE_ECHARTS__ || window.VChart;');
+      .replace(/import\s+(\w+)\s+from\s+['"]\/vue-echarts-proxy\.js['"];?/g, 'const $1 = window.__HC_VUE_ECHARTS__ || window.VChart;')
+
+      // 9. @antv/x6（可视化操作页面：图编辑引擎）
+      .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/x6-proxy\.js['"];?/g, (match, imports) => {
+        const safeImports = imports.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2');
+        return `const { ${safeImports} } = window.X6 || {};`;
+      })
+      .replace(/import\s+\*\s+as\s+(\w+)\s+from\s+['"]\/x6-proxy\.js['"];?/g, 'const $1 = window.X6;')
+      .replace(/import\s+(\w+)\s+from\s+['"]\/x6-proxy\.js['"];?/g, 'const $1 = window.X6;');
 
     fs.writeFileSync(pageJsPath, jsContent, 'utf-8');
     logger(`[BUILD] Post-build optimization applied successfully to page.js!`);

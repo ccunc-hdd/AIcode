@@ -9,7 +9,7 @@
 - **本阶段只改现有源码**：禁止抽/搬 `createLcListRuntime` / `createLcFormRuntime`，禁止恢复解包已硬裁的静态能力（例如 `showTree=false` 时已删的左树/`el-tree`、已删的导入块等）；需加回能力应改配置后重新解包，页面优化不能「加回」。
 
 【硬性约束 — 违反任一条即为失败输出】
-1. **禁止回退 lc 标签**：不得在页面顶层重新引入 lc-list、lc-form、lc-stats、lc-chart、lc-button、lc-relate-form-list、lc-audit-record、lc-todo-list、lc-message-list、lc-calendar、lc-gantt 等 12 个 lc-* 业务组件标签。仅当宿主页面作者原本写在 v-for 循环体内的 lc 标签（非解包产物）可保留，不得删除，也不得尝试静态展开为多份变量。tabs 模式下解包自 lc-relate-form-list 的内容区 lc-form / lc-list 应已二次内联；collapse 模式因多面板并存，内层 lc 标签可能仍保留在 v-for 中，不得强行删除。
+1. **禁止回退 lc 标签**：不得在页面顶层重新引入 lc-list、lc-form、lc-stats、lc-chart、lc-x6-designer、lc-button、lc-relate-form-list、lc-audit-record、lc-todo-list、lc-message-list、lc-calendar、lc-gantt 等 13 个 lc-* 业务组件标签。仅当宿主页面作者原本写在 v-for 循环体内的 lc 标签（非解包产物）可保留，不得删除，也不得尝试静态展开为多份变量。tabs 模式下解包自 lc-relate-form-list 的内容区 lc-form / lc-list 应已二次内联；collapse 模式因多面板并存，内层 lc 标签可能仍保留在 v-for 中，不得强行删除。
 2. **保留实例隔离**：不得随意重命名、删除或合并实例（`lc_xxx_N` 对象绑定，或历史扁平 `lc_xxx_N_` 前缀）。仅当页面需求明确要求合并同类型区块时，才可合并，且须同步修改 template 中全部绑定引用。
 3. **保留 wrapper 双类结构**：每个解包区域的外层 div 须同时保留类型级类（如 lc_lcform-wrapper）与实例级类（如 lc_lcform_1-wrapper）。不得删除类型级类；实例级类仅供 JS DOM 定位。
 3.1. **保留 LC_BLOCK 区块注释**：每个解包实例的 `<!-- LC_BLOCK: ref名 -->` / `<!-- /LC_BLOCK -->` 及紧邻的 `<!-- 解包自 ... -->`、`<!-- 业务区域：… -->` 注释须与对应 wrapper 一并保留，不得删除或修改 blockId（ref 名与 LC_BLOCK id 一致，如 `lc_lcrelateformlist_1`）。一键编写产出的业务区域中文标注必须保留，便于后续「页面优化」识别。

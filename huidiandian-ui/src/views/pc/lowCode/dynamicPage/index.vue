@@ -279,6 +279,7 @@ import { ref, reactive, toRefs, computed, getCurrentInstance, onMounted, watch }
 import { useRoute, useRouter } from 'vue-router';
 import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
 import { getModelTable, listModelColumnWithParam, listModelTable } from "@/api/lowCode/model";
+import { listWorkbench, getWorkbenchConfigJson } from "@/api/lowCode/workbench";
 import request from '@/utils/request';
 import { parseTime, getAppPath } from '@/utils/huidiandian';
 import { ElMessageBox } from 'element-plus';
@@ -727,6 +728,27 @@ async function handleDelete(rowOrRows) {
 }
 
 
+/**
+ * 读取该主模块通用工作台的分类配置（categoryMeta）。
+ * 表单页子模块页签超过 6 个时用它把卡片按业务分类分组；未配置工作台时返回空数组（页签扁平展示）。
+ * 分类在这里一次性预取并写入产物，避免业务用户运行时调用管理端接口。
+ */
+async function fetchWorkbenchCategoryGroups(modelId) {
+    if (!modelId) return [];
+    try {
+        const listRes = await listWorkbench({ mainModelId: modelId });
+        const rows = listRes.rows || listRes.data?.records || listRes.data || [];
+        const config = Array.isArray(rows) ? rows[0] : null;
+        if (!config?.id) return [];
+        const jsonRes = await getWorkbenchConfigJson(config.id);
+        const meta = jsonRes.data?.categoryMeta;
+        return Array.isArray(meta) ? meta : [];
+    } catch (e) {
+        console.error('读取工作台分类配置失败:', e);
+        return [];
+    }
+}
+
 /** 显示生成页面对话框 */
 function handleShowGenDialog() {
     if (!queryParams.value.modelId) {
@@ -800,6 +822,9 @@ function handleRegenerateFormPage() {
             }
         };
 
+        // 表单页子模块页签超过 6 个时按工作台分类分组：生成时预取一次分类配置
+        const categoryGroups = await fetchWorkbenchCategoryGroups(modelId);
+
         const tasks = [];
 
         // 2. 遍历选中的终端类型
@@ -819,7 +844,7 @@ function handleRegenerateFormPage() {
             // 生成并保存普通表单页
             if (genForm.types.includes('form') && genForm.detailPageStyles.includes('normal')) {
                 const vueFormSource = terminal === 'pc'
-                    ? buildSfcTemplate(table, columns)
+                    ? buildSfcTemplate(table, columns, { categoryGroups })
                     : buildMobileSfcTemplate(table, columns);
                 assertTextOptionSource(vueFormSource, table, columns, 'form');
                 const pageName = table.moduleName + " - 表单页面" + terminalSuffix;
@@ -1113,7 +1138,12 @@ async function handleRegenerate(row) {
         } else if (row.terminalType === 'mobile') {
             vueSource = row.pageType === 'form' ? gen.buildMobileSfcTemplate(table, columns) : gen.buildMobileListSfcTemplate(table, columns);
         } else {
-            vueSource = row.pageType === 'form' ? gen.buildSfcTemplate(table, columns) : gen.buildListSfcTemplate(table, columns);
+            if (row.pageType === 'form') {
+                // 表单页子模块页签超过 6 个时按工作台分类分组：生成时预取分类配置
+                vueSource = gen.buildSfcTemplate(table, columns, { categoryGroups: await fetchWorkbenchCategoryGroups(row.modelId) });
+            } else {
+                vueSource = gen.buildListSfcTemplate(table, columns);
+            }
         }
         await savePageSource({ ...row, vueSource: vueSource });
         proxy.$modal.closeLoading();

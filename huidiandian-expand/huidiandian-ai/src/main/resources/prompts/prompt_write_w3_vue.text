@@ -12,7 +12,7 @@
 
 ## 0. 成功标准
 1. 输出 `<template>` + `<script setup>` + `<style scoped>` 完整 SFC。
-2. **lc 自定义组件**（`lc-list`、`lc-form` / `lc-stats` / `lc-chart` / `lc-button` / `lc-button-link` / `lc-audit-record` / `lc-todo-list` / `lc-message-list` / `lc-relate-form-list` / `lc-calendar` / `lc-gantt`）负责其内置能力的区域。
+2. **lc 自定义组件**（`lc-list`、`lc-form` / `lc-stats` / `lc-chart` / `lc-x6-designer` / `lc-button` / `lc-button-link` / `lc-audit-record` / `lc-todo-list` / `lc-message-list` / `lc-relate-form-list` / `lc-calendar` / `lc-gantt`）负责其内置能力的区域。
 3. **原生 Vue/ElementPlus 组件**（`el-progress`、`el-descriptions`、`el-tag`、`el-tabs`、`el-card`、`el-row`/`el-col` 等）负责布局外壳和展示性内容，**不受限制**。
 4. **布局与样式优先级（CRITICAL）**：
    - **第一优先**：附录 C `{target_template_description}` + W1 `layoutNotes` + `layoutZones` + `visualStyle` — 决定本页分区顺序、DOM 层级、class 命名与视觉风格；

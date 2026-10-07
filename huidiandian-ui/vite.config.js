@@ -127,6 +127,7 @@ export default defineConfig(({ mode, command }) => {
         'js-cookie',
         'echarts',
         'vue-echarts',
+        '@antv/x6',
         'splitpanes',
         'vuedraggable',
         'jszip',
@@ -157,7 +158,7 @@ export default defineConfig(({ mode, command }) => {
     },
     // vite 相关配置
     server: {
-      port: 80,
+      port: 81,
       host: true,
       open: true,
       hmr: {

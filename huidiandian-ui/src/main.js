@@ -144,6 +144,7 @@ import LcMessageList from '@/components/lowCode/LcMessageList.vue'
 import LcTodoList from '@/components/lowCode/LcTodoList.vue'
 import LcCalendar from '@/components/lowCode/LcCalendar.vue'
 import LcGantt from '@/components/lowCode/LcGantt.vue'
+import LcX6Designer from '@/components/lowCode/LcX6Designer.vue'
 
 // 全局组件挂载
 app.component('DictTag', DictTag)
@@ -173,6 +174,7 @@ app.component('LcMessageList', LcMessageList)
 app.component('LcTodoList', LcTodoList)
 app.component('LcCalendar', LcCalendar)
 app.component('LcGantt', LcGantt)
+app.component('LcX6Designer', LcX6Designer)
 app.component('MonacoEditor', MonacoEditor)
 app.component('RelatedField', RelatedField)
 app.component('AutoWrite', AutoWrite)
@@ -298,6 +300,7 @@ window.LcMessageList = LcMessageList
 window.LcTodoList = LcTodoList
 window.LcCalendar = LcCalendar
 window.LcGantt = LcGantt
+window.LcX6Designer = LcX6Designer
 window.DataServiceDialog = DataServiceDialog
 window.ApiTestDialog = ApiTestDialog
 window.vant = Vant
@@ -323,6 +326,11 @@ const loadDeferredGlobals = async () => {
 
     const ElementPlusIconsVue = await import('@element-plus/icons-vue')
     window.ElementPlusIconsVue = ElementPlusIconsVue
+
+    // AntV X6 图编辑引擎：低代码可视化操作页面使用（与 echarts 同款宿主全局挂载）
+    const x6Mod = await import('@antv/x6')
+    window.__HC_X6__ = x6Mod
+    window.X6 = x6Mod
   } catch (e) {
     console.warn('[main] deferred globals load failed:', e)
   }

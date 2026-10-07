@@ -36,6 +36,8 @@ async function loadList() {
 
 **⚠️ 绝对禁止引入 `lc-*` 低代码组件**：静态转动态改造的页面使用原生 Vue 3 + Element Plus 组件（`el-table`、`el-card`、`el-form`、`el-dialog` 等）。**禁止在改造中新增任何 `lc-*` 前缀组件**（`lc-list`、`lc-form`、`lc-stats`、`lc-chart` 等）；若页面源码中已存在 `lc-*` 组件（来自在线平台下载），保持其 `service-code` 绑定不变，不在本次改造中新增。页面原有功能需求一律通过「数据服务接口 + 原生组件」实现。
 
+**可视化操作（拖拽 / 连线 / 拓扑）**：需要图编辑时用**原生 AntV X6**（`import { Graph, Selection, Snapline, History, Keyboard, Clipboard, Transform, Dnd, MiniMap } from '@antv/x6'`），**同样不得改用 `lc-x6-designer` 等 `lc-*` 组件**。画布数据的读写、`graph.dispose()` 生命周期与「图数据写回所属模块表单记录（禁止另建表）」的完整口径见 `SKILL.md` 的「可视化操作页面（AntV X6）」一节。
+
 ### 9.2 字典选项动态化（value=节点ID）
 
 ```javascript

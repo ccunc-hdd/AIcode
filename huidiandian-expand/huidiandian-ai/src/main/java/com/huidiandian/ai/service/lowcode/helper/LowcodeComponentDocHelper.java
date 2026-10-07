@@ -35,10 +35,11 @@ public class LowcodeComponentDocHelper {
     private static final String WRITE_PIPELINE_CACHE_KEY = "lowcode:component:doc:write_pipeline";
 
     /**
-     * 一键编写流水线内置组件编码列表（共 13 个，按选用优先级排序）
+     * 一键编写流水线内置组件编码列表（共 14 个，按选用优先级排序）
      */
     private static final List<String> WRITE_BUILTIN_COMPONENTS = Arrays.asList(
             "lc-list", "lc-form", "lc-stats", "lc-chart",
+            "lc-x6-designer",
             "lc-button", "lc-button-link",
             "lc-audit-record", "lc-todo-list", "lc-message-list",
             "lc-relate-form-list",
@@ -153,6 +154,7 @@ public class LowcodeComponentDocHelper {
             case "lcrelateformlist" -> "LcRelateFormList";
             case "lccalendar" -> "LcCalendar";
             case "lcgantt" -> "LcGantt";
+            case "lcx6designer" -> "LcX6Designer";
             case "cityselect" -> "CitySelect";
             default -> compName;
         };

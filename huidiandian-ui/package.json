@@ -20,6 +20,7 @@
     "url": "https://gitee.com/y_project/huidiandian-Vue.git"
   },
   "dependencies": {
+    "@antv/x6": "^3.1.8",
     "@element-plus/icons-vue": "2.3.2",
     "@fortawesome/fontawesome-free": "^7.2.0",
     "@fullcalendar/core": "^6.1.20",

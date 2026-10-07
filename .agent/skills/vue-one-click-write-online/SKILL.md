@@ -51,7 +51,7 @@ description: 用于「在线一键编写原生 Vue 页面」。触发词：@vue-
 
 ## Import 约束（联邦编译）
 
-**允许**：`vue`、`vue-router`、`echarts`、`element-plus`、`@element-plus/icons-vue`、`@/utils/request`  
+**允许**：`vue`、`vue-router`、`echarts`、`@antv/x6`、`element-plus`、`@element-plus/icons-vue`、`@/utils/request`  
 **禁止**：`@/api/*`、`@/store/*`、`@/components/*`、`lc-*` 组件  
 
 ```js
@@ -73,6 +73,21 @@ AI托管处理完成，简单指令、无限精彩`,
   '提示'
 )
 ```
+
+## 可视化操作页面（AntV X6）
+
+需求含「拖拽 / 可视化操作 / 节点编排 / 拓扑配置 / 画流程图」时，用 **AntV X6** 在页面内建图。本项目已引入 `@antv/x6@^3.1.8`，宿主应用已挂载 `window.X6`，产物可直接 `import`，编译服务会把该 import 替换为宿主实例（不重复打包）。
+
+```js
+import { Graph, Selection, Snapline, History, Keyboard, Clipboard, Transform, Dnd, MiniMap } from '@antv/x6'
+```
+
+- **只允许 import 上面列出的名字**。X6 3.x 已把插件统一进主包，**禁止**安装或引用 `@antv/x6-plugin-*`（这些包停留在 2.x，peer 冲突），也**禁止** import `@antv/x6-vue-shape` 或 `@antv/x6/es/...` 等子路径。节点内容用 X6 内置 `rect` + `label`。
+- **生命周期（CRITICAL）**：`new Graph({ container })` 必须在容器挂载后（`onMounted` + `nextTick`）；页签内的画布要在**页签激活后**再初始化；`onBeforeUnmount` 必须 `graph.dispose()` 并置空引用。
+- **数据关联与回写（CRITICAL）**：可视化操作结果必须写回它所属的模块表单数据，**禁止为图数据另建表**。
+  - 读取：`GET /lowCode/data/{tableName}/{id}` 取记录，把长文本字段（默认 `graph_json`）解析后 `graph.fromJSON(...)`；
+  - 保存：有主键 → `PUT /lowCode/data/{tableName}/{id}`（更新）；无主键 → `POST /lowCode/data/{tableName}`（新增），写入 `{ graph_json: JSON.stringify(graph.toJSON()) }`；
+  - `tableName` 必须是字段白名单中的真实表名，`graph_json` 必须是该表**已存在**的长文本字段；字段不存在时按平台既有方式补建字段，不得臆造。
 
 ## 接口优先级
 
