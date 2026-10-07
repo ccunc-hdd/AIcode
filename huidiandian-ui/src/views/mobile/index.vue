@@ -596,11 +596,11 @@ const nextPage = () => {
 }
 
 const goToMoreNotice = () => {
-  router.push(getAppPath('/system/noticeList'))
+  router.push(getAppPath('/flow/noticeList'))
 }
 
 const goToMoreMessage = () => {
-  router.push(getAppPath('/system/messageCenter'))
+  router.push(getAppPath('/flow/messageCenter'))
 }
 
 const goToMoreTodo = () => {

@@ -531,12 +531,12 @@ async function loadNotices() {
 }
 function openMessage(m) {
   if (!m || !m.id) return
-  go('/system/messageCenter?id=' + m.id)
+  go('/flow/messageCenter?id=' + m.id)
 }
 function openNotice(n) {
   const id = n.noticeId || n.id
   if (!id) return
-  go('/system/notice?id=' + id)
+  go('/flow/noticeList?id=' + id)
 }
 async function loadIndicators() {
   const cards = []
