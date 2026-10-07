@@ -6793,7 +6793,7 @@ INSERT INTO `sys_menu` VALUES (103, '部门管理', 1, 4, 'dept', 'system/dept/i
 INSERT INTO `sys_menu` VALUES (104, '岗位管理', 1, 5, 'post', 'system/post/index', '', '', 1, 0, 'C', '0', '0', 'system:post:list', 'post', 'admin', '2026-02-02 10:07:38', '', NULL, '岗位管理菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (105, '字典管理', 1, 6, 'dict', 'system/dict/index', '', '', 1, 0, 'C', '0', '0', 'system:dict:list', 'dict', 'admin', '2026-02-02 10:07:38', 'admin', '2026-02-26 00:44:11', '字典管理菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (106, '参数设置', 1, 7, 'config', 'system/config/index', '', '', 1, 0, 'C', '0', '0', 'system:config:list', 'edit', 'admin', '2026-02-02 10:07:38', '', NULL, '参数设置菜单', '0', '0');
-INSERT INTO `sys_menu` VALUES (107, '通知公告', 1, 8, 'noticeList', 'system/notice/index', '', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', '2026-02-02 10:07:38', 'admin', '2026-02-26 00:46:06', '通知公告菜单', '0', '0');
+INSERT INTO `sys_menu` VALUES (107, '通知公告', 1106, 6, 'noticeList', 'system/notice/index', '', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', '2026-02-02 10:07:38', 'admin', '2026-02-26 00:46:06', '通知公告菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (108, '日志管理', 1, 9, 'log', '', '', '', 1, 0, 'M', '0', '0', '', 'log', 'admin', '2026-02-02 10:07:38', '', NULL, '日志管理菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (109, '在线用户', 2, 1, 'online', 'monitor/online/index', '', '', 1, 0, 'C', '0', '0', 'monitor:online:list', 'online', 'admin', '2026-02-02 10:07:38', '', NULL, '在线用户菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (110, '定时任务', 2, 2, 'job', 'monitor/job/index', '', '', 1, 0, 'C', '0', '0', 'monitor:job:list', 'job', 'admin', '2026-02-02 10:07:38', '', NULL, '定时任务菜单', '0', '0');
@@ -6801,7 +6801,7 @@ INSERT INTO `sys_menu` VALUES (111, '数据监控', 2, 3, 'druid', 'monitor/drui
 INSERT INTO `sys_menu` VALUES (112, '服务监控', 2, 4, 'server', 'monitor/server/index', '', '', 1, 0, 'C', '0', '0', 'monitor:server:list', 'server', 'admin', '2026-02-02 10:07:38', '', NULL, '服务监控菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (113, '缓存监控', 2, 5, 'cache', 'monitor/cache/index', '', '', 1, 0, 'C', '0', '0', 'monitor:cache:list', 'redis', 'admin', '2026-02-02 10:07:38', '', NULL, '缓存监控菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (114, '缓存列表', 2, 6, 'cacheList', 'monitor/cache/list', '', '', 1, 0, 'C', '0', '0', 'monitor:cache:list', 'redis-list', 'admin', '2026-02-02 10:07:38', '', NULL, '缓存列表菜单', '0', '0');
-INSERT INTO `sys_menu` VALUES (115, '消息中心', 1, 9, 'messageCenter', 'system/notice/noticeList', '', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', '2026-06-11 00:00:00', 'admin', '2026-06-11 00:00:00', '消息中心', '0', '0');
+INSERT INTO `sys_menu` VALUES (115, '消息中心', 1106, 5, 'messageCenter', 'system/notice/noticeList', '', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', '2026-06-11 00:00:00', 'admin', '2026-06-11 00:00:00', '消息中心', '0', '0');
 INSERT INTO `sys_menu` VALUES (270, '自定义页面管理', 5, 127, 'dynamicPage', 'lowCode/dynamicPage/index', NULL, '', 1, 0, 'C', '1', '0', 'system:dynamicPage:list', 'clipboard', 'admin', '2026-03-08 14:50:25', 'admin', '2026-04-24 06:28:50', '', '0', '0');
 INSERT INTO `sys_menu` VALUES (271, '动态页面查询', 2070, 128, '', '', NULL, '', 1, 0, 'F', '0', '0', 'lowcode:dynamicPage:query', '#', 'admin', '2026-03-09 10:06:32', 'admin', '2026-04-24 06:28:50', '', '0', '0');
 INSERT INTO `sys_menu` VALUES (272, '动态页面新增', 2070, 129, '', '', NULL, '', 1, 0, 'F', '0', '0', 'lowcode:dynamicPage:add', '#', 'admin', '2026-03-09 10:06:32', 'admin', '2026-04-24 06:28:50', '', '0', '0');
@@ -6933,7 +6933,7 @@ INSERT INTO `sys_menu` VALUES (2045, '节点查询', 2044, 1, '', NULL, NULL, ''
 INSERT INTO `sys_menu` VALUES (2046, '节点新增', 2044, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'system:categoryTree:add', '#', 'admin', '2026-02-25 21:28:03', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2047, '节点修改', 2044, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'system:categoryTree:edit', '#', 'admin', '2026-02-25 21:36:22', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2048, '节点删除', 2044, 4, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'system:categoryTree:remove', '#', 'admin', '2026-02-25 21:36:48', '', NULL, '', '0', '0');
-INSERT INTO `sys_menu` VALUES (2049, '文件管理', 1, 10, 'file', 'system/library/index', NULL, '', 1, 0, 'C', '0', '0', NULL, 'documentation', 'admin', '2026-02-26 15:22:35', '', NULL, '', '0', '0');
+INSERT INTO `sys_menu` VALUES (2049, '文件管理', 1106, 7, 'file', 'system/library/index', NULL, '', 1, 0, 'C', '0', '0', NULL, 'documentation', 'admin', '2026-02-26 15:22:35', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2050, '表单查询', 2043, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:model:query', '#', 'admin', '2026-02-27 11:53:13', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2051, '表单新增', 2043, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:model:add', '#', 'admin', '2026-02-27 11:53:34', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2052, '表单修改', 2043, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:model:edit', '#', 'admin', '2026-02-27 11:53:50', '', NULL, '', '0', '0');
