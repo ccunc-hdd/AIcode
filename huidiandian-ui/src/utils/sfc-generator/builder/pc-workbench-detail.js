@@ -58,8 +58,8 @@ function genTemplate(table, infoFields) {
       />
     </div>
 
-    <!-- 全屏详情弹窗 -->
-    <el-dialog v-model="detailDialog.open" :title="detailDialog.title" width="82%" append-to-body destroy-on-close>
+    <!-- 全屏详情弹窗（高度固定为 90%） -->
+    <el-dialog v-model="detailDialog.open" :title="detailDialog.title" width="82%" align-center append-to-body destroy-on-close class="form-dialog">
       <lc-form v-if="detailDialog.open" :table-name="tableName" :id="currentId" mode="view" />
     </el-dialog>
   </div>
@@ -301,6 +301,18 @@ function genStyle() {
 :deep(.wb-relate .relate-list-wrapper) {
   border-radius: 8px;
   background: #fff;
+}
+
+/* 表单弹窗：高度固定为 90% */
+.form-dialog {
+  display: flex;
+  flex-direction: column;
+  height: 90vh;
+}
+
+.form-dialog :deep(.el-dialog__body) {
+  flex: 1;
+  overflow: auto;
 }
 </style>`;
 }

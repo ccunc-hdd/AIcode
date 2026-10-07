@@ -464,12 +464,12 @@ async function loadNotices() {
 }
 function openMessage(m) {
   if (!m || !m.id) return
-  go('/system/messageCenter?id=' + m.id)
+  go('/flow/messageCenter?id=' + m.id)
 }
 function openNotice(n) {
   const id = n.noticeId || n.id
   if (!id) return
-  go('/system/notice?id=' + id)
+  go('/flow/noticeList?id=' + id)
 }
 async function loadIndicators() {
   const cards = []
@@ -597,8 +597,9 @@ ${genRolePortalModuleListStyles()}
 </style>
 
 <style>
+.rwp-form-dialog { display: flex; flex-direction: column; height: 90vh; }
 .rwp-form-dialog .el-dialog__header { display: none; }
-.rwp-form-dialog .el-dialog__body { padding: 0; max-height: 85vh; overflow: auto; }
+.rwp-form-dialog .el-dialog__body { padding: 0; flex: 1; overflow: auto; }
 </style>`
 }
 

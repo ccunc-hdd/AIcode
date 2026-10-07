@@ -855,7 +855,7 @@ function genVideoDialogHtml() {
 
 function genFormDialogHtml() {
   return `
-    <el-dialog v-model="formOpen" width="1120px" append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleDialogClose">
+    <el-dialog v-model="formOpen" width="1120px" align-center append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleDialogClose">
        <dynamic-renderer v-if="formOpen" :path="getFormPath()" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />
     </el-dialog>`;
 }
@@ -2119,7 +2119,12 @@ ${treeCol ? buildTreeNodeCardsStyle() : ''}
   margin-bottom: 8px;
 }
 
-/* 表单弹窗 */
+/* 表单弹窗：高度固定为 90% */
+.form-dialog {
+  display: flex;
+  flex-direction: column;
+  height: 90vh;
+}
 .form-dialog :deep(.el-dialog__header) {
   padding: 0 !important;
   margin: 0 !important;
@@ -2127,6 +2132,8 @@ ${treeCol ? buildTreeNodeCardsStyle() : ''}
 }
 .form-dialog :deep(.el-dialog__body) {
   padding: 0 !important;
+  flex: 1;
+  overflow: auto;
 }
 .form-dialog :deep(.app-container) {
   padding: 0 !important;

@@ -377,7 +377,59 @@ const handleAuditReject = async () => {
   return parts.join('');
 }
 
-function genTemplate(table, columns, isFlow) {
+/** 子模块页签卡片分组门槛：页签数量未超过该值时不做卡片分组 */
+const TAB_GROUP_THRESHOLD = 6;
+
+/** 子模块页签卡片（样式参照通用工作台的 wb-nav-item 卡片） */
+function buildTabNavCardHtml(tab, indent) {
+  return `${indent}<div class="lc-nav-item" :class="{ active: activeTabName === '${tab.name}' }" @click="activeTabName = '${tab.name}'"><span>${tab.label}</span></div>`;
+}
+
+/**
+ * 按通用工作台的分类配置（categoryMeta）把子模块页签分组。
+ * 仅当页签数量超过 {@link TAB_GROUP_THRESHOLD} 且能匹配到分类时才分组，否则返回 null（扁平展示）。
+ * @param {Array} subTabs 子模块页签 [{ name, label, tableName }]
+ * @param {Array} categoryGroups 工作台分类配置 [{ key, label, tabs: [{ tableName }] }]
+ */
+function resolveTabGroups(subTabs, categoryGroups) {
+  if (!subTabs || subTabs.length <= TAB_GROUP_THRESHOLD) return null;
+  const groups = (categoryGroups || []).filter(g => (g.tabs || []).length > 0);
+  if (!groups.length) return null;
+  const used = new Set();
+  const result = [];
+  for (const g of groups) {
+    const tableNames = new Set((g.tabs || []).map(t => String(t.tableName || '')).filter(Boolean));
+    const cards = subTabs.filter(t => !used.has(t.name) && t.tableName && tableNames.has(String(t.tableName)));
+    if (!cards.length) continue;
+    cards.forEach(t => used.add(t.name));
+    result.push({ key: String(g.key || ('tab_group_' + result.length)), label: g.label || '', cards });
+  }
+  if (!result.length) return null;
+  return { groups: result, rest: subTabs.filter(t => !used.has(t.name)) };
+}
+
+/** 子模块页签卡片导航 HTML（分组时套用与工作台一致的分组容器） */
+function buildTabNavHtml(subTabs, grouped) {
+  if (!grouped) {
+    return subTabs.map(tab => buildTabNavCardHtml(tab, '            ')).join('\n');
+  }
+  const blocks = grouped.rest.map(tab => buildTabNavCardHtml(tab, '            '));
+  for (const g of grouped.groups) {
+    const cards = g.cards.map(tab => buildTabNavCardHtml(tab, '                ')).join('\n');
+    blocks.push(`            <div class="lc-nav-group">
+              <div class="lc-nav-group-title" @click="toggleTabGroup('${g.key}')">
+                <span>${g.label}</span>
+                <span class="lc-nav-caret">{{ collapsedTabGroups['${g.key}'] ? '▸' : '▾' }}</span>
+              </div>
+              <div v-show="!collapsedTabGroups['${g.key}']" class="lc-nav-group-body">
+${cards}
+              </div>
+            </div>`);
+  }
+  return blocks.join('\n');
+}
+
+function genTemplate(table, columns, isFlow, options) {
   const needsViewLayout = isFlow;
   const businessCols = columns.filter(col => col.columnCategory === 'business');
   const baseInfoItems = businessCols.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
@@ -580,32 +632,46 @@ ${rightPanelsHtml}
     return wrapPageTemplate(editContent, baseInfoItems, needsViewLayout, isFlow);
   }
 
-  // 现有选项卡逻辑（非说明字段的选项卡）
+  // 现有选项卡逻辑（非说明字段的选项卡）：卡片式页签；子模块页签超过 6 个时按工作台分类分组
   const tabPosition = table.tabPosition || 'top';
+  const tabVertical = tabPosition === 'left' || tabPosition === 'right';
+  const layoutClass = tabVertical
+    ? (tabPosition === 'right' ? 'is-vertical is-reverse' : 'is-vertical')
+    : 'is-horizontal';
 
-  // 构建"内容详情"选项卡（只包含非tabDisplay字段）
+  // 构建"内容详情"页签（只包含非tabDisplay字段）
   const detailItems = nonTabbedCols.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
-  const detailPane = `          <el-tab-pane label="内容详情" name="detail">
+  const detailPane = `          <div v-show="activeTabName === 'detail'" class="lc-tab-pane">
             <el-row :gutter="0">
 ${detailItems}
             </el-row>
-          </el-tab-pane>`;
+          </div>`;
 
-  // 构建每个tabDisplay字段的独立选项卡
-  const fieldPanes = tabbedCols.map(col => {
-    const label = col.columnComment || col.columnName;
-    const items = buildFormItemHtml(col, table.tableName, table.id);
-    return `          <el-tab-pane label="${label}" name="${col.columnName}">
+  // 构建每个tabDisplay字段的独立页签（tabDisplay 关联字段的 relate 即对应子模块表名）
+  const subTabs = tabbedCols.map(col => ({
+    name: col.columnName,
+    label: col.columnComment || col.columnName,
+    tableName: col.relate || '',
+    itemsHtml: buildFormItemHtml(col, table.tableName, table.id)
+  }));
+  const fieldPanes = subTabs.map(tab => `          <div v-show="activeTabName === '${tab.name}'" class="lc-tab-pane">
             <el-row :gutter="0">
-${items}
+${tab.itemsHtml}
             </el-row>
-          </el-tab-pane>`;
-  }).join('\n');
+          </div>`).join('\n');
 
-  const allPanes = `${detailPane}\n${fieldPanes}`;
-  const tabSection = `        <el-tabs v-model="activeTabName" tab-position="${tabPosition}">
-${allPanes}
-        </el-tabs>`;
+  const groupedTabs = resolveTabGroups(subTabs, options && options.categoryGroups);
+  const detailNavCard = `            <div class="lc-nav-item" :class="{ active: activeTabName === 'detail' }" @click="activeTabName = 'detail'">内容详情</div>`;
+  const tabSection = `        <div class="lc-form-tab-layout ${layoutClass}">
+          <div class="lc-form-tab-nav">
+${detailNavCard}
+${buildTabNavHtml(subTabs, groupedTabs)}
+          </div>
+          <div class="lc-form-tab-content">
+${detailPane}
+${fieldPanes}
+          </div>
+        </div>`;
 
   const editContent = `    <el-card shadow="hover">
 ${buildCardHeaderHtml(needsViewLayout)}
@@ -620,13 +686,20 @@ ${tabSection}
   return wrapPageTemplate(editContent, baseInfoItems, needsViewLayout, isFlow);
 }
 
-function genScript(table, columns, isFlow) {
+function genScript(table, columns, isFlow, options) {
   const needsViewLayout = isFlow;
   const businessCols = columns.filter(col => col.columnCategory === "business");
   const formCols = businessCols.filter(col => col.componentType !== 'remark'); // 说明字段不加入表单模型
   const tabbedCols = businessCols.filter(col => col.tabDisplay === '1');
   const hasTabs = tabbedCols.length > 0;
   const hasRemarkTabLayout = tabbedCols.filter(col => col.componentType === 'remark').length > 0;
+  // 卡片式页签分组：仅普通选项卡布局、且子模块页签超过 6 个并匹配到工作台分类时才生成
+  const groupedTabs = (hasTabs && !hasRemarkTabLayout)
+    ? resolveTabGroups(
+        tabbedCols.map(col => ({ name: col.columnName, tableName: col.relate || '' })),
+        options && options.categoryGroups
+      )
+    : null;
 
   // 关联型组件类型
   const RELATE_COMPONENTS = ['input-relate', 'relate-dept', 'relate-user'];
@@ -904,7 +977,10 @@ const handleStepClick = (columnName, label) => {
     activeSection.value = section;
   }
 };` : ''}
-${hasTabs && !hasRemarkTabLayout ? '\n// === 选项卡状态 ===\nconst activeTabName = ref("detail");' : ''}
+${hasTabs && !hasRemarkTabLayout ? `\n// === 选项卡状态 ===\nconst activeTabName = ref("detail");${groupedTabs ? `
+// === 页签卡片分组（子模块超过 6 个时按工作台分类分组） ===
+const collapsedTabGroups = reactive({});
+const toggleTabGroup = (key) => { collapsedTabGroups[key] = !collapsedTabGroups[key]; };` : ''}` : ''}
 
 ${optionsInit}
 
@@ -1149,6 +1225,28 @@ function genStyle(needsViewLayout, hasFieldHint) {
   word-break: break-all;
 }
 ` : '';
+  const tabCardStyle = `
+/* ===== 卡片式页签（样式对齐通用工作台的 wb-nav-item 卡片） ===== */
+.lc-form-tab-layout { display: flex; align-items: flex-start; }
+.lc-form-tab-layout.is-vertical .lc-form-tab-nav { width: 220px; min-width: 220px; display: flex; flex-direction: column; }
+.lc-form-tab-layout.is-vertical.is-reverse { flex-direction: row-reverse; }
+.lc-form-tab-layout.is-horizontal { flex-direction: column; }
+.lc-form-tab-layout.is-horizontal .lc-form-tab-nav { width: 100%; display: flex; flex-wrap: wrap; }
+.lc-form-tab-content { flex: 1; min-width: 0; }
+.lc-nav-item { display: flex; align-items: center; height: 44px; padding: 0 14px; margin: 4px 6px; border-radius: 8px;
+  cursor: pointer; color: #606266; border: 1px solid #ebeef5; background: #fff; overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0,0,0,.04); transition: all .2s; }
+.lc-nav-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lc-nav-item:hover { background: #eef4ff; border-color: #409eff; }
+.lc-nav-item.active { background: #dbeafe; border-color: #409eff; font-weight: 600; box-shadow: 0 0 0 2px rgba(64,158,255,.25); }
+.lc-nav-group { margin: 6px 4px; }
+.lc-nav-group-title { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 14px;
+  border-radius: 8px; background: #f0f5ff; border: 1px solid #d6e4ff; cursor: pointer; font-weight: 600; color: #606266;
+  box-shadow: 0 2px 6px rgba(0,0,0,.06); margin: 4px 0; }
+.lc-nav-group-title:hover { background: #dbeafe; border-color: #409eff; }
+.lc-nav-group-body { padding: 4px 0 4px 4px; }
+.lc-nav-caret { font-size: 12px; color: #909399; }
+`;
   return `<style scoped>
 .card-header {
   display: flex;
@@ -1156,6 +1254,7 @@ function genStyle(needsViewLayout, hasFieldHint) {
   align-items: center;
 }
 ${viewLayoutStyle}
+${tabCardStyle}
 
 /* 表格边框表单：灰底标签格 + 白底控件格（对齐 LcForm） */
 .lc-table-form {
@@ -1491,43 +1590,52 @@ ${fieldHintStyle}
   color: #409eff;
 }
 
-/* 阶段节点 */
+/* 阶段节点（卡片式，样式对齐通用工作台的分组标题） */
 .phase-node {
   margin-bottom: 8px;
-}
-.phase-node.active .phase-header {
-  background: linear-gradient(135deg, #d9534f, #c9302c);
-  color: #fff;
-}
-.phase-node.active .phase-name {
-  color: #fff;
 }
 .phase-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 12px;
-  background: #f0f2f5;
-  border-radius: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  margin: 4px 0;
+  border-radius: 8px;
+  background: #f0f5ff;
+  border: 1px solid #d6e4ff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
   cursor: pointer;
-  transition: all 0.3s;
+  transition: all 0.2s;
 }
 .phase-header:hover {
-  background: #e6f0ff;
+  background: #dbeafe;
+  border-color: #409eff;
+}
+.phase-node.active .phase-header {
+  background: #dbeafe;
+  border-color: #409eff;
+}
+.phase-node.active .phase-name {
+  color: #409eff;
 }
 .phase-left {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: 1;
+  min-width: 0;
 }
 .phase-icon {
   font-size: 16px;
 }
 .phase-name {
   font-size: 14px;
-  font-weight: 500;
-  color: #303133;
+  font-weight: 600;
+  color: #606266;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .phase-tag {
   margin-left: 4px;
@@ -1541,32 +1649,42 @@ ${fieldHintStyle}
   transform: rotate(90deg);
 }
 
-/* 步骤列表 */
+/* 步骤列表（卡片式，样式对齐通用工作台的 wb-nav-item） */
 .step-list {
-  padding: 8px 0 8px 24px;
+  padding: 4px 0 4px 4px;
 }
 .step-node {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 12px;
-  margin-bottom: 4px;
-  border-radius: 4px;
+  min-height: 44px;
+  padding: 0 14px;
+  margin: 4px 6px;
+  border-radius: 8px;
   cursor: pointer;
-  transition: all 0.3s;
+  color: #606266;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s;
 }
 .step-node:hover {
-  background: #f5f7fa;
+  background: #eef4ff;
+  border-color: #409eff;
 }
 .step-node.active {
-  background: #ecf5ff;
-  border-left: 3px solid #409eff;
+  background: #dbeafe;
+  border-color: #409eff;
+  font-weight: 600;
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.25);
 }
 .step-left {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: 1;
+  min-width: 0;
 }
 .step-icon {
   font-size: 14px;
@@ -1575,17 +1693,26 @@ ${fieldHintStyle}
 .step-name {
   font-size: 13px;
   color: #606266;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>`;
 }
 
-export function buildSfcTemplate(table, columns) {
+/**
+ * @param {object} table 模型元数据
+ * @param {Array} columns 字段元数据
+ * @param {object} [options] 可选生成选项
+ * @param {Array} [options.categoryGroups] 通用工作台分类配置（categoryMeta），用于子模块页签超过 6 个时的卡片分组
+ */
+export function buildSfcTemplate(table, columns, options) {
   const isFlow = table.isWorkflowEnabled === '1';
   const needsViewLayout = isFlow;
   const hasFieldHint = columns.some(col => col.columnCategory === 'business' && col.componentType !== 'remark' && hasFieldHintConfig(col));
   return [
-    genTemplate(table, columns, isFlow),
-    genScript(table, columns, isFlow),
+    genTemplate(table, columns, isFlow, options),
+    genScript(table, columns, isFlow, options),
     genStyle(needsViewLayout, hasFieldHint)
   ].join('\n\n');
 }

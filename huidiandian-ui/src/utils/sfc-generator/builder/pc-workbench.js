@@ -387,7 +387,7 @@ function genSubPanels(config) {
 }
 
 function genNavItems(config, { singleSubMode }) {
-  const groups = config.categoryMeta || []
+  const groups = categoryGroups(config)
   if (groups.length) {
     return groups.map(g => {
       const gk = sq(g.key || '')
@@ -419,7 +419,12 @@ ${tabs}
   }).join('\n')
 }
 
+/** 子模块卡片分组门槛：子模块数量未超过该值时不分卡片组（覆盖工作台分类配置） */
+const NAV_GROUP_THRESHOLD = 6
+
+/** 生效的分类分组：仅当子模块数量超过 {@link NAV_GROUP_THRESHOLD} 个时才分组，否则扁平展示 */
 function categoryGroups(config) {
+  if ((config.navSubModels || []).length <= NAV_GROUP_THRESHOLD) return []
   return (config.categoryMeta || []).filter(g => (g.tabs || []).some(t => t.tableName || t.key))
 }
 
@@ -824,12 +829,12 @@ function genScript(config, flags) {
   ]
   const subStateInit = subs.map(s => `subState[${js(s.tableName)}] = { rows: [], total: 0, page: 1, pageSize: 10, loading: false, saving: false, form: {}, query: {} }
 subSelection[${js(s.tableName)}] = []`).join('\n')
-  const groupInit = (config.categoryMeta || []).map(g => `expandedGroups[${js(g.key || '')}] = true`).join('\n  ')
+  const groupInit = categoryGroups(config).map(g => `expandedGroups[${js(g.key || '')}] = true`).join('\n  ')
   const firstInfo = (config.infoFields || [])[0]
   const headerTitleExpr = firstInfo
     ? `cellText(${js(config.mainTableName)}, ${js(firstInfo.columnName)}, ${js(firstInfo.componentType || '')}, mainRecord.value)`
     : `''`
-  const groups = config.categoryMeta || []
+  const groups = categoryGroups(config)
   const categoryTab = firstCategoryTabKey(groups)
   const firstTab = groups.length
     ? categoryTab
@@ -964,7 +969,7 @@ const headerTitle = computed(() => {
 
 const fieldOptions = reactive({})
 ${genSubOfFn(subs)}
-${genGroupKeyFn(config.categoryMeta)}
+${genGroupKeyFn(categoryGroups(config))}
 
 function isKnownNode(key) {
   const k = String(key || '')
@@ -2086,6 +2091,11 @@ ${leftNavCss}.wb-left-list-head { display: flex; align-items: center; justify-co
 .wb-lr-split { display: flex; gap: 12px; min-height: 360px; }
 .wb-lr-split-left { width: 38%; min-width: 300px; border-right: 1px solid #ebeef5; padding-right: 12px; }
 .wb-lr-split-right { flex: 1; min-width: 0; }
+.form-dialog {
+  display: flex;
+  flex-direction: column;
+  height: 90vh;
+}
 .form-dialog :deep(.el-dialog__header) {
   padding: 0 !important;
   margin: 0 !important;
@@ -2093,6 +2103,8 @@ ${leftNavCss}.wb-left-list-head { display: flex; align-items: center; justify-co
 }
 .form-dialog :deep(.el-dialog__body) {
   padding: 0 !important;
+  flex: 1;
+  overflow: auto;
 }
 .form-dialog :deep(.app-container) {
   padding: 0 !important;
