@@ -204,6 +204,29 @@ public class SuiteNameHelper {
 
         // 8. 替换自定义组件 Groovy/DDL/Vue 中的表名（套件安装后物理表会加后缀）
         replaceComponentTableNames((List<Map<String, Object>>) bigMetadata.get("components"), tableNameMapping);
+
+        // 9. 替换资源分配配置中指向套件内物理表的分配表名（表名、数据服务 SQL、配置列三处口径必须一致）
+        replaceResourceAllocTableNames((List<Map<String, Object>>) bigMetadata.get("sys_lc_resource_alloc_config"),
+                tableNameMapping);
+    }
+
+    /**
+     * 替换套件内资源分配配置行引用的分配表名。
+     * <p>分配表由资源分配业务模型直接建表，不写入 {@code sys_lc_model_table}，其表名以模型表名派生，
+     * 因此必须与模型表走同一套替换口径，否则安装后配置行、数据服务 SQL 与物理表名会互不匹配。</p>
+     *
+     * @param allocConfigs     资源分配配置行列表
+     * @param tableNameMapping 旧表名到新表名的映射 Map
+     */
+    public static void replaceResourceAllocTableNames(List<Map<String, Object>> allocConfigs,
+                                                      Map<String, String> tableNameMapping) {
+        if (allocConfigs == null || allocConfigs.isEmpty() || tableNameMapping == null || tableNameMapping.isEmpty()) {
+            return;
+        }
+        for (Map<String, Object> configMap : allocConfigs) {
+            replaceMapTextField(configMap, "main_alloc_table", tableNameMapping);
+            replaceMapTextField(configMap, "sub_alloc_table", tableNameMapping);
+        }
     }
 
     /**

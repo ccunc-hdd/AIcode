@@ -39,6 +39,8 @@ import java.util.*;
 
 /**
  * 低代码套件前置校验与安装/卸载流水线托管组件
+ * <p>元数据统一按原主键 REPLACE INTO 导入，模型、页面、数据服务与资源分配配置行的 id 关系安装后保持不变；
+ * 资源分配表由套件 DDL 建表（只建表结构，不含源应用已发生的分配关系与使用数据）。</p>
  * 遵循《阿里巴巴 Java 开发手册》规范
  *
  * @author antigravity
@@ -121,22 +123,12 @@ public class SuiteInstaller {
                 DynamicDataSourceContextHolder.push(subAppId);
                 try {
                     for (Map<String, Object> table : modelTables) {
-                        String tableName = (String) table.get("table_name");
-                        Integer count = jdbcTemplate.queryForObject(
-                                "SELECT count(1) FROM information_schema.tables WHERE table_schema = (SELECT database()) AND table_name = ?",
-                                Integer.class, tableName);
-                        if (count != null && count > 0) {
-                            SysSuiteSubApp installRecord;
-                            DynamicDataSourceContextHolder.push("MASTER");
-                            try {
-                                installRecord = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, suiteId);
-                            } finally {
-                                DynamicDataSourceContextHolder.poll();
-                            }
-                            if (installRecord == null) {
-                                throw new ServiceException(String.format("物理冲突！物理表名 [%s] 在子数据源中已存在，不可被覆盖！", tableName));
-                            }
-                        }
+                        checkPhysicalTableConflict(subAppId, suiteId, (String) table.get("table_name"));
+                    }
+                    // 资源分配表不由 sys_lc_model_table 声明，但同样使用 CREATE TABLE IF NOT EXISTS 建表，
+                    // 冲突时必须与模型表一样拦截，避免静默复用目标库里结构不同的同名表
+                    for (String allocTable : collectResourceAllocTableNames(metaData)) {
+                        checkPhysicalTableConflict(subAppId, suiteId, allocTable);
                     }
                 } finally {
                     DynamicDataSourceContextHolder.poll();
@@ -187,6 +179,72 @@ public class SuiteInstaller {
 
     public void upgrade(String subAppId, Long suiteId, String versionNum) {
         executeInstallPipeline(subAppId, suiteId, versionNum, true);
+    }
+
+    /**
+     * 校验目标子应用库中是否已存在同名物理表（未安装过该套件时视为冲突，禁止覆盖）
+     *
+     * @param subAppId  目标子应用 ID（当前数据源）
+     * @param suiteId   套件 ID
+     * @param tableName 待校验的物理表名
+     */
+    private void checkPhysicalTableConflict(String subAppId, Long suiteId, String tableName) {
+        if (StringUtils.isEmpty(tableName)) {
+            return;
+        }
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT count(1) FROM information_schema.tables WHERE table_schema = (SELECT database()) AND table_name = ?",
+                Integer.class, tableName);
+        if (count != null && count > 0) {
+            SysSuiteSubApp installRecord;
+            DynamicDataSourceContextHolder.push("MASTER");
+            try {
+                installRecord = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, suiteId);
+            } finally {
+                DynamicDataSourceContextHolder.poll();
+            }
+            if (installRecord == null) {
+                throw new ServiceException(String.format("物理冲突！物理表名 [%s] 在子数据源中已存在，不可被覆盖！", tableName));
+            }
+        }
+    }
+
+    /**
+     * 确保目标子库存在资源分配配置表：早期子应用库在资源分配功能上线前创建，可能缺这张表。
+     * <p>参照 {@code sys_lc_component} 的做法从主库复制表结构，失败时仅告警，由后续 REPLACE INTO 给出真实错误。</p>
+     */
+    private void ensureResourceAllocConfigTable() {
+        try {
+            jdbcTemplate.execute(
+                    "CREATE TABLE IF NOT EXISTS sys_lc_resource_alloc_config LIKE `base-ry`.sys_lc_resource_alloc_config");
+        } catch (Exception e) {
+            log.warn("子库中 sys_lc_resource_alloc_config 表创建失败（可能已存在）: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 读取元数据大 JSON 中资源分配配置引用的分配表名
+     *
+     * @param metaData 元数据大 JSON
+     * @return 分配表名列表
+     */
+    @SuppressWarnings("unchecked")
+    private List<String> collectResourceAllocTableNames(Map<String, Object> metaData) {
+        List<String> tableNames = new ArrayList<>();
+        List<Map<String, Object>> allocConfigs =
+                (List<Map<String, Object>>) metaData.get("sys_lc_resource_alloc_config");
+        if (allocConfigs == null || allocConfigs.isEmpty()) {
+            return tableNames;
+        }
+        for (Map<String, Object> config : allocConfigs) {
+            for (String column : LowCodeConstants.ResourceAlloc.TABLE_COLUMNS) {
+                Object tableNameObj = config.get(column);
+                if (tableNameObj != null && !tableNameObj.toString().trim().isEmpty()) {
+                    tableNames.add(tableNameObj.toString().trim());
+                }
+            }
+        }
+        return tableNames;
     }
 
     /**
@@ -517,8 +575,10 @@ public class SuiteInstaller {
         int modelCount = metaData.get("sys_lc_model_table") == null ? 0 : ((List<?>) metaData.get("sys_lc_model_table")).size();
         int pageCount = metaData.get("sys_lc_page_source") == null ? 0 : ((List<?>) metaData.get("sys_lc_page_source")).size();
         int dsCount = metaData.get("sys_lc_data_service") == null ? 0 : ((List<?>) metaData.get("sys_lc_data_service")).size();
-        log.info("[SuiteInstall] 开始在租户 [{}] 下导入套件元数据 (模型表: {} / 页面: {} / 数据服务: {})，升级模式: {}",
-                subAppId, modelCount, pageCount, dsCount, isUpgrade);
+        int allocConfigCount = metaData.get("sys_lc_resource_alloc_config") == null ? 0
+                : ((List<?>) metaData.get("sys_lc_resource_alloc_config")).size();
+        log.info("[SuiteInstall] 开始在租户 [{}] 下导入套件元数据 (模型表: {} / 页面: {} / 数据服务: {} / 资源分配配置: {})，升级模式: {}",
+                subAppId, modelCount, pageCount, dsCount, allocConfigCount, isUpgrade);
 
         Set<String> customizedPages = new HashSet<>();
         if (isUpgrade) {
@@ -549,6 +609,15 @@ public class SuiteInstaller {
         SuiteSqlHelper.replaceIntoTable("sys_lc_page_registry", (List<Map<String, Object>>) metaData.get("sys_lc_page_registry"), jdbcTemplate);
         SuiteSqlHelper.replaceIntoTable("sys_lc_data_service", (List<Map<String, Object>>) metaData.get("sys_lc_data_service"), jdbcTemplate);
         SuiteSqlHelper.replaceIntoTable("sys_category_tree", (List<Map<String, Object>>) metaData.get("sys_category_tree"), jdbcTemplate);
+
+        // 资源分配业务模型：配置行按原主键 REPLACE INTO，其引用的模型、页面、数据服务同样保留原主键，
+        // 因此 main_model_id / sub_model_id 与四个页面 id 安装后依旧能解析到套件内的记录。
+        List<Map<String, Object>> allocConfigs = (List<Map<String, Object>>) metaData.get("sys_lc_resource_alloc_config");
+        if (allocConfigs != null && !allocConfigs.isEmpty()) {
+            ensureResourceAllocConfigTable();
+            SuiteSqlHelper.replaceIntoTable("sys_lc_resource_alloc_config", allocConfigs, jdbcTemplate);
+            log.info("成功在租户下导入资源分配配置条数: {}", allocConfigs.size());
+        }
 
         List<Map<String, Object>> menusInMeta = (List<Map<String, Object>>) metaData.get("sys_menu");
         if (menusInMeta != null && !menusInMeta.isEmpty()) {
@@ -726,6 +795,8 @@ public class SuiteInstaller {
             );
 
             if (isHard) {
+                // 资源分配表与配置行不由 sys_lc_model_table 声明，需在删除模型元数据之前按配置行单独清理
+                cleanupResourceAllocAssets(modelIds);
                 for (String tName : tableNames) {
                     jdbcTemplate.execute("DROP TABLE IF EXISTS `" + tName + "`");
                 }
@@ -782,6 +853,40 @@ public class SuiteInstaller {
         }
 
         log.info("卸载套件 [{}] 完成", suite.getSuiteCode());
+    }
+
+    /**
+     * 硬卸载时清理套件带来的资源分配资产：先删分配表，再删配置行。
+     * <p>配置行按主/子模块归属匹配；配置行删除必须早于模型元数据删除，否则子查询将取不到模型 ID。
+     * 早期子应用库可能没有配置表，此时仅告警跳过。</p>
+     *
+     * @param modelIds 套件在目标库中的模型 ID 列表
+     */
+    private void cleanupResourceAllocAssets(List<Long> modelIds) {
+        if (modelIds == null || modelIds.isEmpty()) {
+            return;
+        }
+        try {
+            String modelCsv = SuiteSqlHelper.listToCsv(modelIds);
+            List<Map<String, Object>> allocConfigs = jdbcTemplate.queryForList(
+                    "SELECT * FROM sys_lc_resource_alloc_config WHERE main_model_id IN (" + modelCsv
+                            + ") OR sub_model_id IN (" + modelCsv + ")");
+            for (Map<String, Object> config : allocConfigs) {
+                for (String column : LowCodeConstants.ResourceAlloc.TABLE_COLUMNS) {
+                    Object tableNameObj = config.get(column);
+                    if (tableNameObj == null || tableNameObj.toString().trim().isEmpty()) {
+                        continue;
+                    }
+                    String tableName = tableNameObj.toString().trim().replace("`", "");
+                    jdbcTemplate.execute("DROP TABLE IF EXISTS `" + tableName + "`");
+                    log.info("[SuiteUninstall] 已清理资源分配表: {}", tableName);
+                }
+            }
+            jdbcTemplate.update("DELETE FROM sys_lc_resource_alloc_config WHERE main_model_id IN (" + modelCsv
+                    + ") OR sub_model_id IN (" + modelCsv + ")");
+        } catch (Exception e) {
+            log.warn("清理资源分配配置与分配表失败（该子库可能未启用资源分配业务模型）: {}", e.getMessage());
+        }
     }
 
     /**

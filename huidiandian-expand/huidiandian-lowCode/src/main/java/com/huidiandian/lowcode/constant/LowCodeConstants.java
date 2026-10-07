@@ -164,4 +164,28 @@ public class LowCodeConstants {
         public static final List<String> PAGE_FIELDS = Collections.unmodifiableList(
                         Arrays.asList("pageNum", "pageSize", "reasonable", "orderByColumn", "isAsc", "t"));
 
+        /**
+         * 资源分配业务模型常量（配置表 sys_lc_resource_alloc_config 及其生成物）
+         */
+        public static final class ResourceAlloc {
+
+                /** 配置表中指向分配表的列，套件打包时随模型表名一并替换 */
+                public static final List<String> TABLE_COLUMNS = Collections.unmodifiableList(
+                                Arrays.asList("main_alloc_table", "sub_alloc_table"));
+
+                /** 配置表中指向页面实体的列，套件打包时按这些列把页面一并携带 */
+                public static final List<String> PAGE_ID_COLUMNS = Collections.unmodifiableList(
+                                Arrays.asList("page_id", "my_page_id", "detail_page_id", "usage_workbench_page_id"));
+
+                /** 生成页面的编码前缀，实际编码为 前缀 + 配置ID */
+                public static final List<String> PAGE_CODE_PREFIXES = Collections.unmodifiableList(
+                                Arrays.asList("zyfp_gzt_", "zyfp_my_", "zyfp_sygk_", "zyfp_sygzt_"));
+
+                /** 生成数据接口的编码前缀，实际编码为 前缀 + 配置ID + "_" + 后缀 */
+                public static final String SERVICE_CODE_PREFIX = "api_ra_";
+
+                private ResourceAlloc() {
+                }
+        }
+
 }

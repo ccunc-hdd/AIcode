@@ -30,11 +30,13 @@ public class SuitePackValidator {
      * @param modelTables     模型表元数据列表
      * @param columns         各模型表字段列元数据列表
      * @param dataServices    关联的数据服务列表
+     * @param ownedTables     套件内随包分发的非模型表（如资源分配表），校验数据服务 SQL 时视同套件自有表
      */
     public void validatePackScope(String suiteCode, List<String> dependencies, 
                                   List<SysLcModelTable> modelTables, 
                                   List<SysLcModelColumn> columns, 
-                                  List<SysLcDataService> dataServices) {
+                                  List<SysLcDataService> dataServices,
+                                  List<String> ownedTables) {
         String expectedPrefix = "lc_" + suiteCode.toLowerCase() + "_";
         List<String> errorLogs = new ArrayList<>();
 
@@ -47,6 +49,14 @@ public class SuitePackValidator {
         for (SysLcModelTable table : modelTables) {
             if (table.getTableName() != null) {
                 ownTableNames.add(table.getTableName().toLowerCase().trim());
+            }
+        }
+        // 资源分配表等随包分发的表不由模型元数据声明，其数据服务 SQL 引用的就是套件自有表
+        if (ownedTables != null) {
+            for (String ownedTable : ownedTables) {
+                if (ownedTable != null && !ownedTable.trim().isEmpty()) {
+                    ownTableNames.add(ownedTable.toLowerCase().trim());
+                }
             }
         }
 

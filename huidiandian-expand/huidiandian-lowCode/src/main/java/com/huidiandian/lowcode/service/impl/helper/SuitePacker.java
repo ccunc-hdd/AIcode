@@ -33,6 +33,9 @@ import java.util.*;
 
 /**
  * 低代码套件打包及元数据保存流程托管组件
+ * <p>打包范围以所选低代码模型为核心级联扩展；命中「资源分配业务模型」时，
+ * 配置行、配置引用的主/子模块、生成的四个页面与其数据接口，以及分配表的建表 DDL
+ * （只含表结构与业务字段，不含分配关系、使用时长等业务数据行）一并进包。</p>
  * 遵循《阿里巴巴 Java 开发手册》规范
  *
  * @author antigravity
@@ -83,11 +86,43 @@ public class SuitePacker {
         Set<Long> processedTableIds = new LinkedHashSet<>(modelTableIds);
         List<Long> tableIdList = new ArrayList<>(modelTableIds);
 
+        // 命中的资源分配配置行（按配置主键去重，同一主模块可有多条配置）
+        Map<Long, Map<String, Object>> resourceAllocConfigs = new LinkedHashMap<>();
+        boolean resourceAllocQueryFailed = false;
+
         for (int i = 0; i < tableIdList.size(); i++) {
             Long tableId = tableIdList.get(i);
             Map<String, Object> tableMap = jdbcTemplate.queryForMap("SELECT * FROM sys_lc_model_table WHERE id = ?", tableId);
             SysLcModelTable table = LowCodeJsonUtils.mapToEntity(tableMap, SysLcModelTable.class);
             modelTables.add(table);
+
+            // 模型命中资源分配业务模型时，把配置引用的主/子模块一并纳入打包范围：
+            // 配置行的 main_alloc_table / sub_alloc_table 由这两个模块的表名派生，缺一不可。
+            try {
+                List<Map<String, Object>> relatedConfigs = jdbcTemplate.queryForList(
+                        "SELECT * FROM sys_lc_resource_alloc_config WHERE main_model_id = ? OR sub_model_id = ?",
+                        tableId, tableId);
+                for (Map<String, Object> allocConfig : relatedConfigs) {
+                    Object configIdObj = allocConfig.get("id");
+                    if (configIdObj == null) {
+                        continue;
+                    }
+                    Long configId = Long.valueOf(configIdObj.toString());
+                    if (resourceAllocConfigs.putIfAbsent(configId, allocConfig) == null) {
+                        log.info("[SuitePack] 套件打包携带资源分配配置: {} (ID: {})",
+                                allocConfig.get("config_name"), configId);
+                    }
+                    growPackScopeWithModel(allocConfig.get("main_model_id"), "资源分配主模块",
+                            processedTableIds, tableIdList);
+                    growPackScopeWithModel(allocConfig.get("sub_model_id"), "资源分配子模块",
+                            processedTableIds, tableIdList);
+                }
+            } catch (Exception ex) {
+                if (!resourceAllocQueryFailed) {
+                    resourceAllocQueryFailed = true;
+                    log.warn("[SuitePack] 查询资源分配配置失败，本次打包不携带资源分配要素: {}", ex.getMessage());
+                }
+            }
 
             List<Map<String, Object>> colList = jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_column WHERE table_id = ?", tableId);
             for (Map<String, Object> cMap : colList) {
@@ -186,11 +221,16 @@ public class SuitePacker {
             }
         }
 
+        // 1.42 资源分配业务模型生成的页面随所选模型自动携带（四个页面编码 + 配置引用的页面 id），
+        //      不依赖打包向导额外勾选，也不被向导的页面勾选结果过滤，否则安装后配置行会指向不存在的页面。
+        Set<Long> resourceAllocPageIds = collectResourceAllocPages(resourceAllocConfigs.values(), pages);
+
         // 1.45 若前端指定了关联页面，则仅保留用户勾选的页面（避免将全部模型页面与无关菜单打入套件）
         if (pageIds != null && !pageIds.isEmpty()) {
             Set<Long> selectedPageIds = new HashSet<>(pageIds);
             int beforeCount = pages.size();
-            pages.removeIf(p -> p.getId() == null || !selectedPageIds.contains(p.getId()));
+            pages.removeIf(p -> p.getId() == null
+                    || (!selectedPageIds.contains(p.getId()) && !resourceAllocPageIds.contains(p.getId())));
             Set<String> selectedPageKeys = new HashSet<>();
             for (SysLcPageSource p : pages) {
                 selectedPageKeys.add(buildPageKey(p.getPageCode(), p.getTerminalType(), p.getModelId()));
@@ -207,13 +247,13 @@ public class SuitePacker {
                 allCollectedPageIds.add(p.getId());
             }
         }
-        if (!allCollectedPageIds.isEmpty()) {
-            Set<Long> existingDsIds = new HashSet<>();
-            for (SysLcDataService ds : dataServices) {
-                if (ds.getId() != null) {
-                    existingDsIds.add(ds.getId());
-                }
+        Set<Long> existingDsIds = new HashSet<>();
+        for (SysLcDataService ds : dataServices) {
+            if (ds.getId() != null) {
+                existingDsIds.add(ds.getId());
             }
+        }
+        if (!allCollectedPageIds.isEmpty()) {
             try {
                 List<Map<String, Object>> pageDsList = jdbcTemplate.queryForList(
                         "SELECT * FROM sys_lc_data_service WHERE page_id IN (" + SuiteSqlHelper.listToCsv(allCollectedPageIds) + ")");
@@ -232,11 +272,15 @@ public class SuitePacker {
             }
         }
 
+        // 1.55 资源分配业务模型的数据接口（编码前缀 api_ra_{配置ID}_）未绑定页面与模型，按编码前缀显式收集
+        collectResourceAllocDataServices(resourceAllocConfigs.keySet(), dataServices, existingDsIds);
+
         // 1.6 打包前为每个模型的所有页面补全缺失的 page_registry（仅写路由元数据，不触发编译）
         supplementMissingPageRegistries(pages, registries, modelTables);
 
-        // 2. 调用打包强校验引擎
-        suitePackValidator.validatePackScope(suiteCode, dependencies, modelTables, columns, dataServices);
+        // 2. 调用打包强校验引擎（资源分配表不由模型元数据声明，需一并声明为套件自有表）
+        suitePackValidator.validatePackScope(suiteCode, dependencies, modelTables, columns, dataServices,
+                collectResourceAllocTableNames(resourceAllocConfigs.values()));
 
         // 3. 构建元数据大 JSON
         Map<String, Object> bigMetadata = new HashMap<>();
@@ -487,6 +531,13 @@ public class SuitePacker {
         }
         bigMetadata.put("components", components);
 
+        // 3.7 资源分配业务模型的配置行：引用的模型、页面与分配表都已在套件内，
+        //     安装侧按原主键 REPLACE INTO，配置行里的 id 关系安装后依旧成立。
+        List<Map<String, Object>> resourceAllocRows = queryResourceAllocConfigsByIds(resourceAllocConfigs.keySet());
+        if (!resourceAllocRows.isEmpty()) {
+            bigMetadata.put("sys_lc_resource_alloc_config", resourceAllocRows);
+        }
+
         // 3.5 分析模型表名是否符合规范，并在内存中进行全局重命名映射替换
         Map<String, String> tableNameMapping = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         String suffix = "_" + suiteCode.toLowerCase();
@@ -558,6 +609,9 @@ public class SuitePacker {
                 ddlBuilder.append(SuiteSqlHelper.buildFallbackCreateTable(tName, table.getId(), tableNameMapping, columns));
             }
         }
+        // 5.1 资源分配表建表 DDL：分配表不由 sys_lc_model_table 声明，需按配置记录的真实物理表名单独抓取，
+        //     只导出建表语句，分配关系、使用时长等业务数据行不随套件分发。
+        appendResourceAllocTableDdls(ddlBuilder, resourceAllocConfigs.values(), tableNameMapping);
         try {
             Files.write(dbFile.toPath(), ddlBuilder.toString().getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
@@ -987,6 +1041,237 @@ public class SuitePacker {
             }
         } catch (Exception e) {
             log.warn("递归获取子分类节点 [{}] 失败: {}", parentId, e.getMessage());
+        }
+    }
+
+    /**
+     * 把资源分配配置引用的模型追加进打包范围。
+     * <p>配置行的主模块分配表由主模块表名派生、子模块分配表由子模块表名派生，
+     * 只打包其中一个模块会产出指向套件外物理表的配置行，因此两个模块都必须随包分发。</p>
+     *
+     * @param modelIdObj       配置行里的模型 ID（main_model_id / sub_model_id）
+     * @param role             模型角色描述，仅用于日志
+     * @param processedTableIds 已纳入打包范围的模型表 ID 集合
+     * @param tableIdList      待处理的模型表 ID 队列
+     */
+    private void growPackScopeWithModel(Object modelIdObj, String role, Set<Long> processedTableIds,
+            List<Long> tableIdList) {
+        if (modelIdObj == null) {
+            return;
+        }
+        Long modelId = Long.valueOf(modelIdObj.toString());
+        if (processedTableIds.contains(modelId)) {
+            return;
+        }
+        try {
+            List<Map<String, Object>> modelList = jdbcTemplate.queryForList(
+                    "SELECT id FROM sys_lc_model_table WHERE id = ?", modelId);
+            if (modelList == null || modelList.isEmpty()) {
+                log.warn("[SuitePack] 资源分配配置引用的{} [{}] 不存在，跳过级联打包", role, modelId);
+                return;
+            }
+        } catch (Exception e) {
+            log.warn("[SuitePack] 校验资源分配配置引用的{} [{}] 失败: {}", role, modelId, e.getMessage());
+            return;
+        }
+        processedTableIds.add(modelId);
+        tableIdList.add(modelId);
+        log.info("[SuitePack] 套件打包级联补充{}模型表 ID: {}", role, modelId);
+    }
+
+    /**
+     * 收集资源分配业务模型生成的页面，并强制纳入套件。
+     * <p>页面来自两处：按配置主键推导的四个固定页面编码（zyfp_gzt_ / zyfp_my_ / zyfp_sygk_ / zyfp_sygzt_ +
+     * 配置ID），以及配置行中指向页面实体的 page_id / my_page_id / detail_page_id / usage_workbench_page_id。
+     * 同一页面编码的电脑版与手机版记录都会被收集。</p>
+     *
+     * @param configs 套件内命中的资源分配配置行
+     * @param pages   已收集的页面集合，命中的页面会被补入
+     * @return 强制携带的页面 ID 集合，用于跳过打包向导的页面勾选过滤
+     */
+    private Set<Long> collectResourceAllocPages(Collection<Map<String, Object>> configs, List<SysLcPageSource> pages) {
+        Set<Long> mandatoryPageIds = new LinkedHashSet<>();
+        Set<Long> existingPageIds = new HashSet<>();
+        for (SysLcPageSource page : pages) {
+            if (page.getId() != null) {
+                existingPageIds.add(page.getId());
+            }
+        }
+        for (Map<String, Object> config : configs) {
+            Object configIdObj = config.get("id");
+            if (configIdObj == null) {
+                continue;
+            }
+            String configId = configIdObj.toString();
+            List<Map<String, Object>> pageMaps = new ArrayList<>();
+            List<String> fixedPageCodes = new ArrayList<>();
+            for (String prefix : LowCodeConstants.ResourceAlloc.PAGE_CODE_PREFIXES) {
+                fixedPageCodes.add(prefix + configId);
+            }
+            try {
+                pageMaps.addAll(jdbcTemplate.queryForList(
+                        "SELECT * FROM sys_lc_page_source WHERE (status IS NULL OR status != '1') "
+                                + "AND page_code IN (" + buildPlaceholders(fixedPageCodes.size()) + ")",
+                        fixedPageCodes.toArray()));
+            } catch (Exception e) {
+                log.warn("[SuitePack] 查询资源分配固定页面失败 configId={}: {}", configId, e.getMessage());
+            }
+            List<Long> referencedPageIds = new ArrayList<>();
+            for (String column : LowCodeConstants.ResourceAlloc.PAGE_ID_COLUMNS) {
+                Object pageIdObj = config.get(column);
+                if (pageIdObj != null) {
+                    referencedPageIds.add(Long.valueOf(pageIdObj.toString()));
+                }
+            }
+            if (!referencedPageIds.isEmpty()) {
+                try {
+                    pageMaps.addAll(jdbcTemplate.queryForList(
+                            "SELECT * FROM sys_lc_page_source WHERE (status IS NULL OR status != '1') AND id IN ("
+                                    + SuiteSqlHelper.listToCsv(referencedPageIds) + ")"));
+                } catch (Exception e) {
+                    log.warn("[SuitePack] 查询资源分配配置引用页面失败 configId={}: {}", configId, e.getMessage());
+                }
+            }
+            for (Map<String, Object> pageMap : pageMaps) {
+                SysLcPageSource page = LowCodeJsonUtils.mapToEntity(pageMap, SysLcPageSource.class);
+                if (page.getId() == null) {
+                    continue;
+                }
+                mandatoryPageIds.add(page.getId());
+                if (existingPageIds.add(page.getId())) {
+                    pages.add(page);
+                }
+            }
+        }
+        return mandatoryPageIds;
+    }
+
+    /**
+     * 收集资源分配业务模型的数据接口（编码前缀 api_ra_{配置ID}_）。
+     * <p>这些接口由页面生成器创建，未绑定 page_id 与 model_id，无法被页面级联规则收集，
+     * 只能按接口编码前缀显式补入套件。</p>
+     *
+     * @param configIds     套件内命中的资源分配配置 ID
+     * @param dataServices  已收集的数据服务集合，命中的接口会被补入
+     * @param existingDsIds 已收集的数据服务 ID 集合
+     */
+    private void collectResourceAllocDataServices(Collection<Long> configIds, List<SysLcDataService> dataServices,
+            Set<Long> existingDsIds) {
+        for (Long configId : configIds) {
+            String codePrefix = LowCodeConstants.ResourceAlloc.SERVICE_CODE_PREFIX + configId + "_";
+            try {
+                List<Map<String, Object>> allocDsList = jdbcTemplate.queryForList(
+                        "SELECT * FROM sys_lc_data_service WHERE code LIKE ?", codePrefix + "%");
+                for (Map<String, Object> dsMap : allocDsList) {
+                    Object codeObj = dsMap.get("code");
+                    // LIKE 的通配符无法区分 123 与 1234 这类前缀重合的配置ID，此处按编码前缀精确判定
+                    if (codeObj == null || !codeObj.toString().startsWith(codePrefix)) {
+                        continue;
+                    }
+                    SysLcDataService ds = LowCodeJsonUtils.mapToEntity(dsMap, SysLcDataService.class);
+                    if (ds.getId() != null && !existingDsIds.contains(ds.getId())) {
+                        existingDsIds.add(ds.getId());
+                        dataServices.add(ds);
+                        log.info("[SuitePack] 套件打包级联补充资源分配数据接口: {} (ID: {})", ds.getCode(), ds.getId());
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("[SuitePack] 查询资源分配数据接口失败 configId={}: {}", configId, e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 生成 IN 子句的占位符串
+     *
+     * @param count 占位符个数
+     * @return 形如 "?, ?, ?" 的占位符串
+     */
+    private String buildPlaceholders(int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append("?");
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 按配置 ID 重新读取资源分配配置行，作为元数据大 JSON 的内容。
+     * <p>重新查询可避免把非物理列写入大 JSON，并保证列集合来自数据库定义。</p>
+     *
+     * @param configIds 套件内命中的资源分配配置 ID
+     * @return 配置行列表
+     */
+    private List<Map<String, Object>> queryResourceAllocConfigsByIds(Collection<Long> configIds) {
+        if (configIds == null || configIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return jdbcTemplate.queryForList("SELECT * FROM sys_lc_resource_alloc_config WHERE id IN ("
+                + SuiteSqlHelper.listToCsv(new ArrayList<>(configIds)) + ")");
+    }
+
+    /**
+     * 提取配置行里的分配表名，供打包校验判定为套件自有表。
+     *
+     * @param configs 套件内命中的资源分配配置行
+     * @return 分配表名列表
+     */
+    private List<String> collectResourceAllocTableNames(Collection<Map<String, Object>> configs) {
+        List<String> tableNames = new ArrayList<>();
+        for (Map<String, Object> config : configs) {
+            for (String column : LowCodeConstants.ResourceAlloc.TABLE_COLUMNS) {
+                Object tableNameObj = config.get(column);
+                if (tableNameObj != null && !tableNameObj.toString().trim().isEmpty()) {
+                    tableNames.add(tableNameObj.toString().trim());
+                }
+            }
+        }
+        return tableNames;
+    }
+
+    /**
+     * 追加资源分配表的建表 DDL。
+     * <p>表名与数据服务 SQL、配置行使用同一套替换口径（{@link SuiteNameHelper#safeReplaceTableNames}），
+     * 保证三处安装后指向同一张物理表；表不存在时跳过，不影响套件中其余内容。</p>
+     *
+     * @param ddlBuilder       物理建表脚本缓冲
+     * @param configs          套件内命中的资源分配配置行
+     * @param tableNameMapping 打包时的表名映射
+     */
+    private void appendResourceAllocTableDdls(StringBuilder ddlBuilder, Collection<Map<String, Object>> configs,
+            Map<String, String> tableNameMapping) {
+        Set<String> dumpedTables = new HashSet<>();
+        for (Map<String, Object> config : configs) {
+            for (String column : LowCodeConstants.ResourceAlloc.TABLE_COLUMNS) {
+                appendResourceAllocTableDdl(ddlBuilder, config.get(column), dumpedTables, tableNameMapping);
+            }
+        }
+    }
+
+    private void appendResourceAllocTableDdl(StringBuilder ddlBuilder, Object tableNameObj, Set<String> dumpedTables,
+            Map<String, String> tableNameMapping) {
+        if (tableNameObj == null) {
+            return;
+        }
+        String tableName = tableNameObj.toString().trim();
+        if (tableName.isEmpty() || !dumpedTables.add(tableName.toLowerCase())) {
+            return;
+        }
+        try {
+            Map<String, Object> createMap = jdbcTemplate.queryForMap("SHOW CREATE TABLE `" + tableName + "`");
+            String createSql = (String) createMap.get("Create Table");
+            if (StringUtils.isEmpty(createSql)) {
+                log.warn("[SuitePack] 资源分配表 [{}] 建表 DDL 为空，已跳过", tableName);
+                return;
+            }
+            createSql = createSql.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS");
+            createSql = SuiteNameHelper.safeReplaceTableNames(createSql, tableNameMapping);
+            ddlBuilder.append(createSql).append(";\n\n");
+        } catch (Exception e) {
+            log.warn("[SuitePack] 获取资源分配表 [{}] 建表 DDL 失败，已跳过（该表可能尚未生成）: {}", tableName, e.getMessage());
         }
     }
 }
