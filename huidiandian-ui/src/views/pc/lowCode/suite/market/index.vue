@@ -50,7 +50,7 @@
           <el-empty description="套件市场暂无符合条件的上架产品" />
         </div>
         <div v-else class="suite-card-grid">
-          <div v-for="item in suiteList" :key="item.id" class="suite-card animate-pop">
+          <div v-for="item in suiteList" :key="item.id" class="suite-card animate-pop" @click="goDetail(item)">
             <div class="card-header">
               <div class="suite-icon-wrapper">
                 <el-icon v-if="item.icon" :size="24"><component :is="item.icon" /></el-icon>
@@ -78,7 +78,10 @@
             </div>
 
             <!-- 卡片操作行 -->
-            <div class="card-actions">
+            <div class="card-actions" @click.stop>
+              <el-button type="primary" link size="small" icon="View" @click="goDetail(item)">
+                查看详情
+              </el-button>
               <!-- 未安装时 -->
               <el-button 
                 v-if="!item.installStatus || item.installStatus === '0'"
@@ -165,9 +168,13 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listMarketSuite, listAllInstalls, preCheckSuite, installSuite, upgradeSuite, uninstallSuite, getSuiteVersions } from '@/api/lowCode/suite'
 import Pagination from '@/components/Pagination'
+import { getAppPath } from '@/utils/huidiandian'
+
+const router = useRouter()
 
 const loading = ref(false)
 const suiteList = ref([])
@@ -184,6 +191,14 @@ const queryParams = ref({
 const handleQuery = () => {
   queryParams.value.pageNum = 1
   getList()
+}
+
+const goDetail = (suite) => {
+  if (!suite || !suite.id) return
+  router.push({
+    path: getAppPath('/lowCode/suite/market/detail'),
+    query: { suiteId: suite.id }
+  })
 }
 
 const getList = () => {
@@ -424,6 +439,7 @@ onMounted(() => {
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   display: flex;
   flex-direction: column;
+  cursor: pointer;
 }
 .suite-card:hover {
   transform: translateY(-4px);

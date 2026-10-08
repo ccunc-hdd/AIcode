@@ -76,6 +76,16 @@ public class SysSuiteController extends BaseController {
     }
 
     /**
+     * 套件市场详情（基础信息、安装状态、模块字段清单）
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:suite:market')")
+    @GetMapping("/marketDetail/{suiteId}")
+    public AjaxResult marketDetail(@PathVariable("suiteId") Long suiteId) {
+        String subAppId = getCurrentSubAppId();
+        return AjaxResult.success(sysSuiteService.selectMarketDetail(suiteId, subAppId));
+    }
+
+    /**
      * 获取套件的安装关联记录列表
      */
     @PreAuthorize("@ss.hasPermi('lowcode:suite:market')")

@@ -1723,33 +1723,54 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                             Comparator.nullsLast(Integer::compareTo)))
                     .collect(Collectors.toList());
 
+            // 列名（注释/字段名）→ 模块字段，导入时按 Excel 表头匹配，不再按列下标
+            Map<String, SysLcModelColumn> labelToColumn = buildImportLabelToColumnMap(columns);
+
             Map<String, Map<String, String>> reverseTransMap = buildTranslationMaps(tableName, columns, true);
             List<Map<String, Object>> importList = new ArrayList<>();
             List<String> errorMessages = new ArrayList<>();
             Map<String, Set<String>> excelUniqueValues = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
+            List<String> unmatchedHeaders = new ArrayList<>();
+            // Excel 列下标 → 模块字段；表头解析后同步生成 columnName → 下标，避免逐行扫描
+            Map<Integer, SysLcModelColumn> indexToColumn = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
+            Map<String, Integer> columnNameToIndex = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
 
             FastExcel.read(file.getInputStream(), new AnalysisEventListener<Map<Integer, String>>() {
                 @Override
                 public void invoke(Map<Integer, String> data, AnalysisContext context) {
                     int rowIndex = context.readRowHolder().getRowIndex() + 1;
-                    if (rowIndex == 1)
+                    if (rowIndex == 1) {
+                        resolveImportHeaderMapping(data, labelToColumn, indexToColumn, unmatchedHeaders);
+                        columnNameToIndex.clear();
+                        for (Map.Entry<Integer, SysLcModelColumn> entry : indexToColumn.entrySet()) {
+                            if (entry.getValue() != null && StringUtils.isNotEmpty(entry.getValue().getColumnName())) {
+                                columnNameToIndex.put(entry.getValue().getColumnName(), entry.getKey());
+                            }
+                        }
                         return;
+                    }
+                    // 存在未匹配列时不再解析数据行
+                    if (!unmatchedHeaders.isEmpty()) {
+                        return;
+                    }
 
                     Map<String, Object> row = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
                     StringBuilder rowError = new StringBuilder();
 
-                    for (int i = 0; i < columns.size(); i++) {
-                        SysLcModelColumn col = columns.get(i);
-                        String cellVal = data.get(i);
+                    for (SysLcModelColumn col : columns) {
                         String columnName = col.getColumnName();
-                        String columnLabel = col.getColumnComment();
+                        String columnLabel = resolveColumnHeaderLabel(col);
+                        Integer excelIndex = columnNameToIndex.get(columnName);
+                        // 模块有字段但 Excel 无对应列：该字段置空（不写入）
+                        String cellVal = excelIndex == null ? null : data.get(excelIndex);
 
                         if (Integer.valueOf(1).equals(col.getIsRequired()) && StringUtils.isEmpty(cellVal)) {
                             rowError.append("字段 [").append(columnLabel).append("] 不能为空; ");
                         }
 
-                        if (StringUtils.isEmpty(cellVal))
+                        if (StringUtils.isEmpty(cellVal)) {
                             continue;
+                        }
 
                         if (Integer.valueOf(1).equals(col.getIsUnique())) {
                             Set<String> values = excelUniqueValues.computeIfAbsent(columnName, k -> new HashSet<>());
@@ -1794,6 +1815,12 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                 }
             }).sheet().doRead();
 
+            if (!unmatchedHeaders.isEmpty()) {
+                String cols = unmatchedHeaders.stream()
+                        .map(h -> "【" + h + "】")
+                        .collect(Collectors.joining("、"));
+                return AjaxResult.error(cols + "在模块系统中没有找到对应的列，请修改之后再重新导入");
+            }
             if (!errorMessages.isEmpty()) {
                 return AjaxResult.error("导入校验失败，共 " + errorMessages.size() + " 处错误", errorMessages);
             }
@@ -1808,6 +1835,52 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         } catch (Exception e) {
             log.error("导入低代码数据失败", e);
             return AjaxResult.error("导入异常: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 构建导入列名映射：同时支持字段注释与物理字段名。
+     */
+    private Map<String, SysLcModelColumn> buildImportLabelToColumnMap(List<SysLcModelColumn> columns) {
+        Map<String, SysLcModelColumn> labelToColumn = new LinkedHashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
+        for (SysLcModelColumn col : columns) {
+            if (col == null) {
+                continue;
+            }
+            putImportLabel(labelToColumn, col.getColumnComment(), col);
+            putImportLabel(labelToColumn, col.getColumnName(), col);
+        }
+        return labelToColumn;
+    }
+
+    private void putImportLabel(Map<String, SysLcModelColumn> labelToColumn, String label, SysLcModelColumn col) {
+        if (StringUtils.isEmpty(label)) {
+            return;
+        }
+        labelToColumn.putIfAbsent(label.trim(), col);
+    }
+
+    /**
+     * 解析 Excel 表头：每一列必须能映射到模块字段，否则收集未匹配列名。
+     */
+    private void resolveImportHeaderMapping(Map<Integer, String> headRow,
+            Map<String, SysLcModelColumn> labelToColumn, Map<Integer, SysLcModelColumn> indexToColumn,
+            List<String> unmatchedHeaders) {
+        if (headRow == null || headRow.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Integer, String> entry : headRow.entrySet()) {
+            String header = entry.getValue();
+            if (StringUtils.isEmpty(header)) {
+                continue;
+            }
+            String trimmed = header.trim();
+            SysLcModelColumn col = labelToColumn.get(trimmed);
+            if (col == null) {
+                unmatchedHeaders.add(trimmed);
+            } else {
+                indexToColumn.put(entry.getKey(), col);
+            }
         }
     }
 

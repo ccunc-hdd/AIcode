@@ -70,6 +70,14 @@ public interface ISysSuiteService {
     List<SysSuiteVersion> selectVersionList(Long suiteId);
 
     /**
+     * 套件市场详情：基础信息 + 安装状态 + 最新版本模块字段清单
+     *
+     * @param suiteId  套件 ID
+     * @param subAppId 当前子应用 ID（用于匹配安装状态）
+     */
+    java.util.Map<String, Object> selectMarketDetail(Long suiteId, String subAppId);
+
+    /**
      * 根据模型 ID 列表查询关联页面（包含模型直接绑定的页面以及模型关联分类节点下的页面）
      */
     List<com.huidiandian.lowcode.domain.SysLcPageSource> selectRelatedPagesByModelIds(List<Long> modelIds);
