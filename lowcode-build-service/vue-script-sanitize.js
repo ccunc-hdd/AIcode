@@ -14,8 +14,8 @@ function repairBrokenNewlineRegexLiterals(script) {
     .replace(/\/\r\?\n\//g, '/\\u000d?\\u000a/')
     // /\r\n/
     .replace(/\/\r\n\//g, '/\\u000d\\u000a/')
-    // /\n/（单独 LF 夹在两斜杠之间，几乎必为损坏）
-    .replace(/\/\n\//g, '/\\u000a/');
+    // /\n/（单独 LF 夹在两斜杠之间，几乎必为损坏；左侧为 * 或 / 时为注释边界 */、//，不可误改）
+    .replace(/(?<![*\/])\/\n\//g, '/\\u000a/');
 }
 
 /**
