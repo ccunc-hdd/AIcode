@@ -336,6 +336,10 @@ const apiUrl = (path) => (window.__HC_API_URL__ ? window.__HC_API_URL__(path) : 
 
 // 本地头部模板探测（调试）：匹配 dynamic/{任意目录}/visitor_header_v01.vue，供 loadHeaderTemplate 本地优先加载
 const localHeaderMods = import.meta.glob('@/views/pc/dynamic/*/visitor_header_v01.vue')
+// 本地底部模板探测（调试）：匹配 dynamic/{任意目录}/visitor_footer_v01.vue，供 loadFooterTemplate 本地优先加载
+const localFooterMods = import.meta.glob('@/views/pc/dynamic/*/visitor_footer_v01.vue')
+// 本地首页模板探测（调试）：匹配 dynamic/{任意目录}/visitor_home_v01.vue，供 loadHomeTemplate 本地优先加载
+const localHomeMods = import.meta.glob('@/views/pc/dynamic/*/visitor_home_v01.vue')
 
 // 加载远程模板组件：registry 取产物入口 -> import -> module federation get（async 返回工厂）-> 取 default；并注入产物样式
 const loadRemoteTemplate = async (pageCode, target) => {
@@ -384,6 +388,36 @@ const loadHeaderTemplate = async () => {
   loadRemoteTemplate('visitor_header_v01', headerComp)
 }
 
+// 加载游客端底部模板：本地优先（调试用）——本地存在 dynamic/{categoryId}/visitor_footer_v01.vue 时直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
+const loadFooterTemplate = async () => {
+  const localKey = Object.keys(localFooterMods).find(k => k.endsWith('/' + TEMPLATE_CATEGORY_ID + '/visitor_footer_v01.vue'))
+  if (localKey) {
+    try {
+      const mod = await localFooterMods[localKey]()
+      footerComp.value = mod.default
+      return
+    } catch (e) {
+      console.warn('本地底部模板加载失败，回退远程产物', e)
+    }
+  }
+  loadRemoteTemplate('visitor_footer_v01', footerComp)
+}
+
+// 加载游客端首页模板：本地优先（调试用）——本地存在 dynamic/{categoryId}/visitor_home_v01.vue 时直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
+const loadHomeTemplate = async () => {
+  const localKey = Object.keys(localHomeMods).find(k => k.endsWith('/' + TEMPLATE_CATEGORY_ID + '/visitor_home_v01.vue'))
+  if (localKey) {
+    try {
+      const mod = await localHomeMods[localKey]()
+      homeComp.value = mod.default
+      return
+    } catch (e) {
+      console.warn('本地首页模板加载失败，回退远程产物', e)
+    }
+  }
+  loadRemoteTemplate('visitor_home_v01', homeComp)
+}
+
 /**
  * 计算门户菜单。
  * 仅在游客端路由上下文下读取 sidebarRouters，避免「进入工作台」切换管理端菜单时污染门户顶栏。
@@ -402,11 +436,11 @@ onMounted(async () => {
   window.addEventListener('scroll', handleScroll)
   getCode()
 
-  // 并行加载游客端头部/底部/首页模板（无配置时 loadRemoteTemplate 内部回退，不影响官网展示）；头部优先本地文件（调试）
+  // 并行加载游客端头部/底部/首页模板（无配置时 loadRemoteTemplate 内部回退，不影响官网展示）；头部/底部优先本地文件（调试）
   loadHeaderTemplate()
-  loadRemoteTemplate('visitor_footer_v01', footerComp)
+  loadFooterTemplate()
   // 首页模板加载结束后统一决策：成功则停留 /portal 展示首页；失败且头部模板就绪时兜底重定向旧门户首页
-  loadRemoteTemplate('visitor_home_v01', homeComp).finally(() => {
+  loadHomeTemplate().finally(() => {
     homeLoading.value = false
     homeLoadSettled = true
   })
@@ -574,7 +608,8 @@ function handleExplore() {
   background-color: #ffffff;
   color: #333;
   font-family: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  overflow-x: hidden;
+  /* 横向裁剪用 clip 而非 hidden：hidden 会使本容器成为滚动容器，导致 visitor_header_v01 的吸顶 sticky 失效；clip 不创建滚动容器 */
+  overflow-x: clip;
 }
 
 /* --- Navbar --- */

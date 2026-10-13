@@ -1,0 +1,7 @@
+# 排除同级目录的 warm-flow-ui，避免依赖扫描时扫描到
+../warm-flow-ui
+../warm-flow-ui/**
+**/warm-flow-ui
+**/warm-flow-ui/**
+warm-flow-ui
+warm-flow-ui/**

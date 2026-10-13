@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.teach.mapper.LcKcxxMapper">
+
+    <resultMap type="LcKcxx" id="LcKcxxResult">
+        <result property="id"    column="id"    />
+        <result property="title"    column="title"    />
+        <result property="summary"    column="summary"    />
+        <result property="categoryId"    column="category_id"    />
+        <result property="attachment"    column="attachment"    />
+        <result property="userId"    column="user_id"    />
+        <result property="deptId"    column="dept_id"    />
+        <result property="unitId"    column="unit_id"    />
+        <result property="auditStatus"    column="audit_status"    />
+        <result property="delFlag"    column="del_flag"    />
+        <result property="kcName"    column="kc_name"    />
+        <result property="kcCode"    column="kc_code"    />
+        <result property="kcTrainType"    column="kc_train_type"    />
+        <result property="kcPosition"    column="kc_position"    />
+        <result property="kcHours"    column="kc_hours"    />
+        <result property="kcStudyReq"    column="kc_study_req"    />
+        <result property="kcIntro"    column="kc_intro"    />
+        <result property="kcVisibility"    column="kc_visibility"    />
+        <result property="kcAuditState"    column="kc_audit_state"    />
+        <result property="kcCover"    column="kc_cover"    />
+        <result property="kcTeacher"    column="kc_teacher"    />
+        <result property="certificateTemplateId"    column="certificateTemplateId"    />
+        <result property="examRoomId"    column="examRoomId"    />
+        <result property="batchId"    column="batchId"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="remark"    column="remark"    />
+    </resultMap>
+
+    <sql id="selectLcKcxxVo">
+        select id, title, summary, category_id, attachment, user_id, dept_id, unit_id,
+               audit_status, del_flag, kc_name, kc_code, kc_train_type, kc_position,
+               kc_hours, kc_study_req, kc_intro, kc_visibility, kc_audit_state, kc_cover,
+               kc_teacher, certificateTemplateId, examRoomId, batchId,
+               create_by, create_time, update_by, update_time, remark
+        from lc_kcxx
+    </sql>
+
+    <select id="selectLcKcxxList" parameterType="LcKcxx" resultMap="LcKcxxResult">
+        <include refid="selectLcKcxxVo"/>
+        <where>
+            del_flag = '0'
+            <if test="title != null  and title != ''"> and title like concat('%', #{title}, '%')</if>
+            <if test="kcName != null  and kcName != ''"> and kc_name like concat('%', #{kcName}, '%')</if>
+            <if test="kcCode != null  and kcCode != ''"> and kc_code = #{kcCode}</if>
+            <if test="kcTrainType != null  and kcTrainType != ''"> and kc_train_type = #{kcTrainType}</if>
+            <if test="kcPosition != null  and kcPosition != ''"> and kc_position like concat('%', #{kcPosition}, '%')</if>
+            <if test="kcAuditState != null  and kcAuditState != ''"> and kc_audit_state = #{kcAuditState}</if>
+            <if test="userId != null "> and user_id = #{userId}</if>
+        </where>
+        order by update_time desc
+    </select>
+
+    <select id="selectLcKcxxById" parameterType="Long" resultMap="LcKcxxResult">
+        <include refid="selectLcKcxxVo"/>
+        where id = #{id} and del_flag = '0'
+    </select>
+
+    <insert id="insertLcKcxx" parameterType="LcKcxx" useGeneratedKeys="true" keyProperty="id">
+        insert into lc_kcxx
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="title != null and title != ''">title,</if>
+            <if test="summary != null">summary,</if>
+            <if test="categoryId != null">category_id,</if>
+            <if test="attachment != null">attachment,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="unitId != null">unit_id,</if>
+            <if test="auditStatus != null">audit_status,</if>
+            <if test="delFlag != null">del_flag,</if>
+            <if test="kcName != null">kc_name,</if>
+            <if test="kcCode != null">kc_code,</if>
+            <if test="kcTrainType != null">kc_train_type,</if>
+            <if test="kcPosition != null">kc_position,</if>
+            <if test="kcHours != null">kc_hours,</if>
+            <if test="kcStudyReq != null">kc_study_req,</if>
+            <if test="kcIntro != null">kc_intro,</if>
+            <if test="kcVisibility != null">kc_visibility,</if>
+            <if test="kcAuditState != null">kc_audit_state,</if>
+            <if test="kcCover != null">kc_cover,</if>
+            <if test="kcTeacher != null">kc_teacher,</if>
+            <if test="certificateTemplateId != null">certificateTemplateId,</if>
+            <if test="examRoomId != null">examRoomId,</if>
+            <if test="batchId != null">batchId,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="title != null and title != ''">#{title},</if>
+            <if test="summary != null">#{summary},</if>
+            <if test="categoryId != null">#{categoryId},</if>
+            <if test="attachment != null">#{attachment},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="unitId != null">#{unitId},</if>
+            <if test="auditStatus != null">#{auditStatus},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+            <if test="kcName != null">#{kcName},</if>
+            <if test="kcCode != null">#{kcCode},</if>
+            <if test="kcTrainType != null">#{kcTrainType},</if>
+            <if test="kcPosition != null">#{kcPosition},</if>
+            <if test="kcHours != null">#{kcHours},</if>
+            <if test="kcStudyReq != null">#{kcStudyReq},</if>
+            <if test="kcIntro != null">#{kcIntro},</if>
+            <if test="kcVisibility != null">#{kcVisibility},</if>
+            <if test="kcAuditState != null">#{kcAuditState},</if>
+            <if test="kcCover != null">#{kcCover},</if>
+            <if test="kcTeacher != null">#{kcTeacher},</if>
+            <if test="certificateTemplateId != null">#{certificateTemplateId},</if>
+            <if test="examRoomId != null">#{examRoomId},</if>
+            <if test="batchId != null">#{batchId},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+         </trim>
+    </insert>
+
+    <update id="updateLcKcxx" parameterType="LcKcxx">
+        update lc_kcxx
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="title != null and title != ''">title = #{title},</if>
+            <if test="summary != null">summary = #{summary},</if>
+            <if test="categoryId != null">category_id = #{categoryId},</if>
+            <if test="attachment != null">attachment = #{attachment},</if>
+            <if test="userId != null">user_id = #{userId},</if>
+            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="unitId != null">unit_id = #{unitId},</if>
+            <if test="auditStatus != null">audit_status = #{auditStatus},</if>
+            <if test="delFlag != null">del_flag = #{delFlag},</if>
+            <if test="kcName != null">kc_name = #{kcName},</if>
+            <if test="kcCode != null">kc_code = #{kcCode},</if>
+            <if test="kcTrainType != null">kc_train_type = #{kcTrainType},</if>
+            <if test="kcPosition != null">kc_position = #{kcPosition},</if>
+            <if test="kcHours != null">kc_hours = #{kcHours},</if>
+            <if test="kcStudyReq != null">kc_study_req = #{kcStudyReq},</if>
+            <if test="kcIntro != null">kc_intro = #{kcIntro},</if>
+            <if test="kcVisibility != null">kc_visibility = #{kcVisibility},</if>
+            <if test="kcAuditState != null">kc_audit_state = #{kcAuditState},</if>
+            <if test="kcCover != null">kc_cover = #{kcCover},</if>
+            <if test="kcTeacher != null">kc_teacher = #{kcTeacher},</if>
+            <if test="certificateTemplateId != null">certificateTemplateId = #{certificateTemplateId},</if>
+            <if test="examRoomId != null">examRoomId = #{examRoomId},</if>
+            <if test="batchId != null">batchId = #{batchId},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+         </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteLcKcxxById" parameterType="Long">
+        update lc_kcxx set del_flag = '2' where id = #{id}
+    </delete>
+
+    <delete id="deleteLcKcxxByIds" parameterType="String">
+        update lc_kcxx set del_flag = '2' where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+</mapper>

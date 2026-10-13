@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.teach.mapper.KcRoomMapper">
+
+    <resultMap type="KcRoom" id="KcRoomResult">
+        <result property="id"    column="id"    />
+        <result property="roomName"    column="room_name"    />
+        <result property="passScore"    column="pass_score"    />
+        <result property="paper"    column="paper"    />
+        <result property="location"    column="location"    />
+        <result property="shelfStatus"    column="shelf_status"    />
+        <result property="delFlag"    column="del_flag"    />
+    </resultMap>
+
+    <sql id="selectKcRoomVo">
+        select id, room_name, pass_score, paper, location, shelf_status, del_flag
+        from lc_kc
+    </sql>
+
+    <select id="selectKcRoomById" parameterType="Long" resultMap="KcRoomResult">
+        <include refid="selectKcRoomVo"/>
+        where id = #{id} and del_flag = '0'
+    </select>
+
+</mapper>

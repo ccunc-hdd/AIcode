@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.teach.mapper.XxkcChapterMapper">
+
+    <resultMap type="XxkcChapter" id="XxkcChapterResult">
+        <result property="id"    column="id"    />
+        <result property="userId"    column="user_id"    />
+        <result property="deptId"    column="dept_id"    />
+        <result property="unitId"    column="unit_id"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="auditStatus"    column="audit_status"    />
+        <result property="delFlag"    column="del_flag"    />
+        <result property="courseId"    column="course_id"    />
+        <result property="chapterName"    column="chapter_name"    />
+        <result property="sortOrder"    column="sort_order"    />
+        <result property="duration"    column="duration"    />
+        <result property="content"    column="content"    />
+    </resultMap>
+
+    <sql id="selectXxkcChapterVo">
+        select id, user_id, dept_id, unit_id, create_time, update_time, audit_status, del_flag,
+               course_id, chapter_name, sort_order, duration, content
+        from lc_xxkc_chapter
+    </sql>
+
+    <select id="selectXxkcChapterByCourseId" parameterType="Long" resultMap="XxkcChapterResult">
+        <include refid="selectXxkcChapterVo"/>
+        where course_id = #{courseId} and del_flag = '0'
+        order by sort_order
+    </select>
+
+</mapper>

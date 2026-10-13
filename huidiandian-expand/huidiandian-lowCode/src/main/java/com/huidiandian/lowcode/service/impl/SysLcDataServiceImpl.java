@@ -38,6 +38,7 @@ import com.huidiandian.common.utils.file.FileTypeUtils;
 import com.huidiandian.lowcode.service.ISysLcModelDataScopeService;
 import com.huidiandian.lowcode.service.ISysLcModelRoleService;
 import com.huidiandian.system.service.ISysCategoryTreeService;
+import com.huidiandian.system.service.ISysConfigService;
 import com.huidiandian.system.domain.SysCategoryTree;
 
 import com.huidiandian.common.core.domain.AjaxResult;
@@ -74,6 +75,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     private SysLcDataRelationMapper sysLcDataRelationMapper;
 
     private final Map<String, List<ISysLcDataListener>> listenerMap = new ConcurrentHashMap<>();
+
+    /** 流程控制字段白名单配置键：按系统在参数配置中独立维护，逗号分隔；仅提交这些字段时走轻量更新通道（上架/下架/调整上架时间） */
+    private static final String FLOW_CONTROL_FIELDS_CONFIG_KEY = "sys.lowcode.flowControlFields";
 
     @PostConstruct
     public void initListeners() {
@@ -180,6 +184,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     @Autowired
     private ISysCategoryTreeService categoryTreeService;
+
+    @Autowired
+    private ISysConfigService configService;
 
     /**
      * 获取安全的物理表名，如果不存在则报错防注入
@@ -820,6 +827,13 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         // 修正：修改数据仅获取勾选了 isEdit 的字段
         List<SysLcModelColumn> columns = getColumnsByPageType(modelId, "edit");
 
+        // 上架/下架等流程控制字段的局部更新：仅提交白名单字段时走轻量通道（白名单读自当前系统的参数配置），
+        // 审核中/已通过的数据也允许调整上下架状态，且不触发全量业务校验与关联/附件重建
+        Set<String> flowControlFields = getFlowControlFields();
+        if (isFlowControlFieldsOnly(data, flowControlFields)) {
+            return updateFlowControlData(modelId, table.getTableName(), id, data, columns, flowControlFields);
+        }
+
         // 触发修改前置监听器
         triggerBeforeUpdate(tableName, id, data);
 
@@ -887,6 +901,75 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             }
         }
 
+        return rows;
+    }
+
+    /**
+     * 获取当前系统的流程控制字段白名单（读参数配置 sys.lowcode.flowControlFields，逗号分隔，按系统子库独立隔离）；
+     * 未配置时返回空集，不启用轻量更新通道
+     */
+    private Set<String> getFlowControlFields() {
+        String configValue = configService.selectConfigByKey(FLOW_CONTROL_FIELDS_CONFIG_KEY);
+        if (StringUtils.isEmpty(configValue)) {
+            return Collections.emptySet();
+        }
+        return Arrays.stream(configValue.split(","))
+                .map(String::trim)
+                .filter(StringUtils::isNotEmpty)
+                .map(String::toLowerCase)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * 判断是否为流程控制字段的局部更新（除 id/update_time/audit_status 外仅包含白名单字段，且至少含一个流程字段）；
+     * 白名单为空（当前系统未配置参数）时不启用轻量通道
+     */
+    private boolean isFlowControlFieldsOnly(Map<String, Object> data, Set<String> flowControlFields) {
+        if (flowControlFields.isEmpty()) {
+            return false;
+        }
+        boolean hasFlowField = false;
+        for (String key : data.keySet()) {
+            if ("id".equals(key) || "update_time".equals(key) || "audit_status".equals(key)) {
+                continue;
+            }
+            if (!flowControlFields.contains(key)) {
+                return false;
+            }
+            hasFlowField = true;
+        }
+        return hasFlowField;
+    }
+
+    /**
+     * 流程控制字段局部更新：仅更新配置白名单字段（及显式 audit_status），
+     * 跳过必填/唯一性校验、审核状态拦截、关联关系重建与附件绑定，避免清空未提交的业务字段
+     */
+    private int updateFlowControlData(Long modelId, String tableName, Long id, Map<String, Object> data,
+            List<SysLcModelColumn> columns, Set<String> flowControlFields) {
+        Map<String, Object> transformedData = transformData(modelId, data, columns);
+
+        Map<String, Object> safeData = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
+        for (SysLcModelColumn col : columns) {
+            String columnName = col.getColumnName();
+            if (flowControlFields.contains(columnName) && data.containsKey(columnName)) {
+                safeData.put(columnName, transformedData.get(columnName));
+            }
+        }
+        if (safeData.isEmpty()) {
+            throw new ServiceException("提交数据不包含可更新的上架/下架字段");
+        }
+        // 显式支持同步更新审核状态（与主更新逻辑保持一致）
+        if (data.containsKey("audit_status")) {
+            safeData.put("audit_status", data.get("audit_status"));
+        }
+        safeData.put("update_time", DateUtils.getTime());
+
+        triggerBeforeUpdate(tableName, id, data);
+        int rows = sysLcDataMapper.updateData(tableName, id, safeData);
+        if (rows > 0) {
+            triggerAfterUpdate(tableName, id, safeData);
+        }
         return rows;
     }
 

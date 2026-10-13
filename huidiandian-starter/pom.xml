@@ -58,5 +58,9 @@
             <groupId>com.huidiandian</groupId>
             <artifactId>huidiandian-business</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-teach</artifactId>
+        </dependency>
     </dependencies>
 </project>
