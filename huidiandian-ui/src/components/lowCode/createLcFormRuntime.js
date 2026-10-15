@@ -137,7 +137,7 @@ export function createLcFormRuntime(opts = {}) {
       if (innerMode.value === 'add' || innerMode.value === 'copy') {
         return col.isInsert === 1
       } else if (innerMode.value === 'edit' || innerMode.value === 'update') {
-        return col.isDetail === 1
+        return col.isEdit === 1
       } else if (innerMode.value === 'detail' || innerMode.value === 'view' || innerMode.value === 'audit') {
         return col.isDetail === 1
       }

@@ -1,4 +1,4 @@
-import { UPLOAD_COMPONENTS, isSelectType, DATE_FORMAT_COMPONENTS, isTextOptionType, buildTextOptionsAssign } from '../config';
+import { UPLOAD_COMPONENTS, isSelectType, DATE_FORMAT_COMPONENTS, isTextOptionType, buildTextOptionsAssign, formFieldVisibleAttr } from '../config';
 import { mapToVantTag } from '../mapping/mobile-vant';
 
 /** 块级字段：说明字段(remark)为分组标题、富文本(editor)为整行独立块，不装载进 cell 列表（对齐电脑端） */
@@ -40,6 +40,10 @@ ${cellBuffer.join('\n')}
     let html = mapToVantTag(col, table.tableName, table.id);
     if (twoLine) {
       html = html.replace(/<van-field(\s)/g, '<van-field label-align="top"$1');
+    }
+    const visibleAttr = formFieldVisibleAttr(col);
+    if (visibleAttr) {
+      html = `<template${visibleAttr}>${html}</template>`;
     }
     if (BLOCK_COMPONENTS.includes(col.componentType)) {
       flushCells();

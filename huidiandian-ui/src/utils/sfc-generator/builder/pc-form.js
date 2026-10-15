@@ -1,4 +1,4 @@
-import { isSelectType, isFullRow, UPLOAD_COMPONENTS, isTextOptionType, buildTextOptionsAssign } from '../config';
+import { isSelectType, isFullRow, UPLOAD_COMPONENTS, isTextOptionType, buildTextOptionsAssign, formFieldVisibleAttr, formFieldVisibleExpr } from '../config';
 import { mapToElementTag } from '../mapping/pc-element';
 
 /**
@@ -51,8 +51,11 @@ export function buildFormItemHtml(col, tableName, modelId, spanOverride, bindOpt
   }
   const span = resolveFormItemSpan(col, spanOverride);
   const verticalClass = col.componentType === 'editor' ? ' class="is-vertical"' : '';
+  const visibleAttr = bindOpts && bindOpts.modeVisible === false
+    ? ''
+    : formFieldVisibleAttr(col, bindOpts && bindOpts.modeExpr);
   if (!hasFieldHintConfig(col)) {
-    return `          <el-col :span="${span}">
+    return `          <el-col :span="${span}"${visibleAttr}>
             <el-form-item label="${col.columnComment}" prop="${col.columnName}"${verticalClass}>
               ${mapToElementTag(col, tableName, modelId, bindOpts)}
             </el-form-item>
@@ -73,7 +76,7 @@ export function buildFormItemHtml(col, tableName, modelId, spanOverride, bindOpt
             </el-tooltip>`
     : '';
   const focusoutAttr = col.tipText ? ` @focusout="handleFieldTip('${col.columnName}')"` : '';
-  return `          <el-col :span="${span}">
+  return `          <el-col :span="${span}"${visibleAttr}>
             <el-form-item label="${col.columnComment}" prop="${col.columnName}"${verticalClass}>
               <div class="lc-field-block"${focusoutAttr}>
 ${mainHtml}${tipHtml}
@@ -595,7 +598,8 @@ ${detailItems}
   const fieldPanes = tabbedCols.map(col => {
     const label = col.columnComment || col.columnName;
     const items = buildFormItemHtml(col, table.tableName, table.id);
-    return `          <el-tab-pane label="${label}" name="${col.columnName}">
+    const paneVisible = formFieldVisibleAttr(col);
+    return `          <el-tab-pane${paneVisible} label="${label}" name="${col.columnName}">
             <el-row :gutter="0">
 ${items}
             </el-row>
@@ -688,7 +692,11 @@ function genScript(table, columns, isFlow) {
 
   const rulesFields = formCols
     .filter(col => col.isRequired === 1)
-    .map(col => `  ${col.columnName}: [{ required: true, message: '请输入${col.columnComment}', trigger: 'blur' }],`)
+    .map(col => {
+      const rule = `r.${col.columnName} = [{ required: true, message: '请输入${col.columnComment}', trigger: 'blur' }];`;
+      const gate = formFieldVisibleExpr(col, 'currentMode.value');
+      return gate ? `  if (${gate}) ${rule}` : `  ${rule}`;
+    })
     .join('\n');
 
   // 选项加载：仅按 optionType 分支（text→options 静态；remote/空→分类树；残留 options 在 remote 时忽略）
@@ -912,8 +920,10 @@ const form = reactive({
 ${formFields}
 });
 
-const rules = reactive({
+const rules = computed(() => {
+  const r = {};
 ${rulesFields}
+  return r;
 });
 
 const isReadOnly = computed(() => ['view', 'detail', 'audit'].includes(currentMode.value));
