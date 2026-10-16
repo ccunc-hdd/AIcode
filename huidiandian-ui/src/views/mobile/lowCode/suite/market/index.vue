@@ -50,6 +50,7 @@
             </div>
 
             <div class="card-actions" @click.stop>
+              <van-button round plain class="card-btn" @click="goDetail(item)">查看详情</van-button>
               <!-- 常显按钮：最多三个（未安装 / 已安装 / 安装失败各留一个主操作） -->
               <template v-if="!item.installStatus || item.installStatus === '0'">
                 <van-button round type="primary" class="card-btn" :loading="!!installLoading[item.id]"
@@ -173,12 +174,16 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showConfirmDialog } from 'vant'
 import {
   listMarketSuite, listAllInstalls, preCheckSuite, installSuite,
   upgradeSuite, uninstallSuite, getSuiteVersions
 } from '@/api/lowCode/suite'
+import { getAppPath } from '@/utils/huidiandian'
 import MobilePageHeader from '@/views/mobile/components/MobilePageHeader.vue'
+
+const router = useRouter()
 
 const loading = ref(true)
 const refreshing = ref(false)
@@ -298,6 +303,15 @@ function getInstallStatusText(status) {
 /** 卡片点选：选中后由底部操作条执行卸载 */
 function toggleSelect(item) {
   selectedId.value = selectedId.value === item.id ? undefined : item.id
+}
+
+/** 进入套件详情查看页 */
+function goDetail(suite) {
+  if (!suite || !suite.id) return
+  router.push({
+    path: getAppPath('/lowCode/suite/market/detail'),
+    query: { suiteId: suite.id }
+  })
 }
 
 /** 是否为自己研发并提交的套件 */

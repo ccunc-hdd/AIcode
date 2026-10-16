@@ -1,4 +1,4 @@
-import { isSelectType, isFullRow, UPLOAD_COMPONENTS, isTextOptionType, buildTextOptionsAssign } from '../config';
+import { isSelectType, isFullRow, UPLOAD_COMPONENTS, isTextOptionType, buildTextOptionsAssign, formFieldVisibleAttr, formFieldVisibleExpr } from '../config';
 import { mapToElementTag } from '../mapping/pc-element';
 
 /**
@@ -51,8 +51,11 @@ export function buildFormItemHtml(col, tableName, modelId, spanOverride, bindOpt
   }
   const span = resolveFormItemSpan(col, spanOverride);
   const verticalClass = col.componentType === 'editor' ? ' class="is-vertical"' : '';
+  const visibleAttr = bindOpts && bindOpts.modeVisible === false
+    ? ''
+    : formFieldVisibleAttr(col, bindOpts && bindOpts.modeExpr);
   if (!hasFieldHintConfig(col)) {
-    return `          <el-col :span="${span}">
+    return `          <el-col :span="${span}"${visibleAttr}>
             <el-form-item label="${col.columnComment}" prop="${col.columnName}"${verticalClass}>
               ${mapToElementTag(col, tableName, modelId, bindOpts)}
             </el-form-item>
@@ -73,7 +76,7 @@ export function buildFormItemHtml(col, tableName, modelId, spanOverride, bindOpt
             </el-tooltip>`
     : '';
   const focusoutAttr = col.tipText ? ` @focusout="handleFieldTip('${col.columnName}')"` : '';
-  return `          <el-col :span="${span}">
+  return `          <el-col :span="${span}"${visibleAttr}>
             <el-form-item label="${col.columnComment}" prop="${col.columnName}"${verticalClass}>
               <div class="lc-field-block"${focusoutAttr}>
 ${mainHtml}${tipHtml}
@@ -382,7 +385,7 @@ const TAB_GROUP_THRESHOLD = 6;
 
 /** 子模块页签卡片（样式参照通用工作台的 wb-nav-item 卡片） */
 function buildTabNavCardHtml(tab, indent) {
-  return `${indent}<div class="lc-nav-item" :class="{ active: activeTabName === '${tab.name}' }" @click="activeTabName = '${tab.name}'"><span>${tab.label}</span></div>`;
+  return `${indent}<div${tab.visibleAttr || ''} class="lc-nav-item" :class="{ active: activeTabName === '${tab.name}' }" @click="activeTabName = '${tab.name}'"><span>${tab.label}</span></div>`;
 }
 
 /**
@@ -652,9 +655,10 @@ ${detailItems}
     name: col.columnName,
     label: col.columnComment || col.columnName,
     tableName: col.relate || '',
-    itemsHtml: buildFormItemHtml(col, table.tableName, table.id)
+    itemsHtml: buildFormItemHtml(col, table.tableName, table.id),
+    visibleAttr: formFieldVisibleAttr(col)
   }));
-  const fieldPanes = subTabs.map(tab => `          <div v-show="activeTabName === '${tab.name}'" class="lc-tab-pane">
+  const fieldPanes = subTabs.map(tab => `          <div${tab.visibleAttr} v-show="activeTabName === '${tab.name}'" class="lc-tab-pane">
             <el-row :gutter="0">
 ${tab.itemsHtml}
             </el-row>
@@ -761,7 +765,11 @@ function genScript(table, columns, isFlow, options) {
 
   const rulesFields = formCols
     .filter(col => col.isRequired === 1)
-    .map(col => `  ${col.columnName}: [{ required: true, message: '请输入${col.columnComment}', trigger: 'blur' }],`)
+    .map(col => {
+      const rule = `r.${col.columnName} = [{ required: true, message: '请输入${col.columnComment}', trigger: 'blur' }];`;
+      const gate = formFieldVisibleExpr(col, 'currentMode.value');
+      return gate ? `  if (${gate}) ${rule}` : `  ${rule}`;
+    })
     .join('\n');
 
   // 选项加载：仅按 optionType 分支（text→options 静态；remote/空→分类树；残留 options 在 remote 时忽略）
@@ -988,8 +996,10 @@ const form = reactive({
 ${formFields}
 });
 
-const rules = reactive({
+const rules = computed(() => {
+  const r = {};
 ${rulesFields}
+  return r;
 });
 
 const isReadOnly = computed(() => ['view', 'detail', 'audit'].includes(currentMode.value));

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.teach.mapper.KcfpRecordMapper">
+
+    <resultMap type="KcfpRecord" id="KcfpRecordResult">
+        <result property="id"    column="id"    />
+        <result property="userId"    column="user_id"    />
+        <result property="deptId"    column="dept_id"    />
+        <result property="unitId"    column="unit_id"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="auditStatus"    column="audit_status"    />
+        <result property="delFlag"    column="del_flag"    />
+        <result property="examRoomId"    column="exam_room_id"    />
+        <result property="examRoomName"    column="exam_room_name"    />
+        <result property="examineeName"    column="examinee_name"    />
+        <result property="examineeDept"    column="examinee_dept"    />
+        <result property="courseNo"    column="course_no"    />
+        <result property="projectNo"    column="project_no"    />
+        <result property="startTime"    column="start_time"    />
+        <result property="endTime"    column="end_time"    />
+        <result property="score"    column="score"    />
+        <result property="isPass"    column="is_pass"    />
+        <result property="examStatus"    column="exam_status"    />
+    </resultMap>
+
+    <sql id="selectKcfpVo">
+        select id, user_id, dept_id, unit_id, create_time, update_time, audit_status, del_flag,
+               exam_room_id, exam_room_name, examinee_name, examinee_dept, course_no, project_no,
+               start_time, end_time, score, is_pass, exam_status
+        from lc_kcfp
+    </sql>
+
+    <select id="selectKcfpList" parameterType="KcfpRecord" resultMap="KcfpRecordResult">
+        <include refid="selectKcfpVo"/>
+        <where>
+            AND del_flag = '0'
+            <if test="examRoomId != null"> and exam_room_id = #{examRoomId}</if>
+            <if test="examineeName != null and examineeName != ''"> and examinee_name like concat('%', #{examineeName}, '%')</if>
+            <if test="examStatus != null and examStatus != ''"> and exam_status = #{examStatus}</if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <select id="selectKcfpById" parameterType="Long" resultMap="KcfpRecordResult">
+        <include refid="selectKcfpVo"/>
+        where id = #{id} and del_flag = '0'
+    </select>
+
+    <select id="selectKcfpByRoomAndExaminee" resultMap="KcfpRecordResult">
+        <include refid="selectKcfpVo"/>
+        where exam_room_id = #{examRoomId} and examinee_name = #{examineeName} and del_flag = '0'
+        limit 1
+    </select>
+
+    <insert id="insertKcfp" parameterType="KcfpRecord">
+        insert into lc_kcfp
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="unitId != null">unit_id,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="auditStatus != null">audit_status,</if>
+            <if test="delFlag != null">del_flag,</if>
+            <if test="examRoomId != null">exam_room_id,</if>
+            <if test="examRoomName != null">exam_room_name,</if>
+            <if test="examineeName != null and examineeName != ''">examinee_name,</if>
+            <if test="examineeDept != null">examinee_dept,</if>
+            <if test="courseNo != null">course_no,</if>
+            <if test="projectNo != null">project_no,</if>
+            <if test="startTime != null">start_time,</if>
+            <if test="endTime != null">end_time,</if>
+            <if test="score != null">score,</if>
+            <if test="isPass != null">is_pass,</if>
+            <if test="examStatus != null">exam_status,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="unitId != null">#{unitId},</if>
+            <if test="createTime != null">sysdate(),</if>
+            <if test="updateTime != null">sysdate(),</if>
+            <if test="auditStatus != null">#{auditStatus},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+            <if test="examRoomId != null">#{examRoomId},</if>
+            <if test="examRoomName != null">#{examRoomName},</if>
+            <if test="examineeName != null and examineeName != ''">#{examineeName},</if>
+            <if test="examineeDept != null">#{examineeDept},</if>
+            <if test="courseNo != null">#{courseNo},</if>
+            <if test="projectNo != null">#{projectNo},</if>
+            <if test="startTime != null">#{startTime},</if>
+            <if test="endTime != null">#{endTime},</if>
+            <if test="score != null">#{score},</if>
+            <if test="isPass != null">#{isPass},</if>
+            <if test="examStatus != null">#{examStatus},</if>
+         </trim>
+    </insert>
+
+    <update id="updateKcfp" parameterType="KcfpRecord">
+        update lc_kcfp
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="examRoomId != null">exam_room_id = #{examRoomId},</if>
+            <if test="examRoomName != null">exam_room_name = #{examRoomName},</if>
+            <if test="examineeName != null and examineeName != ''">examinee_name = #{examineeName},</if>
+            <if test="examineeDept != null">examinee_dept = #{examineeDept},</if>
+            <if test="courseNo != null">course_no = #{courseNo},</if>
+            <if test="projectNo != null">project_no = #{projectNo},</if>
+            <if test="startTime != null">start_time = #{startTime},</if>
+            <if test="endTime != null">end_time = #{endTime},</if>
+            <if test="score != null">score = #{score},</if>
+            <if test="isPass != null">is_pass = #{isPass},</if>
+            <if test="examStatus != null">exam_status = #{examStatus},</if>
+            <if test="updateTime != null">update_time = sysdate(),</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+</mapper>

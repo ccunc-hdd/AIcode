@@ -387,6 +387,22 @@ const baseDynamicRoutes = [
         meta: { title: '子系统详情', activeMenu: '/ai/assist' }
       }
     ]
+  },
+  {
+    path: '/lowCode/suite',
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
+    hidden: true,
+    permissions: ['lowcode:suite:market'],
+    children: [
+      {
+        path: 'market/detail',
+        component: () => isMobile()
+          ? import('@/views/mobile/lowCode/suite/market/detail.vue')
+          : import('@/views/pc/lowCode/suite/market/detail.vue'),
+        name: 'SuiteMarketDetail',
+        meta: { title: '套件详情', activeMenu: '/lowCode/suite/market' }
+      }
+    ]
   }
 ]
 

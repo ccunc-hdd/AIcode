@@ -370,6 +370,10 @@ public class SysLcModelColumn implements Serializable {
         this.isExport = isExport;
     }
 
+    public Integer getIsImport() {
+        return isImport;
+    }
+
     public void setIsImport(Integer isImport) {
         this.isImport = isImport;
     }

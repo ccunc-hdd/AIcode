@@ -93,3 +93,30 @@ export function buildTextOptionsAssign(column) {
 export function buildTextOptionLoadLine(table, column, appIdExpr = "appId.value") {
   return buildTextOptionsAssign(column);
 }
+
+/**
+ * 与 LcForm.activeColumns 一致的字段可见性表达式。
+ * add/copy 看 isInsert；edit/update 看 isEdit；detail/view/audit 看 isDetail；其余 mode 始终可见。
+ * 三种都显示、或说明字段（分组标题）时返回 null，调用方应省略条件。
+ * @returns {string|null}
+ */
+export function formFieldVisibleExpr(col, modeExpr = "currentMode") {
+  if (!col || col.componentType === "remark") return null;
+  const isInsert = col.isInsert === 1;
+  const isEdit = col.isEdit === 1;
+  const isDetail = col.isDetail === 1;
+  if (isInsert && isEdit && isDetail) return null;
+  const mode = modeExpr || "currentMode";
+  const hidden = [];
+  if (!isInsert) hidden.push(`['add','copy'].includes(${mode})`);
+  if (!isEdit) hidden.push(`['edit','update'].includes(${mode})`);
+  if (!isDetail) hidden.push(`['detail','view','audit'].includes(${mode})`);
+  if (hidden.length === 1) return `!${hidden[0]}`;
+  return `!(${hidden.join(" || ")})`;
+}
+
+/** @returns {string} ` v-if="..."` 或空串 */
+export function formFieldVisibleAttr(col, modeExpr = "currentMode") {
+  const expr = formFieldVisibleExpr(col, modeExpr);
+  return expr ? ` v-if="${expr}"` : "";
+}

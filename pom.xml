@@ -235,6 +235,13 @@
                 <version>${huidiandian.version}</version>
             </dependency>
 
+            <!-- 教学业务模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-teach</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
             <!-- 报送子系统模块（独立仓库 bxjg-report，从 nexus 拉取，版本用 bxjg-report.version 管理）-->
             <dependency>
                 <groupId>com.huidiandian</groupId>

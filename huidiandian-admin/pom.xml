@@ -102,6 +102,12 @@
             <artifactId>huidiandian-sysIntro</artifactId>
         </dependency>
 
+        <!-- 教学业务模块-->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-teach</artifactId>
+        </dependency>
+
         <!-- 保险机构报送报表模块 -->
         <dependency>
             <groupId>com.huidiandian</groupId>

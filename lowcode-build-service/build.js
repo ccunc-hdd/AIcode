@@ -333,7 +333,7 @@ function transformVueSource(vueSource, installedPkgs = []) {
     }
   };
 
-  const hasUploadActionDef = /^[ \t]*const\s+getUploadAction\s*=\s*(?:async\s*)?\([^)]*\)\s*=>/m.test(transformed);
+  const hasUploadActionDef = /^[ \t]*(?:const\s+getUploadAction\s*=\s*(?:async\s*)?\([^)]*\)\s*=>|(?:async\s+)?function\s+getUploadAction\s*\()/m.test(transformed);
   const hasUploadHeadersDef = /^[ \t]*const\s+uploadHeaders\s*=/m.test(transformed);
   const hasElUpload = /<el-upload\b/i.test(transformed);
   const needsUploadAction = /getUploadAction\s*\(/.test(transformed);

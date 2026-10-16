@@ -153,7 +153,8 @@ function genPcFormItemsHtml(tableName, modelId, fields, formModel) {
     col.span,
     {
       formModel,
-      optionsRef: optionsRefName(tableName, col.columnName)
+      optionsRef: optionsRefName(tableName, col.columnName),
+      modeVisible: false
     }
   )).join('\n').replace(/isReadOnly/g, `isFormReadOnly('${tn}')`)
 }

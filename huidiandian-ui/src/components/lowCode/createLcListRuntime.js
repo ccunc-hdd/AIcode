@@ -1079,15 +1079,15 @@ export function createLcListRuntime(opts = {}) {
         headers: { 'Content-Type': 'multipart/form-data' }
       })
       if (res.code === 200) {
-        ElMessage.success('数据导入成功')
+        ElMessage.success(res.msg || '数据导入成功')
         importDialogVisible.value = false
         getList()
       } else {
         ElMessage.error(res.msg || '数据导入失败')
       }
     } catch (e) {
+      // code=500 时 request 拦截器已展示服务端文案（含未匹配列提示），此处不再重复 toast
       console.error('导入数据出错:', e)
-      ElMessage.error('导入失败')
     } finally {
       importLoading.value = false
     }

@@ -129,7 +129,11 @@ export async function runDynamicPageGuard(to, from) {
       LayoutComponent = () => import('@/views/mobile/portal.vue')
     }
   } else if (terminal === 'portal') {
-    LayoutComponent = () => import('@/views/pc/portal.vue')
+    // 在线考试页（答题 visitor-answer / 答卷回顾 visitor-review）全屏渲染：
+    // 脱离门户壳（无配置化头部/底部）直接铺满视口，与旧系统考试页全屏一致
+    LayoutComponent = /\/visitor-(answer|review)\/?$/.test(to.path)
+      ? BlankLayout
+      : () => import('@/views/pc/portal.vue')
   } else if (terminal === 'user') {
     LayoutComponent = () => import('@/views/pc/user.vue')
   }

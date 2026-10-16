@@ -36,118 +36,61 @@
               <el-button type="primary" :loading="saving" @click="handleSaveBase">保存配置</el-button>
               <el-button @click="loadBaseConfig">重新加载</el-button>
             </el-form-item>
+            <el-form-item label="模板发布">
+              <el-button type="primary" plain icon="Upload" :loading="publishTerminal === 'pc'"
+                :disabled="publishTerminal !== '' && publishTerminal !== 'pc'"
+                @click="handleOneClickPublish('pc')">一键发布电脑端</el-button>
+              <el-button type="primary" plain icon="Upload" :loading="publishTerminal === 'mobile'"
+                :disabled="publishTerminal !== '' && publishTerminal !== 'mobile'"
+                @click="handleOneClickPublish('mobile')">一键发布手机端</el-button>
+              <div class="cfg-tip">
+                一键发布将依次编译发布该端的「头部、底部、首页」三个模板（读取工作台已保存的最新源码，每页约 10-30 秒），无需进入对应的工作台逐页发布。
+              </div>
+            </el-form-item>
           </el-form>
           <el-alert type="info" :closable="false" show-icon class="cfg-alert"
             title="以上配置供游客端门户使用（当前生效于「门户网站首页」），配置值保存在系统参数中；保存后刷新游客端页面即可看到效果。" />
         </div>
       </el-tab-pane>
 
-      <!-- 页签2：头部区域配置（电脑端） -->
-      <el-tab-pane label="头部区域配置" name="header" lazy>
-        <div class="pane-body">
-          <div class="pane-toolbar">
-            <el-alert type="info" :closable="false" show-icon class="cfg-alert">
-              <template #title>
-                下方为「游客端头部模板」已发布版本的真实效果预览，游客端首页与后续游客端页面共用此头部；如需修改，请点击右侧按钮打开工作台编辑后重新发布。
-              </template>
-            </el-alert>
-            <el-button type="primary" icon="EditPen" @click="openEditor(HEADER_PAGE_ID)">打开工作台编辑</el-button>
-          </div>
-          <div class="tpl-preview-wrap">
-            <DynamicRenderer :path="HEADER_PREVIEW_PATH" />
-          </div>
-        </div>
-      </el-tab-pane>
-
-      <!-- 页签3：手机端头部配置 -->
-      <el-tab-pane label="手机端头部配置" name="mheader" lazy>
-        <div class="pane-body">
-          <div class="pane-toolbar">
-            <el-alert type="info" :closable="false" show-icon class="cfg-alert">
-              <template #title>
-                下方为「游客端手机端头部模板」已发布版本的真实效果预览（手机视口），手机端访问门户时展示此头部；如需修改，请点击右侧按钮打开工作台编辑后重新发布。
-              </template>
-            </el-alert>
-            <el-button type="primary" icon="EditPen" @click="openEditor(MOBILE_HEADER_PAGE_ID)">打开工作台编辑</el-button>
-          </div>
-          <div class="tpl-preview-wrap mobile-preview-wrap">
-            <div class="mobile-frame">
-              <DynamicRenderer :path="MOBILE_HEADER_PREVIEW_PATH" />
+      <!-- 页签2：电脑端门户（头部/底部/首页分开预览） -->
+      <el-tab-pane label="电脑端门户" name="pc" lazy>
+        <el-tabs v-model="pcInnerTab" class="inner-tabs">
+          <el-tab-pane v-for="tpl in PC_TEMPLATES" :key="tpl.key" :label="tpl.label" :name="tpl.key" lazy>
+            <div class="pane-body">
+              <div class="pane-toolbar">
+                <el-alert type="info" :closable="false" show-icon class="cfg-alert">
+                  <template #title>{{ tpl.tip }}</template>
+                </el-alert>
+                <el-button type="primary" icon="EditPen" @click="openEditor(tpl.pageId)">打开工作台编辑</el-button>
+              </div>
+              <div class="tpl-preview-wrap">
+                <DynamicRenderer :path="tpl.previewPath" />
+              </div>
             </div>
-          </div>
-        </div>
+          </el-tab-pane>
+        </el-tabs>
       </el-tab-pane>
 
-      <!-- 页签4：底部区域配置（电脑端） -->
-      <el-tab-pane label="底部区域配置" name="footer">
-        <div class="pane-body">
-          <div class="pane-toolbar">
-            <el-alert type="info" :closable="false" show-icon class="cfg-alert">
-              <template #title>
-                下方为「游客端底部模板」已发布版本的真实效果预览；如需调整，请点击右侧按钮打开工作台编辑后重新发布。
-              </template>
-            </el-alert>
-            <el-button type="primary" icon="EditPen" @click="openEditor(FOOTER_PAGE_ID)">打开工作台编辑</el-button>
-          </div>
-          <div class="tpl-preview-wrap">
-            <DynamicRenderer :path="FOOTER_PREVIEW_PATH" />
-          </div>
-        </div>
-      </el-tab-pane>
-
-      <!-- 页签5：手机端底部配置 -->
-      <el-tab-pane label="手机端底部配置" name="mfooter" lazy>
-        <div class="pane-body">
-          <div class="pane-toolbar">
-            <el-alert type="info" :closable="false" show-icon class="cfg-alert">
-              <template #title>
-                下方为「游客端手机端底部模板」已发布版本的真实效果预览（手机视口），手机端访问门户时展示此底部；如需调整，请点击右侧按钮打开工作台编辑后重新发布。
-              </template>
-            </el-alert>
-            <el-button type="primary" icon="EditPen" @click="openEditor(MOBILE_FOOTER_PAGE_ID)">打开工作台编辑</el-button>
-          </div>
-          <div class="tpl-preview-wrap mobile-preview-wrap">
-            <div class="mobile-frame">
-              <DynamicRenderer :path="MOBILE_FOOTER_PREVIEW_PATH" />
+      <!-- 页签3：手机端门户（头部/底部/首页分开预览） -->
+      <el-tab-pane label="手机端门户" name="mobile" lazy>
+        <el-tabs v-model="mobileInnerTab" class="inner-tabs">
+          <el-tab-pane v-for="tpl in MOBILE_TEMPLATES" :key="tpl.key" :label="tpl.label" :name="tpl.key" lazy>
+            <div class="pane-body">
+              <div class="pane-toolbar">
+                <el-alert type="info" :closable="false" show-icon class="cfg-alert">
+                  <template #title>{{ tpl.tip }}</template>
+                </el-alert>
+                <el-button type="primary" icon="EditPen" @click="openEditor(tpl.pageId)">打开工作台编辑</el-button>
+              </div>
+              <div class="tpl-preview-wrap mobile-preview-wrap">
+                <div class="mobile-frame">
+                  <DynamicRenderer :path="tpl.previewPath" />
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      </el-tab-pane>
-
-      <!-- 页签6：首页配置（电脑端） -->
-      <el-tab-pane label="首页配置" name="home" lazy>
-        <div class="pane-body">
-          <div class="pane-toolbar">
-            <el-alert type="info" :closable="false" show-icon class="cfg-alert">
-              <template #title>
-                下方为「游客端首页模板」已发布版本的真实效果预览，游客端访问门户首页时展示此模板（栏目数据取自「内容发布」审核通过内容）；如需调整，请点击右侧按钮打开工作台编辑后重新发布。
-              </template>
-            </el-alert>
-            <el-button type="primary" icon="EditPen" @click="openEditor(HOME_PAGE_ID)">打开工作台编辑</el-button>
-          </div>
-          <div class="tpl-preview-wrap">
-            <DynamicRenderer :path="HOME_PREVIEW_PATH" />
-          </div>
-        </div>
-      </el-tab-pane>
-
-      <!-- 页签7：手机端首页配置 -->
-      <el-tab-pane label="手机端首页配置" name="mhome" lazy>
-        <div class="pane-body">
-          <div class="pane-toolbar">
-            <el-alert type="info" :closable="false" show-icon class="cfg-alert">
-              <template #title>
-                下方为「游客端手机端首页模板」已发布版本的真实效果预览（手机视口），手机端访问门户首页时展示此模板（栏目数据取自「内容发布」审核通过内容）；如需调整，请点击右侧按钮打开工作台编辑后重新发布。
-              </template>
-            </el-alert>
-            <el-button type="primary" icon="EditPen" @click="openEditor(MOBILE_HOME_PAGE_ID)">打开工作台编辑</el-button>
-          </div>
-          <div class="tpl-preview-wrap mobile-preview-wrap">
-            <div class="mobile-frame">
-              <DynamicRenderer :path="MOBILE_HOME_PREVIEW_PATH" />
-            </div>
-          </div>
-        </div>
+          </el-tab-pane>
+        </el-tabs>
       </el-tab-pane>
     </el-tabs>
   </div>
@@ -155,35 +98,72 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElLoading } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { getConfigKey, updateConfigByKey } from '@/api/system/config'
+import { getPageSource, getNextVersion, publishPageVersion } from '@/api/lowCode/dynamicPage'
+import { buildDynamicPageRoutePath } from '@/utils/dynamicPageRoute'
 import { getAppPath } from '@/utils/huidiandian'
 import { getToken } from '@/utils/auth'
 import DynamicRenderer from '@/components/lowCode/DynamicRenderer'
 
-// 游客端头部/底部/首页模板 page_source id（模板设计工作台路由参数）
-const HEADER_PAGE_ID = '178877203194845124'
-const FOOTER_PAGE_ID = '178877203196458178'
-const HOME_PAGE_ID = '355639936298258443'
+// 电脑端模板：pageId 为 page_source id（工作台路由参数），previewPath 为已发布产物的低代码路由
+const PC_TEMPLATES = [
+  {
+    key: 'header',
+    label: '头部区域',
+    pageId: '178877203194845124',
+    previewPath: '/dynamic/343400000000000001/visitor_header_v01',
+    tip: '下方为「游客端头部模板」已发布版本的真实效果预览，游客端首页与后续游客端页面共用此头部；如需修改，请点击右侧按钮打开工作台编辑后重新发布。'
+  },
+  {
+    key: 'footer',
+    label: '底部区域',
+    pageId: '178877203196458178',
+    previewPath: '/dynamic/343400000000000001/visitor_footer_v01',
+    tip: '下方为「游客端底部模板」已发布版本的真实效果预览；如需调整，请点击右侧按钮打开工作台编辑后重新发布。'
+  },
+  {
+    key: 'home',
+    label: '首页',
+    pageId: '355639936298258443',
+    previewPath: '/dynamic/343400000000000001/visitor_home_v01',
+    tip: '下方为「游客端首页模板」已发布版本的真实效果预览，游客端访问门户首页时展示此模板（栏目数据取自「内容发布」审核通过内容）；如需调整，请点击右侧按钮打开工作台编辑后重新发布。'
+  }
+]
 
-// 游客端手机端头部/底部/首页模板 page_source id（手机端模板与电脑端分开维护）
-const MOBILE_HEADER_PAGE_ID = '178909288664099779'
-const MOBILE_FOOTER_PAGE_ID = '178909288688639323'
-const MOBILE_HOME_PAGE_ID = '178909288709223288'
-
-// 模板低代码页面路由（DynamicRenderer 按 registry 实时渲染已发布产物）
-const HEADER_PREVIEW_PATH = '/dynamic/343400000000000001/visitor_header_v01'
-const FOOTER_PREVIEW_PATH = '/dynamic/343400000000000001/visitor_footer_v01'
-const HOME_PREVIEW_PATH = '/dynamic/343400000000000001/visitor_home_v01'
-
-// 手机端模板低代码页面路由（/mobile/dynamic/ 前缀，与手机端门户壳加载路径一致）
-const MOBILE_HEADER_PREVIEW_PATH = '/mobile/dynamic/343400000000000001/visitor_header_m01'
-const MOBILE_FOOTER_PREVIEW_PATH = '/mobile/dynamic/343400000000000001/visitor_footer_m01'
-const MOBILE_HOME_PREVIEW_PATH = '/mobile/dynamic/343400000000000001/visitor_home_m01'
+// 手机端模板（与电脑端分开维护，previewPath 为 /mobile/dynamic/ 前缀，与手机端门户壳加载路径一致）
+const MOBILE_TEMPLATES = [
+  {
+    key: 'header',
+    label: '头部区域',
+    pageId: '178909288664099779',
+    previewPath: '/mobile/dynamic/343400000000000001/visitor_header_m01',
+    tip: '下方为「游客端手机端头部模板」已发布版本的真实效果预览（手机视口），手机端访问门户时展示此头部；如需修改，请点击右侧按钮打开工作台编辑后重新发布。'
+  },
+  {
+    key: 'footer',
+    label: '底部区域',
+    pageId: '178909288688639323',
+    previewPath: '/mobile/dynamic/343400000000000001/visitor_footer_m01',
+    tip: '下方为「游客端手机端底部模板」已发布版本的真实效果预览（手机视口），手机端访问门户时展示此底部；如需调整，请点击右侧按钮打开工作台编辑后重新发布。'
+  },
+  {
+    key: 'home',
+    label: '首页',
+    pageId: '178909288709223288',
+    previewPath: '/mobile/dynamic/343400000000000001/visitor_home_m01',
+    tip: '下方为「游客端手机端首页模板」已发布版本的真实效果预览（手机视口），手机端访问门户首页时展示此模板（栏目数据取自「内容发布」审核通过内容）；如需调整，请点击右侧按钮打开工作台编辑后重新发布。'
+  }
+]
 
 const activeTab = ref('base')
+// 电脑端/手机端门户各自的内部页签（头部/底部/首页）
+const pcInnerTab = ref('header')
+const mobileInnerTab = ref('header')
 const saving = ref(false)
+// 一键发布中的终端（''=空闲，pc/mobile=发布中）
+const publishTerminal = ref('')
 
 // 基础配置表单（键名与 sys_config.config_key 对应）
 const baseForm = ref({
@@ -268,6 +248,54 @@ const handleSaveBase = () => {
     })
 }
 
+// 发布单个模板：读取页面元数据 → 取下一正式版本号 → 编译发布（与工作台「正式编译发布」同一链路）
+const publishSingleTemplate = async (tpl) => {
+  const page = ((await getPageSource(tpl.pageId, true)) || {}).data
+  if (!page || !page.pageCode) {
+    throw new Error(`未找到模板「${tpl.label}」的页面信息（id: ${tpl.pageId}）`)
+  }
+  const versionRes = await getNextVersion({
+    pageCode: page.pageCode,
+    terminalType: page.terminalType,
+    modelId: page.modelId
+  })
+  await publishPageVersion({
+    pageCode: page.pageCode,
+    versionNum: versionRes.data,
+    modelId: page.modelId,
+    routePath: buildDynamicPageRoutePath(page),
+    pageCategory: page.pageCategory,
+    terminalType: page.terminalType
+  })
+}
+
+// 一键发布：按端依次发布「头部 → 底部 → 首页」，无需进入工作台逐页操作
+const handleOneClickPublish = async (terminal) => {
+  if (publishTerminal.value) return
+  const templates = terminal === 'pc' ? PC_TEMPLATES : MOBILE_TEMPLATES
+  const terminalLabel = terminal === 'pc' ? '电脑端' : '手机端'
+  publishTerminal.value = terminal
+  const loadingInstance = ElLoading.service({
+    text: `正在发布${terminalLabel}模板（1/${templates.length}）：${templates[0].label}，每页约 10-30 秒...`,
+    background: 'rgba(0, 0, 0, 0.5)'
+  })
+  let currentLabel = ''
+  try {
+    for (let i = 0; i < templates.length; i++) {
+      currentLabel = templates[i].label
+      loadingInstance.setText(`正在发布${terminalLabel}模板（${i + 1}/${templates.length}）：${currentLabel}，每页约 10-30 秒...`)
+      await publishSingleTemplate(templates[i])
+    }
+    ElMessage.success(`${terminalLabel}模板（头部/底部/首页）已全部发布成功，刷新游客端页面即可查看效果`)
+  } catch (e) {
+    // 具体错误原因由 request 拦截器统一弹出，这里补充中断进度上下文
+    ElMessage.error(`${terminalLabel}模板「${currentLabel}」发布失败，后续模板未发布`)
+  } finally {
+    loadingInstance.close()
+    publishTerminal.value = ''
+  }
+}
+
 // 打开模板设计工作台（新标签页，独立编辑与发布）
 const openEditor = (pageId) => {
   window.open(getAppPath(`/ai/write/${pageId}`), '_blank')
@@ -279,6 +307,17 @@ loadBaseConfig()
 <style scoped lang="scss">
 .pane-body {
   padding: 8px 4px 24px;
+}
+
+/* 内层页签（头部/底部/首页）：弱化视觉权重，与电脑端/手机端外层页签形成层级区分 */
+.inner-tabs {
+  :deep(.el-tabs__header) {
+    margin-bottom: 8px;
+  }
+
+  :deep(.el-tabs__item) {
+    font-weight: normal;
+  }
 }
 
 .base-form {

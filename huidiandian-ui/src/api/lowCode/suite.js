@@ -18,6 +18,14 @@ export function listMarketSuite(query) {
     })
 }
 
+// 套件市场详情（模块字段 + 安装状态）
+export function getMarketSuiteDetail(suiteId) {
+    return request({
+        url: '/lowcode/suite/marketDetail/' + suiteId,
+        method: 'get'
+    })
+}
+
 // 获取套件的历史版本
 export function getSuiteVersions(suiteId) {
     return request({
