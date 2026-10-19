@@ -43,8 +43,10 @@
 <script setup>
 import { ref, computed, shallowRef, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import useAppStore from '@/store/modules/app'
 
 const route = useRoute()
+const appStore = useAppStore()
 
 // 基于路由路径判断是否为首页（与电脑端门户壳判断方式一致）
 const isHome = computed(() => {
@@ -66,6 +68,9 @@ const apiUrl = (path) => (window.__HC_API_URL__ ? window.__HC_API_URL__(path) : 
 
 // 本地头部模板探测（调试）：匹配 mobile/dynamic/{任意目录}/visitor_header_m01.vue，供 loadHeaderTemplate 本地优先加载
 const localHeaderMods = import.meta.glob('@/views/mobile/dynamic/*/visitor_header_m01.vue')
+// 本地多应用头部模板探测（调试）：匹配 _local/{appKey}/{模板目录}/visitor_header_m01.vue（挂载自 C:\dynamic\{appKey}）
+// 占位符由 vite 插件处理：dev 展开为真实 _local glob，build 置空，不影响 build:prod
+const localDevHeaderMods = import.meta.glob('__LOCAL_DYNAMIC_GLOB_MOBILE__')
 
 // 加载远程模板组件：registry 取产物入口 -> import -> module federation get（async 返回工厂）-> 取 default；并注入产物样式
 const loadRemoteTemplate = async (pageCode, target) => {
@@ -99,12 +104,16 @@ const loadRemoteTemplate = async (pageCode, target) => {
   }
 }
 
-// 加载游客端手机端头部模板：本地优先（调试用）——本地存在 mobile/dynamic/{categoryId}/visitor_header_m01.vue 时直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
+// 加载游客端手机端头部模板：本地优先（调试用）——优先 _local/{appKey}/{categoryId} 多应用挂载结构（junction），回退 mobile/dynamic/{categoryId} 历史直存结构；直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
 const loadHeaderTemplate = async () => {
-  const localKey = Object.keys(localHeaderMods).find(k => k.endsWith('/' + TEMPLATE_CATEGORY_ID + '/visitor_header_m01.vue'))
+  const appKey = appStore.appKey || 'main'
+  const suffix = '/' + TEMPLATE_CATEGORY_ID + '/visitor_header_m01.vue'
+  const devKey = Object.keys(localDevHeaderMods).find(k => k.endsWith('/_local/' + appKey + suffix))
+  const localKey = devKey || Object.keys(localHeaderMods).find(k => k.endsWith(suffix))
   if (localKey) {
     try {
-      const mod = await localHeaderMods[localKey]()
+      const loader = devKey ? localDevHeaderMods[localKey] : localHeaderMods[localKey]
+      const mod = await loader()
       headerComp.value = mod.default
       return
     } catch (e) {

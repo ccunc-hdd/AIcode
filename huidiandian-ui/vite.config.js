@@ -32,6 +32,31 @@ function createWarmFlowExcludePlugin() {
   }
 }
 
+// 本地开发专用插件：多应用动态页面源码（_local 目录）的 dev-only glob。
+// 源码中以 import.meta.glob('__LOCAL_DYNAMIC_GLOB_*__') 占位：
+// - dev：在 vite:import-glob 处理前替换为真实 glob，扫描 src/views/**/dynamic/_local/** 并支持 HMR；
+// - build：替换为空对象 {}，本地挂载（junction）的多应用源码绝不会进入 build:prod 产物。
+function createLocalDynamicGlobPlugin(isBuild) {
+  const DEV_GLOB_MAP = {
+    __LOCAL_DYNAMIC_GLOB_PC__: '../../views/pc/dynamic/_local/**/*.vue',
+    __LOCAL_DYNAMIC_GLOB_MOBILE__: '../../views/mobile/dynamic/_local/**/*.vue'
+  }
+  return {
+    name: 'local-dynamic-glob',
+    enforce: 'pre',
+    transform(code) {
+      if (!code.includes('__LOCAL_DYNAMIC_GLOB_')) return null
+      let next = code
+      for (const [token, globPattern] of Object.entries(DEV_GLOB_MAP)) {
+        if (!next.includes(token)) continue
+        const callPattern = new RegExp(`import\\.meta\\.glob\\(\\s*'${token}'\\s*\\)`, 'g')
+        next = next.replace(callPattern, isBuild ? '{}' : `import.meta.glob('${globPattern}')`)
+      }
+      return { code: next, map: null }
+    }
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd())
@@ -48,6 +73,8 @@ export default defineConfig(({ mode, command }) => {
     // 例如 https://www.huidiandian.com/。如果应用被部署在一个子路径上，你就需要用这个选项指定这个子路径。例如，如果你的应用被部署在 https://www.huidiandian.com/admin/，则设置 baseUrl 为 /admin/。
     base: VITE_APP_ENV === 'production' ? '/' : '/',
     plugins: [
+      // 本地开发专用：_local 多应用动态页面源码的 dev-only glob（build 时自动置空，见插件实现）
+      createLocalDynamicGlobPlugin(command === 'build'),
       // 首先添加排除插件，确保在其他插件之前执行
       createWarmFlowExcludePlugin(),
       // Node.js 内置模块 polyfill（如 axios 依赖的 stream）

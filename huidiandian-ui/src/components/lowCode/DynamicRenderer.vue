@@ -77,8 +77,13 @@ const LOCAL_COMPONENT_MAP = {
 // 本地源码优先加载（与 dynamicPageGuard 同一调试机制）：dev 模式下约定路径 /(mobile/)dynamic/{目录}/{页面}
 // 命中 views/(pc|mobile)/dynamic 下同名 .vue 源码时直接渲染本地文件，Vite HMR 即时生效；
 // 本地不存在时回退远程 registry 产物，保证生产行为不变
-const localPcPages = import.meta.glob('@/views/pc/dynamic/**/*.vue')
-const localMobilePages = import.meta.glob('@/views/mobile/dynamic/**/*.vue')
+// （_local 子目录为本地开发专用的多应用源码挂载点，单独走下面的 dev glob）
+const localPcPages = import.meta.glob(['../../views/pc/dynamic/**/*.vue', '!../../views/pc/dynamic/_local/**/*.vue'])
+const localMobilePages = import.meta.glob(['../../views/mobile/dynamic/**/*.vue', '!../../views/mobile/dynamic/_local/**/*.vue'])
+// 本地开发专用：_local/{appKey}/ 下多应用实体源码（junction 挂载，仅本机生效）。
+// 占位符由 vite.config.js 的 local-dynamic-glob 插件处理：dev 展开为真实 glob；build:prod 替换为空对象，不进产物。
+const localDevPcPages = import.meta.glob('__LOCAL_DYNAMIC_GLOB_PC__')
+const localDevMobilePages = import.meta.glob('__LOCAL_DYNAMIC_GLOB_MOBILE__')
 
 const resolveLocalLoader = (cleanPath) => {
   if (LOCAL_COMPONENT_MAP[cleanPath]) return LOCAL_COMPONENT_MAP[cleanPath]
@@ -91,6 +96,11 @@ const resolveLocalLoader = (cleanPath) => {
   const m = probePath.match(/\/(mobile\/)?dynamic\/(.+)$/)
   if (!m) return null
   const pageSubPath = m[2]
+  // 本地开发专用：_local/{appKey}/ 下多应用实体源码优先（无 /app/{appKey} 前缀时默认 main）
+  const devPages = m[1] ? localDevMobilePages : localDevPcPages
+  const appKey = (probePath.match(/^\/app\/([^/]+)\//) || [])[1] || 'main'
+  const devKey = Object.keys(devPages).find(k => k.endsWith('/_local/' + appKey + '/' + pageSubPath + '.vue'))
+  if (devKey) return devPages[devKey]
   const localPages = m[1] ? localMobilePages : localPcPages
   const targetKey = Object.keys(localPages).find(k => k.endsWith('/' + pageSubPath + '.vue'))
   return targetKey ? localPages[targetKey] : null

@@ -340,6 +340,20 @@ const localHeaderMods = import.meta.glob('@/views/pc/dynamic/*/visitor_header_v0
 const localFooterMods = import.meta.glob('@/views/pc/dynamic/*/visitor_footer_v01.vue')
 // 本地首页模板探测（调试）：匹配 dynamic/{任意目录}/visitor_home_v01.vue，供 loadHomeTemplate 本地优先加载
 const localHomeMods = import.meta.glob('@/views/pc/dynamic/*/visitor_home_v01.vue')
+// 本地多应用模板探测（调试）：匹配 _local/{appKey}/{模板目录}/visitor_*_v01.vue（挂载自 C:\dynamic\{appKey}）
+// 占位符由 vite 插件处理：dev 展开为真实 _local glob，build 置空，不影响 build:prod
+const localDevTemplateMods = import.meta.glob('__LOCAL_DYNAMIC_GLOB_PC__')
+
+// 本地模板查找：优先 _local/{appKey}/{模板目录}/{页面}.vue（多应用挂载结构，dev 专属）；
+// 再回退 dynamic/{模板目录}/{页面}.vue（历史直存结构）；均未命中返回 null（调用方回退远程 registry 产物）
+const findLocalTemplate = (mods, pageCode) => {
+  const appKey = appStore.appKey || 'main'
+  const suffix = '/' + TEMPLATE_CATEGORY_ID + '/' + pageCode + '.vue'
+  const devKey = Object.keys(localDevTemplateMods).find(k => k.endsWith('/_local/' + appKey + suffix))
+  if (devKey) return localDevTemplateMods[devKey]
+  const localKey = Object.keys(mods).find(k => k.endsWith(suffix))
+  return localKey ? mods[localKey] : null
+}
 
 // 加载远程模板组件：registry 取产物入口 -> import -> module federation get（async 返回工厂）-> 取 default；并注入产物样式
 const loadRemoteTemplate = async (pageCode, target) => {
@@ -373,12 +387,12 @@ const loadRemoteTemplate = async (pageCode, target) => {
   }
 }
 
-// 加载游客端头部模板：本地优先（调试用）——本地存在 dynamic/{categoryId}/visitor_header_v01.vue 时直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
+// 加载游客端头部模板：本地优先（调试用）——优先 _local/{appKey}/{categoryId} 多应用挂载结构（junction），回退 dynamic/{categoryId} 历史直存结构；直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
 const loadHeaderTemplate = async () => {
-  const localKey = Object.keys(localHeaderMods).find(k => k.endsWith('/' + TEMPLATE_CATEGORY_ID + '/visitor_header_v01.vue'))
-  if (localKey) {
+  const loader = findLocalTemplate(localHeaderMods, 'visitor_header_v01')
+  if (loader) {
     try {
-      const mod = await localHeaderMods[localKey]()
+      const mod = await loader()
       headerComp.value = mod.default
       return
     } catch (e) {
@@ -388,12 +402,12 @@ const loadHeaderTemplate = async () => {
   loadRemoteTemplate('visitor_header_v01', headerComp)
 }
 
-// 加载游客端底部模板：本地优先（调试用）——本地存在 dynamic/{categoryId}/visitor_footer_v01.vue 时直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
+// 加载游客端底部模板：本地优先（调试用）——优先 _local/{appKey}/{categoryId} 多应用挂载结构（junction），回退 dynamic/{categoryId} 历史直存结构；直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
 const loadFooterTemplate = async () => {
-  const localKey = Object.keys(localFooterMods).find(k => k.endsWith('/' + TEMPLATE_CATEGORY_ID + '/visitor_footer_v01.vue'))
-  if (localKey) {
+  const loader = findLocalTemplate(localFooterMods, 'visitor_footer_v01')
+  if (loader) {
     try {
-      const mod = await localFooterMods[localKey]()
+      const mod = await loader()
       footerComp.value = mod.default
       return
     } catch (e) {
@@ -403,12 +417,12 @@ const loadFooterTemplate = async () => {
   loadRemoteTemplate('visitor_footer_v01', footerComp)
 }
 
-// 加载游客端首页模板：本地优先（调试用）——本地存在 dynamic/{categoryId}/visitor_home_v01.vue 时直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
+// 加载游客端首页模板：本地优先（调试用）——优先 _local/{appKey}/{categoryId} 多应用挂载结构（junction），回退 dynamic/{categoryId} 历史直存结构；直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
 const loadHomeTemplate = async () => {
-  const localKey = Object.keys(localHomeMods).find(k => k.endsWith('/' + TEMPLATE_CATEGORY_ID + '/visitor_home_v01.vue'))
-  if (localKey) {
+  const loader = findLocalTemplate(localHomeMods, 'visitor_home_v01')
+  if (loader) {
     try {
-      const mod = await localHomeMods[localKey]()
+      const mod = await loader()
       homeComp.value = mod.default
       return
     } catch (e) {

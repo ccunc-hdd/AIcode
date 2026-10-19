@@ -12,8 +12,13 @@ import { ElMessage } from 'element-plus'
 import { bumpRedirect, stripRdFromQuery } from './redirectCounter'
 
 const loadedDynamicPages = new Set()
-const localPcPages = import.meta.glob('../../views/pc/dynamic/**/*.vue')
-const localMobilePages = import.meta.glob('../../views/mobile/dynamic/**/*.vue')
+// 工程内单文件本地源码（_local 子目录除外，那是本地开发专用的多应用源码挂载点）
+const localPcPages = import.meta.glob(['../../views/pc/dynamic/**/*.vue', '!../../views/pc/dynamic/_local/**/*.vue'])
+const localMobilePages = import.meta.glob(['../../views/mobile/dynamic/**/*.vue', '!../../views/mobile/dynamic/_local/**/*.vue'])
+// 本地开发专用：_local 下按 appKey 分目录的多应用实体源码（junction 挂载，仅本机生效）。
+// 占位符由 vite.config.js 的 local-dynamic-glob 插件处理：dev 展开为真实 glob；build:prod 替换为空对象，不进产物。
+const localDevPcPages = import.meta.glob('__LOCAL_DYNAMIC_GLOB_PC__')
+const localDevMobilePages = import.meta.glob('__LOCAL_DYNAMIC_GLOB_MOBILE__')
 
 function isVisitorRegisterPath(path) {
   const pure = (path || '').replace(/^\/app\/[^/]+/, '') || '/'
@@ -78,9 +83,15 @@ export async function runDynamicPageGuard(to, from) {
     // 同名页面可能同时存在于 pc 与 mobile 目录：/mobile/dynamic/... 必须优先命中 mobile 目录，
     // 否则会因 pc 键排在前面先命中 pc 版本，导致移动端渲染电脑端页面（反之亦然）
     const isMobilePath = to.path.includes('/mobile/dynamic/')
+    // 本地开发专用：_local/{appKey}/ 下多应用实体源码优先（无 /app/{appKey} 前缀时默认 main）
+    const devPages = isMobilePath ? localDevMobilePages : localDevPcPages
+    const appKey = (to.path.match(/^\/app\/([^/]+)\//) || [])[1] || 'main'
+    const devTargetKey = Object.keys(devPages).find(key =>
+      key.endsWith('/_local/' + appKey + '/' + pageSubPath + '.vue')
+    )
     const primaryKeys = Object.keys(isMobilePath ? localMobilePages : localPcPages)
     const fallbackKeys = Object.keys(isMobilePath ? localPcPages : localMobilePages)
-    const targetKey = primaryKeys.find(key =>
+    const targetKey = devTargetKey || primaryKeys.find(key =>
       key.endsWith('/' + pageSubPath + '.vue')
     ) || fallbackKeys.find(key =>
       key.endsWith('/' + pageSubPath + '.vue')
@@ -95,7 +106,8 @@ export async function runDynamicPageGuard(to, from) {
 
       pageTitle = lastSegment
       try {
-        const module = await (localPcPages[targetKey] || localMobilePages[targetKey])()
+        const loader = devPages[targetKey] || localPcPages[targetKey] || localMobilePages[targetKey]
+        const module = await loader()
         LocalComponent = module.default || module
       } catch (err) {
         console.error('[DynamicPageGuard] Failed to load local component:', err)
