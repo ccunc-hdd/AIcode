@@ -6,6 +6,7 @@
     "scripts": {
         "start": "node server.js",
         "sync-components": "node scripts/sync-lowcode-components.js",
+        "dev-overwrite": "node scripts/dev-overwrite.js",
         "test:unpack": "node test-unpack.js",
         "test:artifact": "node test-artifact.js",
         "test:fc-pins": "node test-fc-pins.js"
@@ -30,7 +31,6 @@
         "@vue-office/pdf": "^2.0.10",
         "@vue/compiler-sfc": "^3.5.26",
         "@vuemap/vue-amap": "^2.1.17",
-        
         "@vueup/vue-quill": "1.2.0",
         "@vueuse/core": "14.1.0",
         "axios": "1.13.2",
@@ -49,6 +49,7 @@
         "js-beautify": "1.15.4",
         "js-cookie": "3.0.5",
         "jsencrypt": "3.3.2",
+        "mysql2": "^3.24.6",
         "nprogress": "0.2.0",
         "pinia": "3.0.4",
         "pinyin-pro": "^3.28.0",
