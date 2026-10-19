@@ -53,6 +53,20 @@
               打开工作台编辑
             </van-button>
           </div>
+          <div class="section-actions publish-actions">
+            <van-button round block plain icon="eye-o" @click="openPreview">预览当前模板</van-button>
+            <van-button round block type="primary" plain icon="upgrade" :loading="publishTerminal === 'pc'"
+              :disabled="!!publishTerminal && publishTerminal !== 'pc'" @click="handleOneClickPublish('pc')">
+              一键发布电脑端
+            </van-button>
+            <van-button round block type="primary" plain icon="upgrade" :loading="publishTerminal === 'mobile'"
+              :disabled="!!publishTerminal && publishTerminal !== 'mobile'" @click="handleOneClickPublish('mobile')">
+              一键发布手机端
+            </van-button>
+          </div>
+          <div class="field-tip">
+            一键发布将依次编译发布该端的「头部、底部、首页」三个模板（读取工作台已保存的最新源码，每页约 10-30 秒），无需进入对应的工作台逐页发布。
+          </div>
         </div>
 
         <div class="tip-card">
@@ -92,6 +106,35 @@
         </div>
       </div>
     </van-popup>
+
+    <!-- 模板效果预览：底部全屏弹层，内嵌真实渲染的已发布模板 -->
+    <van-popup v-model:show="previewVisible" position="bottom" round :style="popupStyle('92%')">
+      <div class="picker-panel preview-panel" :class="{ 'is-pc': currentTemplate.end === 'pc' }">
+        <div class="panel-header">
+          <h3 class="panel-title">{{ currentTemplate.label }}预览</h3>
+          <span class="panel-action" @click="previewVisible = false">
+            <van-icon name="cross" size="18" />
+          </span>
+        </div>
+
+        <div class="panel-body">
+          <div class="preview-canvas">
+            <DynamicRenderer v-if="previewVisible" :path="currentTemplate.previewPath" />
+          </div>
+        </div>
+
+        <div class="panel-footer">
+          <van-button round block type="primary" @click="previewVisible = false">关闭</van-button>
+        </div>
+      </div>
+    </van-popup>
+
+    <!-- 发布中全屏遮罩 -->
+    <van-overlay :show="!!publishTerminal" :z-index="3000">
+      <div class="publish-mask">
+        <van-loading size="24px" color="#fff" vertical>{{ publishText }}</van-loading>
+      </div>
+    </van-overlay>
   </div>
 </template>
 
@@ -99,8 +142,11 @@
 import { ref, onMounted } from 'vue'
 import { showToast, showSuccessToast } from 'vant'
 import { getConfigKey, updateConfigByKey } from '@/api/system/config'
+import { getPageSource, getNextVersion, publishPageVersion } from '@/api/lowCode/dynamicPage'
+import { buildDynamicPageRoutePath } from '@/utils/dynamicPageRoute'
 import { getAppPath } from '@/utils/huidiandian'
 import request from '@/utils/request'
+import DynamicRenderer from '@/components/lowCode/DynamicRenderer'
 import MobilePageHeader from '@/views/mobile/components/MobilePageHeader.vue'
 
 // 游客端头部/底部/首页模板 page_source id（与电脑端页面保持一致）
@@ -131,12 +177,12 @@ const templateColumns = [
 ]
 
 const TEMPLATE_LIST = [
-  { region: 'header', end: 'pc', label: '电脑端头部模板', pageId: HEADER_PAGE_ID },
-  { region: 'header', end: 'mobile', label: '手机端头部模板', pageId: MOBILE_HEADER_PAGE_ID },
-  { region: 'footer', end: 'pc', label: '电脑端底部模板', pageId: FOOTER_PAGE_ID },
-  { region: 'footer', end: 'mobile', label: '手机端底部模板', pageId: MOBILE_FOOTER_PAGE_ID },
-  { region: 'home', end: 'pc', label: '电脑端首页模板', pageId: HOME_PAGE_ID },
-  { region: 'home', end: 'mobile', label: '手机端首页模板', pageId: MOBILE_HOME_PAGE_ID }
+  { region: 'header', end: 'pc', label: '电脑端头部模板', pageId: HEADER_PAGE_ID, previewPath: '/dynamic/343400000000000001/visitor_header_v01' },
+  { region: 'header', end: 'mobile', label: '手机端头部模板', pageId: MOBILE_HEADER_PAGE_ID, previewPath: '/mobile/dynamic/343400000000000001/visitor_header_m01' },
+  { region: 'footer', end: 'pc', label: '电脑端底部模板', pageId: FOOTER_PAGE_ID, previewPath: '/dynamic/343400000000000001/visitor_footer_v01' },
+  { region: 'footer', end: 'mobile', label: '手机端底部模板', pageId: MOBILE_FOOTER_PAGE_ID, previewPath: '/mobile/dynamic/343400000000000001/visitor_footer_m01' },
+  { region: 'home', end: 'pc', label: '电脑端首页模板', pageId: HOME_PAGE_ID, previewPath: '/dynamic/343400000000000001/visitor_home_v01' },
+  { region: 'home', end: 'mobile', label: '手机端首页模板', pageId: MOBILE_HOME_PAGE_ID, previewPath: '/mobile/dynamic/343400000000000001/visitor_home_m01' }
 ]
 
 const loading = ref(true)
@@ -144,6 +190,11 @@ const refreshing = ref(false)
 const loadFailed = ref(false)
 const saving = ref(false)
 const currentTemplate = ref(TEMPLATE_LIST[0])
+// 模板效果预览弹层
+const previewVisible = ref(false)
+// 一键发布中的终端（''=空闲，pc/mobile=发布中）
+const publishTerminal = ref('')
+const publishText = ref('')
 
 // 基础配置表单（键名与 sys_config.config_key 对应）
 const baseForm = ref({
@@ -299,6 +350,57 @@ function openTemplateEditor() {
   const opened = window.open(getAppPath(`/ai/write/${currentTemplate.value.pageId}`), '_blank')
   if (!opened) {
     showToast('请在浏览器设置中允许弹出窗口后重试')
+  }
+}
+
+// 打开当前模板的效果预览（底部全屏弹层，内嵌真实渲染的已发布模板）
+function openPreview() {
+  previewVisible.value = true
+}
+
+// 发布单个模板：读取页面元数据 → 取下一正式版本号 → 编译发布
+// （与电脑端「一键发布」、工作台「正式编译发布」同一链路）
+async function publishSingleTemplate(tpl) {
+  const page = ((await getPageSource(tpl.pageId, true)) || {}).data
+  if (!page || !page.pageCode) {
+    throw new Error(`未找到模板「${tpl.label}」的页面信息（id: ${tpl.pageId}）`)
+  }
+  const versionRes = await getNextVersion({
+    pageCode: page.pageCode,
+    terminalType: page.terminalType,
+    modelId: page.modelId
+  })
+  await publishPageVersion({
+    pageCode: page.pageCode,
+    versionNum: versionRes.data,
+    modelId: page.modelId,
+    routePath: buildDynamicPageRoutePath(page),
+    pageCategory: page.pageCategory,
+    terminalType: page.terminalType
+  })
+}
+
+// 一键发布：按端依次发布「头部 → 底部 → 首页」，无需进入工作台逐页操作
+async function handleOneClickPublish(end) {
+  if (publishTerminal.value) return
+  const templates = TEMPLATE_LIST.filter(item => item.end === end)
+  const endLabel = end === 'pc' ? '电脑端' : '手机端'
+  publishTerminal.value = end
+  publishText.value = `正在发布${endLabel}模板（1/${templates.length}）：${templates[0].label}，每页约 10-30 秒...`
+  let currentLabel = ''
+  try {
+    for (let i = 0; i < templates.length; i++) {
+      currentLabel = templates[i].label
+      publishText.value = `正在发布${endLabel}模板（${i + 1}/${templates.length}）：${currentLabel}，每页约 10-30 秒...`
+      await publishSingleTemplate(templates[i])
+    }
+    showSuccessToast(`${endLabel}模板（头部/底部/首页）已全部发布成功`)
+  } catch (e) {
+    // 具体错误原因由 request 拦截器统一弹出，这里补充中断进度上下文
+    showToast(`${endLabel}模板「${currentLabel}」发布失败，后续模板未发布`)
+  } finally {
+    publishTerminal.value = ''
+    publishText.value = ''
   }
 }
 
@@ -531,5 +633,39 @@ onMounted(() => {
       min-width: 0;
     }
   }
+}
+/* 一键发布：预览与发布按钮纵向排列 */
+.publish-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 模板效果预览：复用 picker-panel 的弹层结构，仅补充画布样式 */
+.preview-panel {
+  .panel-body {
+    /* 电脑端模板在窄屏下以横向滚动画布承载；transform 使 fixed 后代以此为包含块（同电脑版预览做法） */
+    overflow: auto;
+    transform: translateZ(0);
+    background: #eef2f7;
+  }
+
+  .preview-canvas {
+    min-height: 100%;
+  }
+
+  &.is-pc .preview-canvas {
+    min-width: 1024px;
+  }
+}
+
+/* 发布中遮罩 */
+.publish-mask {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 24px;
+  text-align: center;
 }
 </style>
