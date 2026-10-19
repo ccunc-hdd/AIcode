@@ -779,6 +779,40 @@ function transformVueSource(vueSource, installedPkgs = []) {
     }
   );
 
+  // 5.8 Handle: import { getModelData, addModelData, ... } from '@/api/lowCode/data'
+  // 解包后的表单/列表页会带上该 import；FINAL FALLBACK 会注释掉 @/ 导致 xxx is not defined
+  transformed = transformed.replace(
+    /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/api\/lowCode\/data['"];?\s*/g,
+    (match, imports) => {
+      const names = imports.split(',').map(s => s.trim()).filter(Boolean);
+      return names.map(name => {
+        const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+        if (localName === 'listModelData') {
+          return `const listModelData = (tableName, query) => ${hcReq}({ url: '/lowCode/data/' + tableName + '/list', method: 'get', params: query });\n`;
+        }
+        if (localName === 'listRelateData') {
+          return `const listRelateData = (tableName, query) => ${hcReq}({ url: '/lowCode/data/' + tableName + '/relateList', method: 'get', params: query });\n`;
+        }
+        if (localName === 'getModelData') {
+          return `const getModelData = (tableName, id) => ${hcReq}({ url: '/lowCode/data/' + tableName + '/' + id, method: 'get' });\n`;
+        }
+        if (localName === 'addModelData') {
+          return `const addModelData = (tableName, data) => ${hcReq}({ url: '/lowCode/data/' + tableName, method: 'post', data: data });\n`;
+        }
+        if (localName === 'updateModelData') {
+          return `const updateModelData = (tableName, id, data) => ${hcReq}({ url: '/lowCode/data/' + tableName + '/' + id, method: 'put', data: data });\n`;
+        }
+        if (localName === 'delModelData') {
+          return `const delModelData = (tableName, ids) => ${hcReq}({ url: '/lowCode/data/' + tableName + '/' + ids, method: 'delete' });\n`;
+        }
+        if (localName === 'batchUpdateModelData') {
+          return `const batchUpdateModelData = (tableName, ids, data) => { const idList = typeof ids === 'string' ? ids.split(',') : (Array.isArray(ids) ? ids : [ids]); const dataList = idList.map(id => ({ id: id, ...data })); return ${hcReq}({ url: '/lowCode/data/' + tableName + '/batch', method: 'put', data: dataList }); };\n`;
+        }
+        return `const ${localName} = () => Promise.resolve({ code: 200, data: null });\n`;
+      }).join('');
+    }
+  );
+
   // 6. Handle: import { xxx } from '@/utils/file'
   transformed = transformed.replace(
     /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/utils\/file['"];?\s*/g,
