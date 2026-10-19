@@ -229,9 +229,14 @@
 
         <!-- Render Child Pages via router-view（子路由页面；首页模板不可用时由兜底重定向离开） -->
         <div v-else class="inner-page-container">
-          <router-view v-slot="{ Component }">
+          <!-- 谨慎修改：动态页面根可能是 Fragment 多根，若让 transition 直接包裹组件，
+               离开时钩子挂在 Fragment vnode 上不会被回调 afterLeave，out-in 的 isLeaving 永久卡死导致新页面不渲染；
+               用带 key 的单元素 div 包裹后，过渡节点恒为普通元素，动画与渲染均正常 -->
+          <router-view v-slot="{ Component, route: currentRoute }">
             <transition name="fade-slide" mode="out-in">
-              <component :is="Component" />
+              <div :key="currentRoute.path" class="inner-route-view">
+                <component :is="Component" />
+              </div>
             </transition>
           </router-view>
         </div>
