@@ -121,4 +121,13 @@ public interface SysLcDynamicPageService {
      * 自动创建/更新页面关联的菜单
      */
     void autoCreateMenu(SysLcPageSource source, String routePath, String oldRoutePath);
+
+    /**
+     * 标记/取消「子应用定制」：套件升级时按该标记跳过页面覆盖
+     *
+     * @param id    页面源码主键
+     * @param value 1-标记为定制；其它值-取消定制
+     * @return 影响行数
+     */
+    int markCustomized(Long id, String value);
 }

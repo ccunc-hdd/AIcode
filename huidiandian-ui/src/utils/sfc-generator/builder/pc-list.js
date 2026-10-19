@@ -85,7 +85,7 @@ function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batch
 ${buildTreeNodeCardsHtml()}
         </div>
       </el-col>
-      <el-col :span="showTree ? 20 : 24" :xs="24" style="position: relative">
+      <el-col :span="showTree ? 20 : 24" :xs="24" class="list-main-column" style="position: relative">
         <div class="toggle-tree" @click="showTree = !showTree" :style="{ left: showTree ? '-7px' : '0' }">
            <el-icon><component :is="showTree ? 'ArrowLeft' : 'ArrowRight'" /></el-icon>
         </div>` : '';
@@ -1087,6 +1087,13 @@ function genStyle(treeCol) {
   padding: 15px 20px;
   border-bottom: 1px solid #f2f2f2;
 }
+${treeCol ? `.app-container {
+  background-color: #f3f3f3;
+}
+.list-main-column {
+  background-color: white;
+  min-height: calc(100vh - 134px);
+}` : ''}
 ${treeCol ? buildTreeNodeCardsStyle() : ''}
 </style>`;
 }

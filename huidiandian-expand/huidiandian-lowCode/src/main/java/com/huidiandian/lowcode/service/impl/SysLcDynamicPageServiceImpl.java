@@ -147,6 +147,18 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     }
 
     @Override
+    public int markCustomized(Long id, String value) {
+        if (id == null) {
+            throw new ServiceException("页面主键不能为空");
+        }
+        int rows = sourceMapper.updateIsCustomized(id, "1".equals(value) ? "1" : "0");
+        if (rows == 0) {
+            throw new ServiceException("页面不存在或已被删除：" + id);
+        }
+        return rows;
+    }
+
+    @Override
     public SysLcPageSource selectSourceById(Long id) {
         return sourceMapper.selectById(id);
     }
@@ -993,8 +1005,11 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             }
             menu.setComponent(comp);
         }
-        menu.setStatus("0");
-        menu.setVisible("0");
+        // 仅新建菜单时给默认值：已存在菜单的启用/可见状态由菜单管理决定，发布/安装不得重置（否则隐藏菜单会被改回可见）
+        if (!isUpdate) {
+            menu.setStatus("0");
+            menu.setVisible("0");
+        }
         menu.setIsCache("0");
         menu.setIsFrame("1");
         menu.setDisplayRange("0");

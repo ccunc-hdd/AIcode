@@ -227,9 +227,19 @@ public class SysLcDynamicPageController extends BaseController {
     }
 
     /**
-     * 查询页面源码列表 (支持可选 appKey)
+     * 标记/取消「子应用定制」页面：套件升级时该页面不被覆盖 (支持可选 appKey)
      */
-    @GetMapping({ "/source/list", "/{appKey}/source/list" })
+    @PutMapping({ "/source/customized/{id}", "/{appKey}/source/customized/{id}" })
+    @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:edit')")
+    public AjaxResult markCustomized(@PathVariable(value = "appKey", required = false) String appKey,
+            @PathVariable("id") Long id,
+            @RequestParam(value = "value", required = false, defaultValue = "1") String value) {
+        return toAjax(dynamicPageService.markCustomized(id, value));
+    }
+
+    /**
+     * 查询页面源码列表 (支持可选 appKey)
+     */    @GetMapping({ "/source/list", "/{appKey}/source/list" })
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:list')")
     public TableDataInfo listSource(@PathVariable(value = "appKey", required = false) String appKey,
             SysLcPageSource source) {

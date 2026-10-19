@@ -32,6 +32,17 @@ public class SysLcPageSource extends BaseEntity {
     /** 静态转动态 binding 契约 JSON */
     private String bindingJson;
 
+    /** 是否为子应用定制页面（1-是：套件升级时跳过覆盖；0-否），由专用接口维护，保存源码不覆盖 */
+    private String isCustomized;
+
+    public String getIsCustomized() {
+        return isCustomized;
+    }
+
+    public void setIsCustomized(String isCustomized) {
+        this.isCustomized = isCustomized;
+    }
+
     public Integer getVersion() {
         return version;
     }

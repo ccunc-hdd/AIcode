@@ -37,6 +37,11 @@ public interface SysLcPageSourceMapper {
 
     int updateStatusByPageCode(@Param("pageCode") String pageCode, @Param("status") String status);
 
+    /**
+     * 标记/取消「子应用定制」，套件升级时按该标记跳过页面覆盖
+     */
+    int updateIsCustomized(@Param("id") Long id, @Param("isCustomized") String isCustomized);
+
 
     /**
      * CAS 写回 vue_source 与 binding_json，version 自增。

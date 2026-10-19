@@ -29,6 +29,7 @@
         <result property="pageType" column="page_type"/>
         <result property="version" column="version"/>
         <result property="bindingJson" column="binding_json"/>
+        <result property="isCustomized" column="is_customized"/>
 
     </resultMap>
 
@@ -39,7 +40,7 @@
 
 
     <select id="selectList" parameterType="SysLcPageSource" resultMap="SysLcPageSourceResult">
-        select t.id, t.page_code, t.page_name, t.page_description, t.requirement_understanding, t.auto_demo_requirement, t.auto_demo_vue_source, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
+        select t.id, t.page_code, t.page_name, t.page_description, t.requirement_understanding, t.auto_demo_requirement, t.auto_demo_vue_source, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json, t.is_customized,
 
                c.node_name as category_name,
                c2.node_name as page_function_type_name,
@@ -232,6 +233,10 @@
 
     <update id="updateStatusByPageCode">
         update sys_lc_page_source set status = #{status}, update_time = now() where page_code = #{pageCode}
+    </update>
+
+    <update id="updateIsCustomized">
+        update sys_lc_page_source set is_customized = #{isCustomized}, update_time = now() where id = #{id}
     </update>
 
 </mapper>

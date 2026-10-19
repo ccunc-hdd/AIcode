@@ -117,6 +117,13 @@
                     <span>{{ parseTime(scope.row.createTime) }}</span>
                 </template>
             </el-table-column>
+            <el-table-column label="定制保护" width="90" align="center">
+                <template #default="scope">
+                    <el-switch :model-value="scope.row.isCustomized === '1'"
+                        v-hasPermi="['lowcode:dynamicPage:edit']"
+                        @change="(val) => handleToggleCustomized(scope.row, val)" />
+                </template>
+            </el-table-column>
             <el-table-column label="操作" width="240" align="center" class-name="small-padding fixed-width lc-op-cell">
                 <template #default="scope">
                     <el-button link type="primary" icon="RefreshRight" @click="handleRegenerate(scope.row)"
@@ -277,7 +284,7 @@
 <script setup name="DynamicPage">
 import { ref, reactive, toRefs, computed, getCurrentInstance, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
+import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource, markPageCustomized } from "@/api/lowCode/dynamicPage";
 import { getModelTable, listModelColumnWithParam, listModelTable } from "@/api/lowCode/model";
 import { listWorkbench, getWorkbenchConfigJson } from "@/api/lowCode/workbench";
 import request from '@/utils/request';
@@ -595,9 +602,17 @@ function handleRollback(row) {
     });
 }
 
+/** 标记/取消子应用定制：标记后套件升级/重装不再覆盖该页源码 */
+function handleToggleCustomized(row, val) {
+    const value = val ? '1' : '0';
+    markPageCustomized(row.id, value).then(() => {
+        row.isCustomized = value;
+        proxy.$modal.msgSuccess(val ? '已标记为定制：套件升级不会覆盖该页面' : '已取消定制标记：套件升级将覆盖该页面');
+    }).catch(() => {});
+}
+
 /** 状态修改 */
-function handleStatusChange(row) {
-    let text = row.status === "0" ? "启用" : "停用";
+function handleStatusChange(row) {    let text = row.status === "0" ? "启用" : "停用";
     proxy.$modal.confirm('确认要"' + text + '""' + row.pageName + '"页面吗？').then(function () {
         return savePageSource({ id: row.id, status: row.status });
     }).then(() => {
@@ -823,7 +838,8 @@ function handleRegenerateFormPage() {
         };
 
         // 表单页子模块页签超过 6 个时按工作台分类分组：生成时预取一次分类配置
-        const categoryGroups = await fetchWorkbenchCategoryGroups(modelId);
+        // 拿不到分类（未配置工作台 / 接口异常）时返回空数组，不影响页面生成
+        const categoryGroups = await fetchWorkbenchCategoryGroups(modelId).catch(() => []);
 
         const tasks = [];
 
@@ -1140,7 +1156,8 @@ async function handleRegenerate(row) {
         } else {
             if (row.pageType === 'form') {
                 // 表单页子模块页签超过 6 个时按工作台分类分组：生成时预取分类配置
-                vueSource = gen.buildSfcTemplate(table, columns, { categoryGroups: await fetchWorkbenchCategoryGroups(row.modelId) });
+                // 拿不到分类时返回空数组，不影响页面生成
+                vueSource = gen.buildSfcTemplate(table, columns, { categoryGroups: await fetchWorkbenchCategoryGroups(row.modelId).catch(() => []) });
             } else {
                 vueSource = gen.buildListSfcTemplate(table, columns);
             }

@@ -92,8 +92,13 @@ public class SuitePacker {
 
         for (int i = 0; i < tableIdList.size(); i++) {
             Long tableId = tableIdList.get(i);
-            Map<String, Object> tableMap = jdbcTemplate.queryForMap("SELECT * FROM sys_lc_model_table WHERE id = ?", tableId);
-            SysLcModelTable table = LowCodeJsonUtils.mapToEntity(tableMap, SysLcModelTable.class);
+            List<Map<String, Object>> tableMaps = jdbcTemplate.queryForList(
+                    "SELECT * FROM sys_lc_model_table WHERE id = ?", tableId);
+            if (tableMaps.isEmpty()) {
+                throw new ServiceException("打包上下文错误：模型 id " + tableId + " 在当前应用库中不存在，"
+                        + "请在套件所属子应用上下文打包（X-App-Id 需为该应用的 appKey）。");
+            }
+            SysLcModelTable table = LowCodeJsonUtils.mapToEntity(tableMaps.get(0), SysLcModelTable.class);
             modelTables.add(table);
 
             // 模型命中资源分配业务模型时，把配置引用的主/子模块一并纳入打包范围：

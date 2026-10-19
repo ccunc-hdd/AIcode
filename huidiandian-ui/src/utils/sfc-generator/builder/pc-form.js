@@ -396,7 +396,8 @@ function buildTabNavCardHtml(tab, indent) {
  */
 function resolveTabGroups(subTabs, categoryGroups) {
   if (!subTabs || subTabs.length <= TAB_GROUP_THRESHOLD) return null;
-  const groups = (categoryGroups || []).filter(g => (g.tabs || []).length > 0);
+  // 防御：categoryGroups 可能为 undefined / 非数组 / 含空元素，一律视为「拿不到分类」→ 不分组
+  const groups = (Array.isArray(categoryGroups) ? categoryGroups : []).filter(g => g && (g.tabs || []).length > 0);
   if (!groups.length) return null;
   const used = new Set();
   const result = [];

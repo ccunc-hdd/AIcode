@@ -7,13 +7,13 @@ huidiandian:
   # 版权年份
   copyrightYear: 2026
   # 文件路径 示例（ Windows配置D:/huidiandian/uploadPath，Linux配置 /home/huidiandian/uploadPath）
-  profile: C:/projects/base-ry/uploadPath
+  profile: D:/idea_pro/newhdd/uploadPath
   # 获取ip地址开关
   addressEnabled: true
   # 验证码类型 math 数字计算 char 字符验证
   captchaType: char
   # 初始化数据库的 SQL 脚本路径
-  initSqlPath: /Volumes/MacData/projects/base-ry/sql/init.sql
+  initSqlPath: D:/idea_pro/newhdd/sql/init.sql
   mq:
     topic: huidiandian_app_topic
     tag: app_creation
@@ -22,7 +22,7 @@ huidiandian:
   # MySQL 主机地址 (必填)
   mysqlHost: localhost
   # MySQL 端口 (必填)
-  mysqlPort: 3306
+  mysqlPort: 3368
   # 动态页面构建服务地址
   buildServiceUrl: http://localhost:3000/build
   # 动态页面构建服务鉴权 Token
@@ -361,7 +361,7 @@ ai:
     baseUrl: https://api.minimaxi.com
   # DeepSeek 官方 API（低代码 Agent 6 步转换流程）
   deepseek:
-    apiKey: sk-9eccc4aff65843208d2a28b6da304294
+    apiKey: sk-9858e1f73af145c5b33f612f81343da1
     baseUrl: https://api.deepseek.com
     model: deepseek-v4-flash
     # 页面优化等大 Prompt 场景需放宽 HTTP 超时（默认 180s 易触发 timeout）
@@ -420,6 +420,14 @@ openclaw:
     max-pool-size: 8
     queue-capacity: 16
     keep-alive-seconds: 300
+
+# DeepSeek Harness（DSH）工作台集成配置：应用列表「应用开发」按钮跳转使用
+dsh:
+  # DSH 服务地址（浏览器新窗口打开的工作台地址）
+  baseUrl: http://127.0.0.1:3081
+  # DSH 集成接口鉴权 Token，须与 DSH 侧 X-Integration-Token 一致；
+  # 仅后端持有，绝不下发前端或写入响应体
+  integrationToken: HC_LOWCODE_SECURE_TOKEN_2026
 
 # 阿里云 AI 服务配置
 aliyun:

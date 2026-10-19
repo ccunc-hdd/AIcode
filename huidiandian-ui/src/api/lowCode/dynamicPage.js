@@ -27,6 +27,15 @@ export function savePageSource(data) {
     })
 }
 
+// 标记/取消「子应用定制」：标记后套件升级不再覆盖该页面源码
+export function markPageCustomized(id, value) {
+    return request({
+        url: '/api/lowcode/page/source/customized/' + id,
+        method: 'put',
+        params: { value: value }
+    })
+}
+
 // 发布新版本
 export function publishPageVersion(data) {
     return request({

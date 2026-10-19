@@ -431,6 +431,12 @@ onMounted(() => {
   min-height: 100%;
 }
 
+.info-card :deep(.el-descriptions__label) {
+  width: 96px;
+  min-width: 96px;
+  white-space: nowrap;
+}
+
 .dep-tag {
   margin-right: 6px;
   margin-bottom: 4px;

@@ -123,6 +123,12 @@ public class SysSuiteController extends BaseController {
     @Log(title = "套件打包上架申请", businessType = BusinessType.INSERT)
     @PostMapping("/applyUpload")
     public AjaxResult applyUpload(@RequestBody PackRequest req) {
+        // 打包必须在套件所属子应用上下文执行：模型元数据只存在于租户库，主库打包只会得到不可读的 500
+        String appKey = getCurrentSubAppId();
+        if (StringUtils.isEmpty(appKey) || "main".equalsIgnoreCase(appKey)) {
+            return AjaxResult.error("打包必须在源应用（套件所属子应用）上下文执行："
+                    + "请在 /app/{appKey}/lowCode/suiteManage 打包，X-App-Id 设为该应用 appKey；主应用只做审核发布。");
+        }
         SysSuiteVersion ver = sysSuiteService.applyUpload(
                 req.getSuiteCode(),
                 req.getSuiteName(),

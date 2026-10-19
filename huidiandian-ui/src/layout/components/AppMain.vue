@@ -1,5 +1,5 @@
 <template>
-  <section class="app-main">
+  <section class="app-main" :class="{ 'no-copyright': !settingsStore.footerVisible }">
     <router-view v-slot="{ Component, route }">
       <transition v-if="!route.meta.link" name="fade-transform">
         <keep-alive :include="filterCachedViews">
@@ -17,10 +17,12 @@ import copyright from "./Copyright/index"
 import iframeToggle from "./IframeToggle/index"
 import useTagsViewStore from '@/store/modules/tagsView'
 import useAppStore from '@/store/modules/app'
+import useSettingsStore from '@/store/modules/settings'
 
 const route = useRoute()
 const tagsViewStore = useTagsViewStore()
 const appStore = useAppStore()
+const settingsStore = useSettingsStore()
 
 // 过滤和处理子应用的缓存组件名称。由于子应用的路由 name 在 permission.js 中会被增加前缀：`app_${appKey}_${route.name}`
 // 而 Vue 组件定义（如 .vue SFC）的组件 `name` 仍为原本的原始名，导致 keep-alive 因不匹配无法进行缓存。
@@ -136,6 +138,11 @@ function addIframe() {
       height: calc(100dvh - 84px);
     }
   }
+}
+
+/* 未开启底部版权时，不再为其预留底部间距，避免页面底部出现空白区域 */
+.app-main.no-copyright {
+  padding-bottom: 10px;
 }
 </style>
 
