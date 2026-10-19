@@ -9,8 +9,8 @@ import useAppStore from '@/store/modules/app'
 import { isHttp, isExternal } from '@/utils/validate'
 import { isMobile } from '@/utils/device'
 
-// 匹配views里面所有的.vue文件
-const modules = import.meta.glob('./../../views/**/*.vue')
+// 匹配views里面所有的.vue文件（排除 _local：本地开发挂载源码，不进入 build:prod 产物）
+const modules = import.meta.glob(['./../../views/**/*.vue', '!./../../views/**/dynamic/_local/**/*.vue'])
 
 const usePermissionStore = defineStore(
   'permission',

@@ -170,7 +170,8 @@ const resetQuery = () => {
   handleQuery()
 }
 
-const modules = import.meta.glob('../../../**/*.vue')
+// 排除 _local：本地开发挂载源码，不进入 build:prod 产物
+const modules = import.meta.glob(['../../../**/*.vue', '!../../../**/dynamic/_local/**/*.vue'])
 
 const handle = (row, showAnyNodeVal) => {
   taskId.value = row.id

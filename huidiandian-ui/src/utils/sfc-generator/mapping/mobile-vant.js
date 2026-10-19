@@ -1,3 +1,49 @@
+/** 普通输入框：关联配置缺失或未知组件类型时兜底 */
+function inputFieldHtml(col, prop, value, label) {
+  return `
+        <van-field ${prop} label="${label}" placeholder="请输入${label}" :readonly="isReadOnly" />`;
+}
+
+/** 关联字段触发器：展示回显名称，点击打开关联选择弹层（对齐电脑端 RelatedField） */
+function relateFieldHtml(col, label) {
+  const isRelateUser = !!(col && col.componentType === 'relate-user');
+  if (!isRelateUser && (!col || !String(col.relate || '').trim())) {
+    return inputFieldHtml(col, `v-model="form.${col.columnName}"`, `form.${col.columnName}`, label);
+  }
+  return `
+        <van-field
+          readonly
+          :is-link="!isReadOnly"
+          label="${label}"
+          :model-value="getRelateLabel('${col.columnName}')"
+          placeholder="请选择${label}"
+          @click="!isReadOnly && openRelate('${col.columnName}')"
+        />`;
+}
+
+/** 部门字段：deptTree 数据源 + 底部级联选择（对齐电脑端 relate-dept） */
+function relateDeptFieldHtml(col, value, label) {
+  return `
+        <van-field
+          readonly
+          :is-link="!isReadOnly"
+          label="${label}"
+          :model-value="getLabel(${col.columnName}Options, ${value})"
+          placeholder="请选择${label}"
+          @click="!isReadOnly && (show${col.columnName}DeptPicker = true)"
+        />
+        <van-popup v-model:show="show${col.columnName}DeptPicker" position="bottom" round teleport="body">
+          <van-cascader
+            v-model="${value}"
+            title="请选择${label}"
+            :options="${col.columnName}Options"
+            :field-names="{ text: 'name', value: 'id', children: 'children' }"
+            @close="show${col.columnName}DeptPicker = false"
+            @finish="show${col.columnName}DeptPicker = false"
+          />
+        </van-popup>`;
+}
+
 export const VANT_COMPONENTS_STRATEGY = {
   "textarea": (col, prop, value, label) => `
         <van-field ${prop} label="${label}" type="textarea" rows="3" autosize show-word-limit maxlength="200" placeholder="请输入${label}" :readonly="isReadOnly" />`,
@@ -268,6 +314,10 @@ export const VANT_COMPONENTS_STRATEGY = {
             @cancel="show${col.columnName}Picker = false"
           />
         </van-popup>`,
+  "input-relate": (col, prop, value, label) => relateFieldHtml(col, label),
+  "related": (col, prop, value, label) => relateFieldHtml(col, label),
+  "relate-user": (col, prop, value, label) => relateFieldHtml(col, label),
+  "relate-dept": (col, prop, value, label) => relateDeptFieldHtml(col, value, label),
   "map": (col, prop, value, label) => `
         <van-field
           readonly
@@ -295,8 +345,7 @@ export const VANT_COMPONENTS_STRATEGY = {
           <div v-if="isReadOnly" class="editor-content-view" v-html="${value}"></div>
           <Editor v-else ${prop} :min-height="200" />
         </div>`,
-  "default": (col, prop, value, label) => `
-        <van-field ${prop} label="${label}" placeholder="请输入${label}" :readonly="isReadOnly" />`
+  "default": (col, prop, value, label) => inputFieldHtml(col, prop, value, label)
 };
 
 export const mapToVantTag = (col, tableName, modelId) => {

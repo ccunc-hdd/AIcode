@@ -123,8 +123,9 @@ const businessId = ref(null);
 const componentVisible = ref(false);
 const componentList = ref([]);
 
-const modules = import.meta.glob('../../../../**/*.vue')
-const views = import.meta.glob('../../../**/*.vue')
+// 排除 _local：本地开发挂载源码，不进入 build:prod 产物
+const modules = import.meta.glob(['../../../../**/*.vue', '!../../../../**/dynamic/_local/**/*.vue'])
+const views = import.meta.glob(['../../../**/*.vue', '!../../../**/dynamic/_local/**/*.vue'])
 
 /** 查询流程实例列表 */
 function getList() {

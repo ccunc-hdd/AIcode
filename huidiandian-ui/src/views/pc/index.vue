@@ -358,8 +358,8 @@ const flowShowAnyNode = ref(false);
 const flowFormPath = ref('');
 const flowApproveComponent = shallowRef(null);
 
-// 异步组件导入映射
-const modules = import.meta.glob('../**/*.vue')
+// 异步组件导入映射（排除 _local：本地开发挂载源码，不进入 build:prod 产物）
+const modules = import.meta.glob(['../**/*.vue', '!../**/dynamic/_local/**/*.vue'])
 
 onMounted(() => {
   loadMenuFunctions();

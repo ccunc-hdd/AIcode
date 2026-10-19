@@ -1029,8 +1029,8 @@ const flowFormPath = ref('')
 // 任务ID → 是否待办映射，用于动态判断"办理"按钮显示
 const taskPendingMap = ref({})
 
-// 动态加载审批组件的模块匹配
-const modules = import.meta.glob('../../../**/*.vue')
+// 动态加载审批组件的模块匹配（排除 _local：本地开发挂载源码，不进入 build:prod 产物）
+const modules = import.meta.glob(['../../../**/*.vue', '!../../../**/dynamic/_local/**/*.vue'])
 
 // 当前登录用户信息
 const currentUser = ref({

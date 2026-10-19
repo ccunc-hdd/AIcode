@@ -164,7 +164,8 @@ function handleSelectionChange(selection) {
   multiple.value = !selection.length
 }
 
-const modules = import.meta.glob('../../../**/*.vue')
+// 排除 _local：本地开发挂载源码，不进入 build:prod 产物
+const modules = import.meta.glob(['../../../**/*.vue', '!../../../**/dynamic/_local/**/*.vue'])
 
 /** 办理按钮操作 */
 function handle(row, showAnyNodeVal) {
