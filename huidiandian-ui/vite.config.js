@@ -66,6 +66,8 @@ export default defineConfig(({ mode, command }) => {
   // HMR：支持通过环境变量覆盖（适用于用 IP/域名访问 dev server 的场景）
   const hmrHost = env.VITE_HMR_HOST || undefined
   const hmrClientPort = env.VITE_HMR_CLIENT_PORT ? Number(env.VITE_HMR_CLIENT_PORT) : undefined
+  // 本地动态页面源码根目录（_local 的 junction 目标）：各机器路径不同，写在 .env.development.local（已被 .gitignore 忽略），不入库
+  const localDynamicRoot = env.VITE_LOCAL_DYNAMIC_ROOT
   return {
     envPrefix: ['VITE_', 'VUE_APP_'],
     // 部署生产环境和开发环境下的URL。
@@ -188,6 +190,18 @@ export default defineConfig(({ mode, command }) => {
       port: 81,
       host: true,
       open: true,
+      // Z 盘为网络映射盘，chokidar 原生监听不可靠；改用轮询，确保动态页面新增/修改能被 Vite 感知
+      watch: {
+        usePolling: true
+      },
+      // 本地动态页面源码目录（junction 目标）在工程外，需显式放行；
+      // 路径由 .env.development.local 的 VITE_LOCAL_DYNAMIC_ROOT 提供，未配置时只允许工程目录（不影响他人）
+      fs: {
+        allow: [
+          path.resolve(__dirname),
+          ...(localDynamicRoot ? [path.resolve(localDynamicRoot)] : [])
+        ]
+      },
       hmr: {
         host: hmrHost,
         clientPort: hmrClientPort

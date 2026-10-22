@@ -66,11 +66,9 @@ const TEMPLATE_CATEGORY_ID = '343400000000000001'
 const MOBILE_ROUTE_PREFIX = '/mobile/dynamic/' + TEMPLATE_CATEGORY_ID + '/'
 const apiUrl = (path) => (window.__HC_API_URL__ ? window.__HC_API_URL__(path) : path)
 
-// 本地头部模板探测（调试）：匹配 mobile/dynamic/{任意目录}/visitor_header_m01.vue，供 loadHeaderTemplate 本地优先加载
-const localHeaderMods = import.meta.glob('@/views/mobile/dynamic/*/visitor_header_m01.vue')
-// 本地多应用头部模板探测（调试）：匹配 _local/{appKey}/{模板目录}/visitor_header_m01.vue（挂载自 C:\dynamic\{appKey}）
-// 占位符由 vite 插件处理：dev 展开为真实 _local glob，build 置空，不影响 build:prod
-const localDevHeaderMods = import.meta.glob('__LOCAL_DYNAMIC_GLOB_MOBILE__')
+// 本地多应用模板探测（调试）：匹配 _local/{appKey}/{模板目录}/**/*.vue（挂载自 C:\chen\work\dynamic-mobile）
+// 占位符由 vite 插件处理：dev 展开为真实 _local glob，build 置空，本地源码不会进入 build:prod 产物
+const localDevMobileMods = import.meta.glob('__LOCAL_DYNAMIC_GLOB_MOBILE__')
 
 // 加载远程模板组件：registry 取产物入口 -> import -> module federation get（async 返回工厂）-> 取 default；并注入产物样式
 const loadRemoteTemplate = async (pageCode, target) => {
@@ -104,23 +102,21 @@ const loadRemoteTemplate = async (pageCode, target) => {
   }
 }
 
-// 加载游客端手机端头部模板：本地优先（调试用）——优先 _local/{appKey}/{categoryId} 多应用挂载结构（junction），回退 mobile/dynamic/{categoryId} 历史直存结构；直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
-const loadHeaderTemplate = async () => {
+// 加载游客端手机端模板（头部/底部/首页）：本地优先（调试用）——按 appKey 从 _local/{appKey}/{categoryId} 读取（junction 挂载，各应用互不影响）；缺失/失败时回退远程 registry 产物
+const loadTemplate = async (pageCode, target) => {
   const appKey = appStore.appKey || 'main'
-  const suffix = '/' + TEMPLATE_CATEGORY_ID + '/visitor_header_m01.vue'
-  const devKey = Object.keys(localDevHeaderMods).find(k => k.endsWith('/_local/' + appKey + suffix))
-  const localKey = devKey || Object.keys(localHeaderMods).find(k => k.endsWith(suffix))
+  const suffix = '/' + TEMPLATE_CATEGORY_ID + '/' + pageCode + '.vue'
+  const localKey = Object.keys(localDevMobileMods).find(k => k.endsWith('/_local/' + appKey + suffix))
   if (localKey) {
     try {
-      const loader = devKey ? localDevHeaderMods[localKey] : localHeaderMods[localKey]
-      const mod = await loader()
-      headerComp.value = mod.default
+      const mod = await localDevMobileMods[localKey]()
+      target.value = mod.default
       return
     } catch (e) {
-      console.warn('本地手机端头部模板加载失败，回退远程产物', e)
+      console.warn('本地手机端模板加载失败，回退远程产物 [' + pageCode + ']', e)
     }
   }
-  loadRemoteTemplate('visitor_header_m01', headerComp)
+  await loadRemoteTemplate(pageCode, target)
 }
 
 // 读默认品牌条的站点名称（匿名 config 接口，无模板兜底时使用）
@@ -133,10 +129,10 @@ const loadSiteName = async () => {
 }
 
 onMounted(() => {
-  // 并行加载游客端手机端头部/底部/首页模板（无配置时 loadRemoteTemplate 内部回退，不影响默认展示）；头部优先本地文件（调试）
-  loadHeaderTemplate()
-  loadRemoteTemplate('visitor_footer_m01', footerComp)
-  loadRemoteTemplate('visitor_home_m01', homeComp).finally(() => {
+  // 并行加载游客端手机端头部/底部/首页模板（_local 本地文件优先，缺失/失败时回退远程 registry；均无配置时回退默认样式）
+  loadTemplate('visitor_header_m01', headerComp)
+  loadTemplate('visitor_footer_m01', footerComp)
+  loadTemplate('visitor_home_m01', homeComp).finally(() => {
     homeLoading.value = false
   })
   loadSiteName()

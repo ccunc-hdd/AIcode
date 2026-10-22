@@ -154,6 +154,15 @@ const usePermissionStore = defineStore(
                 contentRoutes = extractLeafRoutes(rewriteRoutes)
                 const flatAsyncChildren = extractLeafRoutes(asyncRoutes)
                 contentRoutes.push(...flatAsyncChildren)
+                // user 终端固定首页：手机端学习中心（不依赖菜单配置，菜单为空时也能进入）
+                if (terminal === 'user' && isMobile()) {
+                  contentRoutes.unshift({
+                    path: 'index',
+                    component: () => import('@/views/mobile/user/index.vue'),
+                    name: 'UserModeIndex',
+                    meta: { title: '学习中心', icon: 'user' }
+                  })
+                }
               }
 
               const layoutPath = '/' + (terminal === 'user' ? 'user-mode' : (terminal === 'portal' ? 'portal' : 'dev'))
@@ -165,7 +174,7 @@ const usePermissionStore = defineStore(
                 path: layoutPath,
                 component: layoutComponent,
                 name: layoutName,
-                redirect: isDev ? `${layoutPath}/index` : undefined,
+                redirect: (isDev || (terminal === 'user' && isMobile())) ? `${layoutPath}/index` : undefined,
                 children: contentRoutes
               }
 

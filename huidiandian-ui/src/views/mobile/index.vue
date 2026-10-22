@@ -45,22 +45,34 @@
       <section class="section">
         <div class="section-header">
           <h3 class="section-title">常用功能</h3>
-          <div class="section-tools">
+          <div class="section-tools" v-if="!shortcuts">
             <span class="section-more" @click="showSettingsPopup = true">
               <van-icon name="setting-o" /> 设置
             </span>
             <span class="section-more" @click="showAllMenus = true">全部</span>
           </div>
         </div>
-        <div class="apps-grid">
-          <div class="app-item" v-for="(item, index) in currentFunctions" :key="item.id" @click="handleNavClick(item)">
-            <div class="app-icon-wrap" :style="{ background: gradients[index % gradients.length] }">
+        <!-- 应用固定入口（sys_config: sys.mobile.home.shortcuts 有配置时优先） -->
+        <div class="apps-grid" v-if="shortcuts">
+          <div class="app-item" v-for="(item, index) in shortcuts" :key="item.label" @click="handleShortcut(item)">
+            <div class="app-icon-wrap" :style="{ background: item.color || gradients[index % gradients.length] }">
               <svg-icon :icon-class="item.icon || 'form'" style="font-size: 24px; color: #fff" />
             </div>
-            <span class="app-name">{{ item.name }}</span>
+            <span class="app-name">{{ item.label }}</span>
           </div>
         </div>
-        <div v-if="currentFunctions.length === 0" class="empty-tip">暂无常用功能，点击右上角设置添加</div>
+        <!-- 未配置时保持原有个性化常用功能 -->
+        <template v-else>
+          <div class="apps-grid">
+            <div class="app-item" v-for="(item, index) in currentFunctions" :key="item.id" @click="handleNavClick(item)">
+              <div class="app-icon-wrap" :style="{ background: gradients[index % gradients.length] }">
+                <svg-icon :icon-class="item.icon || 'form'" style="font-size: 24px; color: #fff" />
+              </div>
+              <span class="app-name">{{ item.name }}</span>
+            </div>
+          </div>
+          <div v-if="currentFunctions.length === 0" class="empty-tip">暂无常用功能，点击右上角设置添加</div>
+        </template>
       </section>
 
       <!-- 通知公告 -->
@@ -312,6 +324,40 @@ const gradients = [
   'linear-gradient(135deg, #F59E0B, #FBBF24)',
   'linear-gradient(135deg, #8B5CF6, #A78BFA)'
 ]
+
+// 应用级固定快捷入口：sys_config 的 sys.mobile.home.shortcuts（JSON 数组），未配置时回退个性化常用功能
+// 各应用独立库配置，互不影响；条目格式 { label, icon, url, color? }
+const shortcuts = ref(null)
+const apiUrl = (path) => (window.__HC_API_URL__ ? window.__HC_API_URL__(path) : path)
+// 终端入口路径由路由守卫按终端动态生成，不参与可达性检查
+const TERMINAL_ENTRY_PATHS = ['/user-mode', '/portal', '/dev']
+// 过滤掉当前角色无权限的入口：菜单按角色授权，配置里可能写了某些角色看不到的路径，点击会落到 404
+const isReachable = (url) => {
+  const path = String(url || '').split('?')[0]
+  if (!path) return false
+  if (TERMINAL_ENTRY_PATHS.some(p => path === p || path.startsWith(p + '/'))) return true
+  const resolved = router.resolve(path)
+  const last = resolved.matched[resolved.matched.length - 1]
+  return !!last && last.path !== '/:pathMatch(.*)*'
+}
+const loadShortcuts = async () => {
+  try {
+    const appId = sessionStorage.getItem('App-Id')
+    const resp = await fetch(apiUrl('/system/config/configKey/sys.mobile.home.shortcuts'), {
+      headers: appId ? { 'X-App-Id': appId } : {}
+    })
+    const json = await resp.json()
+    if (json.code !== 200 || !json.msg || json.msg === 'false') return
+    const list = JSON.parse(json.msg)
+    if (!Array.isArray(list)) return
+    const reachable = list.filter(item => item && isReachable(item.url))
+    if (reachable.length > 0) shortcuts.value = reachable
+  } catch (e) { /* 未配置或格式错误时保持原有逻辑 */ }
+}
+const handleShortcut = (item) => {
+  if (!item || !item.url) return
+  router.push(getAppPath(item.url))
+}
 
 // 手机端菜单过滤：仅展示「手机端=是」的菜单（父级勾选后子级一并展示）
 function filterMobileRouters(routes, parentMobile) {
@@ -632,6 +678,7 @@ onMounted(() => {
     fetchApps()
   }
 
+  loadShortcuts()
   loadMenuFunctions()
   fetchData()
 })
