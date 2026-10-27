@@ -57,6 +57,14 @@ export function resetUserPwd(id, password) {
   })
 }
 
+// 解锁用户（清除登录失败锁定）
+export function unlockUser(userName) {
+  return request({
+    url: '/monitor/logininfor/unlock/' + userName,
+    method: 'get'
+  })
+}
+
 // 用户状态修改
 export function changeUserStatus(id, status) {
   const data = {
