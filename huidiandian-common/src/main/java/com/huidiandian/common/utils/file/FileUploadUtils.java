@@ -23,7 +23,7 @@ import com.huidiandian.common.utils.uuid.Seq;
  */
 public class FileUploadUtils {
     /**
-     * 默认大小 50M
+     * 默认大小 50M（可调用带 maxSize 参数的重载覆盖）
      */
     public static final long DEFAULT_MAX_SIZE = 50 * 1024 * 1024L;
 
@@ -94,7 +94,26 @@ public class FileUploadUtils {
     public static final String upload(String baseDir, MultipartFile file, String[] allowedExtension)
             throws FileSizeLimitExceededException, IOException, FileNameLengthLimitExceededException,
             InvalidExtensionException {
-        return upload(baseDir, file, allowedExtension, false);
+        return upload(baseDir, file, allowedExtension, false, DEFAULT_MAX_SIZE);
+    }
+
+    /**
+     * 文件上传（指定单个文件大小上限）
+     *
+     * @param baseDir          相对应用的基目录
+     * @param file             上传的文件
+     * @param allowedExtension 上传文件类型
+     * @param maxSize          单个文件大小上限（字节），小于等于 0 时使用默认上限
+     * @return 返回上传成功的文件名
+     * @throws FileSizeLimitExceededException       如果超出最大大小
+     * @throws FileNameLengthLimitExceededException 文件名太长
+     * @throws IOException                          比如读写文件出错时
+     * @throws InvalidExtensionException            文件校验异常
+     */
+    public static final String upload(String baseDir, MultipartFile file, String[] allowedExtension, long maxSize)
+            throws FileSizeLimitExceededException, IOException, FileNameLengthLimitExceededException,
+            InvalidExtensionException {
+        return upload(baseDir, file, allowedExtension, false, maxSize);
     }
 
     /**
@@ -114,12 +133,33 @@ public class FileUploadUtils {
             boolean useCustomNaming)
             throws FileSizeLimitExceededException, IOException, FileNameLengthLimitExceededException,
             InvalidExtensionException {
+        return upload(baseDir, file, allowedExtension, useCustomNaming, DEFAULT_MAX_SIZE);
+    }
+
+    /**
+     * 文件上传（指定目录、文件类型与单个文件大小上限）
+     *
+     * @param baseDir          相对应用的基目录
+     * @param file             上传的文件
+     * @param allowedExtension 上传文件类型
+     * @param useCustomNaming  系统自定义文件名
+     * @param maxSize          单个文件大小上限（字节），小于等于 0 时使用默认上限
+     * @return 返回上传成功的文件名
+     * @throws FileSizeLimitExceededException       如果超出最大大小
+     * @throws FileNameLengthLimitExceededException 文件名太长
+     * @throws IOException                          比如读写文件出错时
+     * @throws InvalidExtensionException            文件校验异常
+     */
+    public static final String upload(String baseDir, MultipartFile file, String[] allowedExtension,
+            boolean useCustomNaming, long maxSize)
+            throws FileSizeLimitExceededException, IOException, FileNameLengthLimitExceededException,
+            InvalidExtensionException {
         int fileNameLength = Objects.requireNonNull(file.getOriginalFilename()).length();
         if (fileNameLength > FileUploadUtils.DEFAULT_FILE_NAME_LENGTH) {
             throw new FileNameLengthLimitExceededException(FileUploadUtils.DEFAULT_FILE_NAME_LENGTH);
         }
 
-        assertAllowed(file, allowedExtension);
+        assertAllowed(file, allowedExtension, maxSize);
 
         String fileName = useCustomNaming ? uuidFilename(file) : extractFilename(file);
 
@@ -171,9 +211,24 @@ public class FileUploadUtils {
      */
     public static final void assertAllowed(MultipartFile file, String[] allowedExtension)
             throws FileSizeLimitExceededException, InvalidExtensionException {
+        assertAllowed(file, allowedExtension, DEFAULT_MAX_SIZE);
+    }
+
+    /**
+     * 文件大小校验（指定单个文件大小上限）
+     *
+     * @param file             上传的文件
+     * @param allowedExtension 允许的文件类型
+     * @param maxSize          单个文件大小上限（字节），小于等于 0 时使用默认上限
+     * @throws FileSizeLimitExceededException 如果超出最大大小
+     * @throws InvalidExtensionException      文件校验异常
+     */
+    public static final void assertAllowed(MultipartFile file, String[] allowedExtension, long maxSize)
+            throws FileSizeLimitExceededException, InvalidExtensionException {
         long size = file.getSize();
-        if (size > DEFAULT_MAX_SIZE) {
-            throw new FileSizeLimitExceededException(DEFAULT_MAX_SIZE / 1024 / 1024);
+        long limit = maxSize > 0 ? maxSize : DEFAULT_MAX_SIZE;
+        if (size > limit) {
+            throw new FileSizeLimitExceededException(limit / 1024 / 1024);
         }
 
         String fileName = file.getOriginalFilename();

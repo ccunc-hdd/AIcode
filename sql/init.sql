@@ -5268,6 +5268,8 @@ INSERT INTO `sys_config` VALUES (336027986996367360, '首页页签', 'sys.home.t
 INSERT INTO `sys_config` VALUES (336028500000000001, '登录跳转网址', 'sys.login.jump.url', '', 'Y', 'admin', '2026-07-16 14:20:00', '', NULL, '登录跳转启用时，跳转到此指定网址（为空则跳转默认首页）');
 INSERT INTO `sys_config` VALUES (2100401000000000010, '短信运营商-账号密码', 'sys.sms.account', '{\"username\":\"YZM5091246\",\"password\":\"ukx6eW8Xw\",\"templateId\":\"1022682027\",\"signature\":\"北京苏柏亚科技有限公司\",\"apiUrl\":\"https://smssh.253.com/msg/sms/v2/tpl/send\"}', 'Y', 'admin', '2026-09-22 09:41:09', '', NULL, '创蓝云智短信：username/password 为 API 账号密码；templateId 为默认模板；signature 如【签名】可空；apiUrl 可空用默认。请在系统参数中填写真实值。');
 
+INSERT INTO `sys_config` VALUES (1791887000000000123, '低代码附件上传大小上限(MB)', 'sys.lowcode.uploadMaxFileSize', '500', 'Y', 'admin', '2026-10-31 10:00:00', '', NULL, '单位MB；修改后即时生效（Redis 缓存同步）；须不大于 spring.servlet.multipart.max-file-size 与 Nginx client_max_body_size，建议不超过 1000');
+
 -- ----------------------------
 -- Table structure for sys_dept
 -- ----------------------------

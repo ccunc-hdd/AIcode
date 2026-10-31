@@ -4,16 +4,19 @@ import com.huidiandian.common.config.Config;
 import com.huidiandian.common.constant.Constants;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.core.text.Convert;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.file.FileUploadUtils;
 import com.huidiandian.common.utils.file.FileUtils;
 import com.huidiandian.common.utils.file.FileTypeUtils;
+import com.huidiandian.common.utils.file.MimeTypeUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.file.domain.SysFileEntity;
 import com.huidiandian.file.service.ISysFileService;
 import com.huidiandian.lowcode.service.ISysLcModelRoleService;
 import com.huidiandian.lowcode.service.ISysLcDataService;
+import com.huidiandian.system.service.ISysConfigService;
 import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -36,6 +39,16 @@ import com.huidiandian.common.enums.LimitType;
 @RequestMapping("/lowCode/file")
 public class SysLcFileUploadController extends BaseController {
 
+    /**
+     * 附件大小上限参数键（单位 MB，系统参数配置）
+     */
+    private static final String UPLOAD_MAX_FILE_SIZE_CONFIG_KEY = "sys.lowcode.uploadMaxFileSize";
+
+    /**
+     * 附件大小默认上限 50MB（未配置或读取失败时兜底）
+     */
+    private static final long DEFAULT_UPLOAD_MAX_FILE_SIZE = 50L * 1024 * 1024;
+
     @Autowired
     private ISysFileService sysFileService;
 
@@ -44,6 +57,9 @@ public class SysLcFileUploadController extends BaseController {
 
     @Autowired
     private ISysLcDataService sysLcDataService;
+
+    @Autowired
+    private ISysConfigService configService;
 
     @PostMapping(value = "/upload/{tableName}", produces = MediaType.APPLICATION_JSON_VALUE)
     public AjaxResult upload(@PathVariable("tableName") String tableName, MultipartFile file) {
@@ -62,7 +78,8 @@ public class SysLcFileUploadController extends BaseController {
             }
             baseDir += "/lowCode/" + modelId;
 
-            String fileName = FileUploadUtils.upload(baseDir, file);
+            String fileName = FileUploadUtils.upload(baseDir, file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION,
+                    resolveUploadMaxFileSize());
 
             SysFileEntity sysFile = new SysFileEntity();
             // 使用雪花算法生成全局唯一 ID，解决自增 ID 在多租户环境下的冲突
@@ -104,6 +121,24 @@ public class SysLcFileUploadController extends BaseController {
         } catch (Exception e) {
             return AjaxResult.error(e.getMessage());
         }
+    }
+
+    /**
+     * 读取附件大小上限配置（单位 MB），未配置或读取失败时使用默认 50MB
+     *
+     * @return 单个文件大小上限（字节）
+     */
+    private long resolveUploadMaxFileSize() {
+        try {
+            Long sizeMb = Convert.toLong(configService.selectConfigByKey(UPLOAD_MAX_FILE_SIZE_CONFIG_KEY), 0L);
+            if (sizeMb != null && sizeMb > 0) {
+                return sizeMb * 1024 * 1024;
+            }
+        } catch (Exception e) {
+            logger.warn("读取上传大小配置 {} 失败，使用默认 {}MB：{}", UPLOAD_MAX_FILE_SIZE_CONFIG_KEY,
+                    DEFAULT_UPLOAD_MAX_FILE_SIZE / 1024 / 1024, e.getMessage());
+        }
+        return DEFAULT_UPLOAD_MAX_FILE_SIZE;
     }
 
     @Anonymous
