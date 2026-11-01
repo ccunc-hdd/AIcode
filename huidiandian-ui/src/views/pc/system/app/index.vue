@@ -40,6 +40,8 @@
             @click="handleEnter(selectedRows[0])" v-hasPermi="['system:app:enter']">进入应用</el-button>
           <el-button type="primary" plain icon="Platform" :disabled="single"
             @click="handleDevelop(selectedRows[0])" v-hasPermi="['system:app:enter']">应用开发</el-button>
+          <el-button type="primary" plain icon="Cpu" :disabled="single"
+            @click="handleAiDevelop(selectedRows[0])" v-hasPermi="['system:app:enter']">AI开发</el-button>
           <el-button type="primary" plain icon="CopyDocument" :disabled="single || selectedRows[0]?.status !== '1'"
             @click="handleCopy(selectedRows[0])" v-hasPermi="['system:app:add']">复制应用</el-button>
           <!-- <el-button type="primary" plain icon="Setting" :disabled="single" @click="handleQuota(selectedRows[0])"
@@ -184,7 +186,7 @@
 </template>
 
 <script setup name="App">
-import { listApp, getApp, delApp, addApp, copyApp, updateApp, getAppDevUrl } from "@/api/system/app";
+import { listApp, getApp, delApp, addApp, copyApp, updateApp, getAppDevUrl, getAppAiDevUrl } from "@/api/system/app";
 import { getQuota, updateQuota } from "@/api/system/quota";
 import request from "@/utils/request";
 import { useTableRowSelection } from "@/utils/tableRowSelection";
@@ -503,6 +505,24 @@ function handleDevelop(row) {
   }).catch(err => {
     devWindow.close();
     proxy.$modal.msgError(err?.message || "打开应用开发工作台失败");
+  });
+}
+
+// AI开发：打开 Octop 工作台，URL 携带 appKey/appId/back
+function handleAiDevelop(row) {
+  const aiWindow = window.open('', '_blank');
+  if (!aiWindow) {
+    proxy.$modal.msgError("浏览器拦截了新窗口，请允许本站弹出窗口后重试");
+    return;
+  }
+  getAppAiDevUrl(row.appId).then(res => {
+    if (!res.url) {
+      throw new Error("未获取到 AI 开发工作台地址");
+    }
+    aiWindow.location.href = res.url;
+  }).catch(err => {
+    aiWindow.close();
+    proxy.$modal.msgError(err?.message || "打开 AI 开发工作台失败");
   });
 }
 

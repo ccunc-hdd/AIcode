@@ -6,6 +6,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -98,6 +99,12 @@ public class SysAppServiceImpl implements ISysAppService {
 
     @Value("${dsh.integrationToken:${huidiandian.buildServiceToken}}")
     private String dshIntegrationToken;
+
+    @Value("${octop.baseUrl:http://127.0.0.1:8088}")
+    private String octopBaseUrl;
+
+    @Value("${octop.backUrl:}")
+    private String octopBackUrl;
 
     @Value("${rocketmq.enabled:false}")
     private boolean mqEnabled;
@@ -610,6 +617,24 @@ public class SysAppServiceImpl implements ISysAppService {
             log.error("调用 DSH 应用开发接口异常, appKey=" + app.getAppKey() + ", endpoint=" + endpoint, e);
             throw new ServiceException("无法连接应用开发工作台（DSH），请确认服务已启动");
         }
+    }
+
+    @Override
+    public String buildAppAiDevUrl(Long appId, String platformBaseUrl) {
+        SysApp app = selectSysAppByAppId(appId);
+        if (app == null || StringUtils.isEmpty(app.getAppKey())) {
+            throw new ServiceException("应用不存在或缺少应用标识，无法打开 AI 开发工作台");
+        }
+        // Octop 通过 appKey 限定数据库（db_{appKey}），appId 供平台接口使用，
+        // back 为开发完成后返回「我的应用」列表的地址。
+        String backUrl = StringUtils.isNotEmpty(octopBackUrl)
+                ? octopBackUrl : platformBaseUrl + "/app_manage/my_app";
+        String sep = octopBaseUrl.contains("?") ? "&" : "?";
+        return octopBaseUrl.replaceAll("/+$", "") + "/"
+                + sep
+                + "appKey=" + URLEncoder.encode(app.getAppKey(), StandardCharsets.UTF_8)
+                + "&appId=" + URLEncoder.encode(String.valueOf(app.getAppId()), StandardCharsets.UTF_8)
+                + "&back=" + URLEncoder.encode(backUrl, StandardCharsets.UTF_8);
     }
 
     /**

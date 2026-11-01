@@ -91,6 +91,19 @@ public class SysAppController extends BaseController {
         return ajax;
     }
 
+    /**
+     * 获取 AI 开发（Octop 工作台）跳转地址
+     */
+    @PreAuthorize("@ss.hasPermi('system:app:enter')")
+    @GetMapping(value = "/{appId}/ai-dev-url")
+    public AjaxResult aiDevUrl(@PathVariable("appId") Long appId, HttpServletRequest request) {
+        String platformBaseUrl = request.getScheme() + "://" + request.getServerName() + ":"
+                + request.getServerPort();
+        AjaxResult ajax = AjaxResult.success();
+        ajax.put("url", sysAppService.buildAppAiDevUrl(appId, platformBaseUrl));
+        return ajax;
+    }
+
     @PreAuthorize("@ss.hasPermi('system:app:add')")
     @Log(title = "微应用管理", businessType = BusinessType.INSERT)
     @PostMapping
