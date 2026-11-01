@@ -406,7 +406,7 @@ public class SysAppServiceImpl implements ISysAppService {
             DynamicDataSourceContextHolder.push(targetApp.getAppKey());
             try {
                 updateCopiedFrontendPaths(sourceApp.getAppKey(), targetApp.getAppKey(), artifactResult);
-                configService.updateConfigValueByKey("sys.index.title", targetApp.getAppName());
+                configService.updateConfigValueByKey("sys.index.title", targetApp.getAppName(), targetApp.getRemark());
                 syncCopiedAppOwner(targetOwner, targetApp.getAppKey());
             } finally {
                 DynamicDataSourceContextHolder.poll();
@@ -919,7 +919,7 @@ public class SysAppServiceImpl implements ISysAppService {
             // 2. 初始化子库配置
             try {
                 DynamicDataSourceContextHolder.push(appKey);
-                configService.updateConfigValueByKey("sys.index.title", appName);
+                configService.updateConfigValueByKey("sys.index.title", appName, sysApp.getRemark());
                 log.info("已同步子库 [{}] 的系统标题为: {}", appKey, appName);
             } finally {
                 DynamicDataSourceContextHolder.poll();

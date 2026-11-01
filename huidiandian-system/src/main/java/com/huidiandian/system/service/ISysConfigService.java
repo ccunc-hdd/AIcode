@@ -95,4 +95,14 @@ public interface ISysConfigService
      * @return 结果
      */
     public int updateConfigValueByKey(String configKey, String configValue);
+
+    /**
+     * 根据键名更新参数配置值及备注
+     *
+     * @param configKey   参数键名
+     * @param configValue 参数键值
+     * @param remark      备注
+     * @return 结果
+     */
+    public int updateConfigValueByKey(String configKey, String configValue, String remark);
 }
