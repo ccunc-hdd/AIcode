@@ -25,6 +25,8 @@
   }
   .modern-tabs {
     display: flex; align-items: center; gap: 4px;
+    /* 页签数量多时自动换行，避免最右侧页签被截断（原 overflow-x 横向滚动且隐藏滚动条，用户难以发现） */
+    flex-wrap: wrap;
     overflow-x: auto; &::-webkit-scrollbar { height: 0; display: none; }
   }
   .modern-tab-item {
