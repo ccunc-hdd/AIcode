@@ -79,6 +79,7 @@
             :model-value="getState(file).currentTime"
             :max="getState(file).duration || 100"
             :format-tooltip="formatTime"
+            @input="onSliderInput($event, file)"
             @change="onSliderChange($event, file)"
             @mousedown.stop
             class="audio-progress"
@@ -89,6 +90,9 @@
         <!-- 右侧操作 -->
         <div class="audio-actions">
           <el-icon v-if="drag && !realDisabled && fileList.length > 1" class="drag-handle"><Rank /></el-icon>
+          <el-button type="primary" link class="download-btn" title="下载音频" @click.stop="handleDownload(file)">
+            <el-icon><Download /></el-icon>
+          </el-button>
           <el-button v-if="!realDisabled" type="danger" link class="delete-btn" @click.stop="handleDelete(index)">
             <el-icon><Delete /></el-icon>
           </el-button>
@@ -331,6 +335,28 @@ function uploadedSuccessfully() {
   }
 }
 
+// ─── 下载 ─────────────────────────────────────────────────
+function handleDownload(file) {
+  const fileId = file.fileId || file.url?.match(/[?&]id=(\d+)/)?.[1]
+  if (!fileId) {
+    proxy.$modal.msgWarning("文件ID丢失，无法下载")
+    return
+  }
+  const name = file.name || "download"
+  const api = isLcUpload() ? "/lowCode/file/download" : "/system/file/download"
+  let url = `${baseUrl}${api}?id=${fileId}&fileName=${encodeURIComponent(name)}`
+  const appId = sessionStorage.getItem("App-Id")
+  if (appId && !url.includes("appId=")) {
+    url += `&appId=${appId}`
+  }
+  const link = document.createElement("a")
+  link.href = url
+  link.download = name
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+}
+
 // ─── 删除 ─────────────────────────────────────────────────
 function handleDelete(index) {
   if (realDisabled.value) return
@@ -374,9 +400,20 @@ function togglePlay(file) {
 }
 
 // ─── 进度事件 ─────────────────────────────────────────────
+// 拖动进度条的 key 集合：拖动期间屏蔽 timeupdate 回写，否则滑块会被播放进度不断拉回
+const seekingKeys = reactive({})
+
+function onSliderInput(val, file) {
+  const key = getFileKey(file)
+  seekingKeys[key] = true
+  const state = audioStates[key]
+  if (state) state.currentTime = val
+}
+
 function onTimeUpdate(e, file) {
-  const state = audioStates[getFileKey(file)]
-  // fix: 直接同步，移除 player.seeking 检测（seeking 结束后仍会触发 timeupdate 覆盖滑块）
+  const key = getFileKey(file)
+  if (seekingKeys[key]) return
+  const state = audioStates[key]
   if (state) state.currentTime = e.target.currentTime
 }
 
@@ -396,10 +433,12 @@ function onSliderChange(val, file) {
   const key = getFileKey(file)
   const player = audioPlayers.get(key)
   const state = audioStates[key]
+  if (state) state.currentTime = val
   if (player) {
     player.currentTime = val
-    if (state) state.currentTime = val
   }
+  // seek 完成后恢复 timeupdate 同步
+  setTimeout(() => { seekingKeys[key] = false }, 250)
 }
 
 // ─── 辅助 ─────────────────────────────────────────────────
@@ -637,6 +676,13 @@ onUnmounted(() => {
     transition: color 0.2s;
     &:hover { color: #64748b; }
     &:active { cursor: grabbing; }
+  }
+
+  .download-btn {
+    color: #94a3b8 !important;
+    font-size: 16px;
+    padding: 4px;
+    &:hover { color: #409eff !important; transform: scale(1.08); }
   }
 
   .delete-btn {
