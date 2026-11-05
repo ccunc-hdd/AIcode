@@ -381,7 +381,7 @@ INSERT INTO `sys_lc_model_column` (`id`, `table_id`, `column_name`, `column_comm
                                    `sort_order`, `is_query`, `is_insert`, `is_edit`, `is_detail`, `is_export`,
                                    `is_import`, `is_tree`, `date_format`, `is_unique`, `relate`, `relate_type`,
                                    `select_limit`, `relate_search`, `span`, `tab_display`, `option_type`, `options`)
-SELECT 349122185132118016, 349110370654359552, 'video_file', '视频文件', 'VARCHAR', 'audio', 0, 0,
+SELECT 349122185132118016, 349110370654359552, 'video_file', '视频文件', 'VARCHAR', 'video', 0, 0,
         '2026-08-21 17:26:55', '2026-09-08 14:31:46', 'business', '0', NULL, NULL, NULL, NULL, NULL, 20, 0, 1, 1, 1, 0,
         0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_lc_model_column` WHERE `id` = '349122185132118016');
@@ -392,7 +392,7 @@ INSERT INTO `sys_lc_model_column` (`id`, `table_id`, `column_name`, `column_comm
                                    `sort_order`, `is_query`, `is_insert`, `is_edit`, `is_detail`, `is_export`,
                                    `is_import`, `is_tree`, `date_format`, `is_unique`, `relate`, `relate_type`,
                                    `select_limit`, `relate_search`, `span`, `tab_display`, `option_type`, `options`)
-SELECT 349122185358610432, 349110370654359552, 'audio_file', '音频文件', 'VARCHAR', 'video', 0, 0,
+SELECT 349122185358610432, 349110370654359552, 'audio_file', '音频文件', 'VARCHAR', 'audio', 0, 0,
         '2026-08-21 17:26:55', '2026-09-08 14:31:46', 'business', '0', NULL, NULL, NULL, NULL, NULL, 21, 0, 1, 1, 1, 0,
         0, 0, 'yyyy-MM-dd', 0, '', 'select', 1, NULL, 12, NULL, NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM `sys_lc_model_column` WHERE `id` = '349122185358610432');

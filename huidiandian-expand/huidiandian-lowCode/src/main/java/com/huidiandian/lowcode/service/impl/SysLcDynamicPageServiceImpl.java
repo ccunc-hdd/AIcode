@@ -1,9 +1,11 @@
 package com.huidiandian.lowcode.service.impl;
 
 import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcPageRegistry;
 import com.huidiandian.lowcode.domain.SysLcPageVersion;
+import com.huidiandian.lowcode.mapper.SysLcModelColumnMapper;
 import com.huidiandian.lowcode.mapper.SysLcPageSourceMapper;
 import com.huidiandian.lowcode.mapper.SysLcPageRegistryMapper;
 import com.huidiandian.lowcode.mapper.SysLcPageVersionMapper;
@@ -50,6 +52,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -67,6 +71,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Autowired
     private SysLcPageRegistryMapper registryMapper;
+
+    @Autowired
+    private SysLcModelColumnMapper columnMapper;
 
     @Autowired
     private ISysMenuService menuService;
@@ -109,6 +116,103 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Autowired
     private RequirementWhitelistSnapshotHelper whitelistSnapshotHelper;
+
+    /**
+     * 注入上传限制（fileSize/fileType/fileTotalSize）到生成的 Vue 源码。
+     * 0 与空串是「显式无限制」，必须注入以覆盖组件自身的默认限制。
+     */
+    private String injectUploadProps(String vueSource, Long modelId) {
+        if (vueSource == null || modelId == null) {
+            return vueSource;
+        }
+        try {
+            List<SysLcModelColumn> columns = columnMapper.selectByTableId(modelId);
+            if (columns == null || columns.isEmpty()) {
+                return vueSource;
+            }
+
+            // 收集有上传限制配置的 upload 字段
+            Map<String, SysLcModelColumn> uploadFields = new HashMap<>();
+            for (SysLcModelColumn col : columns) {
+                String ct = col.getComponentType();
+                if (ct == null) {
+                    continue;
+                }
+                boolean isUpload = "file-upload".equals(ct) || "upload-file".equals(ct) || "upload".equals(ct)
+                        || "file".equals(ct) || "image-upload".equals(ct) || "upload-image".equals(ct)
+                        || "image".equals(ct) || "video".equals(ct) || "audio".equals(ct);
+                if (!isUpload) {
+                    continue;
+                }
+                // 只要字段属于 upload 且库里已有值（0 与空串也算有效值），就必须注入：
+                // :file-size="0" :file-type="[]" 是「显式无限制」，用来覆盖组件自身的默认限制。
+                if (col.getFileSize() == null && col.getFileTotalSize() == null
+                        && (col.getFileType() == null || col.getFileType().isEmpty())) {
+                    continue;
+                }
+                uploadFields.put(col.getColumnName(), col);
+            }
+            if (uploadFields.isEmpty()) {
+                return vueSource;
+            }
+
+            String result = vueSource;
+            for (Map.Entry<String, SysLcModelColumn> entry : uploadFields.entrySet()) {
+                String columnName = entry.getKey();
+                SysLcModelColumn col = entry.getValue();
+
+                // 构建新 props
+                StringBuilder props = new StringBuilder();
+                if (col.getFileSize() != null) {
+                    props.append(" :file-size=\"").append(col.getFileSize()).append("\"");
+                }
+                if (col.getFileType() != null) {
+                    if (col.getFileType().isEmpty()) {
+                        props.append(" :file-type=\"[]\"");
+                    } else {
+                        String[] parts = col.getFileType().split(",");
+                        StringBuilder arr = new StringBuilder("'" + parts[0].trim() + "'");
+                        for (int i = 1; i < parts.length; i++) {
+                            arr.append(",'").append(parts[i].trim()).append("'");
+                        }
+                        props.append(" :file-type=\"").append("[").append(arr).append("]\"");
+                    }
+                }
+                if (col.getFileTotalSize() != null) {
+                    props.append(" :file-total-size=\"").append(col.getFileTotalSize()).append("\"");
+                }
+
+                // 三段式匹配整个标签：v-model 段 + 其他属性段 + 结尾
+                String tagPattern = "(<(?:file|image|video|audio)-upload\\b[^>]*?v-model\\s*=\\s*[\"']form\\."
+                        + columnName + "[\"'])([^>]*?)(\\s*/?>)";
+                Matcher m = Pattern.compile(tagPattern).matcher(result);
+                StringBuffer sb = new StringBuffer();
+                while (m.find()) {
+                    String g1 = m.group(1);
+                    String g2 = m.group(2);
+                    String g3 = m.group(3);
+
+                    // 清理旧 props，避免重复注入
+                    String cleanedG2 = g2
+                            .replaceAll("\\s+:file-size\\s*=\\s*\"[^\"]*\"", "")
+                            .replaceAll("\\s+:file-size\\s*=\\s*'[^']*'", "")
+                            .replaceAll("\\s+:file-total-size\\s*=\\s*\"[^\"]*\"", "")
+                            .replaceAll("\\s+:file-total-size\\s*=\\s*'[^']*'", "")
+                            .replaceAll("\\s+:file-type\\s*=\\s*\"[^\"]*\"", "")
+                            .replaceAll("\\s+:file-type\\s*=\\s*'[^']*'", "");
+
+                    m.appendReplacement(sb, Matcher.quoteReplacement(g1 + props + cleanedG2 + g3));
+                }
+                m.appendTail(sb);
+                result = sb.toString();
+            }
+
+            return result;
+        } catch (Exception e) {
+            log.warn("注入 upload props 失败（忽略，继续用原始 VUE_SOURCE）: {}", e.getMessage());
+            return vueSource;
+        }
+    }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -311,15 +415,18 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
         String category = appBase + termPart + "/" + subCat;
 
+        // 注入上传限制（fileSize/fileType/fileTotalSize）到生成的 Vue 源码
+        String vueSource = injectUploadProps(source.getVueSource(), modelId);
+
         // 不可变构建产物：artifactId + sourceHash
         final String artifactId = String.valueOf(IdUtils.getSnowflakeId());
-        final String sourceHash = sha256Hex(source.getVueSource());
+        final String sourceHash = sha256Hex(vueSource);
 
         // 构建编译参数
         JSONObject requestBodyJson = new JSONObject();
         requestBodyJson.put("pageCode", pageCode);
         requestBodyJson.put("version", versionNum);
-        requestBodyJson.put("vueSource", source.getVueSource());
+        requestBodyJson.put("vueSource", vueSource);
         requestBodyJson.put("category", category);
         requestBodyJson.put("artifactId", artifactId);
         requestBodyJson.put("sourceHash", sourceHash);

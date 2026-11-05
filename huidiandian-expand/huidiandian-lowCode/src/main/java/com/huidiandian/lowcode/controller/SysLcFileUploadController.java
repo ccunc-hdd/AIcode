@@ -4,7 +4,6 @@ import com.huidiandian.common.config.Config;
 import com.huidiandian.common.constant.Constants;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
-import com.huidiandian.common.core.text.Convert;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.file.FileUploadUtils;
@@ -17,6 +16,7 @@ import com.huidiandian.file.service.ISysFileService;
 import com.huidiandian.lowcode.service.ISysLcModelRoleService;
 import com.huidiandian.lowcode.service.ISysLcDataService;
 import com.huidiandian.system.service.ISysConfigService;
+import org.apache.commons.io.FilenameUtils;
 import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -39,15 +39,11 @@ import com.huidiandian.common.enums.LimitType;
 @RequestMapping("/lowCode/file")
 public class SysLcFileUploadController extends BaseController {
 
-    /**
-     * 附件大小上限参数键（单位 MB，系统参数配置）
-     */
-    private static final String UPLOAD_MAX_FILE_SIZE_CONFIG_KEY = "sys.lowcode.uploadMaxFileSize";
+    /** 文件格式黑名单参数键 */
+    private static final String FILE_BLACKLIST_CONFIG_KEY = "sys.lowCode.fileBlacklist";
 
-    /**
-     * 附件大小默认上限 50MB（未配置或读取失败时兜底）
-     */
-    private static final long DEFAULT_UPLOAD_MAX_FILE_SIZE = 50L * 1024 * 1024;
+    /** 上传根路径参数键 */
+    private static final String UPLOAD_ACTION_CONFIG_KEY = "sys.lowCode.uploadAction";
 
     @Autowired
     private ISysFileService sysFileService;
@@ -67,6 +63,16 @@ public class SysLcFileUploadController extends BaseController {
         if (modelId == null) {
             return AjaxResult.error("模型不存在，表名: " + tableName);
         }
+        // 危险文件格式黑名单校验（系统参数 sys.lowCode.fileBlacklist）
+        String blacklist = configService.selectConfigByKey(FILE_BLACKLIST_CONFIG_KEY);
+        if (StringUtils.isNotEmpty(blacklist)) {
+            String ext = FilenameUtils.getExtension(file.getOriginalFilename());
+            for (String blocked : blacklist.split(",")) {
+                if (blocked.trim().equalsIgnoreCase(ext)) {
+                    return AjaxResult.error("该文件格式已被系统禁止上传: ." + ext);
+                }
+            }
+        }
         try {
             // 获取当前应用ID用于目录隔离（从数据源上下文获取）
             String appId = DynamicDataSourceContextHolder.getDataSourceType();
@@ -79,7 +85,7 @@ public class SysLcFileUploadController extends BaseController {
             baseDir += "/lowCode/" + modelId;
 
             String fileName = FileUploadUtils.upload(baseDir, file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION,
-                    resolveUploadMaxFileSize());
+                    Long.MAX_VALUE);
 
             SysFileEntity sysFile = new SysFileEntity();
             // 使用雪花算法生成全局唯一 ID，解决自增 ID 在多租户环境下的冲突
@@ -124,21 +130,17 @@ public class SysLcFileUploadController extends BaseController {
     }
 
     /**
-     * 读取附件大小上限配置（单位 MB），未配置或读取失败时使用默认 50MB
-     *
-     * @return 单个文件大小上限（字节）
+     * 上传配置（匿名可访问，供前端拉取黑名单与上传根路径）
      */
-    private long resolveUploadMaxFileSize() {
-        try {
-            Long sizeMb = Convert.toLong(configService.selectConfigByKey(UPLOAD_MAX_FILE_SIZE_CONFIG_KEY), 0L);
-            if (sizeMb != null && sizeMb > 0) {
-                return sizeMb * 1024 * 1024;
-            }
-        } catch (Exception e) {
-            logger.warn("读取上传大小配置 {} 失败，使用默认 {}MB：{}", UPLOAD_MAX_FILE_SIZE_CONFIG_KEY,
-                    DEFAULT_UPLOAD_MAX_FILE_SIZE / 1024 / 1024, e.getMessage());
-        }
-        return DEFAULT_UPLOAD_MAX_FILE_SIZE;
+    @Anonymous
+    @GetMapping("/config")
+    public AjaxResult config() {
+        Map<String, Object> data = new HashMap<>();
+        String blacklist = configService.selectConfigByKey(FILE_BLACKLIST_CONFIG_KEY);
+        String uploadAction = configService.selectConfigByKey(UPLOAD_ACTION_CONFIG_KEY);
+        data.put("blacklist", StringUtils.isNotEmpty(blacklist) ? blacklist.split(",") : new String[0]);
+        data.put("uploadAction", StringUtils.isEmpty(uploadAction) ? "" : uploadAction.trim());
+        return AjaxResult.success(data);
     }
 
     @Anonymous

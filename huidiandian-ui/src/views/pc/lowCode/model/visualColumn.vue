@@ -294,6 +294,41 @@
                                 <el-form-item label="数量限制" v-if="['input-relate', 'upload', 'image-upload'].includes(activeField.componentType)">
                                     <el-input-number v-model="activeField.selectLimit" :min="1" style="width:100%" @change="markChanged(activeField)" />
                                 </el-form-item>
+                                <el-divider content-position="left" v-if="FILE_UPLOAD_COMPONENTS.includes(activeField.componentType)">上传配置</el-divider>
+                                <template v-if="FILE_UPLOAD_COMPONENTS.includes(activeField.componentType)">
+                                    <el-form-item label="文件大小">
+                                        <el-radio-group
+                                            :model-value="(!activeField.fileSize || activeField.fileSize === 0) ? 'nolimit' : 'limit'"
+                                            @change="(v) => { if (v === 'nolimit') { activeField.fileSize = 0; } else { activeField.fileSize = activeField.fileSize || 5; } markChanged(activeField); }">
+                                            <el-radio-button value="nolimit">不限制</el-radio-button>
+                                            <el-radio-button value="limit">限制</el-radio-button>
+                                        </el-radio-group>
+                                        <el-input-number v-if="activeField.fileSize != null && activeField.fileSize > 0"
+                                            v-model="activeField.fileSize" :min="1" :step="10" :controls="false" style="width:110px;margin-left:8px;" />
+                                        <span v-if="activeField.fileSize != null && activeField.fileSize > 0" style="margin-left:4px;color:#909399;">MB</span>
+                                    </el-form-item>
+                                    <el-form-item label="合计大小">
+                                        <el-radio-group
+                                            :model-value="(!activeField.fileTotalSize || activeField.fileTotalSize === 0) ? 'nolimit' : 'limit'"
+                                            @change="(v) => { if (v === 'nolimit') { activeField.fileTotalSize = 0; } else { activeField.fileTotalSize = activeField.fileTotalSize || 20; } markChanged(activeField); }">
+                                            <el-radio-button value="nolimit">不限制</el-radio-button>
+                                            <el-radio-button value="limit">限制</el-radio-button>
+                                        </el-radio-group>
+                                        <el-input-number v-if="activeField.fileTotalSize != null && activeField.fileTotalSize > 0"
+                                            v-model="activeField.fileTotalSize" :min="1" :step="10" :controls="false" style="width:110px;margin-left:8px;" />
+                                        <span v-if="activeField.fileTotalSize != null && activeField.fileTotalSize > 0" style="margin-left:4px;color:#909399;">MB（所有文件合计）</span>
+                                    </el-form-item>
+                                    <el-form-item label="文件格式">
+                                        <el-radio-group
+                                            :model-value="(!activeField.fileType) ? 'nolimit' : 'limit'"
+                                            @change="(v) => { if (v === 'nolimit') { activeField.fileType = ''; } else { activeField.fileType = activeField.fileType || 'doc,docx,pdf'; } markChanged(activeField); }">
+                                            <el-radio-button value="nolimit">不限制</el-radio-button>
+                                            <el-radio-button value="limit">限制</el-radio-button>
+                                        </el-radio-group>
+                                        <el-input v-if="activeField.fileType"
+                                            v-model="activeField.fileType" placeholder="逗号分隔，如：jpg,png,pdf" style="width:200px;margin-left:8px;" @change="markChanged(activeField)" />
+                                    </el-form-item>
+                                </template>
                                 <el-divider content-position="left" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">数据源配置</el-divider>
                                 <el-form-item label="数据源类型" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">
                                     <el-radio-group
@@ -524,6 +559,9 @@ const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree
 
 // 支持左树显示的组件类型
 const TREE_DISPLAY_COMPONENTS = ["select", "radio", "cascader", "tree-select"];
+
+// 上传型组件（支持文件大小/格式限制配置）
+const FILE_UPLOAD_COMPONENTS = ['upload', 'image-upload', 'audio', 'video'];
 
 // 列表页展示形式中需要选择时间字段的样式
 const TIME_DISPLAY_TYPES = ['timeline', 'calendar', 'gantt'];
@@ -828,6 +866,9 @@ function createEmptyField(typeLabel) {
         isImport: typeLabel === REMARK_COMPONENT ? 0 : 1,
         isUnique: 0,
         selectLimit: 1,
+        fileSize: 0,
+        fileType: '',
+        fileTotalSize: 0,
         relate: undefined,
         relateType: undefined,
         minimum: undefined,
@@ -981,6 +1022,12 @@ function handleComponentTypeChange(field) {
         }
     } else {
         field.optionType = undefined;
+    }
+    // 切换到上传型组件时补齐上传配置，保证发布注入按「已配置」处理
+    if (FILE_UPLOAD_COMPONENTS.includes(field.componentType)) {
+        if (field.fileSize == null) field.fileSize = 0;
+        if (field.fileType == null) field.fileType = '';
+        if (field.fileTotalSize == null) field.fileTotalSize = 0;
     }
     field._isChanged = true;
 }

@@ -18,8 +18,10 @@
       <div class="audio-upload-trigger">
         <el-icon class="upload-icon"><Microphone /></el-icon>
         <div class="upload-text">点击上传音频文件</div>
-        <div class="upload-subtext" v-if="fileSize || fileType.length">
-          支持 <span class="highlight">{{ fileType.join('/') }}</span> 格式，大小不超过 <span class="highlight">{{ fileSize }}MB</span>
+        <div class="upload-subtext" v-if="fileSize > 0 || fileType?.length || fileTotalSize > 0">
+          <template v-if="fileType?.length">支持 <span class="highlight">{{ fileType.join('/') }}</span> 格式</template>
+          <template v-if="fileSize > 0"><span v-if="fileType?.length">，</span>大小不超过 <span class="highlight">{{ fileSize }}MB</span></template>
+          <template v-if="fileTotalSize > 0"><span v-if="fileSize > 0 || fileType?.length">，</span>合计不超过 <span class="highlight">{{ fileTotalSize }}MB</span></template>
         </div>
       </div>
     </el-upload>
@@ -99,6 +101,7 @@
 <script setup name="AudioUpload">
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, getCurrentInstance } from "vue"
 import { getToken } from "@/utils/auth"
+import { isBlacklisted } from '@/utils/uploadConfig'
 import Sortable from "sortablejs"
 import { useFormItem } from "element-plus"
 
@@ -108,6 +111,7 @@ const props = defineProps({
   data: { type: Object },
   limit: { type: Number, default: 5 },
   fileSize: { type: Number, default: 20 },
+  fileTotalSize: { type: Number, default: 0 },
   fileType: { type: Array, default: () => ["mp3", "wav", "ogg", "m4a", "aac"] },
   isShowTip: { type: Boolean, default: true },
   disabled: { type: Boolean, default: false },
@@ -131,6 +135,8 @@ const headers = computed(() => {
 })
 
 const fileList = ref([])
+// 本批已通过校验、尚未并入 fileList 的字节数，用于合计大小校验
+const pendingSize = ref(0)
 
 // 音频播放器 DOM 引用（key -> HTMLAudioElement）
 const audioPlayers = new Map()
@@ -235,7 +241,12 @@ watch(() => props.modelValue, val => {
 }, { deep: true, immediate: true })
 
 // ─── 上传逻辑 ──────────────────────────────────────────────
-function handleBeforeUpload(file) {
+async function handleBeforeUpload(file) {
+  // 黑名单校验（系统全局禁止上传的扩展名）
+  if (await isBlacklisted(file.name)) {
+    proxy.$modal.msgError(`该文件格式已被系统禁止上传!`)
+    return false
+  }
   // 剩余可上传数量检查（fix: 去掉了 multiple，但 before-upload 仍做二次防护）
   if (fileList.value.length >= props.limit) {
     proxy.$modal.msgError(`最多允许上传 ${props.limit} 个音频文件!`)
@@ -263,6 +274,15 @@ function handleBeforeUpload(file) {
     proxy.$modal.msgError(`上传音频文件大小不能超过 ${props.fileSize} MB!`)
     return false
   }
+  // 校检所有文件合计大小
+  if (props.fileTotalSize > 0) {
+    const existingSize = fileList.value.reduce((sum, f) => sum + (f.size || 0), 0)
+    if ((existingSize + pendingSize.value + file.size) / 1024 / 1024 > props.fileTotalSize) {
+      proxy.$modal.msgError(`上传文件合计大小不能超过 ${props.fileTotalSize} MB!`)
+      return false
+    }
+    pendingSize.value += file.size
+  }
 
   proxy.$modal.loading("正在上传音频，请稍候...")
   number.value++
@@ -273,7 +293,8 @@ function handleExceed() {
   proxy.$modal.msgError(`最多允许上传 ${props.limit} 个音频文件!`)
 }
 
-function handleUploadError() {
+function handleUploadError(err, file) {
+  pendingSize.value = Math.max(0, pendingSize.value - (file?.size || 0))
   number.value--
   proxy.$modal.msgError("上传音频文件失败")
   proxy.$modal.closeLoading()
@@ -285,11 +306,13 @@ async function handleUploadSuccess(res, file) {
     const fileId = data.id || data.value || data.fileName || data.url
     const url = getPreviewUrl(toStreamUrl(data.url) || data.fileName || backfillUrl(fileId))
     const fileName = data.originalFilename || data.fileName || file.name
-    const item = { name: fileName, url, fileId }
+    pendingSize.value = Math.max(0, pendingSize.value - (file.size || 0))
+    const item = { name: fileName, url, fileId, size: file.size }
 
     uploadList.value.push(item)
     uploadedSuccessfully()
   } else {
+    pendingSize.value = Math.max(0, pendingSize.value - (file.size || 0))
     number.value--
     proxy.$modal.closeLoading()
     proxy.$modal.msgError(res.msg)
