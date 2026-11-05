@@ -6,9 +6,15 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.io.FilenameUtils;
@@ -28,6 +34,29 @@ import com.huidiandian.common.utils.uuid.IdUtils;
 public class FileUtils
 {
     public static String FILENAME_PATTERN = "[a-zA-Z0-9_\\-\\|\\.\\u4e00-\\u9fa5]+";
+
+    /** 常见媒体类型映射，用于在线预览/播放 */
+    private static final Map<String, String> MEDIA_CONTENT_TYPES = new HashMap<>();
+
+    static {
+        MEDIA_CONTENT_TYPES.put("jpg", "image/jpeg");
+        MEDIA_CONTENT_TYPES.put("jpeg", "image/jpeg");
+        MEDIA_CONTENT_TYPES.put("png", "image/png");
+        MEDIA_CONTENT_TYPES.put("gif", "image/gif");
+        MEDIA_CONTENT_TYPES.put("bmp", "image/bmp");
+        MEDIA_CONTENT_TYPES.put("webp", "image/webp");
+        MEDIA_CONTENT_TYPES.put("svg", "image/svg+xml");
+        MEDIA_CONTENT_TYPES.put("mp4", "video/mp4");
+        MEDIA_CONTENT_TYPES.put("webm", "video/webm");
+        MEDIA_CONTENT_TYPES.put("mov", "video/quicktime");
+        MEDIA_CONTENT_TYPES.put("avi", "video/x-msvideo");
+        MEDIA_CONTENT_TYPES.put("mp3", "audio/mpeg");
+        MEDIA_CONTENT_TYPES.put("wav", "audio/wav");
+        MEDIA_CONTENT_TYPES.put("ogg", "audio/ogg");
+        MEDIA_CONTENT_TYPES.put("m4a", "audio/mp4");
+        MEDIA_CONTENT_TYPES.put("aac", "audio/aac");
+        MEDIA_CONTENT_TYPES.put("pdf", "application/pdf");
+    }
 
     /**
      * 输出指定文件的byte数组
@@ -63,6 +92,129 @@ public class FileUtils
             IOUtils.close(os);
             IOUtils.close(fis);
         }
+    }
+
+    /**
+     * 输出文件内容用于在线预览/播放，支持断点续传（Range）并设置正确的 Content-Type。
+     *
+     * @param filePath 文件路径
+     * @param request  请求（用于读取 Range 头）
+     * @param response 响应
+     * @throws IOException 文件不存在或读写异常
+     */
+    public static void writeBytes(String filePath, HttpServletRequest request, HttpServletResponse response)
+            throws IOException
+    {
+        File file = new File(filePath);
+        if (!file.exists())
+        {
+            throw new FileNotFoundException(filePath);
+        }
+
+        long fileLength = file.length();
+        String contentType = resolveContentType(file);
+        response.setContentType(contentType);
+        response.setHeader("Accept-Ranges", "bytes");
+
+        long start = 0;
+        long end = Math.max(0, fileLength - 1);
+        boolean partial = false;
+        String rangeHeader = request.getHeader("Range");
+        if (rangeHeader != null && rangeHeader.startsWith("bytes=") && fileLength > 0)
+        {
+            String spec = rangeHeader.substring(6).split(",")[0].trim();
+            String[] parts = spec.split("-", -1);
+            try
+            {
+                if (parts[0].isEmpty())
+                {
+                    long suffixLength = Long.parseLong(parts[1]);
+                    start = Math.max(0, fileLength - suffixLength);
+                }
+                else
+                {
+                    start = Long.parseLong(parts[0]);
+                    if (parts.length > 1 && !parts[1].isEmpty())
+                    {
+                        end = Long.parseLong(parts[1]);
+                    }
+                }
+                if (end >= fileLength)
+                {
+                    end = fileLength - 1;
+                }
+                if (start > end || start >= fileLength)
+                {
+                    response.setStatus(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+                    response.setHeader("Content-Range", "bytes */" + fileLength);
+                    return;
+                }
+                partial = true;
+            }
+            catch (NumberFormatException ignored)
+            {
+                start = 0;
+                end = Math.max(0, fileLength - 1);
+            }
+        }
+
+        long contentLength = fileLength == 0 ? 0 : end - start + 1;
+        response.setHeader("Content-Length", String.valueOf(contentLength));
+        if (partial)
+        {
+            response.setStatus(HttpServletResponse.SC_PARTIAL_CONTENT);
+            response.setHeader("Content-Range", "bytes " + start + "-" + end + "/" + fileLength);
+        }
+
+        try (RandomAccessFile raf = new RandomAccessFile(file, "r"))
+        {
+            raf.seek(start);
+            OutputStream os = response.getOutputStream();
+            byte[] buffer = new byte[4096];
+            long remaining = contentLength;
+            while (remaining > 0)
+            {
+                int read = raf.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                if (read <= 0)
+                {
+                    break;
+                }
+                os.write(buffer, 0, read);
+                remaining -= read;
+            }
+            os.flush();
+        }
+    }
+
+    /**
+     * 解析文件 Content-Type：优先按扩展名映射，其次交给系统探测，最后兜底二进制流。
+     */
+    private static String resolveContentType(File file)
+    {
+        String name = file.getName();
+        int dotIndex = name.lastIndexOf('.');
+        if (dotIndex >= 0 && dotIndex < name.length() - 1)
+        {
+            String ext = name.substring(dotIndex + 1).toLowerCase(Locale.ROOT);
+            String mapped = MEDIA_CONTENT_TYPES.get(ext);
+            if (mapped != null)
+            {
+                return mapped;
+            }
+        }
+        try
+        {
+            String probed = Files.probeContentType(Paths.get(file.getAbsolutePath()));
+            if (probed != null)
+            {
+                return probed;
+            }
+        }
+        catch (IOException ignored)
+        {
+            // 探测失败按二进制流返回
+        }
+        return "application/octet-stream";
     }
 
     /**

@@ -18,6 +18,8 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.file.FileUploadUtils;
 import com.huidiandian.common.utils.file.FileUtils;
+import com.huidiandian.file.domain.SysFileEntity;
+import com.huidiandian.file.service.ISysFileService;
 import com.huidiandian.framework.config.ServerConfig;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
@@ -39,6 +41,9 @@ public class CommonController {
 
     @Autowired
     private ServerConfig serverConfig;
+
+    @Autowired
+    private ISysFileService sysFileService;
 
     @Autowired(required = false)
     private RocketMQTemplate rocketMQTemplate;
@@ -190,8 +195,12 @@ public class CommonController {
             String localPath = Config.getProfilePath();
             // 数据库资源地址
             String downloadPath = localPath + FileUtils.stripPrefix(resource);
-            // 下载名称
-            String downloadName = StringUtils.substringAfterLast(downloadPath, "/");
+            // 下载名称：优先使用 sys_file.original_name，取不到时回退到路径最后一段
+            String downloadName = FileUtils.getName(downloadPath);
+            SysFileEntity file = sysFileService.selectByPath(resource);
+            if (file != null && StringUtils.isNotEmpty(file.getOriginalName())) {
+                downloadName = file.getOriginalName();
+            }
             response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
             FileUtils.setAttachmentResponseHeader(response, downloadName);
             FileUtils.writeBytes(downloadPath, response.getOutputStream());

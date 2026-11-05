@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.HashMap;
@@ -145,7 +146,7 @@ public class SysLcFileUploadController extends BaseController {
 
     @Anonymous
     @GetMapping("/preview")
-    public void preview(Long id, HttpServletResponse response) {
+    public void preview(Long id, HttpServletRequest request, HttpServletResponse response) {
         try {
             if (id == null) {
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -170,7 +171,7 @@ public class SysLcFileUploadController extends BaseController {
 
             String localPath = Config.getProfilePath();
             String downloadPath = localPath + StringUtils.substringAfter(resource, Constants.RESOURCE_PREFIX);
-            FileUtils.writeBytes(downloadPath, response.getOutputStream());
+            FileUtils.writeBytes(downloadPath, request, response);
         } catch (Exception e) {
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
@@ -205,7 +206,8 @@ public class SysLcFileUploadController extends BaseController {
             String downloadPath = localPath + StringUtils.substringAfter(resource, Constants.RESOURCE_PREFIX);
             // 设置下载响应头
             if (StringUtils.isEmpty(fileName)) {
-                fileName = FileUtils.getName(downloadPath);
+                fileName = StringUtils.isNotEmpty(file.getOriginalName())
+                        ? file.getOriginalName() : FileUtils.getName(downloadPath);
             }
             FileUtils.setAttachmentResponseHeader(response, fileName);
             FileUtils.writeBytes(downloadPath, response.getOutputStream());

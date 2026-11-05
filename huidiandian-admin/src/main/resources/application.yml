@@ -175,10 +175,10 @@ spring:
   # 文件上传
   servlet:
     multipart:
-      # 单个文件大小（硬上限，启动时生效）；业务实际限制读系统参数 sys.lowcode.uploadMaxFileSize
-      max-file-size: 1GB
+      # 单个文件大小（硬上限，启动时生效）；业务实际限制读字段级配置 sys_lc_model_column.file_size
+      max-file-size: 10GB
       # 设置总上传的文件大小
-      max-request-size: 1020MB
+      max-request-size: 10GB
   # 服务模块
   devtools:
     restart:

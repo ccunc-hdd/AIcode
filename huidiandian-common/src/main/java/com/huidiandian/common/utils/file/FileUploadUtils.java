@@ -14,7 +14,7 @@ import com.huidiandian.common.exception.file.InvalidExtensionException;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
-import com.huidiandian.common.utils.uuid.Seq;
+import com.huidiandian.common.utils.uuid.Snowflake;
 
 /**
  * 文件上传工具类
@@ -169,12 +169,14 @@ public class FileUploadUtils {
     }
 
     /**
-     * 编码文件名(日期格式目录 + 原文件名 + 序列值 + 后缀)
+     * 编码文件名(日期格式目录 + 雪花ID + 后缀)
+     * <p>
+     * 文件名统一用雪花ID（纯数字），避免中文/特殊字符导致文件名过长。
+     * 原始文件名存入 sys_file.original_name，下载时从数据库取原名。
      */
     public static final String extractFilename(MultipartFile file) {
-        return StringUtils.format("{}/{}_{}.{}", DateUtils.datePath(),
-                FilenameUtils.getBaseName(file.getOriginalFilename()), Seq.getId(Seq.uploadSeqType),
-                getExtension(file));
+        return StringUtils.format("{}/{}.{}", DateUtils.datePath(),
+                Snowflake.getInstance().nextIdStr(), getExtension(file));
     }
 
     /**
