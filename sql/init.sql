@@ -5768,9 +5768,9 @@ CREATE TABLE `sys_lc_data_service` (
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '更新者',
   `update_time` datetime DEFAULT NULL COMMENT '更新时间',
   `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）',
-  `requirement_desc` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '功能需求说明',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '备注',
   `page_id` bigint DEFAULT NULL COMMENT '关联页面ID',
+  `requirement_desc` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '功能需求说明',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE KEY `uk_code` (`code`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=362284631418081282 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='低代码数据服务配置表';
@@ -6600,9 +6600,6 @@ CREATE TABLE `sys_lc_work_portal_biz_stage`  (
   `main_query_condition` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '主模块数据查询条件(手写SQL片段，如 status = \'1\')',
   `show_main_pagination` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '1' COMMENT '主模块分页：0不显示 1显示',
   `show_main_query` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '1' COMMENT '主模块查询：0不显示 1显示',
-  `main_card_columns` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '2' COMMENT '主模块数据卡片列数：1一行一个 2一行两个',
-  `main_buttons` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '主模块按钮(JSON数组：add添加 edit修改 delete删除)',
-  `main_list_style` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'card' COMMENT '主模块数据列表样式：card卡片样式 table表格样式',
   `sub_model_ids` varchar(2000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '子模块ID列表(JSON数组)',
   `sub_link_type` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '子模块链接：0主模块数据(激活工作台页签) 1子模块数据(仅显示该页签)',
   `other_model_ids` varchar(2000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '其他模块ID列表(JSON数组)',
@@ -6614,6 +6611,9 @@ CREATE TABLE `sys_lc_work_portal_biz_stage`  (
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '更新者',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注说明',
+  `main_card_columns` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '2' COMMENT '主模块数据卡片列数：1一行一个 2一行两个',
+  `main_buttons` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '主模块按钮(JSON数组：add添加 edit修改 delete删除)',
+  `main_list_style` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'card' COMMENT '主模块数据列表样式：card卡片样式 table表格样式',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_portal_config_id`(`portal_config_id` ASC) USING BTREE,
   INDEX `idx_order_num`(`portal_config_id` ASC, `order_num` ASC) USING BTREE
@@ -6709,6 +6709,7 @@ CREATE TABLE `sys_lc_resource_alloc_config`  (
   `config_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '名称',
   `main_model_id` bigint NOT NULL COMMENT '选择资源模块ID（关联sys_lc_model_table.id，只能选择一条）',
   `sub_model_id` bigint NULL DEFAULT NULL COMMENT '选择子资源ID（资源模块关联的子模块，可为空）',
+  `edition_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'full' COMMENT '业务功能版本：simple简易版 full完整版',
   `business_field_desc` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '业务字段说明（作为提示词交给AI生成分配表业务字段）',
   `detail_button_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '详情按钮名称',
   `detail_page_id` bigint NULL DEFAULT NULL COMMENT '详情页面ID（关联sys_lc_page_source.id）',
