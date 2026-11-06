@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.spring.SpringUtils;
 
 /**
  * 读取项目相关配置
@@ -89,7 +90,23 @@ public class Config {
 
     // ==================== 静态工具方法（通过单例访问实例属性）====================
 
+    /**
+     * 获取上传根路径：优先读取系统参数 sys.lowCode.uploadAction，未配置时回退到 application.yml。
+     * 通过反射调用 system 模块的配置服务，避免 common 模块硬依赖 system 模块；
+     * 兜住启动早期 BeanFactory 尚未就绪的场景。
+     */
     public static String getProfilePath() {
+        try {
+            Class<?> svcClass = Class.forName("com.huidiandian.system.service.ISysConfigService");
+            Object svc = SpringUtils.getBean(svcClass);
+            String val = (String) svcClass.getMethod("selectConfigByKey", String.class)
+                    .invoke(svc, "sys.lowCode.uploadAction");
+            if (StringUtils.isNotEmpty(val)) {
+                return val.trim();
+            }
+        } catch (Exception ignored) {
+            // 未引入 system 模块或容器未就绪时回退到 yml 配置
+        }
         return instance != null ? instance.profile : null;
     }
 

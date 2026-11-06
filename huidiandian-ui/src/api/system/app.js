@@ -36,6 +36,17 @@ export function getApp(appId) {
 
 // 应用开发跳转走 DSH SSO 适配器（见 @/utils/dshLaunch），不再走后端 /dev-url
 
+// 查询 AI 开发（Octop 工作台）跳转地址
+// 失败提示由调用方弹窗展示，这里关闭全局提示避免重复弹出
+export function getAppAiDevUrl(appId) {
+  return request({
+    url: '/system/app/' + appId + '/ai-dev-url',
+    method: 'get',
+    // 强制使用平台主库：应用列表页可能残留 sessionStorage 的 App-Id，避免切到子库查不到 sys_app
+    headers: { ignoreGlobalError: true, 'X-App-Id': '_MAIN_' }
+  })
+}
+
 // 新增微应用
 export function addApp(data) {
   return request({

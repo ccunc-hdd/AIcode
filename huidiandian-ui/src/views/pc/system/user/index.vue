@@ -56,6 +56,9 @@
               <el-button v-if="!selectedRows[0] || selectedRows[0].id !== 1" type="primary" plain icon="Key"
                 :disabled="single" @click="handleResetPwd(selectedRows[0])"
                 v-hasPermi="['system:user:resetPwd']">重置密码</el-button>
+              <el-button v-if="!selectedRows[0] || selectedRows[0].id !== 1" type="primary" plain icon="Unlock"
+                :disabled="single" @click="handleUnlock(selectedRows[0])"
+                v-hasPermi="['monitor:logininfor:unlock']">解锁</el-button>
               <el-button v-if="!selectedRows[0] || selectedRows[0].id !== 1" type="primary" plain icon="CircleCheck"
                 :disabled="single" @click="handleAuthRole(selectedRows[0])"
                 v-hasPermi="['system:user:edit']">分配角色</el-button>
@@ -238,7 +241,7 @@
 import { getToken } from "@/utils/auth"
 import useAppStore from '@/store/modules/app'
 import { getAppPath } from "@/utils/huidiandian";
-import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, updateUser, addUser, deptTreeSelect } from "@/api/system/user"
+import { changeUserStatus, listUser, resetUserPwd, unlockUser, delUser, getUser, updateUser, addUser, deptTreeSelect } from "@/api/system/user"
 import { Splitpanes, Pane } from "splitpanes"
 import "splitpanes/dist/splitpanes.css"
 import { useTableRowSelection } from "@/utils/tableRowSelection"
@@ -460,6 +463,15 @@ function handleResetPwd(row) {
     resetUserPwd(row.id, value).then(() => {
       proxy.$modal.msgSuccess("修改成功，新密码是：" + value)
     })
+  }).catch(() => { })
+}
+
+/** 解锁用户（清除登录失败锁定） */
+function handleUnlock(row) {
+  proxy.$modal.confirm('确认要解锁用户"' + row.userName + '"吗？解锁后该用户可正常登录。').then(function () {
+    return unlockUser(row.userName)
+  }).then(() => {
+    proxy.$modal.msgSuccess('解锁成功')
   }).catch(() => { })
 }
 

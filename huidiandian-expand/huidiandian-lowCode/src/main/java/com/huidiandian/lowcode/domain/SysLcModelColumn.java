@@ -136,6 +136,15 @@ public class SysLcModelColumn implements Serializable {
     /** 自动编写提示词ID（ai_prompt.id） */
     private Long autoWritePromptId;
 
+    /** 上传文件最大大小(MB)；0 表示无限制 */
+    private Integer fileSize = 0;
+
+    /** 允许上传的文件扩展名(逗号分隔)；空串表示无限制 */
+    private String fileType = "";
+
+    /** 所有文件合计最大大小(MB)；0 表示无限制 */
+    private Integer fileTotalSize = 0;
+
     // Getters and Setters
 
     public String getTableName() {
@@ -466,6 +475,30 @@ public class SysLcModelColumn implements Serializable {
         this.autoWritePromptId = autoWritePromptId;
     }
 
+    public Integer getFileSize() {
+        return fileSize;
+    }
+
+    public void setFileSize(Integer fileSize) {
+        this.fileSize = fileSize;
+    }
+
+    public String getFileType() {
+        return fileType;
+    }
+
+    public void setFileType(String fileType) {
+        this.fileType = fileType;
+    }
+
+    public Integer getFileTotalSize() {
+        return fileTotalSize;
+    }
+
+    public void setFileTotalSize(Integer fileTotalSize) {
+        this.fileTotalSize = fileTotalSize;
+    }
+
     @Override
     public String toString() {
         return "SysLcModelColumn{" +
@@ -503,6 +536,9 @@ public class SysLcModelColumn implements Serializable {
                 ", remarkText='" + remarkText + '\'' +
                 ", autoWrite=" + autoWrite +
                 ", autoWritePromptId=" + autoWritePromptId +
+                ", fileSize=" + fileSize +
+                ", fileType='" + fileType + '\'' +
+                ", fileTotalSize=" + fileTotalSize +
                 '}';
     }
 }

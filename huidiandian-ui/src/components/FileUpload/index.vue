@@ -22,8 +22,9 @@
     <!-- 上传提示 -->
     <div class="el-upload__tip" v-if="showTip && !realDisabled">
       请上传
-      <template v-if="fileSize"> 大小不超过 <b style="color: #f56c6c">{{ fileSize }}MB</b> </template>
-      <template v-if="fileType"> 格式为 <b style="color: #f56c6c">{{ fileType.join("/") }}</b> </template>
+      <template v-if="fileSize > 0"> 大小不超过 <b style="color: #f56c6c">{{ fileSize }}MB</b> </template>
+      <template v-if="fileTotalSize > 0"> 合计不超过 <b style="color: #f56c6c">{{ fileTotalSize }}MB</b> </template>
+      <template v-if="fileType?.length"> 格式为 <b style="color: #f56c6c">{{ fileType.join("/") }}</b> </template>
       的文件
     </div>
     <!-- 文件列表 -->
@@ -48,6 +49,7 @@
 
 <script setup>
 import { getToken } from "@/utils/auth"
+import { isBlacklisted } from '@/utils/uploadConfig'
 import Sortable from 'sortablejs'
 import { useFormItem } from 'element-plus'
 
@@ -71,6 +73,11 @@ const props = defineProps({
   fileSize: {
     type: Number,
     default: 5
+  },
+  // 合计大小限制(MB)
+  fileTotalSize: {
+    type: Number,
+    default: 0
   },
   // 文件类型, 例如['png', 'jpg', 'jpeg']
   fileType: {
@@ -114,8 +121,10 @@ const headers = computed(() => {
   return h;
 })
 const fileList = ref([])
+// 本批已通过校验、尚未并入 fileList 的字节数，用于合计大小校验
+const pendingSize = ref(0)
 const showTip = computed(
-  () => props.isShowTip && (props.fileType || props.fileSize)
+  () => props.isShowTip && (props.fileType?.length > 0 || props.fileSize > 0 || props.fileTotalSize > 0)
 )
 
 // 预览状态
@@ -181,7 +190,12 @@ watch(() => props.modelValue, val => {
 },{ deep: true, immediate: true })
 
 // 上传前校检格式和大小
-function handleBeforeUpload(file) {
+async function handleBeforeUpload(file) {
+  // 黑名单校验（系统全局禁止上传的扩展名）
+  if (await isBlacklisted(file.name)) {
+    proxy.$modal.msgError(`该文件格式已被系统禁止上传!`)
+    return false
+  }
   // 校检文件类型
   if (props.fileType.length) {
     const fileName = file.name.split('.')
@@ -205,6 +219,15 @@ function handleBeforeUpload(file) {
       return false
     }
   }
+  // 校检所有文件合计大小
+  if (props.fileTotalSize > 0) {
+    const existingSize = fileList.value.reduce((sum, f) => sum + (f.size || 0), 0)
+    if ((existingSize + pendingSize.value + file.size) / 1024 / 1024 > props.fileTotalSize) {
+      proxy.$modal.msgError(`上传文件合计大小不能超过 ${props.fileTotalSize} MB!`)
+      return false
+    }
+    pendingSize.value += file.size
+  }
   proxy.$modal.loading("正在上传文件，请稍候...")
   number.value++
   return true
@@ -216,7 +239,8 @@ function handleExceed() {
 }
 
 // 上传失败
-function handleUploadError(err) {
+function handleUploadError(err, file) {
+  pendingSize.value = Math.max(0, pendingSize.value - (file?.size || 0))
   proxy.$modal.msgError("上传文件失败")
   proxy.$modal.closeLoading()
 }
@@ -224,15 +248,17 @@ function handleUploadError(err) {
 // 上传成功回调
 async function handleUploadSuccess(res, file) {
   if (res.code === 200) {
+    pendingSize.value = Math.max(0, pendingSize.value - (file.size || 0))
     const data = res.data || res;
     const fileId = data.id || data.value || data.fileName || data.url;
     const url = data.url || data.fileName || `/lowCode/preview/viewer?id=${fileId}`;
     const fileName = data.originalFilename || data.fileName || file.name;
-    const item = { name: fileName, url, fileId };
+    const item = { name: fileName, url, fileId, size: file.size };
 
     uploadList.value.push(item)
     uploadedSuccessfully()
   } else {
+    pendingSize.value = Math.max(0, pendingSize.value - (file.size || 0))
     number.value--
     proxy.$modal.closeLoading()
     proxy.$modal.msgError(res.msg)

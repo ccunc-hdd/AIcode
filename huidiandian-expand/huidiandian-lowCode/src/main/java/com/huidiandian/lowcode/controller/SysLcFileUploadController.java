@@ -9,17 +9,21 @@ import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.file.FileUploadUtils;
 import com.huidiandian.common.utils.file.FileUtils;
 import com.huidiandian.common.utils.file.FileTypeUtils;
+import com.huidiandian.common.utils.file.MimeTypeUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.file.domain.SysFileEntity;
 import com.huidiandian.file.service.ISysFileService;
 import com.huidiandian.lowcode.service.ISysLcModelRoleService;
 import com.huidiandian.lowcode.service.ISysLcDataService;
+import com.huidiandian.system.service.ISysConfigService;
+import org.apache.commons.io.FilenameUtils;
 import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.HashMap;
@@ -36,6 +40,12 @@ import com.huidiandian.common.enums.LimitType;
 @RequestMapping("/lowCode/file")
 public class SysLcFileUploadController extends BaseController {
 
+    /** 文件格式黑名单参数键 */
+    private static final String FILE_BLACKLIST_CONFIG_KEY = "sys.lowCode.fileBlacklist";
+
+    /** 上传根路径参数键 */
+    private static final String UPLOAD_ACTION_CONFIG_KEY = "sys.lowCode.uploadAction";
+
     @Autowired
     private ISysFileService sysFileService;
 
@@ -45,11 +55,24 @@ public class SysLcFileUploadController extends BaseController {
     @Autowired
     private ISysLcDataService sysLcDataService;
 
+    @Autowired
+    private ISysConfigService configService;
+
     @PostMapping(value = "/upload/{tableName}", produces = MediaType.APPLICATION_JSON_VALUE)
     public AjaxResult upload(@PathVariable("tableName") String tableName, MultipartFile file) {
         Long modelId = sysLcDataService.getModelIdByTableName(tableName);
         if (modelId == null) {
             return AjaxResult.error("模型不存在，表名: " + tableName);
+        }
+        // 危险文件格式黑名单校验（系统参数 sys.lowCode.fileBlacklist）
+        String blacklist = configService.selectConfigByKey(FILE_BLACKLIST_CONFIG_KEY);
+        if (StringUtils.isNotEmpty(blacklist)) {
+            String ext = FilenameUtils.getExtension(file.getOriginalFilename());
+            for (String blocked : blacklist.split(",")) {
+                if (blocked.trim().equalsIgnoreCase(ext)) {
+                    return AjaxResult.error("该文件格式已被系统禁止上传: ." + ext);
+                }
+            }
         }
         try {
             // 获取当前应用ID用于目录隔离（从数据源上下文获取）
@@ -62,7 +85,8 @@ public class SysLcFileUploadController extends BaseController {
             }
             baseDir += "/lowCode/" + modelId;
 
-            String fileName = FileUploadUtils.upload(baseDir, file);
+            String fileName = FileUploadUtils.upload(baseDir, file, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION,
+                    Long.MAX_VALUE);
 
             SysFileEntity sysFile = new SysFileEntity();
             // 使用雪花算法生成全局唯一 ID，解决自增 ID 在多租户环境下的冲突
@@ -106,9 +130,23 @@ public class SysLcFileUploadController extends BaseController {
         }
     }
 
+    /**
+     * 上传配置（匿名可访问，供前端拉取黑名单与上传根路径）
+     */
+    @Anonymous
+    @GetMapping("/config")
+    public AjaxResult config() {
+        Map<String, Object> data = new HashMap<>();
+        String blacklist = configService.selectConfigByKey(FILE_BLACKLIST_CONFIG_KEY);
+        String uploadAction = configService.selectConfigByKey(UPLOAD_ACTION_CONFIG_KEY);
+        data.put("blacklist", StringUtils.isNotEmpty(blacklist) ? blacklist.split(",") : new String[0]);
+        data.put("uploadAction", StringUtils.isEmpty(uploadAction) ? "" : uploadAction.trim());
+        return AjaxResult.success(data);
+    }
+
     @Anonymous
     @GetMapping("/preview")
-    public void preview(Long id, HttpServletResponse response) {
+    public void preview(Long id, HttpServletRequest request, HttpServletResponse response) {
         try {
             if (id == null) {
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -133,7 +171,7 @@ public class SysLcFileUploadController extends BaseController {
 
             String localPath = Config.getProfilePath();
             String downloadPath = localPath + StringUtils.substringAfter(resource, Constants.RESOURCE_PREFIX);
-            FileUtils.writeBytes(downloadPath, response.getOutputStream());
+            FileUtils.writeBytes(downloadPath, request, response);
         } catch (Exception e) {
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
@@ -168,7 +206,8 @@ public class SysLcFileUploadController extends BaseController {
             String downloadPath = localPath + StringUtils.substringAfter(resource, Constants.RESOURCE_PREFIX);
             // 设置下载响应头
             if (StringUtils.isEmpty(fileName)) {
-                fileName = FileUtils.getName(downloadPath);
+                fileName = StringUtils.isNotEmpty(file.getOriginalName())
+                        ? file.getOriginalName() : FileUtils.getName(downloadPath);
             }
             FileUtils.setAttachmentResponseHeader(response, fileName);
             FileUtils.writeBytes(downloadPath, response.getOutputStream());

@@ -10,7 +10,8 @@
       </router-view>
     </div>
 
-    <!-- Global Mobile Tabbar -->
+    <!-- Global Mobile Tabbar（应用级自定义：sys_config 的 sys.mobile.tabbar）
+         先渲染内置 4 项，配置返回后替换；未配置时保持内置项，其他应用零影响 -->
     <van-tabbar 
       v-show="isTabbarVisible"
       v-model="activeTab" 
@@ -19,15 +20,13 @@
       inactive-color="#94A3B8"
       @change="handleTabChange"
     >
-      <van-tabbar-item name="menu">
+      <van-tabbar-item v-for="item in visibleTabbarItems" :key="item.name" :name="item.name">
         <template #icon>
-          <svg-icon icon-class="list" class="menu-tab-icon" />
+          <svg-icon v-if="item.iconType === 'svg'" :icon-class="item.icon || 'list'" class="tab-icon-svg" />
+          <van-icon v-else :name="item.icon || 'apps-o'" />
         </template>
-        菜单
+        {{ item.label || item.name }}
       </van-tabbar-item>
-      <van-tabbar-item icon="wap-home" name="/index">首页</van-tabbar-item>
-      <van-tabbar-item icon="manager" name="/user/profile">我的</van-tabbar-item>
-      <van-tabbar-item icon="share-o" name="logout">退出</van-tabbar-item>
     </van-tabbar>
 
     <!-- 左侧菜单树抽屉 -->
@@ -52,7 +51,7 @@
 </template>
 
 <script setup>
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import useTagsViewStore from '@/store/modules/tagsView'
 import useUserStore from '@/store/modules/user'
@@ -60,6 +59,7 @@ import useAppStore from '@/store/modules/app'
 import usePermissionStore from '@/store/modules/permission'
 import MobileMenuTree from '@/views/mobile/components/MobileMenuTree.vue'
 import { getAppPath } from '@/utils/huidiandian'
+import { TerminalType } from '@/utils/routeContext'
 import { showConfirmDialog } from 'vant'
 
 const route = useRoute()
@@ -115,7 +115,36 @@ const isTabbarVisible = computed(() => {
   return !excludePaths.some(p => route.path.includes(p))
 })
 
-// 监听路由变化，同步 Tabbar 激活状态
+// ===== 底部 Tabbar：应用级自定义（sys_config: sys.mobile.tabbar） =====
+// 条目格式 { name, label, icon, iconType?, terminals? }
+//   name      路由路径；特殊值 menu（打开菜单抽屉）/ logout（退出登录）
+//   iconType  省略按 Vant 内置图标渲染，'svg' 表示使用项目 svg-icon 图标集
+//   terminals 限定生效终端（admin/user/portal/dev），省略表示全部终端
+// 未配置时保持内置 4 项，其他应用零影响
+const DEFAULT_TABBAR_ITEMS = [
+  { name: 'menu', label: '菜单', icon: 'list', iconType: 'svg' },
+  { name: '/index', label: '首页', icon: 'wap-home' },
+  { name: '/user/profile', label: '我的', icon: 'manager' },
+  { name: 'logout', label: '退出', icon: 'share-o' }
+]
+const tabbarItems = ref(DEFAULT_TABBAR_ITEMS)
+const apiUrl = (path) => (window.__HC_API_URL__ ? window.__HC_API_URL__(path) : path)
+
+const currentTerminal = computed(() => appStore.terminal || TerminalType.ADMIN)
+const visibleTabbarItems = ref([])
+
+// 终端入口路径（/user-mode、/portal、/dev）由路由守卫按终端动态生成，不参与可达性检查
+const TERMINAL_ENTRY_PATHS = ['/user-mode', '/portal', '/dev']
+// 目标路由未注册（角色无该菜单权限 / 路径写错）时自动隐藏，避免点击后落到 404
+const canReach = (name) => {
+  if (name === 'menu' || name === 'logout') return true
+  if (TERMINAL_ENTRY_PATHS.some(p => name === p || name.startsWith(p + '/'))) return true
+  const resolved = router.resolve(name)
+  const last = resolved.matched[resolved.matched.length - 1]
+  return !!last && last.path !== '/:pathMatch(.*)*'
+}
+
+// 监听路由/终端变化，同步 Tabbar 激活状态
 // 处理带 appId 的路径，提取核心路径进行匹配
 const resolveActiveTab = (path) => {
   let normalizedPath = path
@@ -123,13 +152,50 @@ const resolveActiveTab = (path) => {
     normalizedPath = '/' + path.split('/').slice(3).join('/')
   }
   // 匹配最接近的 Tab；未匹配到（如深层管理页面）返回空，确保下次点击能触发 change 事件
-  const tabs = ['/index', '/ai/assist', '/user/profile']
+  const tabs = visibleTabbarItems.value
+    .filter(item => item.name !== 'menu' && item.name !== 'logout')
+    .map(item => item.name)
   return tabs.find(t => normalizedPath.startsWith(t)) || ''
 }
 
-watch(() => route.path, (newPath) => {
-  activeTab.value = resolveActiveTab(newPath)
-}, { immediate: true })
+// 按终端过滤 + 剔除不可达项
+const refreshTabbar = () => {
+  const term = currentTerminal.value
+  visibleTabbarItems.value = tabbarItems.value
+    .filter(item => {
+      if (!item || !item.name) return false
+      if (Array.isArray(item.terminals) && item.terminals.length > 0) {
+        return item.terminals.includes(term)
+      }
+      return true
+    })
+    .filter(item => canReach(item.name))
+  activeTab.value = resolveActiveTab(route.path)
+}
+
+watch([() => route.path, currentTerminal], refreshTabbar, { immediate: true })
+
+const loadTabbar = async () => {
+  try {
+    const appId = sessionStorage.getItem('App-Id')
+    const resp = await fetch(apiUrl('/system/config/configKey/sys.mobile.tabbar'), {
+      headers: appId ? { 'X-App-Id': appId } : {}
+    })
+    const json = await resp.json()
+    if (json.code === 200 && json.msg && json.msg !== 'false') {
+      const list = JSON.parse(json.msg)
+      if (Array.isArray(list) && list.length > 0) {
+        tabbarItems.value = list.filter(item => item && item.name)
+      }
+    }
+  } catch (e) {
+    // 未配置或格式异常时保持内置项
+  } finally {
+    refreshTabbar()
+  }
+}
+
+onMounted(loadTabbar)
 
 // ===== 左侧菜单树抽屉 =====
 const showMenuTree = ref(false)
@@ -190,10 +256,8 @@ const handleLogout = () => {
       location.href = contextPath + loginPath
     })
   }).catch(() => {
-    // 取消退出时，恢复之前的激活状态
-    // 这里简单处理，回到当前路由匹配的 tab
-    const tabs = ['/index', '/ai/assist', '/user/profile']
-    activeTab.value = tabs.find(t => route.path.includes(t)) || '/index'
+    // 取消退出时，恢复当前路由匹配的 tab
+    activeTab.value = resolveActiveTab(route.path)
   })
 }
 </script>
@@ -237,9 +301,10 @@ const handleLogout = () => {
   }
 }
 
-/* 菜单按钮图标（项目自有 list 图标，非 Vant 图标） */
-.menu-tab-icon {
-  font-size: 22px;
+/* Tabbar 图标：svg-icon 固定尺寸，van-icon 由 van-tabbar-item__icon 的 font-size 控制 */
+.tab-icon-svg {
+  width: 22px;
+  height: 22px;
 }
 
 /* 左侧菜单树抽屉 */

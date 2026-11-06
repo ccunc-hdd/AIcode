@@ -83,6 +83,18 @@ public interface ISysAppService {
     public String buildAppDevUrl(Long appId, String platformBaseUrl);
 
     /**
+     * 构建 AI 开发（Octop 工作台）跳转地址。
+     * <p>
+     * 深链携带 appKey、appId 与返回地址，Octop 用 appKey 访问 db_{appKey}，
+     * 用 appId 调用平台接口；不包含任何凭证。
+     *
+     * @param appId           应用ID
+     * @param platformBaseUrl 平台访问地址（scheme://host:port），用于开发完成后返回
+     * @return Octop 工作台跳转地址
+     */
+    public String buildAppAiDevUrl(Long appId, String platformBaseUrl);
+
+    /**
      * 修改应用
      * 
      * @param sysApp 应用信息

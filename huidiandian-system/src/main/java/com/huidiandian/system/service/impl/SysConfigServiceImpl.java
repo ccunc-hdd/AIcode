@@ -250,12 +250,27 @@ public class SysConfigServiceImpl implements ISysConfigService
     @Override
     public int updateConfigValueByKey(String configKey, String configValue)
     {
+        return updateConfigValueByKey(configKey, configValue, null);
+    }
+
+    /**
+     * 根据键名更新参数配置值及备注。
+     * 若配置项已存在，同步更新 config_value 与 remark；remark 为 null 时不覆盖原值，
+     * 为空字符串时清空；若不存在则新建。
+     */
+    @Override
+    public int updateConfigValueByKey(String configKey, String configValue, String remark)
+    {
         SysConfig config = new SysConfig();
         config.setConfigKey(configKey);
         SysConfig retConfig = configMapper.selectConfig(config);
         if (StringUtils.isNotNull(retConfig))
         {
             retConfig.setConfigValue(configValue);
+            if (remark != null)
+            {
+                retConfig.setRemark(remark);
+            }
             return updateConfig(retConfig);
         }
         else
@@ -263,6 +278,7 @@ public class SysConfigServiceImpl implements ISysConfigService
             config.setConfigName("系统自动配置-" + configKey);
             config.setConfigValue(configValue);
             config.setConfigType("N"); // 非内置
+            config.setRemark(remark);
             return insertConfig(config);
         }
     }

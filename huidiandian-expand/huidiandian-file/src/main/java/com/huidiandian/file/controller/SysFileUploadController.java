@@ -19,6 +19,7 @@ import com.huidiandian.common.core.domain.dto.FileProcessDTO;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.HashMap;
 import java.util.Map;
@@ -127,7 +128,7 @@ public class SysFileUploadController extends BaseController {
 
     @Anonymous
     @GetMapping("/preview")
-    public void preview(Long id, HttpServletResponse response) {
+    public void preview(Long id, HttpServletRequest request, HttpServletResponse response) {
         try {
             if (id == null) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -147,7 +148,7 @@ public class SysFileUploadController extends BaseController {
             String localPath = Config.getProfilePath();
             String downloadPath = localPath + StringUtils.substringAfter(resource,
                     com.huidiandian.common.constant.Constants.RESOURCE_PREFIX);
-            FileUtils.writeBytes(downloadPath, response.getOutputStream());
+            FileUtils.writeBytes(downloadPath, request, response);
         } catch (Exception e) {
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }

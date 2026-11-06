@@ -54,6 +54,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.huidiandian.lowcode.listener.ISysLcDataListener;
+import com.huidiandian.lowcode.helper.RichTextImageTransferHelper;
 import com.huidiandian.lowcode.helper.VisitorRegisterUserSyncHelper;
 import jakarta.annotation.PostConstruct;
 
@@ -187,6 +188,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     @Autowired
     private ISysConfigService configService;
+
+    @Autowired
+    private RichTextImageTransferHelper richTextImageTransferHelper;
 
     /**
      * 获取安全的物理表名，如果不存在则报错防注入
@@ -1089,6 +1093,15 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             if (LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(col.getComponentType())) {
                 if (val instanceof String && StringUtils.isEmpty((String) val)) {
                     val = null;
+                    transformed.put(name, val);
+                }
+            }
+
+            // 5. 富文本外链图片转存到本地，下载失败时保留原外链
+            if ("editor".equals(col.getComponentType()) && val instanceof String) {
+                String transferredHtml = richTextImageTransferHelper.transfer((String) val);
+                if (!transferredHtml.equals(val)) {
+                    val = transferredHtml;
                     transformed.put(name, val);
                 }
             }

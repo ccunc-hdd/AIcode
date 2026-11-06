@@ -141,6 +141,8 @@ server:
     uri-encoding: UTF-8
     # 连接数满后的排队数，默认为100
     accept-count: 1000
+    # 上传超限时丢弃请求体的上限，避免客户端只看到连接重置（默认 2MB）
+    max-swallow-size: 1GB
     threads:
       # tomcat最大线程数，默认为200
       max: 800
@@ -185,10 +187,10 @@ spring:
   # 文件上传
   servlet:
     multipart:
-      # 单个文件大小
-      max-file-size: 10MB
+      # 单个文件大小（硬上限，启动时生效）；业务实际限制读字段级配置 sys_lc_model_column.file_size
+      max-file-size: 10GB
       # 设置总上传的文件大小
-      max-request-size: 20MB
+      max-request-size: 10GB
   # 服务模块
   devtools:
     restart:
@@ -433,6 +435,13 @@ openclaw:
     queue-capacity: 16
     keep-alive-seconds: 300
 
+
+# Octop AI 开发工作台集成配置：应用列表「AI开发」按钮跳转使用
+octop:
+  # Octop 工作台地址，深链格式：{baseUrl}/?appKey=...&appId=...&back=...
+  baseUrl: http://127.0.0.1:8088
+  # AI 开发完成后返回的页面地址；留空则回退为请求地址 + /app_manage/my_app
+  backUrl: http://localhost:81/app_manage/my_app
 
 # 阿里云 AI 服务配置
 aliyun:

@@ -138,7 +138,10 @@ export async function runDynamicPageGuard(to, from) {
   } else if (appStore.isMobileDevice) {
     // 移动设备的游客端内容页（/portal/mobile/dynamic/...）：渲染在手机端门户壳内（配置化头部/底部 + 内容 router-view）
     if (terminal === 'portal') {
-      LayoutComponent = () => import('@/views/mobile/portal.vue')
+      // 在线考试页（答题 visitor-answer / 答卷回顾 visitor-review）全屏渲染：与电脑端一致，脱离门户壳
+      LayoutComponent = /\/visitor-(answer|review)\/?$/.test(to.path)
+        ? BlankLayout
+        : () => import('@/views/mobile/portal.vue')
     }
   } else if (terminal === 'portal') {
     // 在线考试页（答题 visitor-answer / 答卷回顾 visitor-review）全屏渲染：

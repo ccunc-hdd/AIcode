@@ -1,3 +1,22 @@
+/**
+ * 拼接上传组件的字段级限制属性。
+ * null/undefined 表示未配置，交由组件自身默认值；0 与空串是「显式无限制」。
+ */
+function buildUploadProps(col) {
+  const props = [];
+  if (col.fileSize != null) {
+    props.push(` :file-size="${col.fileSize}"`);
+  }
+  if (col.fileType != null) {
+    const list = String(col.fileType).split(',').map(s => s.trim()).filter(Boolean);
+    props.push(list.length ? ` :file-type="[${list.map(t => `'${t}'`).join(',')}]"` : ' :file-type="[]"');
+  }
+  if (col.fileTotalSize != null) {
+    props.push(` :file-total-size="${col.fileTotalSize}"`);
+  }
+  return props.join('');
+}
+
 export const EL_COMPONENTS_STRATEGY = {
   "input": (col, prop, value) => `
               <span v-if="isReadOnly">{{ ${value} }}</span>
@@ -83,13 +102,13 @@ export const EL_COMPONENTS_STRATEGY = {
       return `${autoWriteTag}<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" dialog-type="${dialogType}" show-type="${showType}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
   },
   "image-upload": (col, prop, value, tableName) => `
-              <image-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
+              <image-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly"${buildUploadProps(col)} />`,
   "audio": (col, prop, value, tableName) => `
-              <audio-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
+              <audio-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly"${buildUploadProps(col)} />`,
   "video": (col, prop, value, tableName) => `
-              <video-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
+              <video-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly"${buildUploadProps(col)} />`,
   "upload": (col, prop, value, tableName) => `
-              <file-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
+              <file-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly"${buildUploadProps(col)} />`,
   "city-select": (col, prop, value) => `
               <city-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`,
   "relate-dept": (col, prop, value) => `

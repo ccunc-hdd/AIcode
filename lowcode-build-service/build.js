@@ -960,6 +960,25 @@ function transformVueSource(vueSource, installedPkgs = []) {
     }
   );
 
+  // 17. 上传组件 resolveComponent shim：模板使用 kebab-case 标签依赖全局注册，
+  // 编译服务看不到全局注册时会把 :file-size 等属性丢弃，这里补本地绑定。
+  const GLOBAL_UPLOAD_COMPONENTS = [
+    { tag: 'file-upload', constName: 'FileUpload' },
+    { tag: 'image-upload', constName: 'ImageUpload' },
+    { tag: 'video-upload', constName: 'VideoUpload' },
+    { tag: 'audio-upload', constName: 'AudioUpload' }
+  ];
+  const scriptSetupRegexGlobal = /(<script\s+setup[^>]*>)/;
+  const uploadShims = [];
+  for (const { tag, constName } of GLOBAL_UPLOAD_COMPONENTS) {
+    if (!new RegExp(`<${tag}(?:[\\s/>])`, 'i').test(transformed)) continue;
+    if (new RegExp(`^\\s*const\\s+${constName}\\s*=`, 'm').test(transformed)) continue;
+    uploadShims.push(`const ${constName} = window.${constName} || (window.__HC_VUE__ ? window.__HC_VUE__.resolveComponent(${JSON.stringify(tag)}) : ${JSON.stringify(tag)});`);
+  }
+  if (uploadShims.length > 0 && scriptSetupRegexGlobal.test(transformed)) {
+    transformed = transformed.replace(scriptSetupRegexGlobal, `$1\n${uploadShims.join('\n')}`);
+  }
+
   return transformed;
 }
 
@@ -1174,7 +1193,16 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
         (() => {
           const vuePlugin = require('@vitejs/plugin-vue');
           return (vuePlugin.default || vuePlugin)({
-            compiler: require('@vue/compiler-sfc')
+            compiler: require('@vue/compiler-sfc'),
+            template: {
+              compilerOptions: {
+                // 上传组件必须按 Vue 组件解析，否则 kebab-case props 会被当作 DOM attribute 丢弃
+                isCustomElement: (tag) => {
+                  if (['file-upload', 'image-upload', 'video-upload', 'audio-upload'].includes(tag)) return false;
+                  return false;
+                }
+              }
+            }
           });
         })(),
         {

@@ -197,21 +197,41 @@ async function loadModuleFields(mod) {
         const res = await listModelColumnWithParam({ tableId: mod.id, columnCategory: "business" });
         if (res.code === 200 && res.data && res.data.records) {
             mod.fields = res.data.records
-                .map(col => ({
-                    id: col.id,
-                    name: col.columnComment || col.columnName,
-                    columnName: col.columnName, // 物理列名
-                    fieldType: col.componentType || 'input',
-                    relate: col.relate || '',
-                    relateType: normalizeRelateType(col.relateType),
-                    selectLimit: col.selectLimit,
-                    isList: col.isList,
-                    isQuery: col.isQuery,
-                    options: col.options || '',
-                    optionType: col.optionType || (isSelectField(col.componentType) ? 'text' : undefined),
-                    added: true,
-                    isNew: false // 既有字段
-                }));
+                .map(col => {
+                    const fieldType = col.componentType || 'input';
+                    const fieldName = col.columnComment || col.columnName;
+                    const relateType = normalizeRelateType(col.relateType);
+                    const snapshot = {
+                        name: fieldName,
+                        columnName: col.columnName,
+                        fieldType,
+                        columnType: col.columnType,
+                        relate: col.relate || '',
+                        relateType,
+                        selectLimit: col.selectLimit,
+                        isList: col.isList,
+                        isQuery: col.isQuery,
+                        options: col.options || '',
+                        optionType: col.optionType
+                    };
+                    return {
+                        id: col.id,
+                        name: fieldName,
+                        columnName: col.columnName, // 物理列名
+                        fieldType,
+                        columnType: col.columnType,
+                        relate: col.relate || '',
+                        relateType,
+                        selectLimit: col.selectLimit,
+                        isList: col.isList,
+                        isQuery: col.isQuery,
+                        options: col.options || '',
+                        optionType: col.optionType,
+                        added: true,
+                        isNew: false, // 既有字段
+                        original: snapshot
+                    };
+                });
         }
     } catch (e) {
         proxy.$modal.msgError("加载字段失败");
@@ -680,6 +700,24 @@ async function handleDesignForm(mod) {
     }
 }
 
+/** 判断既有字段相对加载时的快照是否发生变化 */
+function isFieldChanged(field) {
+    if (!field.original) {
+        return true;
+    }
+    const o = field.original;
+    return String(field.name ?? '') !== String(o.name ?? '')
+        || String(field.columnName ?? '') !== String(o.columnName ?? '')
+        || String(field.fieldType ?? '') !== String(o.fieldType ?? '')
+        || String(field.options ?? '') !== String(o.options ?? '')
+        || String(field.relate ?? '') !== String(o.relate ?? '')
+        || String(field.relateType ?? '') !== String(o.relateType ?? '')
+        || String(field.optionType ?? '') !== String(o.optionType ?? '')
+        || String(field.isList ?? '') !== String(o.isList ?? '')
+        || String(field.isQuery ?? '') !== String(o.isQuery ?? '')
+        || String(field.selectLimit ?? '') !== String(o.selectLimit ?? '');
+}
+
 /** 提交保存 */
 async function handleConfirmSubmit() {
     if (localModules.value.length === 0) return;
@@ -691,6 +729,10 @@ async function handleConfirmSubmit() {
             let targetNewFieldCount = 0;
             (mod.fields || []).forEach(f => {
                 const isNewField = !f.id || f.isNew;
+                // 既有字段未发生任何变更时不提交，避免按组件字典重算物理类型造成误判
+                if (!isNewField && !isFieldChanged(f)) {
+                    return;
+                }
                 const type = (f.fieldType || '').toLowerCase();
                 const isTargetType = targetTypes.includes(type);
                 
@@ -706,18 +748,22 @@ async function handleConfirmSubmit() {
                     }
                 }
 
+                // 既有字段仅在组件类型变化时按字典重算物理类型，否则沿用原类型
+                const componentTypeChanged = isNewField || !f.original || f.fieldType !== f.original.fieldType;
                 const payload = {
                     id: f.id,
                     tableId: mod.id,
                     columnComment: f.name,
                     columnName: f.columnName,
                     componentType: f.fieldType,
-                    columnType: resolveColumnType(f.fieldType),
+                    columnType: componentTypeChanged ? resolveColumnType(f.fieldType) : f.original.columnType,
                     columnCategory: 'business',
                     relate: f.relate || '',
                     relateType: normalizeRelateType(f.relateType),
                     options: f.options || '',
-                    optionType: f.optionType || (isSelectField(f.fieldType) ? 'text' : undefined),
+                    optionType: isNewField
+                        ? (f.optionType || (isSelectField(f.fieldType) ? 'text' : undefined))
+                        : f.optionType,
                     isList: isListVal,
                     isInsert: 1,
                     isEdit: 1,

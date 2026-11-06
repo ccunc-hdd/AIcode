@@ -1,5 +1,12 @@
 <template>
   <div class="portal-layout-container">
+    <!-- 首屏启动遮罩：游客端 header/home 模板就绪前整屏盖住「官网默认头部」占位，避免模板替换时的视觉跳变（超时/失败自动放行） -->
+    <Transition name="portal-boot-fade">
+      <div v-if="shellBooting" class="portal-boot-mask">
+        <div class="portal-boot-spinner"></div>
+        <p class="portal-boot-text">加载资源中...</p>
+      </div>
+    </Transition>
     <!-- 配置化头部：当前应用存在「游客端头部模板」时整体替换官网导航（无配置/加载失败自动回退官网头部） -->
     <component :is="headerComp" v-if="headerComp" />
     <!-- Navbar（官网默认头部） -->
@@ -336,6 +343,18 @@ const footerComp = shallowRef(null)
 const homeComp = shallowRef(null)
 const homeLoading = ref(true) // 首页模板加载中（避免首屏白屏闪烁）
 let homeLoadSettled = false   // 首页模板加载是否已结束（无论成功/失败）
+// 首屏启动遮罩：头部与首页模板 settle 后再放行，避免「官网默认头部 → 客户模板头部」替换跳变
+const shellBooting = ref(true)
+const BOOT_MAX_WAIT = 1200    // 兜底：模板缺失/接口异常时最多遮挡 1.2s，之后走原有回退逻辑
+let bootTimer = null
+const markShellReady = () => {
+  if (!shellBooting.value) return
+  shellBooting.value = false
+  if (bootTimer) {
+    clearTimeout(bootTimer)
+    bootTimer = null
+  }
+}
 const TEMPLATE_CATEGORY_ID = '343400000000000001'
 const apiUrl = (path) => (window.__HC_API_URL__ ? window.__HC_API_URL__(path) : path)
 
@@ -404,7 +423,7 @@ const loadHeaderTemplate = async () => {
       console.warn('本地头部模板加载失败，回退远程产物', e)
     }
   }
-  loadRemoteTemplate('visitor_header_v01', headerComp)
+  return loadRemoteTemplate('visitor_header_v01', headerComp)
 }
 
 // 加载游客端底部模板：本地优先（调试用）——优先 _local/{appKey}/{categoryId} 多应用挂载结构（junction），回退 dynamic/{categoryId} 历史直存结构；直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
@@ -419,7 +438,7 @@ const loadFooterTemplate = async () => {
       console.warn('本地底部模板加载失败，回退远程产物', e)
     }
   }
-  loadRemoteTemplate('visitor_footer_v01', footerComp)
+  return loadRemoteTemplate('visitor_footer_v01', footerComp)
 }
 
 // 加载游客端首页模板：本地优先（调试用）——优先 _local/{appKey}/{categoryId} 多应用挂载结构（junction），回退 dynamic/{categoryId} 历史直存结构；直接加载本地源码（vite HMR 即时生效），缺失/失败时回退远程 registry 产物
@@ -434,7 +453,7 @@ const loadHomeTemplate = async () => {
       console.warn('本地首页模板加载失败，回退远程产物', e)
     }
   }
-  loadRemoteTemplate('visitor_home_v01', homeComp)
+  return loadRemoteTemplate('visitor_home_v01', homeComp)
 }
 
 /**
@@ -456,13 +475,16 @@ onMounted(async () => {
   getCode()
 
   // 并行加载游客端头部/底部/首页模板（无配置时 loadRemoteTemplate 内部回退，不影响官网展示）；头部/底部优先本地文件（调试）
-  loadHeaderTemplate()
+  const headerTask = loadHeaderTemplate()
   loadFooterTemplate()
   // 首页模板加载结束后统一决策：成功则停留 /portal 展示首页；失败且头部模板就绪时兜底重定向旧门户首页
-  loadHomeTemplate().finally(() => {
+  const homeTask = loadHomeTemplate().finally(() => {
     homeLoading.value = false
     homeLoadSettled = true
   })
+  // 首屏启动遮罩：首页等 header+home 双双 settle，内页只等 header；超时后一律放行
+  Promise.allSettled(isHome.value ? [headerTask, homeTask] : [headerTask]).finally(markShellReady)
+  bootTimer = setTimeout(markShellReady, BOOT_MAX_WAIT)
 
   // 不再主动 await generateRoutes
   // 由 permission.js 守卫根据路由分流策略自动平衡
@@ -629,6 +651,46 @@ function handleExplore() {
   font-family: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   /* 横向裁剪用 clip 而非 hidden：hidden 会使本容器成为滚动容器，导致 visitor_header_v01 的吸顶 sticky 失效；clip 不创建滚动容器 */
   overflow-x: clip;
+}
+
+/* --- 首屏启动遮罩（与 index.html loader 视觉一致，模板就绪后淡出） --- */
+.portal-boot-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #ffffff;
+}
+
+.portal-boot-spinner {
+  width: 42px;
+  height: 42px;
+  border: 3px solid #e6ebf2;
+  border-top-color: #2d5fa8;
+  border-radius: 50%;
+  animation: portal-boot-spin 0.9s linear infinite;
+}
+
+.portal-boot-text {
+  margin: 0;
+  font-size: 14px;
+  color: #8a94a6;
+}
+
+.portal-boot-fade-leave-active {
+  transition: opacity 0.2s ease-out;
+}
+
+.portal-boot-fade-leave-to {
+  opacity: 0;
+}
+
+@keyframes portal-boot-spin {
+  to { transform: rotate(360deg); }
 }
 
 /* --- Navbar --- */

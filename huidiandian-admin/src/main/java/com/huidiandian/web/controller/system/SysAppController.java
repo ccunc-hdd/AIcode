@@ -80,63 +80,16 @@ public class SysAppController extends BaseController {
     }
 
     /**
-     * 获取应用开发（DeepSeek Harness 工作台）跳转地址
+     * 获取 AI 开发（Octop 工作台）跳转地址
      */
     @PreAuthorize("@ss.hasPermi('system:app:enter')")
-    @GetMapping(value = "/{appId}/dev-url")
-    public AjaxResult devUrl(@PathVariable("appId") Long appId, HttpServletRequest request) {
-        // backUrl 必须是浏览器里的前端 Origin（如 Vite :80），不能用后端 :8080：
-        // 开发代理 changeOrigin 后 getServerPort() 会变成 API 端口，打开角色页会打到 JSON 401。
-        String platformBaseUrl = resolveFrontendBaseUrl(request);
+    @GetMapping(value = "/{appId}/ai-dev-url")
+    public AjaxResult aiDevUrl(@PathVariable("appId") Long appId, HttpServletRequest request) {
+        String platformBaseUrl = request.getScheme() + "://" + request.getServerName() + ":"
+                + request.getServerPort();
         AjaxResult ajax = AjaxResult.success();
-        ajax.put("url", sysAppService.buildAppDevUrl(appId, platformBaseUrl));
+        ajax.put("url", sysAppService.buildAppAiDevUrl(appId, platformBaseUrl));
         return ajax;
-    }
-
-    /**
-     * 解析操作者浏览器侧的前端根地址（scheme://host[:port]）。
-     * 优先 Referer / Origin；都没有时才回退到本机请求的 serverName/port。
-     */
-    private static String resolveFrontendBaseUrl(HttpServletRequest request) {
-        String fromReferer = originOf(request.getHeader("Referer"));
-        if (StringUtils.isNotEmpty(fromReferer)) {
-            return fromReferer;
-        }
-        String fromOrigin = originOf(request.getHeader("Origin"));
-        if (StringUtils.isNotEmpty(fromOrigin)) {
-            return fromOrigin;
-        }
-        String scheme = request.getScheme();
-        String host = request.getServerName();
-        int port = request.getServerPort();
-        boolean defaultPort = ("http".equalsIgnoreCase(scheme) && port == 80)
-                || ("https".equalsIgnoreCase(scheme) && port == 443);
-        return defaultPort ? scheme + "://" + host : scheme + "://" + host + ":" + port;
-    }
-
-    /** 从绝对 URL 取出 origin；非法或非 http(s) 返回空串。 */
-    private static String originOf(String absoluteUrl) {
-        if (StringUtils.isEmpty(absoluteUrl)) {
-            return "";
-        }
-        try {
-            URI uri = URI.create(absoluteUrl.trim());
-            String scheme = uri.getScheme();
-            String host = uri.getHost();
-            if (scheme == null || host == null) {
-                return "";
-            }
-            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
-                return "";
-            }
-            int port = uri.getPort();
-            boolean defaultPort = port < 0
-                    || ("http".equalsIgnoreCase(scheme) && port == 80)
-                    || ("https".equalsIgnoreCase(scheme) && port == 443);
-            return defaultPort ? scheme + "://" + host : scheme + "://" + host + ":" + port;
-        } catch (IllegalArgumentException ex) {
-            return "";
-        }
     }
 
     @PreAuthorize("@ss.hasPermi('system:app:add')")
