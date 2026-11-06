@@ -3,6 +3,7 @@ package com.huidiandian.lowcode.service.impl;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.domain.SysLcResourceAllocConfig;
 import com.huidiandian.lowcode.mapper.SysLcResourceAllocConfigMapper;
@@ -45,6 +46,10 @@ public class SysLcResourceAllocConfigServiceImpl implements ISysLcResourceAllocC
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int save(SysLcResourceAllocConfig config) {
+        // 业务功能版本未指定时按完整版处理，兼容历史数据
+        if (StringUtils.isEmpty(config.getEditionType())) {
+            config.setEditionType("full");
+        }
         // 子资源、详情页面、资源使用工作台页面允许被清空，需强写这三个字段
         config.getParams().put("updateNullable", Boolean.TRUE);
         if (config.getId() == null) {

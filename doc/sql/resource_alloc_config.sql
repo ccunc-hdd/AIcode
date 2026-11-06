@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS `sys_lc_resource_alloc_config` (
   `config_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '名称',
   `main_model_id` bigint NOT NULL COMMENT '选择资源模块ID（关联sys_lc_model_table.id，只能选择一条）',
   `sub_model_id` bigint DEFAULT NULL COMMENT '选择子资源ID（资源模块关联的子模块，可为空）',
+  `edition_type` varchar(16) DEFAULT 'full' COMMENT '业务功能版本：simple简易版 full完整版',
   `business_field_desc` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '业务字段说明（作为提示词交给AI生成分配表业务字段）',
   `detail_button_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '详情按钮名称',
   `detail_page_id` bigint DEFAULT NULL COMMENT '详情页面ID（关联sys_lc_page_source.id）',

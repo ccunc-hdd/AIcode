@@ -7,6 +7,7 @@
         <result property="configName" column="config_name"/>
         <result property="mainModelId" column="main_model_id"/>
         <result property="subModelId" column="sub_model_id"/>
+        <result property="editionType" column="edition_type"/>
         <result property="businessFieldDesc" column="business_field_desc"/>
         <result property="detailButtonName" column="detail_button_name"/>
         <result property="detailPageId" column="detail_page_id"/>
@@ -29,7 +30,7 @@
     </resultMap>
 
     <sql id="selectColumns">
-        c.id, c.config_name, c.main_model_id, c.sub_model_id, c.business_field_desc,
+        c.id, c.config_name, c.main_model_id, c.sub_model_id, c.edition_type, c.business_field_desc,
         c.detail_button_name, c.detail_page_id, c.usage_button_name, c.usage_workbench_page_id,
         c.page_id, c.my_page_id, c.main_alloc_table, c.sub_alloc_table, c.publish_status, c.remark,
         c.create_by, c.create_time, c.update_by, c.update_time
@@ -78,11 +79,11 @@
     </select>
 
     <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcResourceAllocConfig">
-        INSERT INTO sys_lc_resource_alloc_config (id, config_name, main_model_id, sub_model_id,
+        INSERT INTO sys_lc_resource_alloc_config (id, config_name, main_model_id, sub_model_id, edition_type,
             business_field_desc, detail_button_name, detail_page_id, usage_button_name,
             usage_workbench_page_id, page_id, my_page_id, main_alloc_table, sub_alloc_table,
             publish_status, remark, create_by, create_time)
-        VALUES (#{id}, #{configName}, #{mainModelId}, #{subModelId},
+        VALUES (#{id}, #{configName}, #{mainModelId}, #{subModelId}, #{editionType},
             #{businessFieldDesc}, #{detailButtonName}, #{detailPageId}, #{usageButtonName},
             #{usageWorkbenchPageId}, #{pageId}, #{myPageId}, #{mainAllocTable}, #{subAllocTable},
             #{publishStatus}, #{remark}, #{createBy}, #{createTime})
@@ -93,6 +94,7 @@
         <set>
             <if test="configName != null">config_name = #{configName},</if>
             <if test="mainModelId != null">main_model_id = #{mainModelId},</if>
+            <if test="editionType != null">edition_type = #{editionType},</if>
             <if test="params != null and params.updateNullable != null">
                 sub_model_id = #{subModelId},
             </if>

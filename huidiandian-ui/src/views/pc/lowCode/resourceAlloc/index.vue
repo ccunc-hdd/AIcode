@@ -54,21 +54,21 @@
                                     @click="handleGeneratePage(scope.row, 'workbench', 'pc')">生成分配工作台页面（PC版）</el-dropdown-item>
                                 <el-dropdown-item icon="Iphone"
                                     @click="handleGeneratePage(scope.row, 'workbench', 'mobile')">生成分配工作台页面（手机版）</el-dropdown-item>
-                                <el-dropdown-item icon="DataAnalysis"
+                                <el-dropdown-item icon="DataAnalysis" :disabled="isSimpleEdition(scope.row)"
                                     @click="handleGenerateUsagePages(scope.row, 'pc')">生成资源使用页面（概况/工作台）</el-dropdown-item>
-                                <el-dropdown-item icon="Iphone"
+                                <el-dropdown-item icon="Iphone" :disabled="isSimpleEdition(scope.row)"
                                     @click="handleGenerateUsagePages(scope.row, 'mobile')">生成资源使用页面（概况/工作台）手机版</el-dropdown-item>
-                                <el-dropdown-item icon="Files"
+                                <el-dropdown-item icon="Files" :disabled="isSimpleEdition(scope.row)"
                                     @click="handleGeneratePage(scope.row, 'mylist', 'pc')">生成我的资源列表页（PC版）</el-dropdown-item>
-                                <el-dropdown-item icon="Iphone"
+                                <el-dropdown-item icon="Iphone" :disabled="isSimpleEdition(scope.row)"
                                     @click="handleGeneratePage(scope.row, 'mylist', 'mobile')">生成我的资源列表页（手机版）</el-dropdown-item>
                                 <el-dropdown-item divided icon="View"
                                     @click="handlePreviewPage(scope.row, 'workbench', 'pc')">预览PC版</el-dropdown-item>
                                 <el-dropdown-item icon="View"
                                     @click="handlePreviewPage(scope.row, 'workbench', 'mobile')">预览手机版</el-dropdown-item>
-                                <el-dropdown-item icon="View"
+                                <el-dropdown-item icon="View" :disabled="isSimpleEdition(scope.row)"
                                     @click="handlePreviewPage(scope.row, 'mylist', 'pc')">预览我的资源列表页（PC版）</el-dropdown-item>
-                                <el-dropdown-item icon="View"
+                                <el-dropdown-item icon="View" :disabled="isSimpleEdition(scope.row)"
                                     @click="handlePreviewPage(scope.row, 'mylist', 'mobile')">预览我的资源列表页（手机版）</el-dropdown-item>
                             </el-dropdown-menu>
                         </template>
@@ -92,6 +92,16 @@
                 </el-form-item>
 
                 <el-divider content-position="left">资源模块</el-divider>
+                <el-row :gutter="16">
+                    <el-col :span="12">
+                        <el-form-item label="业务功能版本" prop="editionType">
+                            <el-select v-model="form.editionType" placeholder="请选择业务功能版本" style="width: 100%">
+                                <el-option label="简易版" value="simple" />
+                                <el-option label="完整版" value="full" />
+                            </el-select>
+                        </el-form-item>
+                    </el-col>
+                </el-row>
                 <el-row :gutter="16">
                     <el-col :span="12">
                         <el-form-item label="选择资源模块" prop="mainModelId">
@@ -325,6 +335,7 @@ function resetForm() {
         mainModelId: undefined,
         mainModelName: '',
         subModelId: undefined,
+        editionType: 'full',
         businessFieldDesc: '',
         detailButtonName: '',
         detailPageId: undefined,
@@ -397,6 +408,11 @@ function handleDelete(row) {
         getList()
         proxy.$modal.msgSuccess('删除成功')
     }).catch(() => {})
+}
+
+/** 简易版：只生成分配表与分配工作台，用户端页面（资源使用页、我的资源列表页）不可生成/预览 */
+function isSimpleEdition(row) {
+    return row && row.editionType === 'simple'
 }
 
 function handleGenerateUsagePages(row, terminalType) {

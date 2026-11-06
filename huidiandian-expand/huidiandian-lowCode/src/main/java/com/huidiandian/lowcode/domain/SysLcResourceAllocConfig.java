@@ -16,6 +16,8 @@ public class SysLcResourceAllocConfig extends BaseEntity {
     private Long mainModelId;
     /** 选择子资源ID（资源模块关联的子模块，可为空） */
     private Long subModelId;
+    /** 业务功能版本：simple简易版（仅分配表+分配工作台） full完整版 */
+    private String editionType;
     /** 业务字段说明（作为提示词交给AI生成分配表业务字段） */
     private String businessFieldDesc;
     /** 详情按钮名称 */
@@ -54,6 +56,8 @@ public class SysLcResourceAllocConfig extends BaseEntity {
     public void setMainModelId(Long mainModelId) { this.mainModelId = mainModelId; }
     public Long getSubModelId() { return subModelId; }
     public void setSubModelId(Long subModelId) { this.subModelId = subModelId; }
+    public String getEditionType() { return editionType; }
+    public void setEditionType(String editionType) { this.editionType = editionType; }
     public String getBusinessFieldDesc() { return businessFieldDesc; }
     public void setBusinessFieldDesc(String businessFieldDesc) { this.businessFieldDesc = businessFieldDesc; }
     public String getDetailButtonName() { return detailButtonName; }
