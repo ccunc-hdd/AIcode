@@ -34,15 +34,7 @@ export function getApp(appId) {
   })
 }
 
-// 查询应用开发（DeepSeek Harness 工作台）跳转地址
-// 失败提示由调用方弹窗展示，这里关闭全局提示避免重复弹出
-export function getAppDevUrl(appId) {
-  return request({
-    url: '/system/app/' + appId + '/dev-url',
-    method: 'get',
-    headers: { ignoreGlobalError: true }
-  })
-}
+// 应用开发跳转走 DSH SSO 适配器（见 @/utils/dshLaunch），不再走后端 /dev-url
 
 // 新增微应用
 export function addApp(data) {

@@ -130,7 +130,10 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
                 // 并发优化：使用 computeIfAbsent 防止高并发瞬间缓存击穿导致大量线程同时去读取本地文件并生成巨大 String 对象（内存爆满/进程假死）
                 String initSqlStr = SQL_STRING_CACHE.computeIfAbsent(initSqlPath, path -> {
                     try {
-                        return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+                        String rawSql = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+                        return "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\nSET UNIQUE_CHECKS = 0;\nSET AUTOCOMMIT = 0;\n"
+                                + rawSql
+                                + "\nCOMMIT;\nSET AUTOCOMMIT = 1;\nSET UNIQUE_CHECKS = 1;\nSET FOREIGN_KEY_CHECKS = 1;\n";
                     } catch (Exception ex) {
                         throw new RuntimeException("读取初始化 SQL 文件失败: " + path, ex);
                     }
@@ -476,7 +479,10 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
                     dataSource.setInitialSize(1);
                     dataSource.setMaxActive(20);
                     dataSource.setMinIdle(1);
-                    dataSource.setMaxWait(10000);
+                    dataSource.setMaxWait(5000);
+                dataSource.setTimeBetweenConnectErrorMillis(60000);
+                dataSource.setBreakAfterAcquireFailure(true);
+                dataSource.setConnectionErrorRetryAttempts(1);
 
                     // 挂载到动态数据源
                     dynamicDataSource.addDataSource(app.getAppKey(), dataSource);
@@ -520,7 +526,10 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
                 dataSource.setInitialSize(1);
                 dataSource.setMaxActive(20);
                 dataSource.setMinIdle(1);
-                dataSource.setMaxWait(10000);
+                dataSource.setMaxWait(5000);
+                dataSource.setTimeBetweenConnectErrorMillis(60000);
+                dataSource.setBreakAfterAcquireFailure(true);
+                dataSource.setConnectionErrorRetryAttempts(1);
 
                 dynamicDataSource.addDataSource(appKey, dataSource);
                 log.info("手动加载应用 [{}] 主库数据源成功", appKey);

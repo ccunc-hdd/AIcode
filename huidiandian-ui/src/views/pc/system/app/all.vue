@@ -128,7 +128,7 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="备注" prop="remark">
-          <el-input v-model="form.remark" type="textarea" placeholder="请输入内容" />
+          <el-input v-model="form.remark" type="textarea" placeholder="DSH 业务系统标识，如 huidiandian" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -226,7 +226,8 @@
 
 <script setup name="AppAll">
 import { ArrowDown } from "@element-plus/icons-vue";
-import { listAllApp, getApp, delApp, addApp, copyApp, updateApp, changeAppOwner, changeAppManager, getAppDevUrl } from "@/api/system/app";
+import { listAllApp, getApp, delApp, addApp, copyApp, updateApp, changeAppOwner, changeAppManager } from "@/api/system/app";
+import { launchAppDevWorkbench } from "@/utils/dshLaunch";
 import { getQuota, updateQuota } from "@/api/system/quota";
 import { deptTreeSelect } from "@/api/system/user";
 import request from "@/utils/request";
@@ -578,18 +579,15 @@ function handleEnter(row) {
   });
 }
 
-// 应用开发：先同步打开空白窗口，避免异步请求返回后被浏览器拦截
+// 应用开发：打开 DSH SSO 适配器；先同步开空白窗，避免异步后被拦截
 function handleDevelop(row) {
   const devWindow = window.open("", "_blank");
   if (!devWindow) {
     proxy.$modal.msgError("浏览器拦截了新窗口，请允许本站弹出窗口后重试");
     return;
   }
-  getAppDevUrl(row.appId).then(res => {
-    if (!res.url) {
-      throw new Error("未获取到应用开发工作台地址");
-    }
-    devWindow.location.href = res.url;
+  launchAppDevWorkbench(row).then(url => {
+    devWindow.location.href = url;
   }).catch(err => {
     devWindow.close();
     proxy.$modal.msgError(err?.message || "打开应用开发工作台失败");

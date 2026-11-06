@@ -72,8 +72,9 @@ public interface ISysAppService {
     /**
      * 构建应用开发（DeepSeek Harness 工作台）跳转地址。
      * <p>
-     * 由服务端携带集成 Token 调用 DSH 的 /integration/launch 注册工作区，取回带 Token 的深链；
-     * Token 不出服务端。
+     * 由服务端携带该系统 launchToken，按多系统隔离 v2 调用 DSH
+     * {@code POST /integration/launch}（systemId 取应用备注 + externalUserId + ticket），
+     * 取回带 Token 的深链；launchToken / hmacSecret / ticket 不出服务端。
      *
      * @param appId           应用ID
      * @param platformBaseUrl 平台访问地址（scheme://host:port），用于 DSH 侧返回平台

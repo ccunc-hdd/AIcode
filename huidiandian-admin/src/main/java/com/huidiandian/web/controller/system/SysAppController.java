@@ -1,7 +1,9 @@
 package com.huidiandian.web.controller.system;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,7 +26,7 @@ import com.huidiandian.system.service.ISysAppService;
 import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.annotation.Anonymous;
-import java.util.stream.Collectors;
+import com.huidiandian.common.utils.StringUtils;
 
 @RestController
 @RequestMapping("/system/app")
@@ -83,12 +85,58 @@ public class SysAppController extends BaseController {
     @PreAuthorize("@ss.hasPermi('system:app:enter')")
     @GetMapping(value = "/{appId}/dev-url")
     public AjaxResult devUrl(@PathVariable("appId") Long appId, HttpServletRequest request) {
-        // 回跳地址按操作者实际访问的 scheme/host/port 拼装，兼容不同部署地址
-        String platformBaseUrl = request.getScheme() + "://" + request.getServerName() + ":"
-                + request.getServerPort();
+        // backUrl 必须是浏览器里的前端 Origin（如 Vite :80），不能用后端 :8080：
+        // 开发代理 changeOrigin 后 getServerPort() 会变成 API 端口，打开角色页会打到 JSON 401。
+        String platformBaseUrl = resolveFrontendBaseUrl(request);
         AjaxResult ajax = AjaxResult.success();
         ajax.put("url", sysAppService.buildAppDevUrl(appId, platformBaseUrl));
         return ajax;
+    }
+
+    /**
+     * 解析操作者浏览器侧的前端根地址（scheme://host[:port]）。
+     * 优先 Referer / Origin；都没有时才回退到本机请求的 serverName/port。
+     */
+    private static String resolveFrontendBaseUrl(HttpServletRequest request) {
+        String fromReferer = originOf(request.getHeader("Referer"));
+        if (StringUtils.isNotEmpty(fromReferer)) {
+            return fromReferer;
+        }
+        String fromOrigin = originOf(request.getHeader("Origin"));
+        if (StringUtils.isNotEmpty(fromOrigin)) {
+            return fromOrigin;
+        }
+        String scheme = request.getScheme();
+        String host = request.getServerName();
+        int port = request.getServerPort();
+        boolean defaultPort = ("http".equalsIgnoreCase(scheme) && port == 80)
+                || ("https".equalsIgnoreCase(scheme) && port == 443);
+        return defaultPort ? scheme + "://" + host : scheme + "://" + host + ":" + port;
+    }
+
+    /** 从绝对 URL 取出 origin；非法或非 http(s) 返回空串。 */
+    private static String originOf(String absoluteUrl) {
+        if (StringUtils.isEmpty(absoluteUrl)) {
+            return "";
+        }
+        try {
+            URI uri = URI.create(absoluteUrl.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || host == null) {
+                return "";
+            }
+            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+                return "";
+            }
+            int port = uri.getPort();
+            boolean defaultPort = port < 0
+                    || ("http".equalsIgnoreCase(scheme) && port == 80)
+                    || ("https".equalsIgnoreCase(scheme) && port == 443);
+            return defaultPort ? scheme + "://" + host : scheme + "://" + host + ":" + port;
+        } catch (IllegalArgumentException ex) {
+            return "";
+        }
     }
 
     @PreAuthorize("@ss.hasPermi('system:app:add')")

@@ -7,13 +7,13 @@ huidiandian:
   # 版权年份
   copyrightYear: 2026
   # 文件路径 示例（ Windows配置D:/huidiandian/uploadPath，Linux配置 /home/huidiandian/uploadPath）
-  profile: D:/idea_pro/newhdd/uploadPath
+  profile: C:/projects/base-ry/uploadPath
   # 获取ip地址开关
   addressEnabled: true
   # 验证码类型 math 数字计算 char 字符验证
   captchaType: char
   # 初始化数据库的 SQL 脚本路径
-  initSqlPath: D:/idea_pro/newhdd/sql/init.sql
+  initSqlPath: C:/projects/base-ry/sql/init.sql
   mq:
     topic: huidiandian_app_topic
     tag: app_creation
@@ -22,7 +22,7 @@ huidiandian:
   # MySQL 主机地址 (必填)
   mysqlHost: localhost
   # MySQL 端口 (必填)
-  mysqlPort: 3368
+  mysqlPort: 3306
   # 动态页面构建服务地址
   buildServiceUrl: http://localhost:3000/build
   # 动态页面构建服务鉴权 Token
@@ -89,6 +89,18 @@ huidiandian:
     # 确定性模板出码对照实验（默认关闭，永不自动进入生产提交）
     template-codegen-experiment:
       enabled: false
+
+# 应用开发工作台（本地 DeepSeek Harness，C:\projects\ai，默认端口 3099）
+# 须与浏览器访问平台的 host 一致（localhost 与 127.0.0.1 视为跨站，
+# DSH SameSite=Strict cookie 不会带上，会报 authentication required）
+# launch 使用多系统隔离 v2：systemId + externalUserId + HS256 ticket
+dsh:
+  baseUrl: http://localhost:3099
+  # 与该应用备注（sys_app.remark）对应系统的 DSH systems[].launchToken 一致
+  integrationToken: HC_LOWCODE_SECURE_TOKEN_2026
+  # 与 DSH systems[].sso.hmacSecret 一致（勿复用 launchToken）
+  hmacSecret: HC_LOWCODE_SSO_HMAC_2026
+  ticketTtlSeconds: 120
 
 # 天爱行为验证码（滑块，发短信前二次校验）
 # init-default-resource 只加载模板；背景图由 TianaiCaptchaResourceConfig 注册
@@ -421,13 +433,6 @@ openclaw:
     queue-capacity: 16
     keep-alive-seconds: 300
 
-# DeepSeek Harness（DSH）工作台集成配置：应用列表「应用开发」按钮跳转使用
-dsh:
-  # DSH 服务地址（浏览器新窗口打开的工作台地址）
-  baseUrl: http://127.0.0.1:3081
-  # DSH 集成接口鉴权 Token，须与 DSH 侧 X-Integration-Token 一致；
-  # 仅后端持有，绝不下发前端或写入响应体
-  integrationToken: HC_LOWCODE_SECURE_TOKEN_2026
 
 # 阿里云 AI 服务配置
 aliyun:

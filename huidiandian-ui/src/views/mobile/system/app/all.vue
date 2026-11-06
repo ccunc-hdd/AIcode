@@ -152,7 +152,7 @@
                 </template>
               </van-field>
               <van-field v-model="form.remark" label="备注" type="textarea" rows="3" maxlength="500"
-                placeholder="请输入内容" />
+                placeholder="DSH 业务系统标识，如 huidiandian" />
             </van-cell-group>
           </van-form>
         </div>
@@ -293,7 +293,7 @@ import { ref, reactive, computed, getCurrentInstance, onMounted, onUnmounted } f
 import { showToast, showSuccessToast, showConfirmDialog } from 'vant'
 import {
   listAllApp, getApp, delApp, addApp, copyApp, updateApp,
-  changeAppOwner, changeAppManager, getAppDevUrl
+  changeAppOwner, changeAppManager
 } from '@/api/system/app'
 import { getQuota, updateQuota } from '@/api/system/quota'
 import { deptTreeSelect } from '@/api/system/user'
@@ -301,6 +301,7 @@ import request from '@/utils/request'
 import MobilePageHeader from '@/views/mobile/components/MobilePageHeader.vue'
 import AppUserPicker from '@/views/mobile/system/app/AppUserPicker.vue'
 import { checkPermi } from '@/utils/permission'
+import { launchAppDevWorkbench } from '@/utils/dshLaunch'
 
 const { proxy } = getCurrentInstance()
 const { sys_app_industry } = proxy.useDict('sys_app_industry')
@@ -850,13 +851,10 @@ function handleEnter(row) {
   })
 }
 
-/** 应用开发 */
+/** 应用开发：打开 DSH SSO 适配器 */
 function handleDevelop(row) {
-  getAppDevUrl(row.appId).then(res => {
-    if (!res.url) {
-      throw new Error('未获取到应用开发工作台地址')
-    }
-    window.location.href = res.url
+  launchAppDevWorkbench(row).then(url => {
+    window.location.href = url
   }).catch(err => {
     showToast(err?.message || '打开应用开发工作台失败')
   })

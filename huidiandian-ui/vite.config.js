@@ -218,6 +218,12 @@ export default defineConfig(({ mode, command }) => {
         '^/v3/api-docs/(.*)': {
           target: proxyTarget,
           changeOrigin: true,
+        },
+        // 应用开发：浏览器直连 DSH /integration/launch（同源代理，避 CORS）
+        '/dsh': {
+          target: env.VITE_DSH_PROXY_TARGET || 'http://localhost:3099',
+          changeOrigin: true,
+          rewrite: (p) => p.replace(/^\/dsh/, '')
         }
       }
     },

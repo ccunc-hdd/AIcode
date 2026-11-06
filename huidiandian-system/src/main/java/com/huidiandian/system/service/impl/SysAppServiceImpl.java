@@ -11,9 +11,14 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSON;
@@ -93,11 +98,17 @@ public class SysAppServiceImpl implements ISysAppService {
     @Value("${huidiandian.buildServiceToken}")
     private String buildServiceToken;
 
-    @Value("${dsh.baseUrl:http://127.0.0.1:3081}")
+    @Value("${dsh.baseUrl:http://localhost:3099}")
     private String dshBaseUrl;
 
     @Value("${dsh.integrationToken:${huidiandian.buildServiceToken}}")
     private String dshIntegrationToken;
+
+    @Value("${dsh.hmacSecret:}")
+    private String dshHmacSecret;
+
+    @Value("${dsh.ticketTtlSeconds:120}")
+    private int dshTicketTtlSeconds;
 
     @Value("${rocketmq.enabled:false}")
     private boolean mqEnabled;
@@ -549,15 +560,29 @@ public class SysAppServiceImpl implements ISysAppService {
         if (app == null || StringUtils.isEmpty(app.getAppKey())) {
             throw new ServiceException("应用不存在或缺少应用标识，无法打开应用开发工作台");
         }
+        String dshSystemId = resolveDshSystemId(app);
+        if (StringUtils.isEmpty(dshHmacSecret) || StringUtils.isEmpty(dshIntegrationToken)) {
+            throw new ServiceException("应用开发工作台未配置 hmacSecret / integrationToken");
+        }
+        Long userId = SecurityUtils.getUserId();
+        if (userId == null) {
+            throw new ServiceException("请先登录后再打开应用开发工作台");
+        }
+        String externalUserId = String.valueOf(userId);
         // 原型归档目录先就绪：DSH 的原型步骤随后把系统原型与启动页写进
         // <构建输出根>/<appKey>/<appKey>-prototype/，该目录由前端工程静态托管，
         // 因此可以用 URL 直接打开。建目录失败只为日志，不阻断进入工作台。
         ensurePrototypeDir(app.getAppKey());
-        // appKey 原样透传，不做任何转换；backUrl 由调用方按操作者访问地址拼装
+
+        // 多系统隔离 v2：systemId + externalUserId + ticket；appKey 仍用于一应用一目录
         JSONObject requestBody = new JSONObject();
+        requestBody.put("systemId", dshSystemId);
+        requestBody.put("externalUserId", externalUserId);
+        requestBody.put("ticket", mintDshTicket(dshSystemId, externalUserId));
         requestBody.put("appKey", app.getAppKey());
         requestBody.put("appName", app.getAppName());
         requestBody.put("backUrl", platformBaseUrl + "/app/" + app.getAppKey() + "/index");
+        putCurrentUserDisplayForDsh(requestBody);
 
         String endpoint = dshBaseUrl.replaceAll("/+$", "") + "/integration/launch";
         try {
@@ -613,6 +638,56 @@ public class SysAppServiceImpl implements ISysAppService {
     }
 
     /**
+     * 业务系统标识取自应用备注，须与 DSH systems[].systemId 一致。
+     */
+    private String resolveDshSystemId(SysApp app) {
+        String systemId = app.getRemark() == null ? "" : app.getRemark().trim();
+        if (!systemId.matches("^[A-Za-z0-9_-]{1,64}$")) {
+            throw new ServiceException("请在应用备注中填写 DSH 业务系统标识");
+        }
+        return systemId;
+    }
+
+    /**
+     * 签发 DSH systems[].sso.type=jwt 所需的短期 HS256 ticket。
+     * claims：sub=externalUserId、systemId、iat、jti、exp。
+     */
+    private String mintDshTicket(String systemId, String externalUserId) {
+        long nowMs = System.currentTimeMillis();
+        int ttl = dshTicketTtlSeconds > 0 ? dshTicketTtlSeconds : 120;
+        return Jwts.builder()
+                .setSubject(externalUserId)
+                .claim("systemId", systemId)
+                .claim("jti", UUID.randomUUID().toString().replace("-", ""))
+                .setIssuedAt(new Date(nowMs))
+                .setExpiration(new Date(nowMs + ttl * 1000L))
+                .signWith(SignatureAlgorithm.HS256, dshHmacSecret.getBytes(StandardCharsets.UTF_8))
+                .compact();
+    }
+
+    /**
+     * 写入展示名与部门，供 DSH 影子账号与无痕 SSO（#auth=）。
+     */
+    private void putCurrentUserDisplayForDsh(JSONObject requestBody) {
+        try {
+            SysUser user = SecurityUtils.getLoginUser() != null
+                    ? SecurityUtils.getLoginUser().getUser() : null;
+            String displayName = user != null && StringUtils.isNotEmpty(user.getNickName())
+                    ? user.getNickName()
+                    : SecurityUtils.getUsername();
+            if (StringUtils.isNotEmpty(displayName)) {
+                requestBody.put("displayName", displayName);
+            }
+            Long deptId = SecurityUtils.getDeptId();
+            if (deptId != null) {
+                requestBody.put("departmentId", String.valueOf(deptId));
+            }
+        } catch (Exception e) {
+            log.warn("组装 DSH 用户展示信息失败，将仅使用 externalUserId 打开工作台", e);
+        }
+    }
+
+    /**
      * 将 DSH 集成接口的状态码转为中文提示；不回传共享密钥与响应体原文。
      */
     private String resolveDshLaunchError(int responseCode) {
@@ -620,7 +695,7 @@ public class SysAppServiceImpl implements ISysAppService {
             case 400:
                 return "应用标识不合法，应用开发工作台拒绝注册";
             case 401:
-                return "应用开发工作台鉴权失败，请检查集成 Token 配置";
+                return "应用开发工作台鉴权失败，请检查 launchToken / ticket / hmacSecret 配置";
             case 405:
                 return "应用开发工作台接口不支持该请求方式";
             case 413:

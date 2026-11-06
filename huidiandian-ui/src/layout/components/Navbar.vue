@@ -64,6 +64,9 @@
             <router-link :to="getAppPath('/user/profile')">
               <el-dropdown-item>个人中心</el-dropdown-item>
             </router-link>
+            <el-dropdown-item command="openAiWorkbench" v-if="currentAppId">
+              <span>AI工作台</span>
+            </el-dropdown-item>
             <el-dropdown-item command="setLayout" v-if="settingsStore.showSettings && isSuperAdmin">
               <span>布局设置</span>
             </el-dropdown-item>
@@ -78,7 +81,9 @@
 </template>
 
 <script setup>
-import { ElMessageBox } from 'element-plus'
+import { ElMessageBox, ElMessage } from 'element-plus'
+import { launchAiWorkbench } from '@/utils/dshLaunch'
+import { parseAppKey } from '@/utils/routeContext'
 import Breadcrumb from '@/components/Breadcrumb'
 import TopNav from '@/components/TopNav'
 import TopBar from './TopBar'
@@ -94,7 +99,7 @@ import usePermissionStore from '@/store/modules/permission'
 import useTagsViewStore from '@/store/modules/tagsView'
 import HeaderNotice from './HeaderNotice'
 import { useRouter, useRoute } from 'vue-router'
-import { ref, watch, nextTick } from 'vue'
+import { ref, watch, computed, nextTick } from 'vue'
 import { getAppPath } from '@/utils/huidiandian'
 import { checkRole } from '@/utils/permission'
 
@@ -128,20 +133,16 @@ const themeGradientEnd = computed(() => {
   return `rgb(${nr}, ${ng}, ${nb})`
 })
 
-const currentAppId = ref('')
-
-// 监听路由变化，动态同步 App-Id 状态，确保退出子应用后按鈕即时隐藏
-watch(
-  () => route.path,
-  (newPath) => {
-    if (newPath.startsWith('/app/')) {
-      currentAppId.value = sessionStorage.getItem('App-Id') || ''
-    } else {
-      currentAppId.value = ''
-    }
-  },
-  { immediate: true }
-)
+// 动态识别当前所属子应用（主应用下返回空）
+const currentAppId = computed(() => {
+  const pathKey = parseAppKey(route.path)
+  if (pathKey && pathKey !== '_MAIN_' && pathKey !== 'main') return pathKey
+  const storeKey = appStore.appKey || sessionStorage.getItem('App-Id') || userStore.loginAppId || ''
+  if (storeKey && storeKey !== '_MAIN_' && storeKey !== 'main') {
+    return storeKey
+  }
+  return ''
+})
 
 function handleExitApp() {
   ElMessageBox.confirm('确定要退出当前应用，返回主控制台吗？', '提示', {
@@ -179,6 +180,9 @@ function toggleSideBar() {
 
 function handleCommand(command) {
   switch (command) {
+    case "openAiWorkbench":
+      handleOpenAiWorkbench()
+      break
     case "setLayout":
       if (!isSuperAdmin.value) return
       setLayout()
@@ -209,6 +213,23 @@ function logout() {
       }
     })
   }).catch(() => { })
+}
+
+function handleOpenAiWorkbench() {
+  const appKey = currentAppId.value
+  if (!appKey) return
+  const devWindow = window.open('', '_blank')
+  if (!devWindow) {
+    ElMessage.error('浏览器拦截了新窗口，请允许本站弹出窗口后重试')
+    return
+  }
+  const appName = settingsStore.systemName || settingsStore.title || ''
+  launchAiWorkbench({ appKey, appName }).then(url => {
+    devWindow.location.href = url
+  }).catch(err => {
+    devWindow.close()
+    ElMessage.error(err?.message || '打开 AI 工作台失败')
+  })
 }
 
 const emits = defineEmits(['setLayout'])

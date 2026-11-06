@@ -1,0 +1,1205 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "慧点点智能开发平台 OpenAPI 规范",
+    "description": "慧点点智能低代码与业务管理中台后端核心 RESTful 接口规范（兼容 OpenAPI 3.0 / Swagger 3.0 与 AI 中台 MCP 工具链）。支持多应用数据隔离、低代码自定义数据服务、流程引擎、系统权限与 AI 扩展能力。",
+    "version": "1.0.0",
+    "contact": {
+      "name": "huidiandian",
+      "url": "https://www.huidiandian.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "本地后端直接访问地址"
+    },
+    {
+      "url": "http://localhost:81/dev-api",
+      "description": "前端开发代理网关地址"
+    }
+  ],
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "认证与授权",
+      "description": "用户登录鉴权、验证码获取、当前登录人权限路由与信息"
+    },
+    {
+      "name": "用户管理",
+      "description": "系统用户增删改查、状态变更、密码重置与角色分配"
+    },
+    {
+      "name": "角色管理",
+      "description": "角色增删改查、菜单权限分配与数据权限范围"
+    },
+    {
+      "name": "菜单管理",
+      "description": "系统菜单树、路由定义与权限标识"
+    },
+    {
+      "name": "部门管理",
+      "description": "组织架构部门树查询与维护"
+    },
+    {
+      "name": "字典管理",
+      "description": "系统数据字典类型与字典键值数据接口"
+    },
+    {
+      "name": "参数配置",
+      "description": "系统全局键值参数配置与缓存刷新"
+    },
+    {
+      "name": "多应用管理",
+      "description": "多租户/多应用创建、配额限制、应用切换与状态管理"
+    },
+    {
+      "name": "低代码数据服务",
+      "description": "SysLcDataService 动态 SQL 与 Groovy 脚本通用执行端"
+    },
+    {
+      "name": "工作流引擎",
+      "description": "Warm-Flow 流程定义、实例启动、任务流转与待办/已办处理"
+    },
+    {
+      "name": "系统监控",
+      "description": "在线用户、定时任务调度、Redis 缓存与服务器指标监控"
+    },
+    {
+      "name": "AI与第三方集成",
+      "description": "AI 辅助、抠图、数字人、知识图谱与外部厂商能力"
+    }
+  ],
+  "paths": {
+    "/captchaImage": {
+      "get": {
+        "tags": ["认证与授权"],
+        "summary": "获取图片验证码",
+        "description": "生成随机数字计算或字符图形验证码，返回验证码唯一标识 uuid 与 Base64 图片。",
+        "operationId": "getCaptchaImage",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "成功获取验证码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/login": {
+      "post": {
+        "tags": ["认证与授权"],
+        "summary": "用户账号密码登录",
+        "description": "传入用户名、加密/明文密码、验证码及多应用标识获取 JWT Access Token。",
+        "operationId": "login",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功，返回 token 与过期时间",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/getInfo": {
+      "get": {
+        "tags": ["认证与授权"],
+        "summary": "获取当前登录用户信息与权限列表",
+        "description": "根据当前请求头 Bearer Token 获取用户基本信息、所属角色列表 roles 以及操作权限集合 permissions。",
+        "operationId": "getUserInfo",
+        "responses": {
+          "200": {
+            "description": "成功返回用户信息与权限集合",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/getRouters": {
+      "get": {
+        "tags": ["认证与授权"],
+        "summary": "获取当前用户可访问的前端动态路由列表",
+        "description": "返回当前登录人有权访问的树状菜单路由配置结构，供前端动态注册。",
+        "operationId": "getRouters",
+        "responses": {
+          "200": {
+            "description": "成功返回动态路由列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/logout": {
+      "post": {
+        "tags": ["认证与授权"],
+        "summary": "退出登录",
+        "description": "注销当前登录状态，清理 Redis 会话缓存并使 Token 失效。",
+        "operationId": "logout",
+        "responses": {
+          "200": {
+            "description": "登出成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/user/list": {
+      "get": {
+        "tags": ["用户管理"],
+        "summary": "分页查询系统用户列表",
+        "description": "支持按用户名、手机号、部门、状态及创建时间区间分页检索系统用户。",
+        "operationId": "listUsers",
+        "parameters": [
+          { "name": "pageNum", "in": "query", "description": "当前页码", "schema": { "type": "integer", "default": 1 } },
+          { "name": "pageSize", "in": "query", "description": "每页记录数", "schema": { "type": "integer", "default": 10 } },
+          { "name": "userName", "in": "query", "description": "登录账号", "schema": { "type": "string" } },
+          { "name": "phonenumber", "in": "query", "description": "手机号码", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "description": "帐号状态（0正常 1停用）", "schema": { "type": "string" } },
+          { "name": "deptId", "in": "query", "description": "部门编号", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功返回用户分页数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/user/{id}": {
+      "get": {
+        "tags": ["用户管理"],
+        "summary": "根据用户编号获取用户详细信息",
+        "description": "包含用户基本信息、已分配的角色列表及岗位列表。",
+        "operationId": "getUserById",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "description": "用户主键ID", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功返回用户详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["用户管理"],
+        "summary": "删除用户",
+        "description": "批量或单个删除系统用户（支持以逗号分隔的用户ID列表）。",
+        "operationId": "deleteUser",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "description": "用户ID或逗号隔开的ID列表", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/user": {
+      "post": {
+        "tags": ["用户管理"],
+        "summary": "新增系统用户",
+        "description": "创建新用户，分配所属部门、岗位及角色列表。",
+        "operationId": "addUser",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SysUser"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "新增成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["用户管理"],
+        "summary": "修改系统用户",
+        "description": "更新系统用户信息及其角色、岗位关联配置。",
+        "operationId": "updateUser",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SysUser"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/user/changeStatus": {
+      "put": {
+        "tags": ["用户管理"],
+        "summary": "修改用户状态",
+        "description": "切换用户启用/停用状态（0正常 1停用）。",
+        "operationId": "changeUserStatus",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userId": { "type": "integer", "description": "用户ID" },
+                  "status": { "type": "string", "description": "用户状态（0正常 1停用）" }
+                },
+                "required": ["userId", "status"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "状态修改成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/user/resetPwd": {
+      "put": {
+        "tags": ["用户管理"],
+        "summary": "重置用户密码",
+        "description": "管理员重置指定用户的登录密码。",
+        "operationId": "resetUserPwd",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userId": { "type": "integer", "description": "用户ID" },
+                  "password": { "type": "string", "description": "新密码" }
+                },
+                "required": ["userId", "password"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "密码重置成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/role/list": {
+      "get": {
+        "tags": ["角色管理"],
+        "summary": "分页查询角色列表",
+        "description": "支持按角色名称、权限字符、状态分页查询。",
+        "operationId": "listRoles",
+        "parameters": [
+          { "name": "pageNum", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "default": 10 } },
+          { "name": "roleName", "in": "query", "schema": { "type": "string" } },
+          { "name": "roleKey", "in": "query", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "角色分页数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/role/{roleId}": {
+      "get": {
+        "tags": ["角色管理"],
+        "summary": "获取角色详细信息",
+        "description": "根据角色编号获取详细信息。",
+        "operationId": "getRoleById",
+        "parameters": [
+          { "name": "roleId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "角色详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["角色管理"],
+        "summary": "删除角色",
+        "description": "根据角色编号删除角色（不可删除超级管理员角色）。",
+        "operationId": "deleteRole",
+        "parameters": [
+          { "name": "roleId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/role": {
+      "post": {
+        "tags": ["角色管理"],
+        "summary": "新增角色",
+        "description": "添加新角色并分配菜单权限。",
+        "operationId": "addRole",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SysRole"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "新增成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["角色管理"],
+        "summary": "修改角色",
+        "description": "修改角色基础信息及菜单权限配置。",
+        "operationId": "updateRole",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SysRole"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "修改成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/menu/list": {
+      "get": {
+        "tags": ["菜单管理"],
+        "summary": "获取菜单列表",
+        "description": "获取系统所有菜单与按钮列表（扁平列表结构）。",
+        "operationId": "listMenus",
+        "parameters": [
+          { "name": "menuName", "in": "query", "schema": { "type": "string" } },
+          { "name": "visible", "in": "query", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "菜单列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/menu/treeselect": {
+      "get": {
+        "tags": ["菜单管理"],
+        "summary": "获取菜单下拉树列表",
+        "description": "返回层级嵌套结构的菜单树，用于角色授权弹窗等勾选场景。",
+        "operationId": "getMenuTreeSelect",
+        "responses": {
+          "200": {
+            "description": "菜单树结构",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/dept/list": {
+      "get": {
+        "tags": ["部门管理"],
+        "summary": "获取部门列表",
+        "description": "查询部门组织架构列表。",
+        "operationId": "listDepts",
+        "parameters": [
+          { "name": "deptName", "in": "query", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "部门列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/dept/treeselect": {
+      "get": {
+        "tags": ["部门管理"],
+        "summary": "获取部门下拉树列表",
+        "description": "树状层级组织架构树，供用户分配部门时选择。",
+        "operationId": "getDeptTreeSelect",
+        "responses": {
+          "200": {
+            "description": "部门下拉树",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/dict/data/type/{dictType}": {
+      "get": {
+        "tags": ["字典管理"],
+        "summary": "根据字典类型查询字典数据列表",
+        "description": "常用于前端下拉框、单选组绑定系统内置字典（如 sys_user_sex、sys_normal_disable 等）。",
+        "operationId": "getDictDataByType",
+        "parameters": [
+          { "name": "dictType", "in": "path", "required": true, "description": "字典类型编码", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "字典数据列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/config/configKey/{configKey}": {
+      "get": {
+        "tags": ["参数配置"],
+        "summary": "根据参数键名查询参数键值",
+        "description": "从 Redis 缓存或数据库查询系统配置参数值（如 sys.user.initPassword 等）。",
+        "operationId": "getConfigKey",
+        "parameters": [
+          { "name": "configKey", "in": "path", "required": true, "description": "参数键名", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "参数配置结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/app/list": {
+      "get": {
+        "tags": ["多应用管理"],
+        "summary": "分页查询当前用户的应用列表",
+        "description": "查询当前用户创建或拥有的业务子系统列表（普通租户仅见自身应用，超级管理员见全量）。",
+        "operationId": "listApps",
+        "parameters": [
+          { "name": "pageNum", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "default": 10 } },
+          { "name": "appName", "in": "query", "schema": { "type": "string" } },
+          { "name": "appKey", "in": "query", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "应用列表分页数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/app/list/all": {
+      "get": {
+        "tags": ["多应用管理"],
+        "summary": "查询全量业务应用列表（管理员视角）",
+        "description": "无所有者隔离限制，查询系统内所有业务子应用。",
+        "operationId": "listAllApps",
+        "parameters": [
+          { "name": "appName", "in": "query", "schema": { "type": "string" } },
+          { "name": "appKey", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "全量应用列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/system/app": {
+      "post": {
+        "tags": ["多应用管理"],
+        "summary": "新增业务应用",
+        "description": "创建新业务系统，自动初始化独立数据库 Schema 及租户隔离空间。",
+        "operationId": "addApp",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SysApp"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "应用创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["多应用管理"],
+        "summary": "修改业务应用",
+        "description": "更新业务应用名称、配置、状态或描述。",
+        "operationId": "updateApp",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SysApp"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "应用修改成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lc/data-service/{code}": {
+      "post": {
+        "tags": ["低代码数据服务"],
+        "summary": "执行指定编码的数据服务 (主应用 POST)",
+        "description": "执行低代码平台配置的自定义 SQL 数据服务或 Groovy 业务脚本（默认 master 库）。支持动态参数替换、分页、事务与多表更新。",
+        "operationId": "executeDataServicePostMaster",
+        "parameters": [
+          { "name": "code", "in": "path", "required": true, "description": "数据服务编码 (data_service_code)", "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataServiceExecuteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "数据服务执行结果（表格列表、对象、统计数值或影响行数）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": ["低代码数据服务"],
+        "summary": "执行指定编码的数据服务 (主应用 GET 查询)",
+        "description": "以 HTTP GET 形式执行数据服务，所有查询过滤条件通过 URL Query 参数传递。",
+        "operationId": "executeDataServiceGetMaster",
+        "parameters": [
+          { "name": "code", "in": "path", "required": true, "description": "数据服务编码", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "数据服务查询返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lc/data-service/{appKey}/{code}": {
+      "post": {
+        "tags": ["低代码数据服务"],
+        "summary": "执行指定应用下指定编码的数据服务 (子应用 POST)",
+        "description": "在指定的应用上下文（对应子应用的独立数据库/租户空间）下执行自定义 SQL/Groovy 脚本。",
+        "operationId": "executeDataServicePostApp",
+        "parameters": [
+          { "name": "appKey", "in": "path", "required": true, "description": "应用标识 key", "schema": { "type": "string" } },
+          { "name": "code", "in": "path", "required": true, "description": "数据服务编码", "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataServiceExecuteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "执行结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/definition/list": {
+      "get": {
+        "tags": ["工作流引擎"],
+        "summary": "查询流程定义列表",
+        "description": "查询 Warm-Flow 流程定义设计模型列表（状态、编码、版本、发布状态等）。",
+        "operationId": "listFlowDefinitions",
+        "parameters": [
+          { "name": "flowCode", "in": "query", "schema": { "type": "string" } },
+          { "name": "flowName", "in": "query", "schema": { "type": "string" } },
+          { "name": "isPublish", "in": "query", "description": "是否发布（0未发布 1已发布）", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "流程定义列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/execute/start": {
+      "post": {
+        "tags": ["工作流引擎"],
+        "summary": "开启并提交流程实例",
+        "description": "根据业务表单主键 ID 与流程定义 Code 发起工作流实例。",
+        "operationId": "startFlowInstance",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "businessId": { "type": "string", "description": "关联业务单据ID" },
+                  "flowCode": { "type": "string", "description": "流程定义编码" },
+                  "variables": { "type": "object", "description": "流程上下文变量", "additionalProperties": true }
+                },
+                "required": ["businessId", "flowCode"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "实例启动成功，返回实例及首节点任务信息",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/execute/submit": {
+      "post": {
+        "tags": ["工作流引擎"],
+        "summary": "办理/提交流程节点任务 (审批流转)",
+        "description": "办理当前审批任务节点，支持审批通过、驳回、退回上一节点及转办。",
+        "operationId": "submitFlowTask",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "taskId": { "type": "integer", "description": "当前流程任务ID" },
+                  "message": { "type": "string", "description": "审批意见" },
+                  "skipType": { "type": "string", "description": "跳转类型（PASS通过 REJECT驳回）" },
+                  "variables": { "type": "object", "description": "流程变量", "additionalProperties": true }
+                },
+                "required": ["taskId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "任务办理流转成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/monitor/online/list": {
+      "get": {
+        "tags": ["系统监控"],
+        "summary": "查询在线用户列表",
+        "description": "从 Redis 中实时提取当前活跃在线用户列表。",
+        "operationId": "listOnlineUsers",
+        "parameters": [
+          { "name": "ipaddr", "in": "query", "schema": { "type": "string" } },
+          { "name": "userName", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "在线用户列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDataInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/monitor/server": {
+      "get": {
+        "tags": ["系统监控"],
+        "summary": "获取服务器硬件与 JVM 监控指标",
+        "description": "返回服务器 CPU 核心数、使用率、内存容量、JVM 堆内存分布及磁盘空间信息。",
+        "operationId": "getServerInfo",
+        "responses": {
+          "200": {
+            "description": "服务器指标数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/monitor/cache": {
+      "get": {
+        "tags": ["系统监控"],
+        "summary": "获取 Redis 缓存监控信息",
+        "description": "返回 Redis 命令统计、运行模式、内存占用及连接客户端数。",
+        "operationId": "getCacheInfo",
+        "responses": {
+          "200": {
+            "description": "Redis 监控信息",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/assist/chat": {
+      "post": {
+        "tags": ["AI与第三方集成"],
+        "summary": "AI 智能问答/辅助会话",
+        "description": "对接大模型底层引擎进行问答与指令调用处理。",
+        "operationId": "aiChatAssist",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "prompt": { "type": "string", "description": "用户提问或提示词" },
+                  "model": { "type": "string", "description": "模型标识（可选）" },
+                  "conversationId": { "type": "string", "description": "会话上下文ID" }
+                },
+                "required": ["prompt"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "AI 生成结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjaxResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "标准 JWT Bearer Token。在请求头添加：Authorization: Bearer <token>"
+      },
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "Header 直接携带 Authorization: Bearer <token>"
+      }
+    },
+    "schemas": {
+      "AjaxResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "状态码（200 成功，401 未登录，403 无权限，500 系统异常）",
+            "example": 200
+          },
+          "msg": {
+            "type": "string",
+            "description": "返回消息描述",
+            "example": "操作成功"
+          },
+          "data": {
+            "type": "object",
+            "description": "数据对象载荷",
+            "additionalProperties": true
+          }
+        },
+        "required": ["code", "msg"]
+      },
+      "TableDataInfo": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "description": "总记录数",
+            "example": 100
+          },
+          "rows": {
+            "type": "array",
+            "description": "当前分页数据列表",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "code": {
+            "type": "integer",
+            "description": "状态码（200 成功）",
+            "example": 200
+          },
+          "msg": {
+            "type": "string",
+            "description": "消息描述",
+            "example": "查询成功"
+          }
+        },
+        "required": ["total", "rows", "code"]
+      },
+      "LoginBody": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "用户账号",
+            "example": "admin"
+          },
+          "password": {
+            "type": "string",
+            "description": "用户密码",
+            "example": "admin123"
+          },
+          "code": {
+            "type": "string",
+            "description": "验证码字符",
+            "example": "4"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "验证码唯一UUID标识",
+            "example": "b1f13b6b-3e5e-4ef5-b825-9d32d665f8c1"
+          },
+          "appId": {
+            "type": "string",
+            "description": "多应用系统标识（可选，留空或 _MAIN_ 为主系统）",
+            "example": "_MAIN_"
+          }
+        },
+        "required": ["username", "password"]
+      },
+      "SysUser": {
+        "type": "object",
+        "properties": {
+          "userId": { "type": "integer", "description": "用户ID" },
+          "deptId": { "type": "integer", "description": "归属部门ID" },
+          "userName": { "type": "string", "description": "用户账号" },
+          "nickName": { "type": "string", "description": "用户昵称" },
+          "email": { "type": "string", "description": "用户邮箱" },
+          "phonenumber": { "type": "string", "description": "手机号码" },
+          "sex": { "type": "string", "description": "用户性别（0男 1女 2未知）" },
+          "avatar": { "type": "string", "description": "头像地址" },
+          "password": { "type": "string", "description": "密码（仅在新增时必传）" },
+          "status": { "type": "string", "description": "帐号状态（0正常 1停用）" },
+          "roleIds": { "type": "array", "items": { "type": "integer" }, "description": "角色组ID集合" },
+          "postIds": { "type": "array", "items": { "type": "integer" }, "description": "岗位组ID集合" },
+          "remark": { "type": "string", "description": "备注说明" }
+        },
+        "required": ["userName", "nickName"]
+      },
+      "SysRole": {
+        "type": "object",
+        "properties": {
+          "roleId": { "type": "integer", "description": "角色ID" },
+          "roleName": { "type": "string", "description": "角色名称" },
+          "roleKey": { "type": "string", "description": "角色权限字符串 (如 admin, common)" },
+          "roleSort": { "type": "integer", "description": "显示顺序" },
+          "dataScope": { "type": "string", "description": "数据范围（1：全部数据权限 2：自定数据权限 3：本部门数据权限 4：本部门及以下数据权限 5：仅本人数据权限）" },
+          "status": { "type": "string", "description": "角色状态（0正常 1停用）" },
+          "menuIds": { "type": "array", "items": { "type": "integer" }, "description": "菜单组ID集合" },
+          "remark": { "type": "string", "description": "备注" }
+        },
+        "required": ["roleName", "roleKey"]
+      },
+      "SysApp": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "description": "应用ID" },
+          "appName": { "type": "string", "description": "业务应用名称" },
+          "appKey": { "type": "string", "description": "唯一业务英文标识 (全小写)" },
+          "description": { "type": "string", "description": "应用描述与业务用途" },
+          "status": { "type": "string", "description": "应用状态（0正常 1停用）" },
+          "dbName": { "type": "string", "description": "独立分配的数据库Schema名称" },
+          "icon": { "type": "string", "description": "应用图标" },
+          "ownerId": { "type": "integer", "description": "应用创建者/责任人ID" }
+        },
+        "required": ["appName", "appKey"]
+      },
+      "DataServiceExecuteRequest": {
+        "type": "object",
+        "description": "自定义数据服务入参，键值对应 SQL 中 #{paramName} 或 Groovy params.get('paramName')",
+        "properties": {
+          "pageNum": { "type": "integer", "description": "分页页码 (可选)" },
+          "pageSize": { "type": "integer", "description": "每页记录数 (可选)" }
+        },
+        "additionalProperties": true
+      }
+    }
+  }
+}

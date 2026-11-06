@@ -6,10 +6,10 @@ spring:
         druid:
             # 主库数据源
             master:
-                # url: jdbc:mysql://localhost:3306/db_nfrifj?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
-                url: jdbc:mysql://localhost:3368/base-ry?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+                url: jdbc:mysql://localhost:3306/base-ry?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+                # url: jdbc:mysql://sjzt.mysql.database.chinacloudapi.cn:3306/db_qwbtij?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
                 username: root
-                password: 1qaz2wsx
+                password: root
             # 从库数据源
             slave:
                 # 从数据源开关/默认关闭
