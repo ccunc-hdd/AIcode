@@ -191,7 +191,6 @@ import { getQuota, updateQuota } from "@/api/system/quota";
 import request from "@/utils/request";
 import { useTableRowSelection } from "@/utils/tableRowSelection";
 import useUserStore from "@/store/modules/user";
-import { launchAppDevWorkbench } from "@/utils/dshLaunch";
 
 const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection();
 const { proxy } = getCurrentInstance();
@@ -491,15 +490,18 @@ function handleEnter(row) {
     })
 }
 
-// 应用开发：打开 DSH SSO 适配器；先同步开空白窗，避免异步后被拦截
+// 应用开发：先同步打开空白窗口，避免异步请求返回后被浏览器拦截
 function handleDevelop(row) {
-  const devWindow = window.open('', '_blank');
+  const devWindow = window.open("", "_blank");
   if (!devWindow) {
     proxy.$modal.msgError("浏览器拦截了新窗口，请允许本站弹出窗口后重试");
     return;
   }
-  launchAppDevWorkbench(row).then(url => {
-    devWindow.location.href = url;
+  getAppDevUrl(row.appId).then(res => {
+    if (!res.url) {
+      throw new Error("未获取到应用开发工作台地址");
+    }
+    devWindow.location.href = res.url;
   }).catch(err => {
     devWindow.close();
     proxy.$modal.msgError(err?.message || "打开应用开发工作台失败");

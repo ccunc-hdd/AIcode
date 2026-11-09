@@ -95,8 +95,9 @@ huidiandian:
 # DSH SameSite=Strict cookie 不会带上，会报 authentication required）
 # launch 使用多系统隔离 v2：systemId + externalUserId + HS256 ticket
 dsh:
-  baseUrl: http://localhost:3099
-  # 与该应用备注（sys_app.remark）对应系统的 DSH systems[].launchToken 一致
+  baseUrl: http://localhost:3081
+  systemId: huidiandian
+  # 与 DSH systems[].launchToken 一致（业务系统标识由 dsh.systemId 指定，不使用应用备注）
   integrationToken: HC_LOWCODE_SECURE_TOKEN_2026
   # 与 DSH systems[].sso.hmacSecret 一致（勿复用 launchToken）
   hmacSecret: HC_LOWCODE_SSO_HMAC_2026
