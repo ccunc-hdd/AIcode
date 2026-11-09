@@ -30,7 +30,7 @@ const sizeOptions = ref([
 ])
 
 const iconColor = computed(() => {
-  return settingsStore.sideTheme === 'theme-dark' ? '#ffffff' : ''
+  return settingsStore.sideTheme === 'theme-dark' || settingsStore.sideTheme === 'theme-top' ? '#ffffff' : ''
 })
 
 function handleSetSize(size) {

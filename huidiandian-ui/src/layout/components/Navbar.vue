@@ -463,7 +463,8 @@ async function toggleTheme(event) {
   }
 
   /* 兼容侧边栏深色主题配置 */
-  &.theme-dark {
+  &.theme-dark,
+  &.theme-top {
     background: linear-gradient(90deg, v-bind(themeGradientStart) 0%, v-bind(themeGradientEnd) 100%);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 

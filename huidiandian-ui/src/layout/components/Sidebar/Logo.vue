@@ -57,7 +57,7 @@ const getLogoBackground = computed(() => {
   if (settingsStore.isDark) {
     return 'var(--sidebar-bg)'
   }
-  if (sideTheme.value === 'theme-dark') {
+  if (sideTheme.value === 'theme-dark' || sideTheme.value === 'theme-top') {
     return 'transparent'
   }
   return variables.menuLightBg
@@ -68,7 +68,7 @@ const getLogoTextColor = computed(() => {
   if (settingsStore.isDark) {
     return 'var(--sidebar-text)'
   }
-  return sideTheme.value === 'theme-dark' ? '#fff' : variables.menuLightText
+  return sideTheme.value === 'theme-dark' || sideTheme.value === 'theme-top' ? '#fff' : variables.menuLightText
 })
 </script>
 

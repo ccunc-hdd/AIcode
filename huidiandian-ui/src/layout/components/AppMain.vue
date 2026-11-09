@@ -140,9 +140,11 @@ function addIframe() {
   }
 }
 
-/* 未开启底部版权时，不再为其预留底部间距，避免页面底部出现空白区域 */
-.app-main.no-copyright {
-  padding-bottom: 10px;
+/* 未开启底部版权时，不再为其预留底部间距（含窄屏媒体查询下的兜底间距），避免页面底部出现空白区域 */
+.app-main.no-copyright,
+.fixed-header + .app-main.no-copyright,
+.hasTagsView .fixed-header + .app-main.no-copyright {
+  padding-bottom: 0;
 }
 </style>
 

@@ -42,11 +42,13 @@
 
     .el-scrollbar {
       height: 100%;
+      border-right: 1px solid #d4d4d4;
     }
 
     &.has-logo {
       .el-scrollbar {
-        height: calc(100% - 50px);
+        /* Logo 位于顶栏，侧边栏滚动区需撑满，避免底部预留 50px 空白 */
+        height: 100%;
       }
     }
 
