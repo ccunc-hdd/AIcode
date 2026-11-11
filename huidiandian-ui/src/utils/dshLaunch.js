@@ -44,6 +44,8 @@ async function resolveRealAppName(appKey, rawAppName) {
       return String(cached).trim()
     }
   }
+
+  // 1. 尝试从活动应用列表中精准查找
   try {
     const { listActiveApp } = await import('@/api/system/app')
     const res = await listActiveApp()
@@ -57,8 +59,39 @@ async function resolveRealAppName(appKey, rawAppName) {
       return realName
     }
   } catch (e) {
-    // 静默回退
+    // 忽略异常
   }
+
+  // 2. 尝试从当前子应用的系统配置标题查询 (sys.index.title)
+  try {
+    const { getConfigKey } = await import('@/api/system/config')
+    const res = await getConfigKey('sys.index.title')
+    const titleVal = String(res?.msg || '').trim()
+    if (titleVal && titleVal !== appKey && !titleVal.includes('若依') && titleVal !== 'RuoYi') {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        window.sessionStorage.setItem(`app_name_${appKey}`, titleVal)
+      }
+      return titleVal
+    }
+  } catch (e) {
+    // 忽略异常
+  }
+
+  // 3. 尝试从当前页面标题或 settingsStore 提取
+  try {
+    if (typeof document !== 'undefined' && document.title) {
+      const parts = document.title.split('-').map(s => s.trim()).filter(Boolean)
+      if (parts.length > 0) {
+        const lastPart = parts[parts.length - 1]
+        if (lastPart && lastPart !== appKey && lastPart.length < 32) {
+          return lastPart
+        }
+      }
+    }
+  } catch (e) {
+    // 忽略异常
+  }
+
   return ''
 }
 

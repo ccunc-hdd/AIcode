@@ -18,11 +18,12 @@ export function listAllApp(query) {
   })
 }
 
-// 查询处于正常状态的应用列表 (用于登录页)
+// 查询处于正常状态的应用列表 (用于登录页及应用上下文解析，强制查主库)
 export function listActiveApp() {
   return request({
     url: '/system/app/active/list',
-    method: 'get'
+    method: 'get',
+    headers: { 'X-App-Id': '_MAIN_' }
   })
 }
 
