@@ -11,6 +11,7 @@ import { getToken } from '@/utils/auth'
  * - userName / displayName: 用户昵称或姓名
  * - ticket / token: 当前业务系统的登录凭证
  * - appKey: 目标子应用标识
+ * - appName / systemName: 真实的子应用名称（绝不使用标识代替名称）
  * - backUrl: 工作台退出或回跳地址
  */
 
@@ -27,38 +28,75 @@ function resolveSsoEnterUrl() {
 }
 
 /**
+ * 解析子应用的真实名称（不要用子应用标识代替名称）
+ * @param {string} appKey
+ * @param {string} [rawAppName]
+ * @returns {Promise<string>}
+ */
+async function resolveRealAppName(appKey, rawAppName) {
+  const candidate = String(rawAppName || '').trim()
+  if (candidate && candidate !== appKey) {
+    return candidate
+  }
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    const cached = window.sessionStorage.getItem(`app_name_${appKey}`) || window.sessionStorage.getItem('App-Name')
+    if (cached && String(cached).trim() && String(cached).trim() !== appKey) {
+      return String(cached).trim()
+    }
+  }
+  try {
+    const { listActiveApp } = await import('@/api/system/app')
+    const res = await listActiveApp()
+    const list = res?.data || res?.rows || []
+    const target = list.find(item => item?.appKey === appKey)
+    if (target?.appName && String(target.appName).trim() && String(target.appName).trim() !== appKey) {
+      const realName = String(target.appName).trim()
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        window.sessionStorage.setItem(`app_name_${appKey}`, realName)
+      }
+      return realName
+    }
+  } catch (e) {
+    // 静默回退
+  }
+  return ''
+}
+
+/**
  * 拼出应用开发工作台 SSO 适配器进入地址。调用方负责把浏览器导航到该地址。
  * @param {{ appKey: string, appName?: string, remark?: string }} app
  * @returns {Promise<string>}
  */
-export function launchAppDevWorkbench(app) {
+export async function launchAppDevWorkbench(app) {
   const enterUrl = resolveSsoEnterUrl()
   const remarkId = String(app?.remark || '').trim()
   const appKey = String(app?.appKey || '').trim()
   const systemId = /^[A-Za-z0-9_-]{1,64}$/.test(remarkId) ? remarkId : appKey
 
   if (!enterUrl) {
-    return Promise.reject(new Error('未配置应用开发工作台 SSO 适配器地址'))
+    throw new Error('未配置应用开发工作台 SSO 适配器地址')
   }
   if (!appKey) {
-    return Promise.reject(new Error('应用不存在或缺少应用标识'))
+    throw new Error('应用不存在或缺少应用标识')
   }
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(systemId)) {
-    return Promise.reject(new Error('应用标识格式不正确'))
+    throw new Error('应用标识格式不正确')
   }
 
   const userStore = useUserStore()
   const externalUserId = String(userStore.id || userStore.userId || "")
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(externalUserId)) {
-    return Promise.reject(new Error('请先登录后再打开应用开发工作台'))
+    throw new Error('请先登录后再打开应用开发工作台')
   }
 
   const accessToken = String(getToken() || '').trim()
   if (!accessToken) {
-    return Promise.reject(new Error('请先登录后再打开应用开发工作台（缺少访问令牌）'))
+    throw new Error('请先登录后再打开应用开发工作台（缺少访问令牌）')
   }
 
   const displayName = userStore.nickName || userStore.name || ''
+  const realAppName = await resolveRealAppName(appKey, app?.appName)
+
   const params = new URLSearchParams({
     systemId,
     userId: externalUserId,
@@ -68,14 +106,17 @@ export function launchAppDevWorkbench(app) {
     token: accessToken,
     backUrl: `${window.location.origin}/app/${appKey}/index`
   })
-  if (app.appName) {
-    params.set('appName', app.appName)
+
+  // 必须带上真实的子应用名称，坚决不用标识代替名称
+  if (realAppName) {
+    params.set('appName', realAppName)
+    params.set('systemName', realAppName)
   }
   if (displayName) {
     params.set('userName', displayName)
     params.set('displayName', displayName)
   }
-  return Promise.resolve(`${enterUrl}?${params.toString()}`)
+  return `${enterUrl}?${params.toString()}`
 }
 
 /**
@@ -85,33 +126,35 @@ export function launchAppDevWorkbench(app) {
  * @param {{ appKey: string, appName?: string }} app
  * @returns {Promise<string>}
  */
-export function launchAiWorkbench(app) {
+export async function launchAiWorkbench(app) {
   const enterUrl = resolveSsoEnterUrl()
   const appKey = String(app?.appKey || '').trim()
   const systemId = appKey
 
   if (!enterUrl) {
-    return Promise.reject(new Error('未配置 AI 工作台 SSO 适配器地址'))
+    throw new Error('未配置 AI 工作台 SSO 适配器地址')
   }
   if (!appKey) {
-    return Promise.reject(new Error('子应用不存在或缺少应用标识'))
+    throw new Error('子应用不存在或缺少应用标识')
   }
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(systemId)) {
-    return Promise.reject(new Error('子应用标识格式不正确'))
+    throw new Error('子应用标识格式不正确')
   }
 
   const userStore = useUserStore()
   const externalUserId = String(userStore.id || userStore.userId || "")
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(externalUserId)) {
-    return Promise.reject(new Error('请先登录后再打开 AI 工作台'))
+    throw new Error('请先登录后再打开 AI 工作台')
   }
 
   const accessToken = String(getToken() || '').trim()
   if (!accessToken) {
-    return Promise.reject(new Error('请先登录后再打开 AI 工作台（缺少访问令牌）'))
+    throw new Error('请先登录后再打开 AI 工作台（缺少访问令牌）')
   }
 
   const displayName = userStore.nickName || userStore.name || ''
+  const realAppName = await resolveRealAppName(appKey, app?.appName)
+
   const params = new URLSearchParams({
     systemId,
     userId: externalUserId,
@@ -121,12 +164,15 @@ export function launchAiWorkbench(app) {
     token: accessToken,
     backUrl: `${window.location.origin}/app/${appKey}/index`
   })
-  if (app?.appName) {
-    params.set('appName', app.appName)
+
+  // 必须带上真实的子应用名称，坚决不用标识代替名称
+  if (realAppName) {
+    params.set('appName', realAppName)
+    params.set('systemName', realAppName)
   }
   if (displayName) {
     params.set('userName', displayName)
     params.set('displayName', displayName)
   }
-  return Promise.resolve(`${enterUrl}?${params.toString()}`)
+  return `${enterUrl}?${params.toString()}`
 }

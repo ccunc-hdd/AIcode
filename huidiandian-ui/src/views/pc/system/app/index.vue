@@ -467,6 +467,8 @@ function handleEnter(row) {
       const jumpUrl = urlRes.msg || ''
 
       // 以作用域键存入 sessionStorage（按 App-Id 隔离主/子系统配置）
+      sessionStorage.setItem('App-Name', row.appName)
+      sessionStorage.setItem(`app_name_${row.appKey}`, row.appName)
       sessionStorage.setItem(`sys_login_jump_${row.appKey}`, loginJump)
       sessionStorage.setItem(`sys_home_tab_${row.appKey}`, homeTab)
       sessionStorage.setItem(`sys_login_jump_url_${row.appKey}`, jumpUrl)

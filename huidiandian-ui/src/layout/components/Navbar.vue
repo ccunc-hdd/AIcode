@@ -223,8 +223,8 @@ function handleOpenAiWorkbench() {
     ElMessage.error('浏览器拦截了新窗口，请允许本站弹出窗口后重试')
     return
   }
-  const appName = settingsStore.systemName || settingsStore.title || ''
-  launchAiWorkbench({ appKey, appName }).then(url => {
+  const cachedName = sessionStorage.getItem(`app_name_${appKey}`) || sessionStorage.getItem('App-Name') || ''
+  launchAiWorkbench({ appKey, appName: cachedName }).then(url => {
     devWindow.location.href = url
   }).catch(err => {
     devWindow.close()

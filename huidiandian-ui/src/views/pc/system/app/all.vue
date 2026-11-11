@@ -559,6 +559,8 @@ function handleEnter(row) {
     const loginJump = jumpRes.msg || "启用";
     const homeTab = tabRes.msg || "显示";
     const jumpUrl = urlRes.msg || "";
+    sessionStorage.setItem('App-Name', row.appName);
+    sessionStorage.setItem(`app_name_${row.appKey}`, row.appName);
     sessionStorage.setItem(`sys_login_jump_${row.appKey}`, loginJump);
     sessionStorage.setItem(`sys_home_tab_${row.appKey}`, homeTab);
     sessionStorage.setItem(`sys_login_jump_url_${row.appKey}`, jumpUrl);
