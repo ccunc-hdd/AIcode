@@ -66,8 +66,9 @@ async function resolveRealAppName(appKey, rawAppName) {
   try {
     const { getConfigKey } = await import('@/api/system/config')
     const res = await getConfigKey('sys.index.title')
-    const titleVal = String(res?.msg || '').trim()
-    if (titleVal && titleVal !== appKey && !titleVal.includes('若依') && titleVal !== 'RuoYi') {
+    let titleVal = String(res?.msg || '').trim()
+    if (titleVal && titleVal !== appKey) {
+      titleVal = titleVal.replace(/^(若依|RuoYi)[-_—\s]*/i, '').trim() || titleVal
       if (typeof window !== 'undefined' && window.sessionStorage) {
         window.sessionStorage.setItem(`app_name_${appKey}`, titleVal)
       }
@@ -77,14 +78,25 @@ async function resolveRealAppName(appKey, rawAppName) {
     // 忽略异常
   }
 
-  // 3. 尝试从当前页面标题或 settingsStore 提取
+  // 3. 尝试从页面侧边栏标题或 DOM 结构中提取
+  try {
+    if (typeof document !== 'undefined') {
+      const sidebarTitle = document.querySelector('.sidebar-title')?.textContent?.trim()
+      if (sidebarTitle && sidebarTitle !== appKey && !sidebarTitle.includes('若依') && sidebarTitle !== 'RuoYi') {
+        return sidebarTitle
+      }
+    }
+  } catch (e) {
+    // 忽略异常
+  }
+
+  // 4. 尝试从当前页面标题或 settingsStore 提取
   try {
     if (typeof document !== 'undefined' && document.title) {
-      const parts = document.title.split('-').map(s => s.trim()).filter(Boolean)
-      if (parts.length > 0) {
-        const lastPart = parts[parts.length - 1]
-        if (lastPart && lastPart !== appKey && lastPart.length < 32) {
-          return lastPart
+      const parts = document.title.split(/[-_—|]/).map(s => s.trim()).filter(Boolean)
+      for (const part of parts) {
+        if (part && part !== appKey && !part.includes('若依') && !part.includes('RuoYi') && part.length < 32) {
+          return part
         }
       }
     }

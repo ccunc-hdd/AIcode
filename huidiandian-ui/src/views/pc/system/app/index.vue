@@ -186,7 +186,8 @@
 </template>
 
 <script setup name="App">
-import { listApp, getApp, delApp, addApp, copyApp, updateApp, getAppDevUrl, getAppAiDevUrl } from "@/api/system/app";
+import { listApp, getApp, delApp, addApp, copyApp, updateApp, getAppDevUrl } from "@/api/system/app";
+import { launchAiWorkbench } from "@/utils/dshLaunch";
 import { getQuota, updateQuota } from "@/api/system/quota";
 import request from "@/utils/request";
 import { useTableRowSelection } from "@/utils/tableRowSelection";
@@ -510,18 +511,15 @@ function handleDevelop(row) {
   });
 }
 
-// AI开发：打开 Octop 工作台，URL 携带 appKey/appId/back
+// AI开发：打开 Octop 工作台（前端直接跳转 SSO 适配器，携带子应用名称与凭证）
 function handleAiDevelop(row) {
   const aiWindow = window.open('', '_blank');
   if (!aiWindow) {
     proxy.$modal.msgError("浏览器拦截了新窗口，请允许本站弹出窗口后重试");
     return;
   }
-  getAppAiDevUrl(row.appId).then(res => {
-    if (!res.url) {
-      throw new Error("未获取到 AI 开发工作台地址");
-    }
-    aiWindow.location.href = res.url;
+  launchAiWorkbench(row).then(url => {
+    aiWindow.location.href = url;
   }).catch(err => {
     aiWindow.close();
     proxy.$modal.msgError(err?.message || "打开 AI 开发工作台失败");
