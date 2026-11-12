@@ -1,7 +1,7 @@
 import { getToken } from '@/utils/auth'
 import { ElMessage } from 'element-plus'
 import { isPathMatch } from '@/utils/validate'
-import { parseAppKey } from '@/utils/routeContext'
+import { parseAppKey, isLoginPagePath, getCleanRedirectTarget } from '@/utils/routeContext'
 import { getLoginAppId, toBoundAppPath } from '@/utils/appSession'
 import useSettingsStore from '@/store/modules/settings'
 import useUserStore from '@/store/modules/user'
@@ -29,10 +29,21 @@ export async function runAuthGuard(to, from) {
   }
   const hasToken = getToken()
   const userStore = useUserStore()
-  const isLoginPage = to.path === '/login' || /^\/app\/[^/]+\/login$/.test(to.path)
+  const isLoginPage = isLoginPagePath(to.path)
 
   if (hasToken) {
-    // 白名单/游客页面（如文件预览、登录页等）不受应用切换权限限制，直接放行
+    if (isLoginPage) {
+      // 已登录状态下避免停留在登录页：根据当前应用推导跳转首页，避免死循环
+      const targetAppKey = parseAppKey(to.path) || userStore.loginAppId
+      let target = targetAppKey ? `/app/${targetAppKey}/index` : '/index'
+      const cleanRedirect = getCleanRedirectTarget(to)
+      if (cleanRedirect) {
+        target = cleanRedirect
+      }
+      return { path: target, replace: true }
+    }
+
+    // 白名单/游客页面（如文件预览等）不受应用切换权限限制，直接放行
     if (isWhiteList(to.path) || isGuestAccess(to)) {
       return true
     }
@@ -66,18 +77,29 @@ export async function runAuthGuard(to, from) {
       await userStore.logOut()
       ElMessage.error('当前会话无权访问该应用，请重新登录')
       const loginPath = `/app/${targetAppKey}/login`
-      return `${loginPath}?redirect=${encodeURIComponent(to.fullPath)}`
+      const cleanRedirect = getCleanRedirectTarget(to)
+      return cleanRedirect ? `${loginPath}?redirect=${encodeURIComponent(cleanRedirect)}` : loginPath
     }
 
-    if (isLoginPage) {
-      // 已登录状态下避免卡在登录页：根据想要访问的路径推导应用，其次取默认绑定应用
-      const currentAppKey = targetAppKey || userStore.loginAppId
-      let target = '/index'
-      if (currentAppKey) target = `/app/${currentAppKey}/index`
-      return { path: target, replace: true }
-    }
     if (to.meta && to.meta.title) {
       useSettingsStore().setTitle(to.meta.title)
+    }
+    return true
+  }
+
+  // 未登录的情况：如果当前就是登录页，直接放行，坚决不重定向到自身！
+  if (isLoginPage) {
+    // 若 URL 中的 redirect 存在多层嵌套叠加的脏数据，清洗 URL 参数
+    if (to.query && to.query.redirect) {
+      const cleanRedirect = getCleanRedirectTarget(to)
+      if (cleanRedirect !== to.query.redirect) {
+        return {
+          path: to.path,
+          query: cleanRedirect ? { ...to.query, redirect: cleanRedirect } : { ...to.query, redirect: undefined },
+          hash: to.hash,
+          replace: true
+        }
+      }
     }
     return true
   }
@@ -88,5 +110,6 @@ export async function runAuthGuard(to, from) {
   // 未登录，跳往最近的登录页
   const appKey = parseAppKey(to.path)
   const loginPath = appKey ? `/app/${appKey}/login` : '/login'
-  return `${loginPath}?redirect=${encodeURIComponent(to.fullPath)}`
+  const cleanRedirect = getCleanRedirectTarget(to)
+  return cleanRedirect ? `${loginPath}?redirect=${encodeURIComponent(cleanRedirect)}` : loginPath
 }

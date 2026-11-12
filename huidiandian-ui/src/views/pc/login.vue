@@ -106,6 +106,7 @@ import useUserStore from '@/store/modules/user'
 import useSettingsStore from '@/store/modules/settings'
 import defaultSettings from '@/settings'
 import { getAppPath } from '@/utils/huidiandian'
+import { getCleanRedirectTarget, isLoginPagePath } from '@/utils/routeContext'
 
 const title = ref(import.meta.env.VITE_APP_TITLE)
 const userStore = useUserStore()
@@ -142,7 +143,7 @@ const isSubApp = computed(() => {
 })
 
 watch(route, (newRoute) => {
-  redirect.value = newRoute.query && newRoute.query.redirect
+  redirect.value = getCleanRedirectTarget(newRoute) || undefined
 }, { immediate: true })
 
 function handleLogin() {
@@ -192,8 +193,8 @@ function handleLogin() {
           sessionStorage.removeItem('Login-App-Id')
         }
 
-        // 计算目标路径
-        let targetPath = query.redirect
+        // 计算目标路径（递归解包清洗掉可能存在的深层嵌套 /login?redirect=）
+        let targetPath = getCleanRedirectTarget(query.redirect) || ''
 
         // 【核心修复】如果在子应用模式下，redirect 却是主应用路径（如 /index），自动补全前缀
         if (currentAppId && targetPath && targetPath.startsWith('/') && !targetPath.startsWith('/app/')) {
@@ -203,9 +204,9 @@ function handleLogin() {
           }
         }
 
-        // 如果最终跳转路径仍为空，或指向了其他应用的路径（安全性校验），则回退到当前应用首页
+        // 如果最终跳转路径为空、指向登录页、或指向了其他应用的路径（安全性校验），则回退到当前应用首页
         const defaultPath = currentAppId ? `/app/${currentAppId}/index` : "/"
-        if (targetPath && currentAppId && !targetPath.startsWith(`/app/${currentAppId}`)) {
+        if (!targetPath || isLoginPagePath(targetPath) || (currentAppId && !targetPath.startsWith(`/app/${currentAppId}`))) {
           targetPath = defaultPath
         }
 
