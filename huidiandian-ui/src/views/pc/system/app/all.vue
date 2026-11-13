@@ -231,6 +231,7 @@ import { getQuota, updateQuota } from "@/api/system/quota";
 import { deptTreeSelect } from "@/api/system/user";
 import request from "@/utils/request";
 import { useTableRowSelection } from "@/utils/tableRowSelection";
+import { applyDshBaseUrl, readDshLaunchBase } from "@/utils/dshLaunch";
 import AppUserPicker from "./AppUserPicker.vue";
 
 const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection();
@@ -587,11 +588,11 @@ function handleDevelop(row) {
     proxy.$modal.msgError("浏览器拦截了新窗口，请允许本站弹出窗口后重试");
     return;
   }
-  getAppDevUrl(row.appId).then(res => {
+  Promise.all([getAppDevUrl(row.appId), readDshLaunchBase()]).then(([res, base]) => {
     if (!res.url) {
       throw new Error("未获取到应用开发工作台地址");
     }
-    devWindow.location.href = res.url;
+    devWindow.location.href = applyDshBaseUrl(res.url, base);
   }).catch(err => {
     devWindow.close();
     proxy.$modal.msgError(err?.message || "打开应用开发工作台失败");

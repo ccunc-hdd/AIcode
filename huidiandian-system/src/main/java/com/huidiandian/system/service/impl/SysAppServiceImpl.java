@@ -866,9 +866,41 @@ public class SysAppServiceImpl implements ISysAppService {
                 } catch (Exception e) {
                     log.error("应用 [{}] 动态热重载数据源失败: {}", currentApp.getAppKey(), e.getMessage());
                 }
+                syncSubAppSystemConfig(currentApp);
             }
         }
         return rows;
+    }
+
+    /**
+     * 同步子应用参数配置中"系统名称"（sys.index.title）的参数键值与备注。
+     * 事务提交后切换到子库执行，避免事务内连接已绑定主库导致数据源切换失效。
+     */
+    private void syncSubAppSystemConfig(SysApp app) {
+        if (StringUtils.isEmpty(app.getAppKey())) {
+            return;
+        }
+        Runnable task = () -> {
+            try {
+                DynamicDataSourceContextHolder.push(app.getAppKey());
+                configService.updateConfigValueByKey("sys.index.title", app.getAppName(), app.getRemark());
+                log.info("已同步子库 [{}] 的系统名称与备注", app.getAppKey());
+            } catch (Exception e) {
+                log.error("同步子库 [{}] 系统名称失败: {}", app.getAppKey(), e.getMessage());
+            } finally {
+                DynamicDataSourceContextHolder.poll();
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    new Thread(task).start();
+                }
+            });
+        } else {
+            new Thread(task).start();
+        }
     }
 
     @Override

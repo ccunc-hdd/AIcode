@@ -351,6 +351,26 @@ const baseDynamicRoutes = [
           : import('@/views/pc/ai/requirementAnalysis/index'),
         name: 'RequirementAnalysis',
         meta: { title: '需求分析', activeMenu: '/ai/assist' }
+      },
+      // 智能体详细设计页（不在菜单中，静态路由注册）
+      {
+        path: 'agent/design/:agentId',
+        component: () => import('@/views/pc/ai/agent/design.vue'),
+        name: 'AgentDesign',
+        meta: { title: '智能体详细设计', activeMenu: '/agent' }
+      },
+      // 智能体构建部署页
+      {
+        path: 'agent/build/:agentId',
+        component: () => import('@/views/pc/ai/agent/build.vue'),
+        name: 'AgentBuild',
+        meta: { title: '智能体构建部署', activeMenu: '/agent' }
+      },
+      {
+        path: 'agent/monitor',
+        component: () => import('@/views/pc/ai/agent/monitor.vue'),
+        name: 'AgentMonitor',
+        meta: { title: '运行监测', activeMenu: '/agent' }
       }
     ]
   },

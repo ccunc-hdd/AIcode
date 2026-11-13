@@ -1,0 +1,106 @@
+package com.huidiandian.ai.controller.agent;
+
+import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import com.github.pagehelper.PageHelper;
+import com.huidiandian.ai.domain.agent.AiAgentInfo;
+import com.huidiandian.ai.service.agent.IAgentService;
+import com.huidiandian.common.annotation.Log;
+import com.huidiandian.common.core.controller.BaseController;
+import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.core.page.PageDomain;
+import com.huidiandian.common.core.page.TableDataInfo;
+import com.huidiandian.common.core.page.TableSupport;
+import com.huidiandian.common.enums.BusinessType;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.sql.SqlUtil;
+
+/**
+ * 智能体管理Controller
+ *
+ * @author huidiandian
+ */
+@RestController
+@RequestMapping("/agent")
+public class AgentResource extends BaseController {
+
+    @Autowired
+    private IAgentService agentService;
+
+    /** 分页查询智能体列表 */
+    @PreAuthorize("@ss.hasPermi('agent:list')")
+    @GetMapping("/list")
+    public TableDataInfo list(AiAgentInfo query) {
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        if (StringUtils.isEmpty(pageDomain.getOrderByColumn())) {
+            pageDomain.setOrderByColumn("id");
+            pageDomain.setIsAsc("descending");
+        }
+        PageHelper.startPage(pageDomain.getPageNum(), pageDomain.getPageSize(),
+            SqlUtil.escapeOrderBySql(pageDomain.getOrderBy())).setReasonable(pageDomain.getReasonable());
+        List<AiAgentInfo> list = agentService.selectList(query);
+        return getDataTable(list);
+    }
+
+    /** 查询所有智能体（不分页） */
+    @PreAuthorize("@ss.hasPermi('agent:list')")
+    @GetMapping("/all")
+    public AjaxResult all(AiAgentInfo query) {
+        List<AiAgentInfo> list = agentService.selectList(query);
+        return success(list);
+    }
+
+    /** 查询智能体详情 */
+    @PreAuthorize("@ss.hasPermi('agent:query')")
+    @GetMapping(value = "/{id}")
+    public AjaxResult getInfo(@PathVariable("id") Long id) {
+        return success(agentService.selectById(id));
+    }
+
+    /** 按agentCode查询 */
+    @GetMapping("/code/{agentCode}")
+    public AjaxResult byCode(@PathVariable String agentCode) {
+        return success(agentService.selectByCode(agentCode));
+    }
+
+    /** 按页面ID查询可伴随时调用的智能体（登录用户即可访问） */
+    @GetMapping("/byPage/{pageId}")
+    public AjaxResult byPage(@PathVariable Long pageId) {
+        List<AiAgentInfo> list = agentService.selectByPageId(pageId);
+        return success(list);
+    }
+
+    /** 新增智能体 */
+    @PreAuthorize("@ss.hasPermi('agent:add')")
+    @Log(title = "智能体管理", businessType = BusinessType.INSERT)
+    @PostMapping
+    public AjaxResult add(@RequestBody AiAgentInfo entity) {
+        return toAjax(agentService.insert(entity));
+    }
+
+    /** 修改智能体 */
+    @PreAuthorize("@ss.hasPermi('agent:edit')")
+    @Log(title = "智能体管理", businessType = BusinessType.UPDATE)
+    @PutMapping
+    public AjaxResult edit(@RequestBody AiAgentInfo entity) {
+        return toAjax(agentService.update(entity));
+    }
+
+    /** 删除智能体 */
+    @PreAuthorize("@ss.hasPermi('agent:remove')")
+    @Log(title = "智能体管理", businessType = BusinessType.DELETE)
+    @DeleteMapping("/{id}")
+    public AjaxResult remove(@PathVariable Long id) {
+        return toAjax(agentService.deleteById(id));
+    }
+
+    /** 批量删除 */
+    @PreAuthorize("@ss.hasPermi('agent:remove')")
+    @Log(title = "智能体管理", businessType = BusinessType.DELETE)
+    @DeleteMapping("/batch")
+    public AjaxResult removeBatch(@RequestBody Long[] ids) {
+        return toAjax(agentService.deleteByIds(ids));
+    }
+}

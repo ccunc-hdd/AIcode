@@ -1,5 +1,6 @@
 import useUserStore from '@/store/modules/user'
 import { getToken } from '@/utils/auth'
+import { getConfigKey } from '@/api/system/config'
 
 /**
  * AI工作台与应用开发跳转走 Octop SSO 适配器 GET /api/sso/enter。
@@ -105,6 +106,77 @@ async function resolveRealAppName(appKey, rawAppName) {
   }
 
   return ''
+}
+
+/**
+ * 把 DSH 返回的绝对地址的主机名换成当前浏览器访问的主机名。
+ * 端口、路径、query 与 hash 保持不变，系统迁移 IP 或域名后无需改配置。
+ * @param {string} raw DSH 返回的跳转地址
+ * @returns {string}
+ */
+export function rebaseToCurrentHost(raw) {
+  const text = String(raw || '').trim()
+  if (!text) return text
+  try {
+    const target = new URL(text)
+    target.hostname = window.location.hostname
+    return target.toString()
+  } catch {
+    return text
+  }
+}
+
+/**
+ * 读取参数配置里的 DSH 基地址；未配置或读取失败时返回空串。
+ * @returns {Promise<string>}
+ */
+export async function readDshLaunchBase() {
+  try {
+    const res = await getConfigKey('dsh.launch.baseUrl')
+    return String(res?.msg ?? res?.data ?? '').trim()
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 用参数配置的 DSH 基地址重写跳转地址；未配置时跟随当前访问主机名。
+ * 配置只接受 http(s):// 或 // 开头的绝对基地址，其余（含纯路径）按未配置处理。
+ * @param {string} raw DSH 返回的跳转地址
+ * @param {string} base 参数配置 dsh.launch.baseUrl 的值
+ * @returns {string}
+ */
+export function applyDshBaseUrl(raw, base) {
+  const text = String(raw || '').trim()
+  if (!text) return text
+  let target
+  try {
+    target = new URL(text)
+  } catch {
+    return text
+  }
+  const configured = String(base || '').trim()
+  let baseUrl
+  if (configured !== '') {
+    const absolute = configured.startsWith('//') ? `${window.location.protocol}${configured}` : configured
+    try {
+      baseUrl = new URL(absolute)
+    } catch {
+      baseUrl = undefined
+    }
+    if (baseUrl !== undefined && !/^https?:$/.test(baseUrl.protocol)) {
+      baseUrl = undefined
+    }
+  }
+  if (baseUrl === undefined) {
+    return rebaseToCurrentHost(text)
+  }
+  target.protocol = baseUrl.protocol
+  target.hostname = baseUrl.hostname
+  target.port = baseUrl.port
+  const prefix = baseUrl.pathname.replace(/\/+$/, '')
+  if (prefix !== '') target.pathname = `${prefix}${target.pathname}`
+  return target.toString()
 }
 
 /**

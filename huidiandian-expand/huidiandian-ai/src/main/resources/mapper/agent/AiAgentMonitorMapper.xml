@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.agent.AiAgentMonitorMapper">
+
+    <resultMap type="com.huidiandian.ai.domain.agent.AiAgentMonitor" id="AiAgentMonitorResult">
+        <result property="id" column="id"/>
+        <result property="agentId" column="agent_id"/>
+        <result property="octopAgentId" column="octop_agent_id"/>
+        <result property="agentState" column="agent_state"/>
+        <result property="lastCheckTime" column="last_check_time"/>
+        <result property="lastErrorMsg" column="last_error_msg"/>
+        <result property="statDate" column="stat_date"/>
+        <result property="totalCalls" column="total_calls"/>
+        <result property="successfulCalls" column="successful_calls"/>
+        <result property="failedCalls" column="failed_calls"/>
+        <result property="totalTokensIn" column="total_tokens_in"/>
+        <result property="totalTokensOut" column="total_tokens_out"/>
+        <result property="avgResponseMs" column="avg_response_ms"/>
+        <result property="toolsCalledCount" column="tools_called_count"/>
+        <result property="knowledgeHitsCount" column="knowledge_hits_count"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectVo">select * from ai_agent_monitor</sql>
+
+    <select id="selectById" resultMap="AiAgentMonitorResult"><include refid="selectVo"/> where id = #{id}</select>
+    <select id="selectByAgentId" resultMap="AiAgentMonitorResult"><include refid="selectVo"/> where agent_id = #{agentId} order by stat_date desc</select>
+    <select id="selectList" parameterType="com.huidiandian.ai.domain.agent.AiAgentMonitor" resultMap="AiAgentMonitorResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="agentId != null"> and agent_id = #{agentId}</if>
+            <if test="octopAgentId != null"> and octop_agent_id = #{octopAgentId}</if>
+            <if test="agentState != null and agentState != ''"> and agent_state = #{agentState}</if>
+        </where>
+    </select>
+
+    <select id="selectLatestState" resultMap="AiAgentMonitorResult">
+        <include refid="selectVo"/> where agent_id = #{agentId} order by last_check_time desc limit 1
+    </select>
+
+    <select id="selectOverview" resultMap="AiAgentMonitorResult">
+        <include refid="selectVo"/>
+        where id in (select max(id) from ai_agent_monitor group by agent_id)
+        order by healthy asc, monitor_time desc
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.ai.domain.agent.AiAgentMonitor" useGeneratedKeys="true" keyProperty="id">
+        insert into ai_agent_monitor
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">agent_id,</if><if test="octopAgentId != null">octop_agent_id,</if>
+            <if test="agentState != null">agent_state,</if><if test="lastCheckTime != null">last_check_time,</if>
+            <if test="lastErrorMsg != null">last_error_msg,</if>stat_date,
+            <if test="totalCalls != null">total_calls,</if><if test="successfulCalls != null">successful_calls,</if>
+            <if test="failedCalls != null">failed_calls,</if><if test="totalTokensIn != null">total_tokens_in,</if>
+            <if test="totalTokensOut != null">total_tokens_out,</if><if test="avgResponseMs != null">avg_response_ms,</if>
+            <if test="toolsCalledCount != null">tools_called_count,</if><if test="knowledgeHitsCount != null">knowledge_hits_count,</if>
+            <if test="createTime != null">create_time,</if><if test="updateTime != null">update_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">#{agentId},</if><if test="octopAgentId != null">#{octopAgentId},</if>
+            <if test="agentState != null">#{agentState},</if><if test="lastCheckTime != null">#{lastCheckTime},</if>
+            <if test="lastErrorMsg != null">#{lastErrorMsg},</if>ifnull(#{statDate}, curdate()),
+            <if test="totalCalls != null">#{totalCalls},</if><if test="successfulCalls != null">#{successfulCalls},</if>
+            <if test="failedCalls != null">#{failedCalls},</if><if test="totalTokensIn != null">#{totalTokensIn},</if>
+            <if test="totalTokensOut != null">#{totalTokensOut},</if><if test="avgResponseMs != null">#{avgResponseMs},</if>
+            <if test="toolsCalledCount != null">#{toolsCalledCount},</if><if test="knowledgeHitsCount != null">#{knowledgeHitsCount},</if>
+            <if test="createTime != null">#{createTime},</if><if test="updateTime != null">#{updateTime},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.ai.domain.agent.AiAgentMonitor">
+        update ai_agent_monitor
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="agentState != null">agent_state = #{agentState},</if>
+            <if test="lastCheckTime != null">last_check_time = #{lastCheckTime},</if>
+            <if test="lastErrorMsg != null">last_error_msg = #{lastErrorMsg},</if>
+            <if test="totalCalls != null">total_calls = #{totalCalls},</if>
+            <if test="successfulCalls != null">successful_calls = #{successfulCalls},</if>
+            <if test="failedCalls != null">failed_calls = #{failedCalls},</if>
+            <if test="totalTokensIn != null">total_tokens_in = #{totalTokensIn},</if>
+            <if test="totalTokensOut != null">total_tokens_out = #{totalTokensOut},</if>
+            <if test="avgResponseMs != null">avg_response_ms = #{avgResponseMs},</if>
+            <if test="toolsCalledCount != null">tools_called_count = #{toolsCalledCount},</if>
+            <if test="knowledgeHitsCount != null">knowledge_hits_count = #{knowledgeHitsCount},</if>
+            update_time = now()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">delete from ai_agent_monitor where id = #{id}</delete>
+</mapper>

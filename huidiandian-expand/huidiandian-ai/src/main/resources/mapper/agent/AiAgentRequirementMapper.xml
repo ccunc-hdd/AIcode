@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.agent.AiAgentRequirementMapper">
+
+    <resultMap type="com.huidiandian.ai.domain.agent.AiAgentRequirement" id="AiAgentRequirementResult">
+        <result property="id" column="id"/>
+        <result property="agentId" column="agent_id"/>
+        <result property="agentName" column="agent_name"/>
+        <result property="appId" column="app_id"/>
+        <result property="subsystemId" column="subsystem_id"/>
+        <result property="subsystemName" column="subsystem_name"/>
+        <result property="moduleName" column="module_name"/>
+        <result property="pageName" column="page_name"/>
+        <result property="isKeyPage" column="is_key_page"/>
+        <result property="functionSummary" column="function_summary"/>
+        <result property="designSummary" column="design_summary"/>
+        <result property="promptSummary" column="prompt_summary"/>
+        <result property="skillSummary" column="skill_summary"/>
+        <result property="mcpSummary" column="mcp_summary"/>
+        <result property="knowledgeSummary" column="knowledge_summary"/>
+        <result property="requirementDocUrl" column="requirement_doc_url"/>
+        <result property="analysisStatus" column="analysis_status"/>
+        <result property="sourceDocRefs" column="source_doc_refs"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectVo">
+        select * from ai_agent_requirement
+    </sql>
+
+    <select id="selectById" resultMap="AiAgentRequirementResult"><include refid="selectVo"/> where id = #{id}</select>
+    <select id="selectByAgentId" resultMap="AiAgentRequirementResult"><include refid="selectVo"/> where agent_id = #{agentId} limit 1</select>
+    <select id="selectList" parameterType="com.huidiandian.ai.domain.agent.AiAgentRequirement" resultMap="AiAgentRequirementResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="appId != null"> and app_id = #{appId}</if>
+            <if test="subsystemId != null"> and subsystem_id = #{subsystemId}</if>
+            <if test="analysisStatus != null and analysisStatus != ''"> and analysis_status = #{analysisStatus}</if>
+        </where>
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.ai.domain.agent.AiAgentRequirement" useGeneratedKeys="true" keyProperty="id">
+        insert into ai_agent_requirement
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">agent_id,</if><if test="agentName != null">agent_name,</if>
+            <if test="appId != null">app_id,</if><if test="subsystemId != null">subsystem_id,</if>
+            <if test="subsystemName != null">subsystem_name,</if><if test="moduleName != null">module_name,</if>
+            <if test="pageName != null">page_name,</if><if test="isKeyPage != null">is_key_page,</if>
+            <if test="functionSummary != null">function_summary,</if><if test="designSummary != null">design_summary,</if>
+            <if test="promptSummary != null">prompt_summary,</if><if test="skillSummary != null">skill_summary,</if>
+            <if test="mcpSummary != null">mcp_summary,</if><if test="knowledgeSummary != null">knowledge_summary,</if>
+            <if test="requirementDocUrl != null">requirement_doc_url,</if><if test="analysisStatus != null">analysis_status,</if>
+            <if test="sourceDocRefs != null">source_doc_refs,</if>
+            <if test="createBy != null">create_by,</if><if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">#{agentId},</if><if test="agentName != null">#{agentName},</if>
+            <if test="appId != null">#{appId},</if><if test="subsystemId != null">#{subsystemId},</if>
+            <if test="subsystemName != null">#{subsystemName},</if><if test="moduleName != null">#{moduleName},</if>
+            <if test="pageName != null">#{pageName},</if><if test="isKeyPage != null">#{isKeyPage},</if>
+            <if test="functionSummary != null">#{functionSummary},</if><if test="designSummary != null">#{designSummary},</if>
+            <if test="promptSummary != null">#{promptSummary},</if><if test="skillSummary != null">#{skillSummary},</if>
+            <if test="mcpSummary != null">#{mcpSummary},</if><if test="knowledgeSummary != null">#{knowledgeSummary},</if>
+            <if test="requirementDocUrl != null">#{requirementDocUrl},</if><if test="analysisStatus != null">#{analysisStatus},</if>
+            <if test="sourceDocRefs != null">#{sourceDocRefs},</if>
+            <if test="createBy != null">#{createBy},</if><if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.ai.domain.agent.AiAgentRequirement">
+        update ai_agent_requirement
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="agentName != null">agent_name = #{agentName},</if>
+            <if test="appId != null">app_id = #{appId},</if>
+            <if test="subsystemId != null">subsystem_id = #{subsystemId},</if>
+            <if test="subsystemName != null">subsystem_name = #{subsystemName},</if>
+            <if test="moduleName != null">module_name = #{moduleName},</if>
+            <if test="pageName != null">page_name = #{pageName},</if>
+            <if test="isKeyPage != null">is_key_page = #{isKeyPage},</if>
+            <if test="functionSummary != null">function_summary = #{functionSummary},</if>
+            <if test="designSummary != null">design_summary = #{designSummary},</if>
+            <if test="promptSummary != null">prompt_summary = #{promptSummary},</if>
+            <if test="skillSummary != null">skill_summary = #{skillSummary},</if>
+            <if test="mcpSummary != null">mcp_summary = #{mcpSummary},</if>
+            <if test="knowledgeSummary != null">knowledge_summary = #{knowledgeSummary},</if>
+            <if test="requirementDocUrl != null">requirement_doc_url = #{requirementDocUrl},</if>
+            <if test="analysisStatus != null">analysis_status = #{analysisStatus},</if>
+            <if test="sourceDocRefs != null">source_doc_refs = #{sourceDocRefs},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = now()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">delete from ai_agent_requirement where id = #{id}</delete>
+    <delete id="deleteByAgentId" parameterType="Long">delete from ai_agent_requirement where agent_id = #{agentId}</delete>
+</mapper>

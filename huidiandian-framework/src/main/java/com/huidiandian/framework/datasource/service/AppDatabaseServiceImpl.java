@@ -93,9 +93,9 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
             try (Connection conn = DriverManager.getConnection(baseUrl, masterDbUsername, masterDbPassword);
                     Statement stmt = conn.createStatement()) {
                 log.info("开始为微应用 {} 创建物理数据库 {}...", appKey, dbName);
-                // 改为与 init.sql 匹配的排序规则，或移除显式指定以减少冲突
+                // 使用 MySQL 5.7/8.0 都支持的排序规则，避免低版本实例报 Unknown collation
                 stmt.executeUpdate("CREATE DATABASE IF NOT EXISTS `" + dbName
-                        + "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;");
+                        + "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;");
                 log.info("物理数据库 {} 创建成功！", dbName);
             }
 

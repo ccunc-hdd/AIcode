@@ -157,6 +157,17 @@ public class SecurityUtils {
         if (isAppCreator() && userId != null && userId.equals(getUserId())) {
             return true;
         }
+        // 3. 拥有超级管理员角色（roleId=1）或 role.adminFlag='Y' 也视为超管
+        LoginUser loginUser = getLoginUser();
+        if (loginUser != null && loginUser.getUser() != null
+                && loginUser.getUser().getRoles() != null) {
+            for (SysRole role : loginUser.getUser().getRoles()) {
+                if (role != null && role.getId() != null
+                        && (1L == role.getId() || "Y".equals(role.getAdminFlag()))) {
+                    return true;
+                }
+            }
+        }
         return false;
     }
 

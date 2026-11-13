@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.agent.AiAgentMcpMapper">
+
+    <resultMap type="com.huidiandian.ai.domain.agent.AiAgentMcp" id="AiAgentMcpResult">
+        <result property="id" column="id"/>
+        <result property="agentId" column="agent_id"/>
+        <result property="mcpName" column="mcp_name"/>
+        <result property="mcpDescription" column="mcp_description"/>
+        <result property="mcpType" column="mcp_type"/>
+        <result property="mcpUrl" column="mcp_url"/>
+        <result property="mcpCommand" column="mcp_command"/>
+        <result property="mcpArgs" column="mcp_args"/>
+        <result property="mcpEnv" column="mcp_env"/>
+        <result property="mcpTools" column="mcp_tools"/>
+        <result property="backendApiPath" column="backend_api_path"/>
+        <result property="backendApiMethods" column="backend_api_methods"/>
+        <result property="authType" column="auth_type"/>
+        <result property="octopMcpServerName" column="octop_mcp_server_name"/>
+        <result property="enabled" column="enabled"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, agent_id, mcp_name, mcp_description, mcp_type, mcp_url, mcp_command,
+               mcp_args, mcp_env, mcp_tools, backend_api_path, backend_api_methods,
+               auth_type, octop_mcp_server_name, enabled,
+               create_by, create_time, update_by, update_time from ai_agent_mcp
+    </sql>
+
+    <select id="selectById" resultMap="AiAgentMcpResult"><include refid="selectVo"/> where id = #{id}</select>
+    <select id="selectByAgentId" resultMap="AiAgentMcpResult"><include refid="selectVo"/> where agent_id = #{agentId}</select>
+    <select id="selectList" parameterType="com.huidiandian.ai.domain.agent.AiAgentMcp" resultMap="AiAgentMcpResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="agentId != null"> and agent_id = #{agentId}</if>
+            <if test="mcpName != null and mcpName != ''"> and mcp_name like concat('%', #{mcpName}, '%')</if>
+            <if test="enabled != null and enabled != ''"> and enabled = #{enabled}</if>
+        </where>
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.ai.domain.agent.AiAgentMcp" useGeneratedKeys="true" keyProperty="id">
+        insert into ai_agent_mcp
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">agent_id,</if><if test="mcpName != null">mcp_name,</if>
+            <if test="mcpDescription != null">mcp_description,</if><if test="mcpType != null">mcp_type,</if>
+            <if test="mcpUrl != null">mcp_url,</if><if test="mcpCommand != null">mcp_command,</if>
+            <if test="mcpArgs != null">mcp_args,</if><if test="mcpEnv != null">mcp_env,</if>
+            <if test="mcpTools != null">mcp_tools,</if><if test="backendApiPath != null">backend_api_path,</if>
+            <if test="backendApiMethods != null">backend_api_methods,</if><if test="authType != null">auth_type,</if>
+            <if test="octopMcpServerName != null">octop_mcp_server_name,</if><if test="enabled != null">enabled,</if>
+            <if test="createBy != null">create_by,</if><if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">#{agentId},</if><if test="mcpName != null">#{mcpName},</if>
+            <if test="mcpDescription != null">#{mcpDescription},</if><if test="mcpType != null">#{mcpType},</if>
+            <if test="mcpUrl != null">#{mcpUrl},</if><if test="mcpCommand != null">#{mcpCommand},</if>
+            <if test="mcpArgs != null">#{mcpArgs},</if><if test="mcpEnv != null">#{mcpEnv},</if>
+            <if test="mcpTools != null">#{mcpTools},</if><if test="backendApiPath != null">#{backendApiPath},</if>
+            <if test="backendApiMethods != null">#{backendApiMethods},</if><if test="authType != null">#{authType},</if>
+            <if test="octopMcpServerName != null">#{octopMcpServerName},</if><if test="enabled != null">#{enabled},</if>
+            <if test="createBy != null">#{createBy},</if><if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.ai.domain.agent.AiAgentMcp">
+        update ai_agent_mcp
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="mcpName != null">mcp_name = #{mcpName},</if>
+            <if test="mcpDescription != null">mcp_description = #{mcpDescription},</if>
+            <if test="mcpUrl != null">mcp_url = #{mcpUrl},</if>
+            <if test="mcpTools != null">mcp_tools = #{mcpTools},</if>
+            <if test="octopMcpServerName != null">octop_mcp_server_name = #{octopMcpServerName},</if>
+            <if test="enabled != null">enabled = #{enabled},</if>
+            update_time = now()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">delete from ai_agent_mcp where id = #{id}</delete>
+    <delete id="deleteByAgentId" parameterType="Long">delete from ai_agent_mcp where agent_id = #{agentId}</delete>
+</mapper>

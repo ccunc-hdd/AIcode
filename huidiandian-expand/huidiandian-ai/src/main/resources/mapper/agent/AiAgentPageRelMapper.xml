@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.agent.AiAgentPageRelMapper">
+
+    <resultMap type="com.huidiandian.ai.domain.agent.AiAgentPageRel" id="AiAgentPageRelResult">
+        <result property="id" column="id"/>
+        <result property="agentId" column="agent_id"/>
+        <result property="pageId" column="page_id"/>
+        <result property="pageCode" column="page_code"/>
+        <result property="pageName" column="page_name"/>
+        <result property="appId" column="app_id"/>
+        <result property="drawerPosition" column="drawer_position"/>
+        <result property="drawerWidth" column="drawer_width"/>
+        <result property="buttonPosition" column="button_position"/>
+        <result property="buttonLabel" column="button_label"/>
+        <result property="buttonIcon" column="button_icon"/>
+        <result property="enabled" column="enabled"/>
+        <result property="sortOrder" column="sort_order"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectVo">select * from ai_agent_page_rel</sql>
+
+    <select id="selectById" resultMap="AiAgentPageRelResult"><include refid="selectVo"/> where id = #{id}</select>
+    <select id="selectByAgentId" resultMap="AiAgentPageRelResult"><include refid="selectVo"/> where agent_id = #{agentId} order by sort_order asc</select>
+    <select id="selectByPageId" resultMap="AiAgentPageRelResult">
+        <include refid="selectVo"/>
+        where page_id = #{pageId} and enabled = '1' order by sort_order asc
+    </select>
+    <select id="selectByPageCode" resultMap="AiAgentPageRelResult">
+        <include refid="selectVo"/>
+        where page_code = #{pageCode} and enabled = '1' order by sort_order asc
+    </select>
+    <select id="selectList" parameterType="com.huidiandian.ai.domain.agent.AiAgentPageRel" resultMap="AiAgentPageRelResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="agentId != null"> and agent_id = #{agentId}</if>
+            <if test="pageId != null"> and page_id = #{pageId}</if>
+            <if test="appId != null"> and app_id = #{appId}</if>
+            <if test="enabled != null and enabled != ''"> and enabled = #{enabled}</if>
+        </where>
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.ai.domain.agent.AiAgentPageRel" useGeneratedKeys="true" keyProperty="id">
+        insert into ai_agent_page_rel
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">agent_id,</if><if test="pageId != null">page_id,</if>
+            <if test="pageCode != null">page_code,</if><if test="pageName != null">page_name,</if>
+            <if test="appId != null">app_id,</if><if test="drawerPosition != null">drawer_position,</if>
+            <if test="drawerWidth != null">drawer_width,</if><if test="buttonPosition != null">button_position,</if>
+            <if test="buttonLabel != null">button_label,</if><if test="buttonIcon != null">button_icon,</if>
+            <if test="enabled != null">enabled,</if><if test="sortOrder != null">sort_order,</if>
+            <if test="createBy != null">create_by,</if><if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">#{agentId},</if><if test="pageId != null">#{pageId},</if>
+            <if test="pageCode != null">#{pageCode},</if><if test="pageName != null">#{pageName},</if>
+            <if test="appId != null">#{appId},</if><if test="drawerPosition != null">#{drawerPosition},</if>
+            <if test="drawerWidth != null">#{drawerWidth},</if><if test="buttonPosition != null">#{buttonPosition},</if>
+            <if test="buttonLabel != null">#{buttonLabel},</if><if test="buttonIcon != null">#{buttonIcon},</if>
+            <if test="enabled != null">#{enabled},</if><if test="sortOrder != null">#{sortOrder},</if>
+            <if test="createBy != null">#{createBy},</if><if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.ai.domain.agent.AiAgentPageRel">
+        update ai_agent_page_rel
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="drawerPosition != null">drawer_position = #{drawerPosition},</if>
+            <if test="drawerWidth != null">drawer_width = #{drawerWidth},</if>
+            <if test="buttonPosition != null">button_position = #{buttonPosition},</if>
+            <if test="buttonLabel != null">button_label = #{buttonLabel},</if>
+            <if test="buttonIcon != null">button_icon = #{buttonIcon},</if>
+            <if test="enabled != null">enabled = #{enabled},</if>
+            <if test="sortOrder != null">sort_order = #{sortOrder},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = now()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">delete from ai_agent_page_rel where id = #{id}</delete>
+    <delete id="deleteByAgentId" parameterType="Long">delete from ai_agent_page_rel where agent_id = #{agentId}</delete>
+    <delete id="deleteByPageId" parameterType="Long">delete from ai_agent_page_rel where page_id = #{pageId}</delete>
+</mapper>

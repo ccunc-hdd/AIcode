@@ -2,12 +2,14 @@
   <div class="dynamic-page-renderer">
     <dynamic-renderer :path="routePath" :mode="route.query.mode" :id="route.query.id" :key="routePath"
       @switch-mode="handleSwitchMode" />
+    <agent-entry-button v-if="pageCode" :page-code="pageCode" />
   </div>
 </template>
 
 <script setup name="DynamicPageRenderer">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AgentEntryButton from '@/components/AgentEntryButton/index.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,6 +22,12 @@ const routePath = computed(() => {
   raw = raw.replace(/\/(dev|user-mode|portal)(\/|$)/, '$2')
   if (!raw.startsWith('/')) raw = '/' + raw
   return raw
+})
+
+// 低代码页面的页面编码：取路由最后一段（/dynamic/{table}/{pageCode}）
+const pageCode = computed(() => {
+  const parts = routePath.value.split('/').filter(Boolean)
+  return parts.length ? parts[parts.length - 1] : ''
 })
 
 const handleSwitchMode = (newMode, newId) => {
