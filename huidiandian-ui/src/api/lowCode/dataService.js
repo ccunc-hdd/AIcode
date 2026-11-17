@@ -84,3 +84,47 @@ export function delDataServiceLog(ids) {
         method: 'delete'
     })
 }
+
+// 获取数据服务下一个版本号
+export function getNextServiceVersion(serviceCode) {
+    return request({
+        url: '/lowcode/dataService/getNextVersion',
+        method: 'get',
+        params: { serviceCode }
+    })
+}
+
+// 查询数据服务历史版本列表
+export function listServiceVersions(query) {
+    return request({
+        url: '/lowcode/dataService/listVersions',
+        method: 'get',
+        params: query
+    })
+}
+
+// 查询单个历史版本详情
+export function getServiceVersion(versionId) {
+    return request({
+        url: '/lowcode/dataService/version/' + versionId,
+        method: 'get'
+    })
+}
+
+// 对比两个历史版本
+export function diffServiceVersions(params) {
+    return request({
+        url: '/lowcode/dataService/version/diff',
+        method: 'get',
+        params
+    })
+}
+
+// 回滚到指定历史版本
+export function rollbackServiceVersion(data) {
+    return request({
+        url: '/lowcode/dataService/rollback',
+        method: 'post',
+        data
+    })
+}

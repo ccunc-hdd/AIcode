@@ -315,4 +315,9 @@ public class OctopApiClient {
     public String buildAgentUrl(String slug) {
         return props.getBaseUrl() + "/chat/" + slug;
     }
+
+    /** 拼接 OCTOP 控制台智能体详情页 URL */
+    public String buildAgentConsoleUrl(Long octopAgentId) {
+        return props.getBaseUrl() + "/agents/" + octopAgentId;
+    }
 }

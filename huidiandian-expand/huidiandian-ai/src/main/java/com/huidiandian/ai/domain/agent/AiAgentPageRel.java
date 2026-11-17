@@ -26,6 +26,8 @@ public class AiAgentPageRel {
     private String buttonIcon;
     private String enabled;
     private Integer sortOrder;
+    /** OCTOP 对话页嵌入地址（非数据库字段，按平台 octop.base-url 动态生成） */
+    private String embedUrl;
     private String createBy;
     private Date createTime;
     private String updateBy;
@@ -57,6 +59,8 @@ public class AiAgentPageRel {
     public String getEnabled() { return enabled; }
     public void setSortOrder(Integer sortOrder) { this.sortOrder = sortOrder; }
     public Integer getSortOrder() { return sortOrder; }
+    public void setEmbedUrl(String embedUrl) { this.embedUrl = embedUrl; }
+    public String getEmbedUrl() { return embedUrl; }
     public void setCreateBy(String createBy) { this.createBy = createBy; }
     public String getCreateBy() { return createBy; }
     public void setCreateTime(Date createTime) { this.createTime = createTime; }
@@ -74,7 +78,8 @@ public class AiAgentPageRel {
             .append("pageName", getPageName()).append("appId", getAppId())
             .append("drawerPosition", getDrawerPosition()).append("buttonPosition", getButtonPosition())
             .append("buttonLabel", getButtonLabel()).append("enabled", getEnabled())
-            .append("sortOrder", getSortOrder()).append("createBy", getCreateBy())
+            .append("sortOrder", getSortOrder()).append("embedUrl", getEmbedUrl())
+            .append("createBy", getCreateBy())
             .append("createTime", getCreateTime()).append("updateBy", getUpdateBy())
             .append("updateTime", getUpdateTime()).toString();
     }

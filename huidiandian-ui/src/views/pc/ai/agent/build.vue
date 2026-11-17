@@ -118,7 +118,7 @@
 </template>
 
 <script setup name="AgentBuild">
-import { getAgent } from "@/api/ai/agent";
+import { getAgent, getAgentOctopUrl } from "@/api/ai/agent";
 import { buildAgent, stopAgent, reloadAgent, listBuildRecords } from "@/api/ai/agent";
 
 const route = useRoute();
@@ -131,12 +131,8 @@ const latestBuild = ref(null);
 const buildRecords = ref([]);
 const building = ref(false);
 
-const octopAgentUrl = computed(() => {
-    if (agentInfo.value.octopAgentId && agentInfo.value.octopAgentId > 0) {
-        return "http://localhost:8088/agents/" + agentInfo.value.octopAgentId;
-    }
-    return "";
-});
+// OCTOP 控制台地址由后端按平台 octop.base-url 下发
+const octopAgentUrl = ref("");
 
 function buildStatusTagType(s) {
     const m = { PENDING: "info", BUILDING: "warning", SUCCESS: "success", FAILED: "danger", CANCELLED: "info" };
@@ -175,6 +171,7 @@ const stepProcessStatus = computed(() => {
 
 function loadAll() {
     getAgent(agentId).then(r => { agentInfo.value = r.data || {}; });
+    getAgentOctopUrl(agentId).then(r => { octopAgentUrl.value = r.consoleUrl || ""; }).catch(() => {});
     listBuildRecords(agentId).then(r => {
         buildRecords.value = r.data || [];
         latestBuild.value = buildRecords.value.length > 0 ? buildRecords.value[0] : null;

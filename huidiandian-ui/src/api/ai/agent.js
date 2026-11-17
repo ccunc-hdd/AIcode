@@ -272,6 +272,22 @@ export function listPageRelByPageCode(pageCode) {
     })
 }
 
+// 查询页面关联的 OCTOP 对话页嵌入地址
+export function getPageRelEmbedUrl(relId) {
+    return request({
+        url: '/agent/pageRel/embed-url/' + relId,
+        method: 'get'
+    })
+}
+
+// 查询智能体的 OCTOP 对话页 / 控制台地址（由平台 octop.base-url 生成）
+export function getAgentOctopUrl(agentId) {
+    return request({
+        url: '/agent/octop-url/' + agentId,
+        method: 'get'
+    })
+}
+
 // 查询智能体关联的页面
 export function listPageRelByAgent(agentId) {
     return request({

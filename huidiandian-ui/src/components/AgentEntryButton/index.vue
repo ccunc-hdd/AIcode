@@ -74,8 +74,8 @@ const resolvedPageCode = computed(() => {
     return parts.length ? parts[parts.length - 1] : "";
 });
 
-// 过滤：有 slug + 启用中才显示
-const visibleAgents = computed(() => agentList.value.filter(a => a.octopAgentSlug && a.enabled !== "0"));
+// 过滤：有 slug 或后端已下发的对话地址 + 启用中才显示
+const visibleAgents = computed(() => agentList.value.filter(a => (a.octopAgentSlug || a.octopAgentUrl) && a.enabled !== "0"));
 
 function buttonIcon(iconName) {
     if (!iconName) return "ChatDotRound";
@@ -101,22 +101,28 @@ function loadAgents() {
     const request = pageId ? listPageRelByPage(pageId) : listPageRelByPageCode(pageCode);
     request.then(res => {
         const rels = res.data || [];
-        // 批量查每个关联的智能体详细信息（拿到 octopAgentSlug）
+        // embedUrl 由后端按平台 octop.base-url 下发；getAgent 仅用于补充 slug 展示信息
         const promises = rels.map(rel => {
+            const base = {
+                relId: rel.id,
+                agentId: rel.agentId,
+                agentName: rel.buttonLabel || "",
+                octopAgentSlug: "",
+                octopAgentUrl: rel.embedUrl || "",
+                buttonLabel: rel.buttonLabel,
+                buttonIcon: rel.buttonIcon,
+                enabled: rel.enabled,
+                sortOrder: rel.sortOrder
+            };
+            if (!rel.agentId) return Promise.resolve(base);
             return getAgent(rel.agentId).then(ar => {
                 const agent = ar.data || {};
                 return {
-                    relId: rel.id,
-                    agentId: rel.agentId,
-                    agentName: rel.buttonLabel || agent.agentName,
-                    octopAgentSlug: agent.octopAgentSlug,
-                    octopAgentUrl: agent.octopAgentSlug ? `http://localhost:8088/chat/${agent.octopAgentSlug}` : "",
-                    buttonLabel: rel.buttonLabel,
-                    buttonIcon: rel.buttonIcon,
-                    enabled: rel.enabled,
-                    sortOrder: rel.sortOrder
+                    ...base,
+                    agentName: rel.buttonLabel || agent.agentName || "",
+                    octopAgentSlug: agent.octopAgentSlug || ""
                 };
-            }).catch(() => null);
+            }).catch(() => base);
         });
         Promise.all(promises).then(items => {
             agentList.value = items.filter(x => x).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));

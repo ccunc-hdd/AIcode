@@ -17,14 +17,14 @@
 
         <!-- iframe 容器 -->
         <div class="drawer-body">
-            <div v-if="!iframeUrl" class="drawer-empty">
-                <el-icon :size="40"><Warning /></el-icon>
-                <p>该页面关联的智能体尚未构建到 OCTOP</p>
-                <p class="hint">请先在「智能体列表 → 构建部署」完成构建</p>
-            </div>
-            <div v-else-if="loading" class="drawer-loading">
+            <div v-if="loading" class="drawer-loading">
                 <el-icon class="is-loading" :size="32"><Loading /></el-icon>
                 <p>加载 OCTOP 对话页面中...</p>
+            </div>
+            <div v-else-if="!iframeUrl" class="drawer-empty">
+                <el-icon :size="40"><Warning /></el-icon>
+                <p>{{ errorMsg || "该页面关联的智能体尚未构建到 OCTOP" }}</p>
+                <p class="hint">{{ errorMsg ? "请检查 OCTOP 服务配置后重试" : "请先在「智能体列表 → 构建部署」完成构建" }}</p>
             </div>
             <iframe
                 v-show="iframeUrl && !loading"
@@ -38,7 +38,7 @@
         <!-- 底部操作栏 -->
         <template #footer>
             <div class="drawer-footer">
-                <el-button link type="primary" :href="iframeUrl" target="_blank" :disabled="!iframeUrl">
+                <el-button link type="primary" :disabled="!iframeUrl" @click="openInNewWindow">
                     在新窗口打开
                 </el-button>
                 <el-button link type="primary" @click="reload" :disabled="!iframeUrl">刷新</el-button>
@@ -66,10 +66,11 @@
  *   })
  *
  * 数据来源有两条路径：
- *   1. 直接传 octopAgentUrl —— 最快，父组件已经算好 URL
+ *   1. 直接传 octopAgentUrl —— 最快，父组件已经算好 URL（后端 embedUrl）
  *   2. 传 relId —— 组件自动调用 GET /agent/pageRel/embed-url/{relId} 换 URL
+ * 组件不自行拼接 OCTOP 服务地址，避免远程浏览器指向 localhost。
  */
-import { getAgent, getAgentsByPage } from "@/api/ai/agent";
+import { getPageRelEmbedUrl } from "@/api/ai/agent";
 
 const props = defineProps({});
 const emit = defineEmits(["opened", "closed"]);
@@ -77,6 +78,7 @@ const emit = defineEmits(["opened", "closed"]);
 const visible = ref(false);
 const loading = ref(false);
 const iframeUrl = ref("");
+const errorMsg = ref("");
 const agentName = ref("");
 const agentSlug = ref("");
 const drawerWidth = ref("600px");
@@ -85,13 +87,15 @@ const iframeRef = ref(null);
 
 function open(opts) {
     loading.value = true;
+    errorMsg.value = "";
+    iframeUrl.value = "";
     agentName.value = opts.agentName || "智能体对话";
     agentSlug.value = opts.octopAgentSlug || "";
     drawerWidth.value = opts.drawerWidth || "600px";
     drawerDirection.value = opts.drawerDirection || "rtl";
     visible.value = true;
 
-    // 优先用父组件直接给的 URL
+    // 优先用父组件直接给的 URL（后端按平台配置生成）
     if (opts.octopAgentUrl) {
         iframeUrl.value = opts.octopAgentUrl;
         return;
@@ -100,24 +104,30 @@ function open(opts) {
     // 否则用 relId 走后端换 URL
     if (opts.relId) {
         requestEmbedUrl(opts.relId);
-    } else if (opts.octopAgentSlug) {
-        // 兜底：直接拼接 OCTOP 对话页 URL
-        iframeUrl.value = `http://localhost:8088/chat/${opts.octopAgentSlug}`;
     } else {
         loading.value = false;
+        errorMsg.value = "未获取到智能体对话地址";
     }
 }
 
 function requestEmbedUrl(relId) {
-    // 简化：用 JS 直接 POST /agent/pageRel/embed-url/{relId}
-    // 但 OctopApiClient 是 Java 端的，前端没有，所以用本地简单方法
-    // 简化：从 relId 查 agent → 拼 OCTOP URL
-    // 实际生产：让父组件直接传 octopAgentUrl
-    if (!agentSlug.value) {
+    getPageRelEmbedUrl(relId).then(res => {
+        if (res.url) {
+            iframeUrl.value = res.url;
+        } else {
+            loading.value = false;
+            errorMsg.value = res.msg || "获取智能体对话地址失败";
+        }
+    }).catch(() => {
         loading.value = false;
-        return;
+        errorMsg.value = "获取智能体对话地址失败，请检查 OCTOP 配置";
+    });
+}
+
+function openInNewWindow() {
+    if (iframeUrl.value) {
+        window.open(iframeUrl.value, "_blank");
     }
-    iframeUrl.value = `http://localhost:8088/chat/${agentSlug.value}`;
 }
 
 function onIframeLoad() {

@@ -60,8 +60,19 @@ public class SysLcDataService extends BaseEntity {
     /** 删除标志（0代表存在 2代表删除） */
     private String delFlag;
 
+    /** 当前版本号 */
+    private String version;
+
     /** 功能需求说明 */
     private String requirementDesc;
+
+    public String getVersion() {
+        return version;
+    }
+
+    public void setVersion(String version) {
+        this.version = version;
+    }
 
     public String getRequirementDesc() {
         return requirementDesc;

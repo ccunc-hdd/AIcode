@@ -10,6 +10,7 @@ import com.huidiandian.lowcode.mapper.SysLcPageSourceMapper;
 import com.huidiandian.lowcode.mapper.SysLcPageRegistryMapper;
 import com.huidiandian.lowcode.mapper.SysLcPageVersionMapper;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+import com.huidiandian.lowcode.service.ISysLcImpactService;
 import com.huidiandian.common.utils.http.HttpUtils;
 import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.common.utils.StringUtils;
@@ -116,6 +117,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Autowired
     private RequirementWhitelistSnapshotHelper whitelistSnapshotHelper;
+
+    @Autowired
+    private ISysLcImpactService impactService;
 
     /**
      * 注入上传限制（fileSize/fileType/fileTotalSize）到生成的 Vue 源码。
@@ -237,11 +241,24 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             if (StringUtils.isEmpty(source.getTerminalType())) {
                 source.setTerminalType(LowCodeConstants.TERMINAL_PC);
             }
-            return sourceMapper.insert(source);
+            int rows = sourceMapper.insert(source);
+            if (rows > 0) {
+                refreshImpact(source.getPageCode());
+            }
+            return rows;
         } else {
             // 3. 修改逻辑
+            SysLcPageSource before = sourceMapper.selectByIdLite(source.getId());
             source.setUpdateTime(new Date());
-            return sourceMapper.update(source);
+            int rows = sourceMapper.update(source);
+            if (rows > 0) {
+                if (before != null && StringUtils.isNotEmpty(before.getPageCode())
+                        && !before.getPageCode().equals(source.getPageCode())) {
+                    refreshImpact(before.getPageCode());
+                }
+                refreshImpact(source.getPageCode());
+            }
+            return rows;
         }
     }
 
@@ -703,6 +720,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                     source.setVueSource(version.getVueSource());
                     source.setUpdateTime(new Date());
                     sourceMapper.update(source);
+                    refreshImpact(pageCode);
                 }
             }
         }
@@ -722,11 +740,16 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         if (source != null) {
             deletePageMenu(source);
         }
+        int rows;
         if (Boolean.TRUE.equals(isPhysical)) {
-            return sourceMapper.deleteById(id);
+            rows = sourceMapper.deleteById(id);
         } else {
-            return sourceMapper.updateStatusById(id, "1");
+            rows = sourceMapper.updateStatusById(id, "1");
         }
+        if (rows > 0 && source != null) {
+            refreshImpact(source.getPageCode());
+        }
+        return rows;
     }
 
     @Override
@@ -746,11 +769,29 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 deletePageMenu(source);
             }
         }
+        int rows;
         if (Boolean.TRUE.equals(isPhysical)) {
-            return sourceMapper.deleteByPageCode(pageCode);
+            rows = sourceMapper.deleteByPageCode(pageCode);
         } else {
-            
-            return sourceMapper.updateStatusByPageCode(pageCode, "1");
+            rows = sourceMapper.updateStatusByPageCode(pageCode, "1");
+        }
+        if (rows > 0) {
+            refreshImpact(pageCode);
+        }
+        return rows;
+    }
+
+    /**
+     * 刷新引用索引，索引异常不影响页面主流程。
+     */
+    private void refreshImpact(String pageCode) {
+        if (StringUtils.isEmpty(pageCode)) {
+            return;
+        }
+        try {
+            impactService.refreshByRef("page", pageCode);
+        } catch (Exception e) {
+            log.warn("刷新页面[{}]引用索引失败：{}", pageCode, e.getMessage());
         }
     }
 
@@ -943,6 +984,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
             // 4. 创建/更新最终页面菜单
             createOrUpdatePageMenu(source, routePath, parentMenuId, oldRoutePath);
+            refreshImpact(source.getPageCode());
         }
     }
 

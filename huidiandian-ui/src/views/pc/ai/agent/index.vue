@@ -212,7 +212,7 @@
 
 <script setup name="AgentIndex">
 import { listAgent, getAgent, addAgent, updateAgent, delAgent,
-    listPageRelByAgent, addPageRel, delPageRel } from "@/api/ai/agent";
+    listPageRelByAgent, addPageRel, delPageRel, getAgentOctopUrl } from "@/api/ai/agent";
 import { listPageSource } from "@/api/lowCode/dynamicPage";
 
 const { proxy } = getCurrentInstance();
@@ -407,8 +407,15 @@ function handleCall(row) {
         proxy.$modal.msgWarning("该智能体尚未构建到 OCTOP，请先执行构建");
         return;
     }
-    const url = `http://localhost:8088/chat/${row.octopAgentSlug}`;
-    window.open(url, '_blank');
+    getAgentOctopUrl(row.id).then(res => {
+        if (!res.chatUrl) {
+            proxy.$modal.msgWarning("未获取到 OCTOP 对话地址，请检查平台 OCTOP 配置");
+            return;
+        }
+        window.open(res.chatUrl, '_blank');
+    }).catch(() => {
+        proxy.$modal.msgError("获取 OCTOP 对话地址失败");
+    });
 }
 
 /** 提交表单 */

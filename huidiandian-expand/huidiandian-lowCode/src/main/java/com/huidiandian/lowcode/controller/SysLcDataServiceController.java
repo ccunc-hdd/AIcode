@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.annotation.RateLimiter;
@@ -20,6 +21,7 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.enums.LimitType;
 import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.domain.SysLcDataServiceVersion;
 import com.huidiandian.lowcode.engine.DataServiceExecutionEngine;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
 import com.huidiandian.common.core.page.TableDataInfo;
@@ -174,5 +176,58 @@ public class SysLcDataServiceController extends BaseController {
     @DeleteMapping("/{ids}")
     public AjaxResult remove(@PathVariable Long[] ids) {
         return toAjax(sysLcDataServiceService.deleteSysLcDataServiceByIds(ids));
+    }
+
+    /**
+     * 获取指定服务的下一个版本号
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:query')")
+    @GetMapping("/getNextVersion")
+    public AjaxResult getNextVersion(@RequestParam("serviceCode") String serviceCode) {
+        return AjaxResult.success("获取成功", sysLcDataServiceService.getNextVersion(serviceCode));
+    }
+
+    /**
+     * 查询数据服务历史版本列表
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:query')")
+    @GetMapping("/listVersions")
+    public TableDataInfo listVersions(@RequestParam("serviceCode") String serviceCode,
+            @RequestParam(value = "beginTime", required = false) String beginTime,
+            @RequestParam(value = "endTime", required = false) String endTime) {
+        startPage();
+        List<SysLcDataServiceVersion> list = sysLcDataServiceService.selectVersionList(serviceCode, beginTime, endTime);
+        return getDataTable(list);
+    }
+
+    /**
+     * 查询单个历史版本详情
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:query')")
+    @GetMapping("/version/{versionId}")
+    public AjaxResult getVersion(@PathVariable("versionId") Long versionId) {
+        return AjaxResult.success(sysLcDataServiceService.selectVersionById(versionId));
+    }
+
+    /**
+     * 对比两个历史版本的差异
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:query')")
+    @GetMapping("/version/diff")
+    public AjaxResult diffVersions(@RequestParam("serviceCode") String serviceCode,
+            @RequestParam("from") String from,
+            @RequestParam("to") String to) {
+        return AjaxResult.success(sysLcDataServiceService.diffVersions(serviceCode, from, to));
+    }
+
+    /**
+     * 回滚到指定历史版本（回滚后生成新版本，仅管理员可操作）
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:edit')")
+    @Log(title = "数据服务版本", businessType = BusinessType.UPDATE)
+    @PostMapping("/rollback")
+    public AjaxResult rollback(@RequestBody Map<String, String> body) {
+        String newVersion = sysLcDataServiceService.rollbackToVersion(body.get("serviceCode"), body.get("versionNum"));
+        return AjaxResult.success("回滚成功，已生成新版本 " + newVersion, newVersion);
     }
 }

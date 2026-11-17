@@ -1,7 +1,10 @@
 package com.huidiandian.lowcode.service;
 
 import java.util.List;
+import java.util.Map;
+
 import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.domain.SysLcDataServiceVersion;
 
 /**
  * 数据服务Service接口
@@ -90,6 +93,14 @@ public interface ISysLcDataServiceService {
     int physicalDeleteByCodes(List<String> codes);
 
     /**
+     * 恢复逻辑删除的数据服务（供变更计划回退使用）
+     *
+     * @param id 数据服务主键
+     * @return 结果
+     */
+    int restoreDeletedById(Long id);
+
+    /**
      * 执行数据服务 (对外API调用)
      *
      * @param code   服务编码
@@ -97,4 +108,49 @@ public interface ISysLcDataServiceService {
      * @return 结果集
      */
     Object executeDataService(String code, java.util.Map<String, Object> params);
+
+    /**
+     * 获取指定服务的下一个版本号（v1.0.N）
+     *
+     * @param serviceCode 服务编码
+     * @return 下一个版本号
+     */
+    String getNextVersion(String serviceCode);
+
+    /**
+     * 查询指定服务的历史版本列表
+     *
+     * @param serviceCode 服务编码
+     * @param beginTime   创建时间起（可为空）
+     * @param endTime     创建时间止（可为空）
+     * @return 版本列表
+     */
+    List<SysLcDataServiceVersion> selectVersionList(String serviceCode, String beginTime, String endTime);
+
+    /**
+     * 查询单个版本详情
+     *
+     * @param versionId 版本主键
+     * @return 版本详情
+     */
+    SysLcDataServiceVersion selectVersionById(Long versionId);
+
+    /**
+     * 对比两个版本的差异
+     *
+     * @param serviceCode 服务编码
+     * @param from        起始版本号
+     * @param to          目标版本号
+     * @return 差异结果（字段差异 + SQL 行级差异）
+     */
+    Map<String, Object> diffVersions(String serviceCode, String from, String to);
+
+    /**
+     * 回滚到指定历史版本，并生成一条新版本记录
+     *
+     * @param serviceCode 服务编码
+     * @param versionNum  目标历史版本号
+     * @return 回滚后生成的新版本号
+     */
+    String rollbackToVersion(String serviceCode, String versionNum);
 }

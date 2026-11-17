@@ -5772,6 +5772,7 @@ CREATE TABLE `sys_lc_data_service` (
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '备注',
   `page_id` bigint DEFAULT NULL COMMENT '关联页面ID',
   `requirement_desc` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '功能需求说明',
+  `version` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT 'v1.0.0' COMMENT '当前版本号',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE KEY `uk_code` (`code`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=362284631418081282 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='低代码数据服务配置表';
@@ -5779,9 +5780,74 @@ CREATE TABLE `sys_lc_data_service` (
 -- ----------------------------
 -- Records of sys_lc_data_service
 -- ----------------------------
-INSERT INTO `sys_lc_data_service` VALUES (178877203193715652, '游客端-内容发布一级栏目', 'visitor_nrfb_categories', '2', NULL, NULL, 'SELECT cat.id AS category_id, cat.id AS id, cat.node_name, cat.order_num\r\nFROM sys_category_tree cat\r\nWHERE cat.category_type = \'lc_nrfb_category_id\'\r\n  AND cat.parent_id = 349110370906017800\r\n  AND cat.status = \'0\'\r\nORDER BY cat.order_num', '[]', '[]', '0', '0', 60, '0', 100, 60, 'admin', '2026-09-07 17:07:12', '', NULL, '0', '游客端头部模板取内容发布一级栏目：sys_category_tree(category_type=lc_nrfb_category_id) 根 349110370906017800 下 status=0 的子节点，按 order_num 排序，匿名可调。', NULL, '游客端-内容发布一级栏目');
-INSERT INTO `sys_lc_data_service` VALUES (355880694867562497, '内容发布-游客端首页栏目（元数据options）', 'visitor_lc_nrfb_cats', '2', 349110370654359552, NULL, 'SELECT options\r\nFROM sys_lc_model_column\r\nWHERE id = 349110370666942467', '[]', NULL, '0', '0', 60, '0', 100, 60, 'admin', '2026-09-09 09:02:50', '', NULL, '0', '游客端首页栏目来源：直读 lc_nrfb.category_id 元数据列 options（id=349110370666942467），逗号分隔栏目名', NULL, '首页模板 visitor_home_v01 栏目获取');
-INSERT INTO `sys_lc_data_service` VALUES (355880694867562498, '内容发布-游客端首页栏目内容查询', 'visitor_lc_nrfb_home_rows', '2', 349110370654359552, NULL, 'SELECT x.id, x.title, x.subtitle, x.summary, x.category_id,\r\n  x.source, x.author, x.cover_image, x.content_type,\r\n  x.publish_date, x.view_count, x.is_top, x.is_recommend, x.create_time\r\nFROM lc_nrfb x\r\nWHERE x.del_flag = \'0\'\r\n  AND x.category_id = :category\r\nORDER BY x.is_top DESC, x.create_time DESC\r\nLIMIT :limit', '[{\"name\":\"category\",\"type\":\"String\",\"required\":true,\"description\":\"栏目名称（精确匹配 lc_nrfb.category_id）\"},{\"name\":\"limit\",\"type\":\"Int\",\"required\":false,\"description\":\"返回条数上限\"}]', NULL, '0', '0', 60, '0', 100, 60, 'admin', '2026-09-09 09:02:50', '', NULL, '0', '游客端首页按栏目名取内容（仅审核通过、未删除），置顶优先、创建时间倒序、limit 限条', NULL, '首页模板 visitor_home_v01 栏目内容');
+INSERT INTO `sys_lc_data_service` VALUES (178877203193715652, '游客端-内容发布一级栏目', 'visitor_nrfb_categories', '2', NULL, NULL, 'SELECT cat.id AS category_id, cat.id AS id, cat.node_name, cat.order_num\r\nFROM sys_category_tree cat\r\nWHERE cat.category_type = \'lc_nrfb_category_id\'\r\n  AND cat.parent_id = 349110370906017800\r\n  AND cat.status = \'0\'\r\nORDER BY cat.order_num', '[]', '[]', '0', '0', 60, '0', 100, 60, 'admin', '2026-09-07 17:07:12', '', NULL, '0', '游客端头部模板取内容发布一级栏目：sys_category_tree(category_type=lc_nrfb_category_id) 根 349110370906017800 下 status=0 的子节点，按 order_num 排序，匿名可调。', NULL, '游客端-内容发布一级栏目', 'v1.0.0');
+INSERT INTO `sys_lc_data_service` VALUES (355880694867562497, '内容发布-游客端首页栏目（元数据options）', 'visitor_lc_nrfb_cats', '2', 349110370654359552, NULL, 'SELECT options\r\nFROM sys_lc_model_column\r\nWHERE id = 349110370666942467', '[]', NULL, '0', '0', 60, '0', 100, 60, 'admin', '2026-09-09 09:02:50', '', NULL, '0', '游客端首页栏目来源：直读 lc_nrfb.category_id 元数据列 options（id=349110370666942467），逗号分隔栏目名', NULL, '首页模板 visitor_home_v01 栏目获取', 'v1.0.0');
+INSERT INTO `sys_lc_data_service` VALUES (355880694867562498, '内容发布-游客端首页栏目内容查询', 'visitor_lc_nrfb_home_rows', '2', 349110370654359552, NULL, 'SELECT x.id, x.title, x.subtitle, x.summary, x.category_id,\r\n  x.source, x.author, x.cover_image, x.content_type,\r\n  x.publish_date, x.view_count, x.is_top, x.is_recommend, x.create_time\r\nFROM lc_nrfb x\r\nWHERE x.del_flag = \'0\'\r\n  AND x.category_id = :category\r\nORDER BY x.is_top DESC, x.create_time DESC\r\nLIMIT :limit', '[{\"name\":\"category\",\"type\":\"String\",\"required\":true,\"description\":\"栏目名称（精确匹配 lc_nrfb.category_id）\"},{\"name\":\"limit\",\"type\":\"Int\",\"required\":false,\"description\":\"返回条数上限\"}]', NULL, '0', '0', 60, '0', 100, 60, 'admin', '2026-09-09 09:02:50', '', NULL, '0', '游客端首页按栏目名取内容（仅审核通过、未删除），置顶优先、创建时间倒序、limit 限条', NULL, '首页模板 visitor_home_v01 栏目内容', 'v1.0.0');
+
+-- ----------------------------
+-- Table structure for sys_lc_data_service_version
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_lc_data_service_version`;
+CREATE TABLE `sys_lc_data_service_version` (
+  `id` bigint NOT NULL COMMENT '雪花ID',
+  `service_id` bigint NOT NULL COMMENT '数据服务ID（sys_lc_data_service.id）',
+  `service_code` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '服务编码',
+  `service_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '服务名称快照',
+  `version_num` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '版本号，v1.0.N',
+  `service_type` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '服务类型（1内置 2自定义SQL）',
+  `model_id` bigint DEFAULT NULL COMMENT '关联模型ID',
+  `page_id` bigint DEFAULT NULL COMMENT '绑定页面ID',
+  `config_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '配置型服务的定义',
+  `custom_sql` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '自定义SQL全文',
+  `req_params_json` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '入参定义',
+  `res_params_json` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '返回字段定义',
+  `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '0' COMMENT '状态（0正常 1已归档）',
+  `change_summary` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '本次变更摘要',
+  `source_version` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '若是回滚产生，记录来源版本号',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '创建者',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '更新者',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code_version` (`service_code`,`version_num`) USING BTREE,
+  KEY `idx_service` (`service_id`) USING BTREE,
+  KEY `idx_code_time` (`service_code`,`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='数据服务历史版本表';
+
+-- ----------------------------
+-- Table structure for sys_lc_change_plan
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_lc_change_plan`;
+CREATE TABLE `sys_lc_change_plan` (
+  `id` bigint NOT NULL COMMENT '计划ID（雪花）',
+  `idempotency_key` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '幂等键（调用方提供，唯一）',
+  `operation` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '变更操作：delete/update',
+  `object_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '变更对象类型：data_service',
+  `object_key` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '变更对象标识（服务编码）',
+  `object_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '变更对象名称快照',
+  `payload_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '变更内容（update 时为待更新字段）',
+  `impact_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '预检引用分析结果',
+  `blockers_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '阻断项（直接强引用）',
+  `warnings_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '风险提示（弱引用/间接引用）',
+  `snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '变更前完整快照（用于回退）',
+  `result_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '执行/回退结果',
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT 'pending' COMMENT '状态：pending/executing/executed/failed/rolled_back',
+  `confirm_risk` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '0' COMMENT '是否已确认风险（0否 1是）',
+  `execute_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '执行人',
+  `execute_time` datetime DEFAULT NULL COMMENT '执行时间',
+  `rollback_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '回退人',
+  `rollback_time` datetime DEFAULT NULL COMMENT '回退时间',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '创建者',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '更新者',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_idempotency` (`idempotency_key`) USING BTREE,
+  KEY `idx_object` (`object_type`, `object_key`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='低代码变更计划表';
 
 -- ----------------------------
 -- Table structure for sys_lc_data_service_draft
@@ -6369,6 +6435,28 @@ CREATE TABLE `sys_lc_page_publish_strategy`  (
 -- ----------------------------
 
 -- ----------------------------
+-- ----------------------------
+-- Table structure for sys_lc_ref_index
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_lc_ref_index`;
+CREATE TABLE `sys_lc_ref_index` (
+  `id` bigint NOT NULL COMMENT '雪花ID',
+  `object_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '被引用对象类型：model/column/data_service/page/menu/role/agent',
+  `object_key` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '被引用对象标识',
+  `ref_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '引用方类型',
+  `ref_key` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '引用方标识',
+  `ref_name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '引用方名称',
+  `evidence` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '判定依据',
+  `weak` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '0' COMMENT '是否弱引用（0否 1是）',
+  `depth` int DEFAULT '1' COMMENT '引用深度（1直接 2间接）',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_ref` (`object_type`, `object_key`(100), `ref_type`, `ref_key`(100)) USING BTREE,
+  KEY `idx_object` (`object_type`, `object_key`(100)) USING BTREE,
+  KEY `idx_ref` (`ref_type`, `ref_key`(100)) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='低代码引用索引表';
+
 -- Table structure for sys_lc_page_registry
 -- ----------------------------
 DROP TABLE IF EXISTS `sys_lc_page_registry`;

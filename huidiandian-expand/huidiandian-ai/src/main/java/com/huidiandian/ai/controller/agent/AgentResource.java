@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import com.github.pagehelper.PageHelper;
+import com.huidiandian.ai.client.OctopApiClient;
 import com.huidiandian.ai.domain.agent.AiAgentInfo;
 import com.huidiandian.ai.service.agent.IAgentService;
 import com.huidiandian.common.annotation.Log;
@@ -28,6 +29,9 @@ public class AgentResource extends BaseController {
 
     @Autowired
     private IAgentService agentService;
+
+    @Autowired
+    private OctopApiClient octopClient;
 
     /** 分页查询智能体列表 */
     @PreAuthorize("@ss.hasPermi('agent:list')")
@@ -63,6 +67,20 @@ public class AgentResource extends BaseController {
     @GetMapping("/code/{agentCode}")
     public AjaxResult byCode(@PathVariable String agentCode) {
         return success(agentService.selectByCode(agentCode));
+    }
+
+    /** 查询智能体的 OCTOP 对话页/控制台地址，避免前端硬编码 OCTOP 服务地址 */
+    @GetMapping("/octop-url/{id}")
+    public AjaxResult octopUrl(@PathVariable("id") Long id) {
+        AiAgentInfo agent = agentService.selectById(id);
+        if (agent == null) {
+            return AjaxResult.error("智能体不存在");
+        }
+        AjaxResult ajax = success();
+        String slug = agent.getOctopAgentSlug();
+        ajax.put("chatUrl", StringUtils.isEmpty(slug) ? "" : octopClient.buildAgentUrl(slug));
+        ajax.put("consoleUrl", agent.getOctopAgentId() == null ? "" : octopClient.buildAgentConsoleUrl(agent.getOctopAgentId()));
+        return ajax;
     }
 
     /** 按页面ID查询可伴随时调用的智能体（登录用户即可访问） */

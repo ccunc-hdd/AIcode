@@ -28,12 +28,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateBy"    column="update_by"    />
         <result property="updateTime"    column="update_time"    />
         <result property="delFlag"    column="del_flag"    />
+        <result property="version"    column="version"    />
         <result property="requirementDesc"    column="requirement_desc"    />
         <result property="remark"    column="remark"    />
     </resultMap>
 
     <sql id="selectSysLcDataServiceVo">
-        select s.id, s.name, s.code, s.type, s.model_id, s.page_id, s.config_json, s.custom_sql, s.req_params_json, s.res_params_json, s.status, s.is_cache, s.cache_time, s.is_limit, s.limit_count, s.limit_time, s.create_by, s.create_time, s.update_by, s.update_time, s.del_flag, s.remark, s.requirement_desc,
+        select s.id, s.name, s.code, s.type, s.model_id, s.page_id, s.config_json, s.custom_sql, s.req_params_json, s.res_params_json, s.status, s.is_cache, s.cache_time, s.is_limit, s.limit_count, s.limit_time, s.create_by, s.create_time, s.update_by, s.update_time, s.del_flag, s.version, s.remark, s.requirement_desc,
                m1.module_name as model_name,
                p.page_name as page_name
         from sys_lc_data_service s
@@ -64,6 +65,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where s.code = #{code} and s.del_flag = '0' limit 1
     </select>
 
+    <select id="selectAnyById" parameterType="Long" resultMap="SysLcDataServiceResult">
+        <include refid="selectSysLcDataServiceVo"/>
+        where s.id = #{id}
+    </select>
+
+    <update id="restoreDeletedById">
+        update sys_lc_data_service
+        set del_flag = '0',
+            update_by = #{updateBy},
+            update_time = #{updateTime}
+        where id = #{id} and del_flag = '2'
+    </update>
+
     <insert id="insertSysLcDataService" parameterType="com.huidiandian.lowcode.domain.SysLcDataService" >
         insert into sys_lc_data_service
         <trim prefix="(" suffix=")" suffixOverrides=",">
@@ -84,6 +98,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="limitCount != null">limit_count,</if>
             <if test="limitTime != null">limit_time,</if>
             <if test="delFlag != null">del_flag,</if>
+            <if test="version != null">version,</if>
             <if test="requirementDesc != null">requirement_desc,</if>
             <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
@@ -109,6 +124,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="limitCount != null">#{limitCount},</if>
             <if test="limitTime != null">#{limitTime},</if>
             <if test="delFlag != null">#{delFlag},</if>
+            <if test="version != null">#{version},</if>
             <if test="requirementDesc != null">#{requirementDesc},</if>
             <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
@@ -145,6 +161,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="limitCount != null">limit_count = #{limitCount},</if>
             <if test="limitTime != null">limit_time = #{limitTime},</if>
             <if test="delFlag != null">del_flag = #{delFlag},</if>
+            <if test="version != null">version = #{version},</if>
             <if test="requirementDesc != null">requirement_desc = #{requirementDesc},</if>
             <if test="createBy != null">create_by = #{createBy},</if>
             <if test="createTime != null">create_time = #{createTime},</if>
@@ -176,4 +193,20 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{code}
         </foreach>
     </delete>
+
+    <update id="restoreDefinition">
+        update sys_lc_data_service
+        set name = #{target.serviceName},
+            type = #{target.serviceType},
+            model_id = #{target.modelId},
+            page_id = #{target.pageId},
+            config_json = #{target.configJson},
+            custom_sql = #{target.customSql},
+            req_params_json = #{target.reqParamsJson},
+            res_params_json = #{target.resParamsJson},
+            version = #{version},
+            update_by = #{updateBy},
+            update_time = #{updateTime}
+        where code = #{serviceCode} and del_flag = '0'
+    </update>
 </mapper>

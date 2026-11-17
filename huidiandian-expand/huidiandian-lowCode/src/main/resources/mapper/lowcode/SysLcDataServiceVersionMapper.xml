@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcDataServiceVersionMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcDataServiceVersion" id="SysLcDataServiceVersionResult">
+        <result property="id"            column="id"              />
+        <result property="serviceId"     column="service_id"      />
+        <result property="serviceCode"   column="service_code"    />
+        <result property="serviceName"   column="service_name"    />
+        <result property="versionNum"    column="version_num"     />
+        <result property="serviceType"   column="service_type"    />
+        <result property="modelId"       column="model_id"        />
+        <result property="pageId"        column="page_id"         />
+        <result property="configJson"    column="config_json"     />
+        <result property="customSql"     column="custom_sql"      />
+        <result property="reqParamsJson" column="req_params_json" />
+        <result property="resParamsJson" column="res_params_json" />
+        <result property="status"        column="status"          />
+        <result property="changeSummary" column="change_summary"  />
+        <result property="sourceVersion" column="source_version"  />
+        <result property="createBy"      column="create_by"       />
+        <result property="createTime"    column="create_time"     />
+        <result property="updateBy"      column="update_by"       />
+        <result property="updateTime"    column="update_time"     />
+        <result property="remark"        column="remark"          />
+    </resultMap>
+
+    <sql id="selectVersionVo">
+        select id, service_id, service_code, service_name, version_num, service_type, model_id, page_id,
+               config_json, custom_sql, req_params_json, res_params_json, status, change_summary,
+               source_version, create_by, create_time, update_by, update_time, remark
+        from sys_lc_data_service_version
+    </sql>
+
+    <insert id="insertVersion" parameterType="com.huidiandian.lowcode.domain.SysLcDataServiceVersion">
+        insert into sys_lc_data_service_version
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="serviceId != null">service_id,</if>
+            <if test="serviceCode != null">service_code,</if>
+            <if test="serviceName != null">service_name,</if>
+            <if test="versionNum != null">version_num,</if>
+            <if test="serviceType != null">service_type,</if>
+            <if test="modelId != null">model_id,</if>
+            <if test="pageId != null">page_id,</if>
+            <if test="configJson != null">config_json,</if>
+            <if test="customSql != null">custom_sql,</if>
+            <if test="reqParamsJson != null">req_params_json,</if>
+            <if test="resParamsJson != null">res_params_json,</if>
+            <if test="status != null">status,</if>
+            <if test="changeSummary != null">change_summary,</if>
+            <if test="sourceVersion != null">source_version,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="serviceId != null">#{serviceId},</if>
+            <if test="serviceCode != null">#{serviceCode},</if>
+            <if test="serviceName != null">#{serviceName},</if>
+            <if test="versionNum != null">#{versionNum},</if>
+            <if test="serviceType != null">#{serviceType},</if>
+            <if test="modelId != null">#{modelId},</if>
+            <if test="pageId != null">#{pageId},</if>
+            <if test="configJson != null">#{configJson},</if>
+            <if test="customSql != null">#{customSql},</if>
+            <if test="reqParamsJson != null">#{reqParamsJson},</if>
+            <if test="resParamsJson != null">#{resParamsJson},</if>
+            <if test="status != null">#{status},</if>
+            <if test="changeSummary != null">#{changeSummary},</if>
+            <if test="sourceVersion != null">#{sourceVersion},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <select id="selectVersionsByCode" resultMap="SysLcDataServiceVersionResult">
+        <include refid="selectVersionVo"/>
+        where service_code = #{serviceCode}
+        <if test="beginTime != null and beginTime != ''"> and create_time &gt;= #{beginTime}</if>
+        <if test="endTime != null and endTime != ''"> and create_time &lt;= #{endTime}</if>
+        order by create_time desc, id desc
+    </select>
+
+    <select id="selectByCodeAndVersion" resultMap="SysLcDataServiceVersionResult">
+        <include refid="selectVersionVo"/>
+        where service_code = #{serviceCode} and version_num = #{versionNum}
+        limit 1
+    </select>
+
+    <select id="selectVersionById" parameterType="Long" resultMap="SysLcDataServiceVersionResult">
+        <include refid="selectVersionVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectMaxVersionNum" parameterType="String" resultType="String">
+        select version_num
+        from sys_lc_data_service_version
+        where service_code = #{serviceCode}
+        order by cast(substring_index(version_num, '.', -1) as unsigned) desc, id desc
+        limit 1
+    </select>
+</mapper>

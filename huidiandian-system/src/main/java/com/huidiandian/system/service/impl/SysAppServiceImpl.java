@@ -25,7 +25,10 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.constant.CacheConstants;
+import com.huidiandian.common.constant.Constants;
+import com.huidiandian.common.constant.UserConstants;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.common.core.domain.entity.SysRole;
 import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.common.core.domain.event.AppInitEvent;
 import com.huidiandian.common.core.redis.RedisCache;
@@ -39,6 +42,7 @@ import com.huidiandian.system.domain.SysAppQuota;
 import com.huidiandian.system.domain.SysUserRole;
 import com.huidiandian.system.mapper.SysAppMapper;
 import com.huidiandian.system.mapper.SysAppQuotaMapper;
+import com.huidiandian.system.mapper.SysRoleMapper;
 import com.huidiandian.system.mapper.SysUserMapper;
 import com.huidiandian.system.mapper.SysUserRoleMapper;
 import com.huidiandian.system.service.IAppDatabaseService;
@@ -85,6 +89,9 @@ public class SysAppServiceImpl implements ISysAppService {
 
     @Autowired
     private SysUserRoleMapper sysUserRoleMapper;
+
+    @Autowired
+    private SysRoleMapper sysRoleMapper;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -598,6 +605,10 @@ public class SysAppServiceImpl implements ISysAppService {
         requestBody.put("appName", app.getAppName());
         requestBody.put("backUrl", platformBaseUrl + "/app/" + app.getAppKey() + "/index");
         putCurrentUserDisplayForDsh(requestBody);
+        putCurrentUserRolesForDsh(requestBody);
+        log.info("调用 DSH 应用开发接口, appKey={}, platformRoles={}, isSuperAdmin={}",
+                app.getAppKey(), requestBody.getJSONArray("platformRoles"),
+                requestBody.getBooleanValue("isSuperAdmin"));
 
         String endpoint = dshBaseUrl.replaceAll("/+$", "") + "/integration/launch";
         try {
@@ -740,6 +751,39 @@ public class SysAppServiceImpl implements ISysAppService {
             }
         } catch (Exception e) {
             log.warn("组装 DSH 用户展示信息失败，将仅使用 externalUserId 打开工作台", e);
+        }
+    }
+
+    /**
+     * 写入当前登录用户的平台角色，供 DSH 判断是否授予超级管理员能力。
+     * 角色实时取自服务端当前登录用户，不读取前端传参。
+     */
+    private void putCurrentUserRolesForDsh(JSONObject requestBody) {
+        try {
+            Long userId = SecurityUtils.getUserId();
+            if (userId == null) {
+                return;
+            }
+            List<SysRole> roles = sysRoleMapper.selectRolePermissionByUserId(userId);
+            List<String> roleNames = new ArrayList<>();
+            boolean isSuperAdmin = false;
+            for (SysRole role : roles) {
+                if (role == null || !UserConstants.ROLE_NORMAL.equals(role.getStatus())) {
+                    continue;
+                }
+                if (StringUtils.isNotEmpty(role.getRoleName())) {
+                    roleNames.add(role.getRoleName());
+                }
+                if ("超级管理员".equals(role.getRoleName())
+                        || Constants.SUPER_ADMIN.equals(role.getRoleKey())
+                        || "super_admin".equals(role.getRoleKey())) {
+                    isSuperAdmin = true;
+                }
+            }
+            requestBody.put("platformRoles", roleNames);
+            requestBody.put("isSuperAdmin", isSuperAdmin);
+        } catch (Exception e) {
+            log.warn("组装 DSH 用户角色信息失败，将不带平台角色打开工作台", e);
         }
     }
 

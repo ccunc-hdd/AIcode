@@ -38,6 +38,8 @@
                 @click="handleCopyServiceUsage(selectedRows[0])">复制调用</el-button>
             <el-button type="primary" plain icon="Tickets" :disabled="single"
                 @click="handleLog(selectedRows[0])">日志</el-button>
+            <el-button type="primary" plain icon="Clock" :disabled="single"
+                @click="handleVersion(selectedRows[0])">历史版本</el-button>
             <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
         </div>
 
@@ -86,6 +88,10 @@
         <!-- 测试配置执行 对话框 -->
         <ApiTestDialog v-model="testOpen" :data="testData" />
 
+        <!-- 历史版本抽屉 -->
+        <DataServiceVersionDialog v-model="versionOpen" :service-code="versionData.code" :service-name="versionData.name"
+            :current-version="versionData.version" :current-sql="versionData.customSql" @success="getList" />
+
 
         <!-- 调用日志对话框 -->
         <el-dialog title="调用日志" v-model="logOpen" width="1000px" append-to-body>
@@ -125,6 +131,7 @@ import { parseTime, copyText } from '@/utils/huidiandian';
 import { getCurrentInstance, ref, reactive } from 'vue';
 import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
 import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
+import DataServiceVersionDialog from '@/components/lowCode/DataServiceVersionDialog';
 import { useTableRowSelection } from "@/utils/tableRowSelection";
 
 const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection();
@@ -144,6 +151,9 @@ const logQueryParams = reactive({
     pageSize: 10,
     serviceCode: undefined
 });
+
+const versionOpen = ref(false);
+const versionData = ref({});
 
 const dataServiceList = ref([]);
 const open = ref(false);
@@ -267,6 +277,12 @@ function handleLog(row) {
     logOpen.value = true;
     logQueryParams.serviceCode = row.code;
     getLogList();
+}
+
+/** 历史版本按钮操作 */
+function handleVersion(row) {
+    versionData.value = row;
+    versionOpen.value = true;
 }
 
 /** 查询日志记录 */
