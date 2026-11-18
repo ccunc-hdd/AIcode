@@ -1,0 +1,10 @@
+---
+description: MCP 禁止调用 listApps/listAllApps；子系统场景不查 sys_app
+alwaysApply: true
+---
+
+# MCP：禁止 listApps
+
+- **禁止**调用 `listApps`、`listAllApps`（及等价的 `/system/app/list`、`/system/app/list/all`）。
+- 子系统业务场景**没有**列举应用的需求；带 `X-App-Id` 调这些接口会误切子库并撞上不存在的 `sys_app`。
+- 探活/写数只用真实数据服务：`executeDataServicePostApp`（`appKey + code`）或主库路径的 `executeDataService*Master`；**禁止**用虚构 code（如 `probe`）当健康检查。

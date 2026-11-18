@@ -280,10 +280,13 @@ springdoc:
     path: /swagger-ui.html
     tags-sorter: alpha
   group-configs:
-    - group: 'thirdparty'
-      display-name: '第三方厂商对接模块'
-      paths-to-match: '/ai/**'
-      packages-to-scan: com.huidiandian.thirdparty.controller
+    # 全量导出用：供 doc/openapi/openapi.json 从 /v3/api-docs/all 拉取（不含 thirdparty /ai /agent）
+    - group: 'all'
+      display-name: '全部接口'
+      paths-to-match: '/**'
+      paths-to-exclude: /ai/**,/agent/**
+      packages-to-scan: com.huidiandian
+      packages-to-exclude: com.huidiandian.thirdparty,com.huidiandian.ai
     - group: 'default'
       display-name: '系统默认测试模块'
       paths-to-match: '/**'

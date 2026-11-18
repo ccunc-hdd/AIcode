@@ -101,6 +101,9 @@ BEGIN
   -- ---------- sys_lc_data_service ----------
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = v_db AND table_name = 'sys_lc_data_service') THEN
     ALTER TABLE `sys_lc_data_service` MODIFY COLUMN `requirement_desc` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '功能需求说明';
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = v_db AND table_name = 'sys_lc_data_service' AND column_name = 'version') THEN
+      ALTER TABLE `sys_lc_data_service` ADD COLUMN `version` varchar(32) DEFAULT NULL COMMENT '配置版本' AFTER `del_flag`;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM information_schema.statistics WHERE table_schema = v_db AND table_name = 'sys_lc_data_service' AND index_name = 'uk_code') THEN
       ALTER TABLE `sys_lc_data_service` ADD UNIQUE KEY `uk_code` (`code`) USING BTREE;
     END IF;

@@ -1,0 +1,12 @@
+---
+description: MCP 工具数量必须精简，避免撑爆模型上下文
+alwaysApply: true
+---
+
+# MCP 工具预算
+
+- OpenAPI MCP **禁止**挂全量接口（上百/近千个 `operationId` 会直接导致 Context budget 失败）。
+- `selected_operations` 建议 **≤ 30**；子系统写数场景通常 10～20 足够。
+- 优先保留：`login`、`getInfo`、`executePost` / `executePostApp`、以及必要的 `/lowCode/data/{tableName}` 读写。
+- **不要**选 `/system/app/list*`（新规范里常叫 `list_12` / `listAll` / `activeList`）。
+- 改完工具列表后 **新开对话或重连 MCP** 再测。

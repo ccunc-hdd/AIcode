@@ -120,11 +120,11 @@
             <version>2.5.1</version>
         </dependency>
 
-        <!-- Swagger 注解 -->
+        <!-- Swagger 注解：需与 springdoc 携带的 swagger-core-jakarta 主版本对齐，避免 Schema.$dynamicRef NoSuchMethodError -->
         <dependency>
             <groupId>io.swagger.core.v3</groupId>
             <artifactId>swagger-annotations-jakarta</artifactId>
-            <version>2.2.22</version>
+            <version>2.2.38</version>
         </dependency>
 
     </dependencies>

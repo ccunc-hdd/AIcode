@@ -17,7 +17,7 @@ catalogue:
   # businessSystemsRoot: C:/Users/Administrator/.dsh/business-systems
   refreshSeconds: 5
   defaults:
-    dshBaseUrl: http://127.0.0.1:3099
+    dshBaseUrl: http://127.0.0.1:8088
     platformUrl: http://localhost
     platformAccountName: default
     ticketTtlSeconds: 120
