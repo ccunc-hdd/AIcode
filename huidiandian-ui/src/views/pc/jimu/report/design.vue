@@ -14,6 +14,12 @@
 <script setup>
 import { getToken } from "@/utils/auth"
 
+const route = useRoute()
+
+function resolveAppId() {
+  return route.params.appKey || sessionStorage.getItem('App-Id') || '_MAIN_'
+}
+
 const HIDE_STYLE_ID = 'hdd-jimu-hide-brand'
 const HIDE_CSS = `
   .aui-logo,
@@ -35,7 +41,7 @@ const HIDE_CSS = `
 `
 
 const frameRef = ref(null)
-const src = ref(import.meta.env.VITE_APP_BASE_API + '/jmreport/list?token=' + getToken())
+const src = ref(import.meta.env.VITE_APP_BASE_API + '/jmreport/list?token=' + getToken() + '&appId=' + encodeURIComponent(resolveAppId()))
 
 /** 同域 iframe 内注入样式；父页 ::v-deep 无法穿透 iframe */
 function onFrameLoad() {

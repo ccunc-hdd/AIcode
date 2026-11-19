@@ -6607,6 +6607,40 @@ CREATE TABLE `sys_lc_role_work_portal_stat`  (
 -- ----------------------------
 
 -- ----------------------------
+-- Table structure for sys_lc_site
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_lc_site`;
+CREATE TABLE `sys_lc_site`  (
+  `id` bigint NOT NULL COMMENT '站点ID（雪花ID）',
+  `site_code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '站点编码（小写字母/数字/下划线，用于页面编码前缀）',
+  `site_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '站点名称（管理端识别用）',
+  `display_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '站点显示名称（展示在头/底/首页，默认同站点名称）',
+  `site_icon` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '站点图标（logo 图片地址或系统文件ID）',
+  `theme_color` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '#1677ff' COMMENT '站点主题色（#RRGGBB，生成页面主色）',
+  `slogan` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '站点标语（首页横幅副标题）',
+  `banner_image` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '首页横幅背景图（图片地址或系统文件ID）',
+  `unit_id` bigint NOT NULL COMMENT '所属单位ID（sys_dept.id，站点数据按该单位及子部门过滤）',
+  `unit_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '所属单位名称（冗余展示）',
+  `model_ids` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '所选模块ID（逗号分隔，sys_lc_model_table.id）',
+  `gen_status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '生成状态（0未生成 1已生成）',
+  `gen_time` datetime NULL DEFAULT NULL COMMENT '最近一键生成时间',
+  `home_page_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '站点首页页面编码（预览地址使用）',
+  `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '状态（0正常 1停用）',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
+  `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '删除标志（0存在 2删除）',
+  `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_site_code`(`site_code` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码站点表' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of sys_lc_site
+-- ----------------------------
+
+-- ----------------------------
 -- Table structure for sys_lc_subsystem
 -- ----------------------------
 DROP TABLE IF EXISTS `sys_lc_subsystem`;
@@ -7107,6 +7141,11 @@ INSERT INTO `sys_menu` VALUES (2100401000000000004, '注册配置新增', 210040
 INSERT INTO `sys_menu` VALUES (2100401000000000005, '注册配置修改', 2100401000000000002, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'system:visitorRegister:edit', '#', 'admin', '2026-09-22 09:41:08', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2100401000000000006, '注册配置删除', 2100401000000000002, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'system:visitorRegister:remove', '#', 'admin', '2026-09-22 09:41:08', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2100401000000000007, '门户基础配置', 2100401000000000001, 1, 'base', 'system/visitorConfig/index', '', 'VisitorPortalConfig', 1, 0, 'C', '0', '0', 'system:visitorConfig:list', 'guide', 'admin', '2026-09-22 09:41:09', '', NULL, '游客端站点名称/Logo/头底模板等', '0', '0');
+INSERT INTO `sys_menu` VALUES (2101190000000000001, '站点管理', 1, 12, 'site', 'system/site/index', '', '', 1, 0, 'C', '0', '0', 'lowcode:site:list', 'monitor', 'admin', '2026-11-19 00:00:00', '', NULL, '多站点管理：站点维护与一键生成', '0', '0');
+INSERT INTO `sys_menu` VALUES (2101190000000000002, '站点新增', 2101190000000000001, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'lowcode:site:add', '#', 'admin', '2026-11-19 00:00:00', '', NULL, '', '0', '0');
+INSERT INTO `sys_menu` VALUES (2101190000000000003, '站点修改', 2101190000000000001, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'lowcode:site:edit', '#', 'admin', '2026-11-19 00:00:00', '', NULL, '', '0', '0');
+INSERT INTO `sys_menu` VALUES (2101190000000000004, '站点删除', 2101190000000000001, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'lowcode:site:remove', '#', 'admin', '2026-11-19 00:00:00', '', NULL, '', '0', '0');
+INSERT INTO `sys_menu` VALUES (2101190000000000005, '站点一键生成', 2101190000000000001, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'lowcode:site:generate', '#', 'admin', '2026-11-19 00:00:00', '', NULL, '', '0', '0');
 
 -- ----------------------------
 -- Table structure for sys_message
