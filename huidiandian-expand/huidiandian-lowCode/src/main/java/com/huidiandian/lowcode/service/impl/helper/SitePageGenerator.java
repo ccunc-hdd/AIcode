@@ -46,7 +46,7 @@ import java.util.Set;
  * 1. 站点头部 / 底部 / 首页模板（page_category = 游客端模板分类，由 portal.vue 门户壳加载）；
  * 2. 各所选模块的站点列表页 / 查看页（绑定模型，挂在门户壳内容区）；
  * 3. 上述页面使用的数据服务（自定义 SQL，按站点单位及子部门过滤数据）；
- * 4. 页面源码写入 sys_lc_page_source 并写一份本地 vue 文件（开发环境直接命中），随后逐页编译发布。
+ * 4. 页面源码写入 sys_lc_page_source 并尽力写一份本地 vue 文件（仅开发环境预览用，写入失败只记日志）。
  */
 @Component
 public class SitePageGenerator {
@@ -833,19 +833,31 @@ public class SitePageGenerator {
 
     /**
      * 把页面源码写入前端工程（dynamicPageGuard 本地优先命中，便于开发环境即时预览）
+     * <p>
+     * 本地文件仅服务于开发环境预览，生产环境发布编译使用数据库中的源码；
+     * 写入失败只记录日志，不阻断一键生成与后续发布。
      */
     private void writeVueFile(String categorySegment, String pageCode, String vueSource) {
         File dir = resolveDynamicPageDir(categorySegment);
+        if (dir == null) {
+            return;
+        }
         File file = new File(dir, pageCode + ".vue");
         try {
             Files.write(file.toPath(), vueSource.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            throw new ServiceException("写入前端页面文件失败: " + e.getMessage());
+            log.warn("[Site] 本地预览文件写入失败（跳过，不影响生成发布）: code={}, file={}", pageCode,
+                    file.getAbsolutePath(), e);
+        } catch (RuntimeException e) {
+            // 非 IO 异常多为代码缺陷，保留 error 级与堆栈，避免静默降级为 warn
+            log.error("[Site] 本地预览文件写入异常: code={}, file={}", pageCode, file.getAbsolutePath(), e);
         }
     }
 
     /**
      * 解析前端动态页面目录：views/pc/dynamic/{分类段}
+     *
+     * @return 页面目录；无法创建时返回 null（调用方跳过本地文件写入）
      */
     private File resolveDynamicPageDir(String categorySegment) {
         String configuredRoot = SuiteFileHelper.getFrontendRootPath(jdbcTemplate);
@@ -857,7 +869,8 @@ public class SitePageGenerator {
         }
         File dir = new File(root, "dynamic" + File.separator + categorySegment);
         if (!dir.exists() && !dir.mkdirs()) {
-            throw new ServiceException("创建前端页面目录失败: " + dir.getAbsolutePath());
+            log.warn("[Site] 创建前端页面目录失败，跳过本地文件写入: {}", dir.getAbsolutePath());
+            return null;
         }
         return dir;
     }
