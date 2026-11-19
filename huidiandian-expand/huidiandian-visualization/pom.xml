@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>huidiandian-expand</artifactId>
+        <groupId>com.huidiandian</groupId>
+        <version>1.0.0</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>huidiandian-visualization</artifactId>
+
+    <description>
+        可视化页面设计器独立模块
+    </description>
+
+    <dependencies>
+        <!-- 通用模块 -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-common</artifactId>
+        </dependency>
+
+        <!-- 低代码模块（适配模型列与页面持久化） -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-lowCode</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Velocity 模板引擎（用于页面生成） -->
+        <dependency>
+            <groupId>org.apache.velocity</groupId>
+            <artifactId>velocity-engine-core</artifactId>
+            <version>2.3</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

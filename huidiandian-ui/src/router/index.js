@@ -137,6 +137,20 @@ const baseConstantRoutes = [
     ]
   },
   {
+    path: '/visualization/design',
+    component: () => import('@/views/pc/visualization/design/index.vue'),
+    hidden: true,
+    name: 'VisualizationDesign',
+    meta: { title: '可视化页面设计器' }
+  },
+  {
+    path: '/modules/visualization/design.html',
+    component: () => import('@/views/pc/visualization/design/index.vue'),
+    hidden: true,
+    name: 'VisualizationDesignLegacyHtml',
+    meta: { title: '可视化页面设计器' }
+  },
+  {
     path: '/system/library/preview',
     component: () => import('@/views/pc/system/library/preview'),
     hidden: true,

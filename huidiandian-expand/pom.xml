@@ -26,6 +26,7 @@
         <module>huidiandian-thirdparty</module>
         <module>huidiandian-sysIntro</module>
         <module>huidiandian-teach</module>
+        <module>huidiandian-visualization</module>
         <!-- bxjg-report 已拆分为独立仓库（报送子系统），通过 nexus jar 依赖，不再 reactor 聚合 -->
     </modules>
 

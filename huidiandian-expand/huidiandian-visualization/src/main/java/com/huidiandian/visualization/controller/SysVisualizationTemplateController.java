@@ -1,0 +1,119 @@
+package com.huidiandian.visualization.controller;
+
+import com.huidiandian.common.core.controller.BaseController;
+import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.core.page.TableDataInfo;
+import com.huidiandian.visualization.adapter.IModelMetadataAdapter;
+import com.huidiandian.visualization.domain.dto.VisualizationTemplateQueryDTO;
+import com.huidiandian.visualization.domain.dto.VisualizationTemplateSaveDTO;
+import com.huidiandian.visualization.domain.vo.ModelFieldVO;
+import com.huidiandian.visualization.domain.vo.VisualizationTemplateVO;
+import com.huidiandian.visualization.service.ISysVisualizationTemplateService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * 可视化页面设计器-模板管理控制器
+ *
+ * @author huidiandian
+ * @date 2026-11-20
+ */
+@Tag(name = "可视化页面设计器-模板接口")
+@RestController
+@RequestMapping({"/api/visualization/template", "/visualization"})
+public class SysVisualizationTemplateController extends BaseController {
+
+    private final ISysVisualizationTemplateService visualizationTemplateService;
+    private final IModelMetadataAdapter modelMetadataAdapter;
+
+    public SysVisualizationTemplateController(ISysVisualizationTemplateService visualizationTemplateService,
+                                              IModelMetadataAdapter modelMetadataAdapter) {
+        this.visualizationTemplateService = visualizationTemplateService;
+        this.modelMetadataAdapter = modelMetadataAdapter;
+    }
+
+    /**
+     * 分页查询可视化模板列表
+     */
+    @Operation(summary = "分页查询模板列表")
+    @GetMapping("/list")
+    public TableDataInfo list(VisualizationTemplateQueryDTO queryDTO) {
+        startPage();
+        List<VisualizationTemplateVO> list = visualizationTemplateService.selectList(queryDTO);
+        return getDataTable(list);
+    }
+
+    /**
+     * 根据ID获取模板详细配置
+     */
+    @Operation(summary = "获取模板详情")
+    @GetMapping("/info/{id}")
+    public AjaxResult info(@PathVariable("id") String id) {
+        VisualizationTemplateVO vo = visualizationTemplateService.getDetailById(id);
+        AjaxResult result = AjaxResult.success();
+        result.put("template", vo);
+        result.put("data", vo);
+        return result;
+    }
+
+    /**
+     * 保存可视化设计模板
+     */
+    @Operation(summary = "保存设计模板")
+    @PostMapping("/save")
+    public AjaxResult save(@Validated @RequestBody VisualizationTemplateSaveDTO saveDTO) {
+        String id = visualizationTemplateService.saveOrUpdateTemplate(saveDTO);
+        return AjaxResult.success("保存成功", id);
+    }
+
+    /**
+     * 更新可视化设计模板
+     */
+    @Operation(summary = "更新设计模板")
+    @PutMapping("/update")
+    public AjaxResult update(@Validated @RequestBody VisualizationTemplateSaveDTO saveDTO) {
+        visualizationTemplateService.saveOrUpdateTemplate(saveDTO);
+        return AjaxResult.success("更新成功");
+    }
+
+    /**
+     * 批量或单条删除模板
+     */
+    @Operation(summary = "删除模板")
+    @DeleteMapping({"/delete/{ids}", "/{ids}"})
+    public AjaxResult delete(@PathVariable("ids") String ids) {
+        visualizationTemplateService.deleteByIds(Arrays.asList(ids.split(",")));
+        return AjaxResult.success("删除成功");
+    }
+
+    /**
+     * 模板生成与代码编译
+     */
+    @Operation(summary = "编译生成页面代码")
+    @PostMapping("/generator")
+    public AjaxResult generator(@RequestBody VisualizationTemplateSaveDTO saveDTO) {
+        String id = visualizationTemplateService.saveOrUpdateTemplate(saveDTO);
+        String sfcCode = visualizationTemplateService.compilePage(id);
+        AjaxResult result = AjaxResult.success("编译成功");
+        result.put("id", id);
+        result.put("pageName", saveDTO.getPageName());
+        result.put("code", sfcCode);
+        return result;
+    }
+
+    /**
+     * 查询关联物理模块的所有可用字段列表（供左侧面板拖拽使用）
+     */
+    @Operation(summary = "查询模块物理字段")
+    @GetMapping("/columns")
+    public AjaxResult columns(@RequestParam(value = "moduleId", required = false) String moduleId,
+                              @RequestParam(value = "tableName", required = false) String tableName) {
+        List<ModelFieldVO> columns = modelMetadataAdapter.listColumns(moduleId, tableName);
+        return AjaxResult.success(columns);
+    }
+}

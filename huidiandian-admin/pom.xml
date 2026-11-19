@@ -108,6 +108,12 @@
             <artifactId>huidiandian-teach</artifactId>
         </dependency>
 
+        <!-- 可视化设计器模块-->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-visualization</artifactId>
+        </dependency>
+
         <!-- 保险机构报送报表模块 -->
         <dependency>
             <groupId>com.huidiandian</groupId>
