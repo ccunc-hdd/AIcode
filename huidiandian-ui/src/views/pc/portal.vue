@@ -328,9 +328,17 @@ const loginRules = {
   code: [{ required: true, trigger: "change", message: "请输入验证码" }]
 }
 
-// 基于路由路径判断是否为首页（参照 user.vue 的 route.path 检测方式）
+// 多站点：/portal/site/{siteCode} 为站点首页，/portal/site/{siteCode}/dynamic/... 为站点内容页
+const siteCode = computed(() => {
+  const matched = route.path.match(/\/portal\/site\/([^/]+)/)
+  return matched ? decodeURIComponent(matched[1]) : ''
+})
+const isSiteMode = computed(() => !!siteCode.value)
+
+// 基于路由路径判断是否为首页（参照 user.vue 的 route.path 检测方式）；站点模式以 /portal/site/{siteCode} 结尾为首页
 const isHome = computed(() => {
   const path = route.path
+  if (siteCode.value) return /\/portal\/site\/[^/]+\/?$/.test(path)
   return path === '/portal' || path === '/portal/' || path.endsWith('/portal') || path.endsWith('/portal/')
 })
 const isLoggedIn = computed(() => !!userStore.token && userStore.nickName)
@@ -364,6 +372,10 @@ const localHeaderMods = import.meta.glob('@/views/pc/dynamic/*/visitor_header_v0
 const localFooterMods = import.meta.glob('@/views/pc/dynamic/*/visitor_footer_v01.vue')
 // 本地首页模板探测（调试）：匹配 dynamic/{任意目录}/visitor_home_v01.vue，供 loadHomeTemplate 本地优先加载
 const localHomeMods = import.meta.glob('@/views/pc/dynamic/*/visitor_home_v01.vue')
+// 站点模板探测（站点管理-一键生成产物）：匹配 dynamic/{站点目录}/site_{站点编码}_{header|footer|home}.vue
+const localSiteHeaderMods = import.meta.glob('@/views/pc/dynamic/*/site_*_header.vue')
+const localSiteFooterMods = import.meta.glob('@/views/pc/dynamic/*/site_*_footer.vue')
+const localSiteHomeMods = import.meta.glob('@/views/pc/dynamic/*/site_*_home.vue')
 // 本地多应用模板探测（调试）：匹配 _local/{appKey}/{模板目录}/visitor_*_v01.vue（挂载自 C:\dynamic\{appKey}）
 // 占位符由 vite 插件处理：dev 展开为真实 _local glob，build 置空，不影响 build:prod
 const localDevTemplateMods = import.meta.glob('__LOCAL_DYNAMIC_GLOB_PC__')
@@ -456,6 +468,31 @@ const loadHomeTemplate = async () => {
   return loadRemoteTemplate('visitor_home_v01', homeComp)
 }
 
+// 站点模板查找：按 dynamic/{站点目录}/{页面编码}.vue 文件后缀匹配（页面编码全局唯一）
+const findLocalSiteTemplate = (mods, pageCode) => {
+  const appKey = appStore.appKey || 'main'
+  const devKey = Object.keys(localDevTemplateMods).find(k => k.endsWith('/_local/' + appKey + '/dynamic/' + pageCode + '.vue'))
+  if (devKey) return localDevTemplateMods[devKey]
+  const suffix = '/dynamic/' + pageCode + '.vue'
+  const key = Object.keys(mods).find(k => k.endsWith(suffix))
+  return key ? mods[key] : null
+}
+
+// 加载站点模板（头部/底部/首页）：本地优先（一键生成后即时生效），缺失/失败回退远程 registry 产物
+const loadSiteTemplate = async (mods, pageCode, target) => {
+  const loader = findLocalSiteTemplate(mods, pageCode)
+  if (loader) {
+    try {
+      const mod = await loader()
+      target.value = mod.default
+      return
+    } catch (e) {
+      console.warn('本地站点模板加载失败，回退远程产物 [' + pageCode + ']', e)
+    }
+  }
+  return loadRemoteTemplate(pageCode, target)
+}
+
 /**
  * 计算门户菜单。
  * 仅在游客端路由上下文下读取 sidebarRouters，避免「进入工作台」切换管理端菜单时污染门户顶栏。
@@ -474,20 +511,51 @@ onMounted(async () => {
   window.addEventListener('scroll', handleScroll)
   getCode()
 
-  // 并行加载游客端头部/底部/首页模板（无配置时 loadRemoteTemplate 内部回退，不影响官网展示）；头部/底部优先本地文件（调试）
-  const headerTask = loadHeaderTemplate()
-  loadFooterTemplate()
-  // 首页模板加载结束后统一决策：成功则停留 /portal 展示首页；失败且头部模板就绪时兜底重定向旧门户首页
-  const homeTask = loadHomeTemplate().finally(() => {
-    homeLoading.value = false
-    homeLoadSettled = true
-  })
+  // 站点模式：并行加载站点头部/底部/首页模板；游客端模式：加载通用模板（无配置时 loadRemoteTemplate 内部回退，不影响官网展示）
+  let headerTask
+  let homeTask
+  if (isSiteMode.value) {
+    const code = siteCode.value
+    headerTask = loadSiteTemplate(localSiteHeaderMods, 'site_' + code + '_header', headerComp)
+    loadSiteTemplate(localSiteFooterMods, 'site_' + code + '_footer', footerComp)
+    homeTask = loadSiteTemplate(localSiteHomeMods, 'site_' + code + '_home', homeComp).finally(() => {
+      homeLoading.value = false
+      homeLoadSettled = true
+    })
+  } else {
+    headerTask = loadHeaderTemplate()
+    loadFooterTemplate()
+    // 首页模板加载结束后统一决策：成功则停留 /portal 展示首页；失败且头部模板就绪时兜底重定向旧门户首页
+    homeTask = loadHomeTemplate().finally(() => {
+      homeLoading.value = false
+      homeLoadSettled = true
+    })
+  }
   // 首屏启动遮罩：首页等 header+home 双双 settle，内页只等 header；超时后一律放行
   Promise.allSettled(isHome.value ? [headerTask, homeTask] : [headerTask]).finally(markShellReady)
   bootTimer = setTimeout(markShellReady, BOOT_MAX_WAIT)
 
   // 不再主动 await generateRoutes
   // 由 permission.js 守卫根据路由分流策略自动平衡
+})
+
+// 站点与游客端/不同站点之间切换时（同一门户壳组件复用），重新加载对应头部/底部/首页模板
+watch(siteCode, async (code) => {
+  headerComp.value = null
+  footerComp.value = null
+  homeComp.value = null
+  homeLoading.value = true
+  if (code) {
+    await Promise.allSettled([
+      loadSiteTemplate(localSiteHeaderMods, 'site_' + code + '_header', headerComp),
+      loadSiteTemplate(localSiteFooterMods, 'site_' + code + '_footer', footerComp),
+      loadSiteTemplate(localSiteHomeMods, 'site_' + code + '_home', homeComp)
+    ])
+  } else {
+    await Promise.allSettled([loadHeaderTemplate(), loadFooterTemplate(), loadHomeTemplate()])
+  }
+  homeLoading.value = false
+  homeLoadSettled = true
 })
 
 onUnmounted(() => {
@@ -631,7 +699,7 @@ function getVisibleChildren(menu) {
 }
 
 function goHome() {
-  router.push(getAppPath('/portal'))
+  router.push(getAppPath(isSiteMode.value ? '/portal/site/' + siteCode.value : '/portal'))
 }
 
 function handleExplore() {

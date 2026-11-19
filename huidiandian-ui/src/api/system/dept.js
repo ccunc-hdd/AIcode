@@ -9,6 +9,15 @@ export function listDept(query) {
   })
 }
 
+// 查询部门树列表（下拉树选择用）
+export function listDeptTree(query) {
+  return request({
+    url: '/system/dept/tree/list',
+    method: 'get',
+    params: query
+  })
+}
+
 // 查询部门列表（排除节点）
 export function listDeptExcludeChild(id) {
   return request({

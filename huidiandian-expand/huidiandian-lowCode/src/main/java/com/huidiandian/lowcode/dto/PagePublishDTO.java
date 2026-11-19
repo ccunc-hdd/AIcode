@@ -38,6 +38,9 @@ public class PagePublishDTO implements Serializable {
     /** 数据源标识 (多租户环境下还原上下文) */
     private String dataSource;
 
+    /** 是否跳过管理端菜单同步（站点生成的页面由「站点管理」维护，不进入菜单） */
+    private Boolean skipMenuSync;
+
     public Long getModelId() {
         return modelId;
     }
@@ -116,5 +119,13 @@ public class PagePublishDTO implements Serializable {
 
     public void setDataSource(String dataSource) {
         this.dataSource = dataSource;
+    }
+
+    public Boolean getSkipMenuSync() {
+        return skipMenuSync;
+    }
+
+    public void setSkipMenuSync(Boolean skipMenuSync) {
+        this.skipMenuSync = skipMenuSync;
     }
 }

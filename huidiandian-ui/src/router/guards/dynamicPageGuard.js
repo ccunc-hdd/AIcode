@@ -73,6 +73,8 @@ export async function runDynamicPageGuard(to, from) {
   let requestRoute = to.path.replace(/\/$/, '')
   requestRoute = requestRoute.replace(/\/(dev|user-mode|portal)(\/|$)/, '$2')
   requestRoute = requestRoute.replace(/^\/app\/[^/]+/, '')
+  // 多站点：/portal/site/{siteCode}/dynamic/... → /dynamic/...（站点页面发布路由不带站点前缀）
+  requestRoute = requestRoute.replace(/^\/site\/[^/]+(?=\/(mobile\/)?dynamic\/)/, '')
   if (!requestRoute.startsWith('/')) requestRoute = '/' + requestRoute
 
   if (match) {

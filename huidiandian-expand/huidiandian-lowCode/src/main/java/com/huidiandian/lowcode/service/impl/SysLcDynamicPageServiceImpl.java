@@ -621,6 +621,11 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             return;
         }
 
+        // 站点生成的页面由「站点管理」统一维护，不进入管理端菜单
+        if (Boolean.TRUE.equals(publishDTO.getSkipMenuSync())) {
+            return;
+        }
+
         // 3. 自动同步菜单逻辑
         final String finalOldRoutePath = oldRoutePath;
         final String currentDataSource = DynamicDataSourceContextHolder.getDataSourceType();

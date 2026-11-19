@@ -113,7 +113,14 @@ const baseConstantRoutes = [
     component: () => isMobile() ? import('@/views/mobile/portal.vue') : import('@/views/pc/portal'),
     name: 'PortalLayout',
     hidden: true,
-    children: []
+    children: [
+      {
+        // 多站点首页：/portal/site/{siteCode}，页面由门户壳 portal.vue 按站点编码加载站点头部/底部/首页模板
+        path: 'site/:siteCode',
+        name: 'PortalSiteHome',
+        meta: { title: '站点首页' }
+      }
+    ]
   },
   {
     path: '/dev',
