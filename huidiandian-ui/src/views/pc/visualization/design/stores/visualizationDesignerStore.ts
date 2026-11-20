@@ -52,6 +52,28 @@ function deepRemove(list: ComponentItem[], id: string): boolean {
   return false
 }
 
+function findLocation(list: ComponentItem[], id: string, parent: ComponentItem | null = null): { list: ComponentItem[]; index: number; parent: ComponentItem | null } | null {
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]
+    if (item.i === id || item.id === id) {
+      return { list, index: i, parent }
+    }
+    if (item.children && item.children.length > 0) {
+      const found = findLocation(item.children, id, item)
+      if (found) return found
+    }
+    if (item.tabs && item.tabs.length > 0) {
+      for (const tab of item.tabs) {
+        if (tab.children && tab.children.length > 0) {
+          const found = findLocation(tab.children, id, item)
+          if (found) return found
+        }
+      }
+    }
+  }
+  return null
+}
+
 export const useVisualizationDesignerStore = defineStore('visualizationDesigner', {
   state: (): DesignerState => ({
     template: {
@@ -148,7 +170,7 @@ export const useVisualizationDesignerStore = defineStore('visualizationDesigner'
         style: component.style ? { ...component.style } : { 'text-align': 'left' },
         props: component.props ? { ...component.props } : {},
         config: component.config ? { ...component.config } : {},
-        children: component.children ? [...component.children] : undefined,
+        children: component.children ? [...component.children] : (['canvas', 'cards', 'collapse'].includes(component.displayType || '') ? [] : undefined),
         tabs: component.tabs ? JSON.parse(JSON.stringify(component.tabs)) : undefined,
         optionsArray: component.optionsArray ? [...component.optionsArray] : undefined
       }
@@ -156,11 +178,20 @@ export const useVisualizationDesignerStore = defineStore('visualizationDesigner'
       if (targetContainerId) {
         const container = deepFind(this.layout, targetContainerId)
         if (container) {
-          if (container.children) {
+          if (container.displayType === 'tabs') {
+            if (!container.tabs || container.tabs.length === 0) {
+              container.tabs = [
+                { label: '页签一', name: 'tab1', children: [] },
+                { label: '页签二', name: 'tab2', children: [] }
+              ]
+            }
+            const activeTabName = container.activeTab || container.tabs[0].name
+            const targetTab = container.tabs.find(t => t.name === activeTabName) || container.tabs[0]
+            if (!targetTab.children) targetTab.children = []
+            targetTab.children.push(newItem)
+          } else {
+            if (!container.children) container.children = []
             container.children.push(newItem)
-          } else if (container.tabs && container.tabs.length > 0) {
-            const active = container.tabs.find(t => t.name === container.activeTab) || container.tabs[0]
-            if (active) active.children.push(newItem)
           }
         } else {
           this.layout.push(newItem)
@@ -191,8 +222,131 @@ export const useVisualizationDesignerStore = defineStore('visualizationDesigner'
       cloneItem.nameDisplay += ' (副本)'
       cloneItem.columnName = newId
 
-      this.layout.push(cloneItem)
+      const loc = findLocation(this.layout, id)
+      if (loc) {
+        loc.list.splice(loc.index + 1, 0, cloneItem)
+      } else {
+        this.layout.push(cloneItem)
+      }
       this.selectedId = newId
+      this.recordHistory()
+    },
+
+    moveStep(id: string, direction: 'up' | 'down') {
+      const loc = findLocation(this.layout, id)
+      if (!loc) return
+      const targetIndex = direction === 'up' ? loc.index - 1 : loc.index + 1
+      if (targetIndex < 0 || targetIndex >= loc.list.length) return
+      const [item] = loc.list.splice(loc.index, 1)
+      loc.list.splice(targetIndex, 0, item)
+      this.selectedId = item.i || item.id
+      this.recordHistory()
+    },
+
+    insertComponent(component: Partial<ComponentItem>, targetId: string, position: 'before' | 'after' = 'before') {
+      const newId = generateId()
+      const newItem: ComponentItem = {
+        id: newId,
+        i: newId,
+        nameDisplay: component.nameDisplay || '新组件',
+        displayType: component.displayType || 'string',
+        x: component.x ?? 0,
+        y: component.y ?? 0,
+        w: component.w ?? (this.deviceMode === 'mobile' ? 24 : 12),
+        h: component.h ?? 4,
+        span: component.span ?? 12,
+        columnName: component.columnName || newId,
+        placeholder: component.placeholder || '',
+        required: component.required ?? 0,
+        disabled: component.disabled ?? 0,
+        readonly: component.readonly ?? 0,
+        style: component.style ? { ...component.style } : { 'text-align': 'left' },
+        props: component.props ? { ...component.props } : {},
+        config: component.config ? { ...component.config } : {},
+        children: component.children ? [...component.children] : undefined,
+        tabs: component.tabs ? JSON.parse(JSON.stringify(component.tabs)) : undefined,
+        optionsArray: component.optionsArray ? [...component.optionsArray] : undefined
+      }
+
+      const targetLoc = findLocation(this.layout, targetId)
+      if (targetLoc) {
+        let insertIndex = position === 'after' ? targetLoc.index + 1 : targetLoc.index
+        targetLoc.list.splice(insertIndex, 0, newItem)
+      } else {
+        this.layout.push(newItem)
+      }
+
+      this.selectedId = newId
+      this.recordHistory()
+    },
+
+    moveComponent(sourceId: string, targetId: string, position: 'before' | 'after' = 'before') {
+      if (sourceId === targetId) return
+
+      const sourceNode = deepFind(this.layout, sourceId)
+      if (!sourceNode) return
+      // 防止将父节点移入自己的子节点内部
+      if (deepFind(sourceNode.children || [], targetId)) return
+      if (sourceNode.tabs && sourceNode.tabs.some(tab => deepFind(tab.children || [], targetId))) return
+
+      const sourceLoc = findLocation(this.layout, sourceId)
+      if (!sourceLoc) return
+      const [removedItem] = sourceLoc.list.splice(sourceLoc.index, 1)
+
+      const targetLoc = findLocation(this.layout, targetId)
+      if (!targetLoc) {
+        sourceLoc.list.splice(sourceLoc.index, 0, removedItem)
+        return
+      }
+
+      let insertIndex = position === 'after' ? targetLoc.index + 1 : targetLoc.index
+      targetLoc.list.splice(insertIndex, 0, removedItem)
+
+      this.selectedId = removedItem.i || removedItem.id
+      this.recordHistory()
+    },
+
+    moveToContainer(sourceId: string, targetContainerId?: string) {
+      if (sourceId === targetContainerId) return
+
+      const sourceNode = deepFind(this.layout, sourceId)
+      if (!sourceNode) return
+      // 防止将父节点移入自己的子节点内部
+      if (targetContainerId) {
+        if (deepFind(sourceNode.children || [], targetContainerId)) return
+        if (sourceNode.tabs && sourceNode.tabs.some(tab => deepFind(tab.children || [], targetContainerId))) return
+      }
+
+      const sourceLoc = findLocation(this.layout, sourceId)
+      if (!sourceLoc) return
+      const [removedItem] = sourceLoc.list.splice(sourceLoc.index, 1)
+
+      if (targetContainerId) {
+        const container = deepFind(this.layout, targetContainerId)
+        if (container) {
+          if (container.displayType === 'tabs') {
+            if (!container.tabs || container.tabs.length === 0) {
+              container.tabs = [
+                { label: '页签一', name: 'tab1', children: [] },
+                { label: '页签二', name: 'tab2', children: [] }
+              ]
+            }
+            const activeTabName = container.activeTab || container.tabs[0].name
+            const targetTab = container.tabs.find(t => t.name === activeTabName) || container.tabs[0]
+            if (!targetTab.children) targetTab.children = []
+            targetTab.children.push(removedItem)
+          } else {
+            if (!container.children) container.children = []
+            container.children.push(removedItem)
+          }
+        } else {
+          this.layout.push(removedItem)
+        }
+      } else {
+        this.layout.push(removedItem)
+      }
+
+      this.selectedId = removedItem.i || removedItem.id
       this.recordHistory()
     },
 
@@ -207,25 +361,42 @@ export const useVisualizationDesignerStore = defineStore('visualizationDesigner'
       this.template.isPc = mode === 'pc' ? 1 : 0
     },
 
-    initFromTemplate(data: VisualizationTemplateData) {
-      this.template = data
+    initFromTemplate(data: any) {
+      if (!data) return
+      this.template = { ...data }
       if (data.isPc !== undefined) {
         this.deviceMode = data.isPc === 1 ? 'pc' : 'mobile'
       }
-      if (data.result) {
-        this.layout = data.result.html || []
-        this.formConf = data.result.form || this.formConf
-      } else if (data.configs) {
+
+      let parsedResult: any = data.result
+      if (!parsedResult && data.configs) {
         try {
-          const parsed = JSON.parse(data.configs)
-          this.layout = parsed.html || []
-          this.formConf = parsed.form || this.formConf
+          parsedResult = typeof data.configs === 'string' ? JSON.parse(data.configs) : data.configs
         } catch (e) {
           console.error('配置反序列化失败:', e)
         }
       }
+
+      // 如果 parsedResult 是字符串（例如未被自动转为对象的 JSON 字符串）
+      if (typeof parsedResult === 'string') {
+        try {
+          parsedResult = JSON.parse(parsedResult)
+        } catch (e) {
+          console.error('解析 parsedResult 字符串失败:', e)
+        }
+      }
+
+      if (parsedResult && typeof parsedResult === 'object') {
+        this.layout = parsedResult.html || []
+        this.formConf = parsedResult.form || this.formConf
+      } else {
+        this.layout = []
+      }
+
       if (this.layout.length > 0) {
         this.selectedId = this.layout[0].i || this.layout[0].id
+      } else {
+        this.selectedId = null
       }
       this.historyList = []
       this.historyIndex = -1

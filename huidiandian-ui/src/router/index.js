@@ -137,6 +137,19 @@ const baseConstantRoutes = [
     ]
   },
   {
+    path: '/visualization',
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : Promise.resolve(Layout),
+    hidden: true,
+    children: [
+      {
+        path: 'list',
+        component: () => import('@/views/pc/visualization/list/index.vue'),
+        name: 'VisualizationPageList',
+        meta: { title: '可视化页面管理', icon: 'list' }
+      }
+    ]
+  },
+  {
     path: '/visualization/design',
     component: () => import('@/views/pc/visualization/design/index.vue'),
     hidden: true,

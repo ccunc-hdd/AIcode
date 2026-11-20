@@ -92,17 +92,50 @@ public class SysVisualizationTemplateController extends BaseController {
     }
 
     /**
-     * 模板生成与代码编译
+     * 模板生成与代码编译（同步生成/更新系统访问菜单）
      */
-    @Operation(summary = "编译生成页面代码")
+    @Operation(summary = "编译生成页面代码并同步生成菜单")
     @PostMapping("/generator")
     public AjaxResult generator(@RequestBody VisualizationTemplateSaveDTO saveDTO) {
         String id = visualizationTemplateService.saveOrUpdateTemplate(saveDTO);
+        com.huidiandian.visualization.domain.vo.VisualizationMenuSyncResultVO syncResult = visualizationTemplateService.compilePageAndSyncMenu(id);
         String sfcCode = visualizationTemplateService.compilePage(id);
-        AjaxResult result = AjaxResult.success("编译成功");
+        AjaxResult result = AjaxResult.success("编译成功，已同步生成系统访问菜单");
         result.put("id", id);
         result.put("pageName", saveDTO.getPageName());
-        result.put("code", sfcCode);
+        result.put("sfcCode", sfcCode);
+        result.put("data", sfcCode);
+        if (syncResult != null) {
+            result.put("menuId", syncResult.getMenuId());
+            result.put("menuName", syncResult.getMenuName());
+            result.put("routePath", syncResult.getRoutePath());
+            result.put("isNewMenu", syncResult.isNew());
+        }
+        return result;
+    }
+
+    /**
+     * 根据模板ID在线编译生成页面代码（同步生成/更新系统访问菜单）
+     */
+    @Operation(summary = "根据模板ID在线编译生成代码并同步生成菜单")
+    @PostMapping("/compile/{id}")
+    public AjaxResult compileById(@PathVariable("id") String id) {
+        com.huidiandian.visualization.domain.vo.VisualizationMenuSyncResultVO syncResult = visualizationTemplateService.compilePageAndSyncMenu(id);
+        String sfcCode = visualizationTemplateService.compilePage(id);
+        VisualizationTemplateVO vo = visualizationTemplateService.getDetailById(id);
+        AjaxResult result = AjaxResult.success("在线编译成功，已同步生成系统访问菜单");
+        result.put("id", id);
+        result.put("pageName", vo != null ? vo.getPageName() : null);
+        result.put("name", vo != null ? vo.getName() : null);
+        result.put("moduleId", vo != null ? vo.getModuleId() : null);
+        result.put("sfcCode", sfcCode);
+        result.put("data", sfcCode);
+        if (syncResult != null) {
+            result.put("menuId", syncResult.getMenuId());
+            result.put("menuName", syncResult.getMenuName());
+            result.put("routePath", syncResult.getRoutePath());
+            result.put("isNewMenu", syncResult.isNew());
+        }
         return result;
     }
 

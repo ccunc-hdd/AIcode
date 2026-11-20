@@ -43,12 +43,20 @@ export function deleteTemplate(ids) {
   })
 }
 
-// 编译页面代码
+// 编译页面代码 (根据入参 DTO 保存并编译)
 export function generatorPage(data) {
   return request({
     url: '/api/visualization/template/generator',
     method: 'post',
     data: data
+  })
+}
+
+// 在线编译指定模板 (根据模板 ID 直接编译出 Vue 3 SFC 源码)
+export function compileTemplate(id) {
+  return request({
+    url: '/api/visualization/template/compile/' + id,
+    method: 'post'
   })
 }
 

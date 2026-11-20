@@ -8,10 +8,12 @@ import com.huidiandian.visualization.adapter.IModelMetadataAdapter;
 import com.huidiandian.visualization.domain.dto.VisualizationTemplateQueryDTO;
 import com.huidiandian.visualization.domain.dto.VisualizationTemplateSaveDTO;
 import com.huidiandian.visualization.domain.entity.SysVisualizationTemplate;
+import com.huidiandian.visualization.domain.vo.VisualizationMenuSyncResultVO;
 import com.huidiandian.visualization.domain.vo.VisualizationTemplateVO;
 import com.huidiandian.visualization.engine.VisualizationCompilerEngine;
 import com.huidiandian.visualization.mapper.SysVisualizationTemplateMapper;
 import com.huidiandian.visualization.service.ISysVisualizationTemplateService;
+import com.huidiandian.visualization.service.VisualizationMenuSyncService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
@@ -36,13 +38,16 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
     private final SysVisualizationTemplateMapper templateMapper;
     private final IModelMetadataAdapter modelMetadataAdapter;
     private final VisualizationCompilerEngine compilerEngine;
+    private final VisualizationMenuSyncService menuSyncService;
 
     public SysVisualizationTemplateServiceImpl(SysVisualizationTemplateMapper templateMapper,
                                                IModelMetadataAdapter modelMetadataAdapter,
-                                               VisualizationCompilerEngine compilerEngine) {
+                                               VisualizationCompilerEngine compilerEngine,
+                                               VisualizationMenuSyncService menuSyncService) {
         this.templateMapper = templateMapper;
         this.modelMetadataAdapter = modelMetadataAdapter;
         this.compilerEngine = compilerEngine;
+        this.menuSyncService = menuSyncService;
     }
 
     @Override
@@ -70,6 +75,7 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
         VisualizationTemplateVO vo = new VisualizationTemplateVO();
         BeanUtils.copyProperties(entity, vo);
         vo.setModuleName(modelMetadataAdapter.getTableNameByModuleId(entity.getModuleId()));
+        vo.setConfigs(entity.getConfigs());
 
         if (StringUtils.isNotEmpty(entity.getConfigs())) {
             try {
@@ -100,10 +106,10 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
         SysVisualizationTemplate entity = new SysVisualizationTemplate();
         BeanUtils.copyProperties(saveDTO, entity);
 
-        if (saveDTO.getResult() != null) {
-            entity.setConfigs(saveDTO.getResult().toJSONString());
-        } else if (StringUtils.isNotEmpty(saveDTO.getConfigs())) {
+        if (StringUtils.isNotEmpty(saveDTO.getConfigs())) {
             entity.setConfigs(saveDTO.getConfigs());
+        } else if (saveDTO.getResult() != null) {
+            entity.setConfigs(saveDTO.getResult().toJSONString());
         }
 
         entity.setUpdateBy(username);
@@ -135,10 +141,18 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
 
     @Override
     public String compilePage(String id) {
+        VisualizationMenuSyncResultVO syncResult = compilePageAndSyncMenu(id);
+        SysVisualizationTemplate template = templateMapper.selectById(id);
+        return compilerEngine.compileToVueSfc(template);
+    }
+
+    @Override
+    public VisualizationMenuSyncResultVO compilePageAndSyncMenu(String id) {
         SysVisualizationTemplate template = templateMapper.selectById(id);
         if (template == null) {
             throw new ServiceException("未找到对应的可视化模板数据");
         }
-        return compilerEngine.compileToVueSfc(template);
+        String sfcCode = compilerEngine.compileToVueSfc(template);
+        return menuSyncService.syncMenuAndPageSource(template, sfcCode);
     }
 }

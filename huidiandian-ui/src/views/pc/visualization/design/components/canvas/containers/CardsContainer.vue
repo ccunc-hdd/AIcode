@@ -11,8 +11,10 @@
     </template>
     <div
       class="card-body-dropzone"
-      @dragover.prevent
-      @drop.stop="handleDrop"
+      :class="{ 'is-inner-dragover': isDragOver }"
+      @dragover.prevent.stop="handleDragOver"
+      @dragleave.stop="handleDragLeave"
+      @drop.prevent.stop="handleDrop"
     >
       <div v-if="!item.children || item.children.length === 0" class="empty-card-tip">
         卡片内容区（拖拽组件至此处）
@@ -25,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
 import type { ComponentItem } from '../../../types/designer'
 import { useVisualizationDesignerStore } from '../../../stores/visualizationDesignerStore'
 
@@ -34,6 +36,7 @@ const props = defineProps<{
 }>()
 
 const store = useVisualizationDesignerStore()
+const isDragOver = ref(false)
 
 const cardStyle = computed(() => {
   return {
@@ -43,12 +46,28 @@ const cardStyle = computed(() => {
   }
 })
 
+function handleDragOver(event: DragEvent) {
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = 'move'
+  }
+  isDragOver.value = true
+}
+
+function handleDragLeave() {
+  isDragOver.value = false
+}
+
 function handleDrop(event: DragEvent) {
-  const json = event.dataTransfer?.getData('application/json')
+  isDragOver.value = false
+  const json = event.dataTransfer?.getData('application/json') || event.dataTransfer?.getData('text/plain')
   if (json) {
     try {
       const data = JSON.parse(json)
-      store.addComponent(data, props.item.i)
+      if (data.isMove && data.sourceId) {
+        store.moveToContainer(data.sourceId, props.item.i)
+      } else {
+        store.addComponent(data, props.item.i)
+      }
     } catch (e) {
       console.error('Cards 拖放失败:', e)
     }
@@ -68,6 +87,12 @@ function handleDrop(event: DragEvent) {
 .card-body-dropzone {
   min-height: 80px;
   padding: 4px;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+}
+.card-body-dropzone.is-inner-dragover {
+  border: 2px dashed #3b82f6 !important;
+  background-color: #eff6ff !important;
 }
 .empty-card-tip {
   display: flex;
@@ -78,6 +103,8 @@ function handleDrop(event: DragEvent) {
   font-size: 13px;
   border: 1px dashed #e2e8f0;
   border-radius: 4px;
+  pointer-events: none;
+  user-select: none;
 }
 .children-layout {
   display: flex;

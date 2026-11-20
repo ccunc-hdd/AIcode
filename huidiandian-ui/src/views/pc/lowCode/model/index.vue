@@ -49,6 +49,8 @@
                     <el-button type="primary" plain icon="Document" :disabled="single"
                         @click="handleViewDynamicPage(selectedRows[0])"
                         v-if="checkPermi(['lowcode:design:list'])">动态页面管理</el-button>
+                    <el-button type="warning" plain icon="Grid" :disabled="single"
+                        @click="handleOpenVisualizationList(selectedRows[0])">可视化页面</el-button>
                     <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
                 </div>
 
@@ -82,6 +84,13 @@
                     <el-table-column label="创建时间" align="left" prop="createTime" width="160">
                         <template #default="scope">
                             <span>{{ parseTime(scope.row.createTime) }}</span>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="操作" align="center" width="220" class-name="small-padding fixed-width">
+                        <template #default="scope">
+                            <el-button link type="primary" icon="View" @click.stop="handleViewColumns(scope.row)" v-if="checkPermi(['lowcode:column:query'])">字段</el-button>
+                            <el-button link type="primary" icon="Edit" @click.stop="handleUpdate(scope.row)" v-hasPermi="['lowcode:model:edit']">修改</el-button>
+                            <el-button link type="danger" icon="Delete" @click.stop="handleDelete(scope.row)" v-hasPermi="['lowcode:model:remove']">删除</el-button>
                         </template>
                     </el-table-column>
                 </el-table>
@@ -405,6 +414,24 @@ function handleViewPage(row) {
 function handleViewDynamicPage(row) {
     if (!row.id) return;
     router.push({ path: getAppPath("/lowcode/dynamicPage"), query: { modelId: row.id } });
+}
+
+/** 打开可视化页面管理列表 */
+function handleOpenVisualizationList(row) {
+    const targetRow = row || selectedRows.value[0];
+    const query = targetRow?.id ? { moduleId: targetRow.id } : {};
+    router.push({ path: '/visualization/list', query });
+}
+
+/** 打开可视化页面设计器 */
+function handleOpenVisualization(row) {
+    const targetRow = row || selectedRows.value[0];
+    if (!targetRow?.id) {
+        proxy.$modal.msgWarning("请选择要进行设计的业务模块");
+        return;
+    }
+    const url = `/visualization/design?moduleId=${encodeURIComponent(targetRow.id)}`;
+    window.open(url, '_blank');
 }
 
 

@@ -1,7 +1,19 @@
 <template>
   <div class="component-actions" @click.stop>
-    <div class="action-btn move-btn" title="拖拽移动">
+    <div
+      class="action-btn move-btn"
+      title="按住拖拽调整顺序"
+      draggable="true"
+      @dragstart.stop="handleDragStart"
+      @dragend.stop="handleDragEnd"
+    >
       <el-icon><Rank /></el-icon>
+    </div>
+    <div class="action-btn up-btn" title="上移" @click="handleMoveUp">
+      <el-icon><Top /></el-icon>
+    </div>
+    <div class="action-btn down-btn" title="下移" @click="handleMoveDown">
+      <el-icon><Bottom /></el-icon>
     </div>
     <div class="action-btn copy-btn" title="复制组件" @click="handleClone">
       <el-icon><CopyDocument /></el-icon>
@@ -13,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { Rank, CopyDocument, Delete } from '@element-plus/icons-vue'
+import { Rank, Top, Bottom, CopyDocument, Delete } from '@element-plus/icons-vue'
 import { useVisualizationDesignerStore } from '../../stores/visualizationDesignerStore'
 
 const props = defineProps<{
@@ -21,6 +33,30 @@ const props = defineProps<{
 }>()
 
 const store = useVisualizationDesignerStore()
+
+function handleDragStart(event: DragEvent) {
+  if (event.dataTransfer) {
+    const payload = JSON.stringify({
+      isMove: true,
+      sourceId: props.id
+    })
+    event.dataTransfer.setData('application/json', payload)
+    event.dataTransfer.setData('text/plain', payload)
+    event.dataTransfer.effectAllowed = 'all'
+  }
+}
+
+function handleDragEnd() {
+  // 拖拽结束
+}
+
+function handleMoveUp() {
+  store.moveStep(props.id, 'up')
+}
+
+function handleMoveDown() {
+  store.moveStep(props.id, 'down')
+}
 
 function handleClone() {
   store.cloneComponent(props.id)
@@ -63,6 +99,9 @@ function handleDelete() {
 }
 .move-btn {
   cursor: grab;
+}
+.move-btn:active {
+  cursor: grabbing;
 }
 .delete-btn:hover {
   background-color: #ef4444;

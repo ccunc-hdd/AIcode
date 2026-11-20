@@ -48,10 +48,18 @@ public interface ISysVisualizationTemplateService {
     int deleteByIds(List<String> ids);
 
     /**
-     * 编译生成页面（返回编译出的 Vue SFC 代码）
+     * 编译生成页面（返回编译出的 Vue SFC 代码，并同步生成/更新菜单）
      *
      * @param id 模板ID
      * @return 编译出的页面源码
      */
     String compilePage(String id);
+
+    /**
+     * 编译生成页面并同步创建/更新系统访问菜单
+     *
+     * @param id 模板ID
+     * @return 包含源码与菜单信息的同步结果 VO
+     */
+    com.huidiandian.visualization.domain.vo.VisualizationMenuSyncResultVO compilePageAndSyncMenu(String id);
 }

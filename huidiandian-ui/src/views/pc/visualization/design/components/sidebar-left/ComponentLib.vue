@@ -16,7 +16,9 @@
             @dragstart="handleDragStart($event, item)"
             @click="handleClickAdd(item)"
           >
-            <el-icon class="card-icon"><component :is="getIcon(item.displayType)" /></el-icon>
+            <div class="icon-badge" :style="getIconBadgeStyle(item.displayType)">
+              <el-icon class="card-icon"><component :is="getIcon(item.displayType)" /></el-icon>
+            </div>
             <span class="card-label">{{ item.nameDisplay }}</span>
           </div>
         </div>
@@ -31,41 +33,146 @@ import { defaultComponentCategories } from './componentData'
 import { useVisualizationDesignerStore } from '../../stores/visualizationDesignerStore'
 import type { ComponentItem } from '../../types/designer'
 import {
+  Grid,
+  CollectionTag,
+  Postcard,
+  Menu,
+  Edit,
   Document,
-  FolderOpened,
-  Tickets,
+  Plus,
+  Notebook,
+  InfoFilled,
+  Select,
+  CircleCheck,
+  Finished,
+  Guide,
+  Switch,
+  StarFilled,
+  Rank,
+  Brush,
+  SwitchFilled,
   Calendar,
-  Picture,
+  Clock,
+  Timer,
   Upload,
+  Picture,
+  Headset,
+  VideoCamera,
+  Link,
+  User,
+  OfficeBuilding,
+  Location,
+  MapLocation,
+  Pointer,
+  SemiSelect,
+  Warning,
+  DataBoard,
+  Histogram,
+  TrendCharts,
   PieChart,
-  Operation,
-  EditPen
+  Operation
 } from '@element-plus/icons-vue'
 
 const store = useVisualizationDesignerStore()
-const activeCategories = ref(['layout', 'input', 'select', 'charts'])
+const activeCategories = ref(['layout', 'input', 'select', 'upload', 'business', 'widget', 'charts'])
+
+interface ComponentVisualMeta {
+  icon: any
+  color: string
+  bg: string
+}
+
+const COMPONENT_VISUAL_MAP: Record<string, ComponentVisualMeta> = {
+  // 1. 布局容器
+  canvas: { icon: Grid, color: '#475569', bg: '#f1f5f9' },
+  tabs: { icon: CollectionTag, color: '#2563eb', bg: '#eff6ff' },
+  cards: { icon: Postcard, color: '#059669', bg: '#ecfdf5' },
+  collapse: { icon: Menu, color: '#d97706', bg: '#fffbeb' },
+
+  // 2. 输入组件
+  input: { icon: Edit, color: '#3b82f6', bg: '#eff6ff' },
+  string: { icon: Edit, color: '#3b82f6', bg: '#eff6ff' },
+  textarea: { icon: Document, color: '#0284c7', bg: '#f0f9ff' },
+  text: { icon: Document, color: '#0284c7', bg: '#f0f9ff' },
+  'input-number': { icon: Plus, color: '#10b981', bg: '#ecfdf5' },
+  number: { icon: Plus, color: '#10b981', bg: '#ecfdf5' },
+  editor: { icon: Notebook, color: '#8b5cf6', bg: '#f5f3ff' },
+  remark: { icon: InfoFilled, color: '#f59e0b', bg: '#fffbeb' },
+
+  // 3. 选择组件
+  select: { icon: Select, color: '#2563eb', bg: '#eff6ff' },
+  radio: { icon: CircleCheck, color: '#10b981', bg: '#ecfdf5' },
+  checkbox: { icon: Finished, color: '#059669', bg: '#f0fdf4' },
+  cascader: { icon: Guide, color: '#6366f1', bg: '#eef2ff' },
+  switch: { icon: Switch, color: '#f97316', bg: '#fff7ed' },
+  rate: { icon: StarFilled, color: '#eab308', bg: '#fefce8' },
+  slider: { icon: Rank, color: '#06b6d4', bg: '#ecfeff' },
+  'color-picker': { icon: Brush, color: '#ec4899', bg: '#fdf2f8' },
+  transfer: { icon: SwitchFilled, color: '#64748b', bg: '#f8fafc' },
+  'date-picker': { icon: Calendar, color: '#0284c7', bg: '#f0f9ff' },
+  date: { icon: Calendar, color: '#0284c7', bg: '#f0f9ff' },
+  datetime: { icon: Calendar, color: '#0284c7', bg: '#f0f9ff' },
+  'time-picker': { icon: Clock, color: '#0d9488', bg: '#f0fdfa' },
+  'time-select': { icon: Timer, color: '#0891b2', bg: '#ecfeff' },
+
+  // 4. 文件与媒体
+  upload: { icon: Upload, color: '#3b82f6', bg: '#eff6ff' },
+  file: { icon: Upload, color: '#3b82f6', bg: '#eff6ff' },
+  'image-upload': { icon: Picture, color: '#8b5cf6', bg: '#f5f3ff' },
+  img: { icon: Picture, color: '#8b5cf6', bg: '#f5f3ff' },
+  audio: { icon: Headset, color: '#10b981', bg: '#ecfdf5' },
+  video: { icon: VideoCamera, color: '#ef4444', bg: '#fef2f2' },
+
+  // 5. 业务与关联
+  'input-relate': { icon: Link, color: '#6366f1', bg: '#eef2ff' },
+  'relate-user': { icon: User, color: '#f97316', bg: '#fff7ed' },
+  'relate-dept': { icon: OfficeBuilding, color: '#0284c7', bg: '#f0f9ff' },
+  'city-select': { icon: Location, color: '#ef4444', bg: '#fef2f2' },
+  map: { icon: MapLocation, color: '#10b981', bg: '#ecfdf5' },
+
+  // 6. 展示与辅助
+  buttons: { icon: Pointer, color: '#7c3aed', bg: '#f5f3ff' },
+  divider: { icon: SemiSelect, color: '#94a3b8', bg: '#f1f5f9' },
+  alert: { icon: Warning, color: '#f59e0b', bg: '#fffbeb' },
+  matrix: { icon: DataBoard, color: '#059669', bg: '#ecfdf5' },
+
+  // 7. 图表组件
+  barchart: { icon: Histogram, color: '#3b82f6', bg: '#eff6ff' },
+  linechart: { icon: TrendCharts, color: '#8b5cf6', bg: '#f5f3ff' },
+  piechart: { icon: PieChart, color: '#f43f5e', bg: '#fff1f2' }
+}
+
+function getVisualMeta(displayType?: string): ComponentVisualMeta {
+  if (!displayType) {
+    return { icon: Operation, color: '#64748b', bg: '#f8fafc' }
+  }
+  const key = displayType.toLowerCase()
+  return COMPONENT_VISUAL_MAP[key] || { icon: Operation, color: '#64748b', bg: '#f8fafc' }
+}
+
+function getIcon(displayType?: string) {
+  return getVisualMeta(displayType).icon
+}
+
+function getIconBadgeStyle(displayType?: string) {
+  const meta = getVisualMeta(displayType)
+  return {
+    backgroundColor: meta.bg,
+    color: meta.color
+  }
+}
 
 function handleDragStart(event: DragEvent, item: Partial<ComponentItem>) {
   if (event.dataTransfer) {
-    event.dataTransfer.setData('application/json', JSON.stringify(item))
-    event.dataTransfer.effectAllowed = 'copy'
+    const payload = JSON.stringify(item)
+    event.dataTransfer.setData('application/json', payload)
+    event.dataTransfer.setData('text/plain', payload)
+    event.dataTransfer.effectAllowed = 'all'
   }
 }
 
 function handleClickAdd(item: Partial<ComponentItem>) {
   store.addComponent(item)
-}
-
-function getIcon(displayType?: string) {
-  if (!displayType) return Document
-  if (['canvas', 'tabs', 'cards', 'collapse'].includes(displayType)) return FolderOpened
-  if (['string', 'text', 'int', 'float'].includes(displayType)) return EditPen
-  if (['select', 'radio', 'checkbox', 'switch'].includes(displayType)) return Tickets
-  if (['date', 'datetime'].includes(displayType)) return Calendar
-  if (['img', 'imgs', 'image'].includes(displayType)) return Picture
-  if (['file', 'files'].includes(displayType)) return Upload
-  if (['barchart', 'linechart', 'piechart'].includes(displayType)) return PieChart
-  return Operation
 }
 </script>
 
@@ -83,25 +190,40 @@ function getIcon(displayType?: string) {
 .component-card {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  background-color: #f8fafc;
+  gap: 8px;
+  padding: 7px 8px;
+  background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: grab;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
   color: #334155;
-  transition: all 0.2s ease;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
 }
 .component-card:hover {
-  background-color: #eff6ff;
+  background-color: #ffffff;
   border-color: #3b82f6;
-  color: #1d4ed8;
-  transform: translateY(-1px);
-  box-shadow: 0 2px 6px rgba(59, 130, 246, 0.12);
+  color: #2563eb;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.12);
+}
+.icon-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+.component-card:hover .icon-badge {
+  transform: scale(1.1);
 }
 .card-icon {
-  font-size: 15px;
+  font-size: 14px;
 }
 .card-label {
   overflow: hidden;

@@ -60,8 +60,8 @@ export const defaultComponentCategories: ComponentCategory[] = [
     name: 'input',
     list: [
       {
-        nameDisplay: '单行文本',
-        displayType: 'string',
+        nameDisplay: '文本',
+        displayType: 'input',
         w: 12,
         h: 4,
         span: 12,
@@ -72,16 +72,16 @@ export const defaultComponentCategories: ComponentCategory[] = [
       },
       {
         nameDisplay: '多行文本',
-        displayType: 'text',
+        displayType: 'textarea',
         w: 12,
         h: 5,
         span: 12,
-        placeholder: '请输入详细描述',
+        placeholder: '请输入详细内容',
         required: 0
       },
       {
-        nameDisplay: '整数数值',
-        displayType: 'int',
+        nameDisplay: '数字',
+        displayType: 'input-number',
         w: 12,
         h: 4,
         span: 12,
@@ -89,22 +89,21 @@ export const defaultComponentCategories: ComponentCategory[] = [
         required: 0
       },
       {
-        nameDisplay: '浮点数字',
-        displayType: 'float',
-        w: 12,
-        h: 4,
-        span: 12,
-        defaultValue: 0.0,
+        nameDisplay: '富文本',
+        displayType: 'editor',
+        w: 24,
+        h: 8,
+        span: 24,
+        placeholder: '请输入富文本内容',
         required: 0
       },
       {
-        nameDisplay: '超链接',
-        displayType: 'link',
-        w: 12,
-        h: 4,
-        span: 12,
-        defaultValue: 'https://',
-        placeholder: '请输入链接地址'
+        nameDisplay: '说明字段',
+        displayType: 'remark',
+        w: 24,
+        h: 3,
+        span: 24,
+        defaultValue: '这是一段业务说明提示文字'
       }
     ]
   },
@@ -125,7 +124,7 @@ export const defaultComponentCategories: ComponentCategory[] = [
         ]
       },
       {
-        nameDisplay: '单选框组',
+        nameDisplay: '单选框',
         displayType: 'radio',
         w: 12,
         h: 4,
@@ -137,7 +136,7 @@ export const defaultComponentCategories: ComponentCategory[] = [
         ]
       },
       {
-        nameDisplay: '多选框组',
+        nameDisplay: '复选框',
         displayType: 'checkbox',
         w: 12,
         h: 4,
@@ -149,20 +148,20 @@ export const defaultComponentCategories: ComponentCategory[] = [
         ]
       },
       {
-        nameDisplay: '开关控制',
+        nameDisplay: '级联选择器',
+        displayType: 'cascader',
+        w: 12,
+        h: 4,
+        span: 12,
+        placeholder: '请选择分类层级'
+      },
+      {
+        nameDisplay: '开关',
         displayType: 'switch',
         w: 12,
         h: 4,
         span: 12,
         defaultValue: true
-      },
-      {
-        nameDisplay: '滑块',
-        displayType: 'slider',
-        w: 12,
-        h: 4,
-        span: 12,
-        defaultValue: 50
       },
       {
         nameDisplay: '评分',
@@ -173,12 +172,51 @@ export const defaultComponentCategories: ComponentCategory[] = [
         defaultValue: 5
       },
       {
-        nameDisplay: '日期选择',
-        displayType: 'date',
+        nameDisplay: '滑块',
+        displayType: 'slider',
+        w: 12,
+        h: 4,
+        span: 12,
+        defaultValue: 50
+      },
+      {
+        nameDisplay: '颜色选择器',
+        displayType: 'color-picker',
+        w: 12,
+        h: 4,
+        span: 12,
+        defaultValue: '#409EFF'
+      },
+      {
+        nameDisplay: '穿梭框',
+        displayType: 'transfer',
+        w: 24,
+        h: 8,
+        span: 24
+      },
+      {
+        nameDisplay: '日期',
+        displayType: 'date-picker',
         w: 12,
         h: 4,
         span: 12,
         placeholder: '请选择日期'
+      },
+      {
+        nameDisplay: '时间选择',
+        displayType: 'time-picker',
+        w: 12,
+        h: 4,
+        span: 12,
+        placeholder: '请选择时间'
+      },
+      {
+        nameDisplay: '时间点选择',
+        displayType: 'time-select',
+        w: 12,
+        h: 4,
+        span: 12,
+        placeholder: '请选择固定时间点'
       }
     ]
   },
@@ -187,22 +225,29 @@ export const defaultComponentCategories: ComponentCategory[] = [
     name: 'upload',
     list: [
       {
-        nameDisplay: '单文件上传',
-        displayType: 'file',
+        nameDisplay: '文件上传',
+        displayType: 'upload',
         w: 12,
         h: 4,
         span: 12
       },
       {
-        nameDisplay: '多文件上传',
-        displayType: 'files',
+        nameDisplay: '图片上传',
+        displayType: 'image-upload',
         w: 12,
         h: 5,
         span: 12
       },
       {
-        nameDisplay: '图片上传',
-        displayType: 'img',
+        nameDisplay: '音频',
+        displayType: 'audio',
+        w: 12,
+        h: 4,
+        span: 12
+      },
+      {
+        nameDisplay: '视频',
+        displayType: 'video',
         w: 12,
         h: 5,
         span: 12
@@ -214,35 +259,44 @@ export const defaultComponentCategories: ComponentCategory[] = [
     name: 'business',
     list: [
       {
-        nameDisplay: '关联模型',
-        displayType: 'relate',
+        nameDisplay: '相关字段',
+        displayType: 'input-relate',
         w: 12,
         h: 4,
         span: 12,
-        placeholder: '选择关联项'
+        placeholder: '点击选择关联数据'
       },
       {
-        nameDisplay: '字典树',
-        displayType: 'tree',
+        nameDisplay: '相关用户',
+        displayType: 'relate-user',
         w: 12,
         h: 4,
         span: 12,
-        placeholder: '选择分类树节点'
+        placeholder: '请选择用户'
       },
       {
-        nameDisplay: '手写签名',
-        displayType: 'sign',
-        w: 12,
-        h: 6,
-        span: 12
-      },
-      {
-        nameDisplay: '自增编号',
-        displayType: 'autonumber',
+        nameDisplay: '所属部门',
+        displayType: 'relate-dept',
         w: 12,
         h: 4,
         span: 12,
-        readonly: 1
+        placeholder: '请选择部门'
+      },
+      {
+        nameDisplay: '城市选择',
+        displayType: 'city-select',
+        w: 12,
+        h: 4,
+        span: 12,
+        placeholder: '请选择省/市/区'
+      },
+      {
+        nameDisplay: '地图',
+        displayType: 'map',
+        w: 12,
+        h: 4,
+        span: 12,
+        placeholder: '点击在地图上选点'
       }
     ]
   },

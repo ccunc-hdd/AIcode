@@ -51,11 +51,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import { useVisualizationDesignerStore } from './stores/visualizationDesignerStore'
-import { getTemplateDetail } from '@/api/visualization/design'
+import { getTemplateDetail, listTemplates } from '@/api/visualization/design'
 import DesignerToolbar from './components/toolbar/DesignerToolbar.vue'
 import ComponentLib from './components/sidebar-left/ComponentLib.vue'
 import ModelColumnLib from './components/sidebar-left/ModelColumnLib.vue'
@@ -63,13 +63,45 @@ import DesignerCanvas from './components/canvas/DesignerCanvas.vue'
 import PropertyInspector from './components/sidebar-right/PropertyInspector.vue'
 
 const route = useRoute()
+const router = useRouter()
 const store = useVisualizationDesignerStore()
 
 const isLeftCollapsed = ref(false)
 const isRightCollapsed = ref(false)
 const activeLeftTab = ref('components')
 
-onMounted(async () => {
+function handleKeydown(e: KeyboardEvent) {
+  // 当用户在 input 或 textarea 中编辑文字时，不拦截快捷键
+  const target = e.target as HTMLElement
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+    return
+  }
+
+  // Ctrl + Z: 撤销
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+    e.preventDefault()
+    if (store.canUndo) {
+      store.undo()
+    }
+  }
+
+  // Ctrl + Y 或 Ctrl + Shift + Z: 重做
+  if (((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) ||
+      ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'z' || e.key === 'Z'))) {
+    e.preventDefault()
+    if (store.canRedo) {
+      store.redo()
+    }
+  }
+
+  // Delete 或 Backspace: 删除当前选中的组件
+  if (e.key === 'Delete' && store.selectedId) {
+    e.preventDefault()
+    store.removeComponent(store.selectedId)
+  }
+}
+
+async function loadTemplateData() {
   const id = (route.query.id as string) || (route.params.id as string)
   const moduleId = (route.query.moduleId as string) || ''
   if (moduleId) {
@@ -83,14 +115,50 @@ onMounted(async () => {
         const tpl = res.template || res.data
         if (tpl) {
           store.initFromTemplate(tpl)
+          return
         }
       }
     } catch (e) {
       console.error('加载设计模板异常:', e)
     }
-  } else {
-    store.clearLayout()
+  } else if (moduleId) {
+    // 若未带 id 但指定了关联模块 moduleId，自动检索该模块最近已保存的设计
+    try {
+      const res = await listTemplates({ moduleId })
+      const list = res.rows || res.data || []
+      if (list.length > 0) {
+        const latest = list[0]
+        const latestId = latest.id
+        const detailRes = await getTemplateDetail(latestId)
+        const tpl = detailRes.template || detailRes.data || latest
+        if (tpl) {
+          store.initFromTemplate(tpl)
+          // 自动同步 URL 补齐 id 参数
+          router.replace({
+            query: {
+              ...route.query,
+              id: latestId
+            }
+          })
+          return
+        }
+      }
+    } catch (e) {
+      console.error('根据 moduleId 加载模板失败:', e)
+    }
   }
+
+  // 无既有设计时清空画布
+  store.clearLayout()
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  loadTemplateData()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
 })
 </script>
 

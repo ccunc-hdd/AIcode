@@ -66,11 +66,15 @@ function handleCanvasClick() {
 }
 
 function handleRootDrop(event: DragEvent) {
-  const json = event.dataTransfer?.getData('application/json')
+  const json = event.dataTransfer?.getData('application/json') || event.dataTransfer?.getData('text/plain')
   if (json) {
     try {
       const data = JSON.parse(json)
-      store.addComponent(data)
+      if (data.isMove && data.sourceId) {
+        store.moveToContainer(data.sourceId)
+      } else {
+        store.addComponent(data)
+      }
     } catch (e) {
       console.error('根画布拖放解析失败:', e)
     }
@@ -172,6 +176,8 @@ function handleRootDrop(event: DragEvent) {
   color: #94a3b8;
   padding: 40px;
   text-align: center;
+  pointer-events: none;
+  user-select: none;
 }
 .empty-icon {
   font-size: 36px;

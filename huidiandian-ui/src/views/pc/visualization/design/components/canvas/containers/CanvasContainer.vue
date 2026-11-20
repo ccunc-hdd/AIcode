@@ -1,9 +1,11 @@
 <template>
   <div
     class="canvas-container-box"
+    :class="{ 'is-inner-dragover': isDragOver }"
     :style="containerStyle"
-    @dragover.prevent
-    @drop.stop="handleDrop"
+    @dragover.prevent.stop="handleDragOver"
+    @dragleave.stop="handleDragLeave"
+    @drop.prevent.stop="handleDrop"
   >
     <div v-if="!item.children || item.children.length === 0" class="empty-container-tip">
       画布容器（拖拽组件至此处）
@@ -15,7 +17,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
 import type { ComponentItem } from '../../../types/designer'
 import { useVisualizationDesignerStore } from '../../../stores/visualizationDesignerStore'
 
@@ -24,6 +26,7 @@ const props = defineProps<{
 }>()
 
 const store = useVisualizationDesignerStore()
+const isDragOver = ref(false)
 
 const containerStyle = computed(() => {
   return {
@@ -35,12 +38,28 @@ const containerStyle = computed(() => {
   }
 })
 
+function handleDragOver(event: DragEvent) {
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = 'move'
+  }
+  isDragOver.value = true
+}
+
+function handleDragLeave() {
+  isDragOver.value = false
+}
+
 function handleDrop(event: DragEvent) {
-  const json = event.dataTransfer?.getData('application/json')
+  isDragOver.value = false
+  const json = event.dataTransfer?.getData('application/json') || event.dataTransfer?.getData('text/plain')
   if (json) {
     try {
       const data = JSON.parse(json)
-      store.addComponent(data, props.item.i)
+      if (data.isMove && data.sourceId) {
+        store.moveToContainer(data.sourceId, props.item.i)
+      } else {
+        store.addComponent(data, props.item.i)
+      }
     } catch (e) {
       console.error('拖放解析失败:', e)
     }
@@ -52,10 +71,15 @@ function handleDrop(event: DragEvent) {
 .canvas-container-box {
   width: 100%;
   border: 1px dashed #cbd5e1;
-  transition: border-color 0.2s ease;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
 }
 .canvas-container-box:hover {
   border-color: #3b82f6;
+}
+.canvas-container-box.is-inner-dragover {
+  border: 2px dashed #3b82f6 !important;
+  background-color: #eff6ff !important;
 }
 .empty-container-tip {
   display: flex;
@@ -64,6 +88,8 @@ function handleDrop(event: DragEvent) {
   min-height: 80px;
   color: #94a3b8;
   font-size: 13px;
+  pointer-events: none;
+  user-select: none;
 }
 .children-layout {
   display: flex;
