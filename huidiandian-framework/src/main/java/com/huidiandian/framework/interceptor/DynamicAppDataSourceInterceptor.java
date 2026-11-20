@@ -1,11 +1,14 @@
 package com.huidiandian.framework.interceptor;
 
 import com.huidiandian.common.constant.AppMessageConstants;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import com.huidiandian.common.utils.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -22,7 +25,9 @@ import com.huidiandian.common.core.redis.RedisCache;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.system.domain.SysApp;
 import com.huidiandian.system.service.ISysAppService;
+import java.io.IOException;
 import java.util.Map;
+import java.util.Set;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -42,6 +47,16 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
      * 标记当前请求是否是本拦截器设置了数据源，用于 afterCompletion 决定是否清理
      */
     private static final ThreadLocal<Boolean> APP_DS_SET = new ThreadLocal<>();
+
+    /** 应用上下文 Cookie 名称，供 iframe 内同源请求继承应用标识 */
+    private static final String APP_ID_COOKIE = "HD-APP-ID";
+
+    private static final String DRAG_PREFIX = "/drag/";
+
+    private static final Set<String> DRAG_WRITE_ACTIONS = Set.of(
+            "add", "edit", "save", "update", "delete", "deleteBatch", "physicalDelete",
+            "recoveryDelete", "clearRecovery", "copyPage", "saveCompToPage", "importDragConfig",
+            "addVisitsNumber");
 
     /**
      * 本地缓存 appKey -> [ownerId, expireMs]
@@ -76,14 +91,24 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         if (jakarta.servlet.DispatcherType.ASYNC.equals(request.getDispatcherType())) {
             return true;
         }
+        // 大屏 JS/CSS、字体和图片不参与应用切库，避免 Referer 中的 appId 被误判为越权访问
+        if (isDragStaticResource(request)) {
+            APP_DS_SET.remove();
+            return true;
+        }
 
-        // 1. 获取目标切库的 App-Id (优先取 header，兜底取 parameter 适配上传场景)
+        // 1. 获取目标切库的 App-Id
+        // 识别顺序：X-App-Id 头 -> X-App-Id 参数(上传兼容) -> appId 查询参数 -> 应用上下文 Cookie
         String targetAppId = request.getHeader("X-App-Id");
         if (StringUtils.isEmpty(targetAppId)) {
             targetAppId = request.getParameter("X-App-Id");
         }
         if (StringUtils.isEmpty(targetAppId)) {
             targetAppId = request.getParameter("appId");
+        }
+        // 报表设计器/预览/导出页内请求，由页面注入脚本或应用上下文 Cookie 携带
+        if (StringUtils.isEmpty(targetAppId)) {
+            targetAppId = readAppIdCookie(request);
         }
         // 尝试从 URI PathVariable 提取 appKey
         if (StringUtils.isEmpty(targetAppId)) {
@@ -130,6 +155,12 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         if (StringUtils.isEmpty(targetAppId) && !isExplicitMain && loginUser != null
                 && StringUtils.isNotEmpty(loginUser.getAppId())) {
             targetAppId = loginUser.getAppId();
+        }
+
+        // 大屏写接口禁止静默落到默认库，避免“保存成功但应用里看不到”或覆盖示例屏
+        if (StringUtils.isEmpty(targetAppId) && isDragWriteRequest(request)) {
+            writeMissingDragContext(response);
+            return false;
         }
 
         // 2. 检查是否为放行的匿名接口
@@ -206,24 +237,18 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
 
         // 主应用超管任意通行 (Requirement 1)
         if (isMainAppSuperAdmin) {
-            DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
-            APP_DS_SET.set(Boolean.TRUE);
-            return true;
+            return allowAppRequest(request, response, targetAppId);
         }
 
         // 如果用户本身就属于这个子应用 (Requirement 2 & 4)
         if (targetAppId.equals(loginUser.getAppId())) {
-            DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
-            APP_DS_SET.set(Boolean.TRUE);
-            return true;
+            return allowAppRequest(request, response, targetAppId);
         }
 
         // 主应用会话下的子应用创建者可访问子库（与情况 A 的 isCreatorOfCurrentApp 对齐）
         // 否则主会话进入 /app/{appKey} 后 iframe 带 X-App-Id 调 warm-flow 会被误拦
         if (isCreatorOfCurrentApp) {
-            DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
-            APP_DS_SET.set(Boolean.TRUE);
-            return true;
+            return allowAppRequest(request, response, targetAppId);
         }
 
         // 实施者（创建者）跨应用访问其所有权的子应用 (Requirement 2)
@@ -231,9 +256,7 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         if (hasImplementerRole) {
             Long ownerId = getAppOwnerId(targetAppId);
             if (ownerId != null && ownerId.equals(loginUser.getId())) {
-                DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
-                APP_DS_SET.set(Boolean.TRUE);
-                return true;
+                return allowAppRequest(request, response, targetAppId);
             }
             // 如果不是该应用所有者，且当前 session 判定不是主登录（确实是纯子应用账号或被污染跨库），抛出越权
             if (!isMainAppLogin) {
@@ -250,6 +273,67 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
 
         // 兜底拦截
         throw new ServiceException(AppMessageConstants.APP_ACCESS_DENIED, HttpStatus.WARN);
+    }
+
+    /**
+     * 子应用请求已通过权限校验后切库；大屏列表与分享入口同时写入会话级应用上下文 Cookie。
+     */
+    private boolean allowAppRequest(HttpServletRequest request, HttpServletResponse response, String targetAppId) {
+        DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
+        APP_DS_SET.set(Boolean.TRUE);
+        String path = resolveRequestPath(request);
+        if ("/drag/list".equals(path) || path.startsWith("/drag/share/view/")) {
+            ResponseCookie cookie = ResponseCookie.from(APP_ID_COOKIE, targetAppId)
+                    .path("/")
+                    .httpOnly(true)
+                    .sameSite("Lax")
+                    .build();
+            response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        }
+        return true;
+    }
+
+    private boolean isDragStaticResource(HttpServletRequest request) {
+        if (!"GET".equalsIgnoreCase(request.getMethod()) && !"HEAD".equalsIgnoreCase(request.getMethod())) {
+            return false;
+        }
+        String path = resolveRequestPath(request);
+        return path.startsWith("/drag/lib/") || path.startsWith("/drag/list/core/")
+                || "/drag/favicon.ico".equals(path);
+    }
+
+    private boolean isDragWriteRequest(HttpServletRequest request) {
+        String path = resolveRequestPath(request);
+        if (!path.startsWith(DRAG_PREFIX)) {
+            return false;
+        }
+        String action = path.substring(path.lastIndexOf('/') + 1);
+        return DRAG_WRITE_ACTIONS.contains(action);
+    }
+
+    private String resolveRequestPath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            uri = uri.substring(contextPath.length());
+        }
+        if (uri.startsWith("/common/")) {
+            return uri.substring("/common".length());
+        }
+        if (uri.startsWith("/prod-api/")) {
+            return uri.substring("/prod-api".length());
+        }
+        return uri;
+    }
+
+    private void writeMissingDragContext(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpStatus.BAD_REQUEST);
+        response.setContentType("application/json;charset=UTF-8");
+        JSONObject body = new JSONObject();
+        body.put("success", false);
+        body.put("code", HttpStatus.BAD_REQUEST);
+        body.put("message", "大屏写操作缺少应用上下文，请从子应用的大屏设计入口重新打开");
+        response.getWriter().write(body.toJSONString());
     }
 
     /**
@@ -288,6 +372,22 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         // 无论当前请求是否是被本拦截器设置了数据源，都强制清理（绝对防御异常流中断导致的 ThreadLocal 污染）
         DynamicDataSourceContextHolder.clearDataSourceType();
         APP_DS_SET.remove();
+    }
+
+    /**
+     * 读取应用上下文 Cookie（HD-APP-ID），用于 iframe、新窗口等无法设置自定义头的请求。
+     */
+    private String readAppIdCookie(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return null;
+        }
+        for (Cookie cookie : cookies) {
+            if (APP_ID_COOKIE.equals(cookie.getName())) {
+                return StringUtils.isEmpty(cookie.getValue()) ? null : cookie.getValue();
+            }
+        }
+        return null;
     }
 
     /**

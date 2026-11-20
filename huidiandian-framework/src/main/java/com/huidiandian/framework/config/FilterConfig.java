@@ -14,6 +14,7 @@ import com.huidiandian.common.filter.RepeatableFilter;
 import com.huidiandian.common.filter.XssFilter;
 import com.huidiandian.common.utils.StringUtils;
  import com.huidiandian.framework.filter.CharsetFilter;
+import com.huidiandian.framework.filter.JimuPageTitleFilter;
 import com.huidiandian.framework.filter.WarmFlowStaticResourceFilter;
 
 /**
@@ -94,6 +95,17 @@ public class FilterConfig {
         registration.addUrlPatterns("/warm-flow-ui/*", "/common/warm-flow-ui/*", "/prod-api/warm-flow-ui/*");
         registration.setName("warmFlowStaticResourceFilter");
         registration.setOrder(FilterRegistrationBean.HIGHEST_PRECEDENCE + 100);
+        return registration;
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    @Bean
+    public FilterRegistrationBean jimuPageTitleFilterRegistration() {
+        FilterRegistrationBean registration = new FilterRegistrationBean();
+        registration.setFilter(new JimuPageTitleFilter());
+        registration.addUrlPatterns("/*");
+        registration.setName("jimuPageTitleFilter");
+        registration.setOrder(FilterRegistrationBean.HIGHEST_PRECEDENCE + 200);
         return registration;
     }
 }
