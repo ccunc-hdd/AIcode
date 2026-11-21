@@ -267,7 +267,14 @@ export const useVisualizationDesignerStore = defineStore('visualizationDesigner'
       cloneItem.id = newId
       cloneItem.i = newId
       cloneItem.nameDisplay += ' (副本)'
-      cloneItem.columnName = newId
+      if (cloneItem.fromModel) {
+        // 模型字段组件复制时依然保持来自模型
+      } else if (cloneItem.isNewColumn) {
+        // 新建列组件复制时分配新的合法数据库字段名
+        cloneItem.columnName = `col_${Math.random().toString(36).slice(2, 8)}`
+      } else {
+        cloneItem.columnName = newId
+      }
 
       const loc = findLocation(this.layout, id)
       if (loc) {
@@ -292,17 +299,24 @@ export const useVisualizationDesignerStore = defineStore('visualizationDesigner'
 
     insertComponent(component: Partial<ComponentItem>, targetId: string, position: 'before' | 'after' = 'before') {
       const newId = generateId()
+      const isField = component.isNewColumn ?? ['input', 'select', 'upload', 'business'].includes(component.category || '')
+      const generatedColName = isField ? `col_${Math.random().toString(36).slice(2, 8)}` : newId
+
       const newItem: ComponentItem = {
         id: newId,
         i: newId,
         nameDisplay: component.nameDisplay || '新组件',
         displayType: component.displayType || 'string',
+        category: component.category,
+        fromModel: component.fromModel ?? false,
+        isNewColumn: component.isNewColumn ?? (isField && !component.fromModel),
+        columnType: component.columnType,
         x: component.x ?? 0,
         y: component.y ?? 0,
         w: component.w ?? (this.deviceMode === 'mobile' ? 24 : 12),
         h: component.h ?? 4,
         span: component.span ?? 12,
-        columnName: component.columnName || newId,
+        columnName: component.columnName || generatedColName,
         placeholder: component.placeholder || '',
         required: component.required ?? 0,
         disabled: component.disabled ?? 0,
@@ -310,7 +324,7 @@ export const useVisualizationDesignerStore = defineStore('visualizationDesigner'
         style: component.style ? { ...component.style } : { 'text-align': 'left' },
         props: component.props ? { ...component.props } : {},
         config: component.config ? { ...component.config } : {},
-        children: component.children ? [...component.children] : undefined,
+        children: component.children ? [...component.children] : (['canvas', 'cards', 'collapse'].includes(component.displayType || '') ? [] : undefined),
         tabs: component.tabs ? JSON.parse(JSON.stringify(component.tabs)) : undefined,
         optionsArray: component.optionsArray ? [...component.optionsArray] : undefined
       }
