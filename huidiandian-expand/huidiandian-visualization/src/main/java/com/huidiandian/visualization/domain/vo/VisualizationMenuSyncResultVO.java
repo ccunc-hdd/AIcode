@@ -38,6 +38,16 @@ public class VisualizationMenuSyncResultVO implements Serializable {
     private String componentPath;
 
     /**
+     * 当前编译发布版本号 (如 v1.0.0, v1.0.1)
+     */
+    private String currentVersion;
+
+    /**
+     * 编译生成的 SFC Vue 源码
+     */
+    private String sfcCode;
+
+    /**
      * 是否为新创建的菜单
      */
     private boolean isNew;
@@ -80,6 +90,22 @@ public class VisualizationMenuSyncResultVO implements Serializable {
 
     public void setComponentPath(String componentPath) {
         this.componentPath = componentPath;
+    }
+
+    public String getCurrentVersion() {
+        return currentVersion;
+    }
+
+    public void setCurrentVersion(String currentVersion) {
+        this.currentVersion = currentVersion;
+    }
+
+    public String getSfcCode() {
+        return sfcCode;
+    }
+
+    public void setSfcCode(String sfcCode) {
+        this.sfcCode = sfcCode;
     }
 
     public boolean isNew() {

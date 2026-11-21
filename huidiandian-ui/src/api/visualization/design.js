@@ -76,3 +76,20 @@ export function listComponents(type) {
     method: 'get'
   })
 }
+
+// 查询模板历史发布版本
+export function getTemplateVersions(id) {
+  return request({
+    url: '/api/visualization/template/versions/' + id,
+    method: 'get'
+  })
+}
+
+// 回退模板至历史发布版本
+export function rollbackTemplateVersion(id, versionNum) {
+  return request({
+    url: '/api/visualization/template/rollback',
+    method: 'post',
+    data: { id, versionNum }
+  })
+}

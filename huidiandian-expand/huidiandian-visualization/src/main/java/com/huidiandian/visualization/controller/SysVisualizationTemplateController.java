@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 可视化页面设计器-模板管理控制器
@@ -99,7 +100,7 @@ public class SysVisualizationTemplateController extends BaseController {
     public AjaxResult generator(@RequestBody VisualizationTemplateSaveDTO saveDTO) {
         String id = visualizationTemplateService.saveOrUpdateTemplate(saveDTO);
         com.huidiandian.visualization.domain.vo.VisualizationMenuSyncResultVO syncResult = visualizationTemplateService.compilePageAndSyncMenu(id);
-        String sfcCode = visualizationTemplateService.compilePage(id);
+        String sfcCode = syncResult != null ? syncResult.getSfcCode() : "";
         AjaxResult result = AjaxResult.success("编译成功，已同步生成系统访问菜单");
         result.put("id", id);
         result.put("pageName", saveDTO.getPageName());
@@ -109,6 +110,7 @@ public class SysVisualizationTemplateController extends BaseController {
             result.put("menuId", syncResult.getMenuId());
             result.put("menuName", syncResult.getMenuName());
             result.put("routePath", syncResult.getRoutePath());
+            result.put("version", syncResult.getCurrentVersion());
             result.put("isNewMenu", syncResult.isNew());
         }
         return result;
@@ -121,7 +123,7 @@ public class SysVisualizationTemplateController extends BaseController {
     @PostMapping("/compile/{id}")
     public AjaxResult compileById(@PathVariable("id") String id) {
         com.huidiandian.visualization.domain.vo.VisualizationMenuSyncResultVO syncResult = visualizationTemplateService.compilePageAndSyncMenu(id);
-        String sfcCode = visualizationTemplateService.compilePage(id);
+        String sfcCode = syncResult != null ? syncResult.getSfcCode() : "";
         VisualizationTemplateVO vo = visualizationTemplateService.getDetailById(id);
         AjaxResult result = AjaxResult.success("在线编译成功，已同步生成系统访问菜单");
         result.put("id", id);
@@ -134,9 +136,32 @@ public class SysVisualizationTemplateController extends BaseController {
             result.put("menuId", syncResult.getMenuId());
             result.put("menuName", syncResult.getMenuName());
             result.put("routePath", syncResult.getRoutePath());
+            result.put("version", syncResult.getCurrentVersion());
             result.put("isNewMenu", syncResult.isNew());
         }
         return result;
+    }
+
+    /**
+     * 查询指定模板的历史发布版本列表
+     */
+    @Operation(summary = "查询模板历史发布版本列表")
+    @GetMapping("/versions/{id}")
+    public AjaxResult getVersions(@PathVariable("id") String id) {
+        List<Map<String, Object>> list = visualizationTemplateService.getVersionList(id);
+        return AjaxResult.success(list);
+    }
+
+    /**
+     * 回滚指定模板到某个历史发布版本
+     */
+    @Operation(summary = "回退模板至历史发布版本")
+    @PostMapping("/rollback")
+    public AjaxResult rollbackVersion(@RequestBody Map<String, String> params) {
+        String id = params.get("id");
+        String versionNum = params.get("versionNum");
+        visualizationTemplateService.rollbackVersion(id, versionNum);
+        return AjaxResult.success("回滚成功，已恢复到版本 " + versionNum);
     }
 
     /**

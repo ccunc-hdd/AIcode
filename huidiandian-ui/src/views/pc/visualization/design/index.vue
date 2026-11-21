@@ -199,7 +199,8 @@ onUnmounted(() => {
   flex: 1;
   height: 100%;
   position: relative;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 .collapse-toggle-btn {
   position: absolute;

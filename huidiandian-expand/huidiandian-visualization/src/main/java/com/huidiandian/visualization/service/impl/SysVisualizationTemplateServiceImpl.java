@@ -17,11 +17,13 @@ import com.huidiandian.visualization.service.VisualizationMenuSyncService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -39,15 +41,18 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
     private final IModelMetadataAdapter modelMetadataAdapter;
     private final VisualizationCompilerEngine compilerEngine;
     private final VisualizationMenuSyncService menuSyncService;
+    private final JdbcTemplate jdbcTemplate;
 
     public SysVisualizationTemplateServiceImpl(SysVisualizationTemplateMapper templateMapper,
                                                IModelMetadataAdapter modelMetadataAdapter,
                                                VisualizationCompilerEngine compilerEngine,
-                                               VisualizationMenuSyncService menuSyncService) {
+                                               VisualizationMenuSyncService menuSyncService,
+                                               JdbcTemplate jdbcTemplate) {
         this.templateMapper = templateMapper;
         this.modelMetadataAdapter = modelMetadataAdapter;
         this.compilerEngine = compilerEngine;
         this.menuSyncService = menuSyncService;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
@@ -58,6 +63,20 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
             VisualizationTemplateVO vo = new VisualizationTemplateVO();
             BeanUtils.copyProperties(entity, vo);
             vo.setModuleName(modelMetadataAdapter.getTableNameByModuleId(entity.getModuleId()));
+
+            // 查询该页面的当前编译发布版本号
+            String pageCode = resolvePageCode(entity.getPageName(), entity.getId());
+            try {
+                List<String> curVersions = jdbcTemplate.queryForList(
+                        "SELECT current_version FROM sys_lc_page_registry WHERE page_code = ? AND terminal_type = 'pc' LIMIT 1",
+                        String.class, pageCode
+                );
+                if (!curVersions.isEmpty()) {
+                    vo.setCurrentVersion(curVersions.get(0));
+                }
+            } catch (Exception ignored) {
+            }
+
             voList.add(vo);
         }
         return voList;
@@ -76,6 +95,19 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
         BeanUtils.copyProperties(entity, vo);
         vo.setModuleName(modelMetadataAdapter.getTableNameByModuleId(entity.getModuleId()));
         vo.setConfigs(entity.getConfigs());
+
+        // 查询当前发布版本号
+        String pageCode = resolvePageCode(entity.getPageName(), entity.getId());
+        try {
+            List<String> curVersions = jdbcTemplate.queryForList(
+                    "SELECT current_version FROM sys_lc_page_registry WHERE page_code = ? AND terminal_type = 'pc' LIMIT 1",
+                    String.class, pageCode
+            );
+            if (!curVersions.isEmpty()) {
+                vo.setCurrentVersion(curVersions.get(0));
+            }
+        } catch (Exception ignored) {
+        }
 
         if (StringUtils.isNotEmpty(entity.getConfigs())) {
             try {
@@ -141,8 +173,10 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
 
     @Override
     public String compilePage(String id) {
-        VisualizationMenuSyncResultVO syncResult = compilePageAndSyncMenu(id);
         SysVisualizationTemplate template = templateMapper.selectById(id);
+        if (template == null) {
+            throw new ServiceException("未找到对应的可视化模板数据");
+        }
         return compilerEngine.compileToVueSfc(template);
     }
 
@@ -154,5 +188,87 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
         }
         String sfcCode = compilerEngine.compileToVueSfc(template);
         return menuSyncService.syncMenuAndPageSource(template, sfcCode);
+    }
+
+    @Override
+    public List<Map<String, Object>> getVersionList(String id) {
+        if (StringUtils.isEmpty(id)) {
+            throw new ServiceException("模板ID不能为空");
+        }
+        SysVisualizationTemplate template = templateMapper.selectById(id);
+        if (template == null) {
+            throw new ServiceException("未找到对应的可视化模板数据");
+        }
+        String pageCode = resolvePageCode(template.getPageName(), template.getId());
+        String sql = "SELECT id, page_code AS pageCode, version_num AS versionNum, module_path AS modulePath, " +
+                "status, terminal_type AS terminalType, create_by AS createBy, create_time AS createTime, " +
+                "remark, CHAR_LENGTH(vue_source) AS sourceLength, vue_source AS vueSource " +
+                "FROM sys_lc_page_version " +
+                "WHERE page_code = ? AND terminal_type = 'pc' " +
+                "ORDER BY id DESC";
+        return jdbcTemplate.queryForList(sql, pageCode);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void rollbackVersion(String id, String versionNum) {
+        if (StringUtils.isEmpty(id) || StringUtils.isEmpty(versionNum)) {
+            throw new ServiceException("模板ID与回滚版本号不能为空");
+        }
+        SysVisualizationTemplate template = templateMapper.selectById(id);
+        if (template == null) {
+            throw new ServiceException("未找到对应的可视化模板数据");
+        }
+        String pageCode = resolvePageCode(template.getPageName(), template.getId());
+
+        // 1. 查询指定历史版本的源码与信息
+        List<Map<String, Object>> versions = jdbcTemplate.queryForList(
+                "SELECT id, page_code, version_num, module_path, vue_source FROM sys_lc_page_version " +
+                        "WHERE page_code = ? AND version_num = ? AND terminal_type = 'pc' LIMIT 1",
+                pageCode, versionNum
+        );
+        if (versions.isEmpty()) {
+            throw new ServiceException("未找到指定的历史版本记录: " + versionNum);
+        }
+        Map<String, Object> verRecord = versions.get(0);
+        String vueSource = (String) verRecord.get("vue_source");
+        String modulePath = (String) verRecord.get("module_path");
+
+        String username = "admin";
+        try {
+            username = SecurityUtils.getUsername();
+        } catch (Exception ignored) {
+        }
+
+        // 2. 更新 sys_lc_page_registry 的 current_version
+        jdbcTemplate.update(
+                "UPDATE sys_lc_page_registry SET current_version = ?, update_by = ?, update_time = NOW() " +
+                        "WHERE page_code = ? AND terminal_type = 'pc'",
+                versionNum, username, pageCode
+        );
+
+        // 3. 还原 sys_lc_page_source 的 vue_source
+        if (StringUtils.isNotEmpty(vueSource)) {
+            jdbcTemplate.update(
+                    "UPDATE sys_lc_page_source SET vue_source = ?, update_by = ?, update_time = NOW() " +
+                            "WHERE page_code = ? AND (terminal_type = 'pc' OR terminal_type IS NULL)",
+                    vueSource, username, pageCode
+            );
+        }
+
+        // 4. 将回退版本的源码重新物理落盘到前端工程中
+        String tableName = modelMetadataAdapter.getTableNameByModuleId(template.getModuleId());
+        if (StringUtils.isEmpty(tableName)) {
+            tableName = "common";
+        }
+        menuSyncService.writePhysicalVueFile(tableName, pageCode, vueSource);
+        log.info("可视化页面 [{}] 成功回退至版本: {}, 操作人: {}", pageCode, versionNum, username);
+    }
+
+    private String resolvePageCode(String pageNameRaw, String templateId) {
+        if (StringUtils.isEmpty(pageNameRaw)) {
+            return "page_" + (templateId != null ? templateId.substring(0, Math.min(8, templateId.length())) : "new");
+        }
+        return pageNameRaw.replace(".vue", "").trim();
     }
 }

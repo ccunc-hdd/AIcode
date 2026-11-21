@@ -513,11 +513,91 @@
         <div class="prop-sub-section">
           <div class="section-title">指标统计卡专有配置</div>
 
+          <!-- 1. 数据来源模式切换 -->
+          <el-form-item label="数据来源模式">
+            <el-radio-group v-model="ensureProps().dataSourceMode" size="small">
+              <el-radio-button label="mock">静态演示数据</el-radio-button>
+              <el-radio-button label="service">动态数据服务</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+
+          <!-- 2. 动态数据服务配置卡片 -->
+          <div v-if="ensureProps().dataSourceMode === 'service'" class="ds-binding-card" style="margin-bottom: 12px;">
+            <el-form-item label="绑定数据服务 (DataService)">
+              <el-select
+                v-model="ensureProps().serviceCode"
+                placeholder="请选择绑定的数据服务接口"
+                filterable
+                clearable
+                style="width: 100%;"
+                @change="handleDataServiceChange"
+              >
+                <el-option
+                  v-for="ds in dataServiceOptions"
+                  :key="ds.code"
+                  :label="ds.name + ' (' + ds.code + ')'"
+                  :value="ds.code"
+                >
+                  <div class="ds-opt-row">
+                    <span class="ds-opt-name">{{ ds.name }}</span>
+                    <span class="ds-opt-code">[{{ ds.code }}]</span>
+                  </div>
+                </el-option>
+              </el-select>
+            </el-form-item>
+
+            <!-- 数据接口测试与预览按钮 -->
+            <div class="ds-test-action-bar">
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                :loading="dsTesting"
+                :disabled="!ensureProps().serviceCode"
+                @click="testDataServiceExecution"
+              >
+                <el-icon><Connection /></el-icon> 测试接口数据
+              </el-button>
+              <span v-if="ensureProps().serviceCode" class="bound-code-hint">当前: {{ ensureProps().serviceCode }}</span>
+            </div>
+
+            <!-- 数据测试结果就地展示 -->
+            <div v-if="dsTestResult" class="ds-preview-box">
+              <div class="ds-preview-header">
+                <span class="preview-title">数据预览 (共 {{ dsTestResult.length }} 条)</span>
+                <el-button link type="primary" size="small" @click="dsTestResult = null">收起</el-button>
+              </div>
+              <div v-if="detectedFields.length" class="ds-preview-fields">
+                <span class="fields-label">点击填入数值列:</span>
+                <el-tag
+                  v-for="col in detectedFields"
+                  :key="col"
+                  size="small"
+                  effect="plain"
+                  class="field-tag"
+                  style="cursor: pointer;"
+                  @click="applyMatrixField(col)"
+                >{{ col }}</el-tag>
+              </div>
+              <pre class="ds-json-view">{{ JSON.stringify(dsTestResult.slice(0, 3), null, 2) }}</pre>
+            </div>
+
+            <!-- 绑定字段映射 -->
+            <el-form-item label="取值字段名 (valueField)">
+              <el-input
+                v-model="ensureProps().valueField"
+                placeholder="例如：total_count 或 count，默认首列"
+                clearable
+              />
+            </el-form-item>
+          </div>
+
+          <!-- 3. 基础指标文案 -->
           <el-form-item label="指标标题 (title)">
             <el-input v-model="ensureProps().title" placeholder="例如：累计销售额" />
           </el-form-item>
 
-          <el-form-item label="指标数值 (value)">
+          <el-form-item v-if="(ensureProps().dataSourceMode || 'mock') === 'mock'" label="指标数值 (value)">
             <el-input v-model="ensureProps().value" placeholder="例如：128,900" />
           </el-form-item>
 
@@ -533,6 +613,43 @@
               </el-select>
             </el-form-item>
           </div>
+
+          <!-- 指标数值颜色与卡片背景颜色 -->
+          <el-form-item label="指标数值颜色 (color)">
+            <div class="color-picker-row">
+              <el-color-picker v-model="ensureProps().color" />
+              <div class="palette-chips">
+                <span
+                  v-for="c in ['#1d4ed8', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0f172a']"
+                  :key="c"
+                  class="color-chip"
+                  :style="{ backgroundColor: c }"
+                  :title="c"
+                  @click="ensureProps().color = c"
+                />
+              </div>
+            </div>
+          </el-form-item>
+
+          <el-form-item label="卡片背景颜色 (bgColor)">
+            <div class="color-picker-row">
+              <el-color-picker
+                v-model="ensureProps().bgColor"
+                show-alpha
+                @change="(val) => syncMatrixBg(val)"
+              />
+              <div class="palette-chips">
+                <span
+                  v-for="c in ['#eff6ff', '#f0fdf4', '#fefce8', '#fef2f2', '#faf5ff', '#ffffff']"
+                  :key="c"
+                  class="color-chip"
+                  :style="{ backgroundColor: c, border: c === '#ffffff' ? '1px solid #cbd5e1' : 'none' }"
+                  :title="c"
+                  @click="ensureProps().bgColor = c; syncMatrixBg(c)"
+                />
+              </div>
+            </div>
+          </el-form-item>
         </div>
       </template>
 
@@ -838,6 +955,24 @@ function ensureOptions(): any[] {
   return props.item.optionsArray
 }
 
+function syncMatrixBg(val: string) {
+  if (!props.item.style) {
+    props.item.style = {}
+  }
+  props.item.style['background-color'] = val
+}
+
+function applyMatrixField(col: string) {
+  const p = ensureProps()
+  p.valueField = col
+  if (dsTestResult.value && dsTestResult.value.length > 0) {
+    const val = dsTestResult.value[0][col]
+    if (val !== undefined) {
+      p.value = val
+    }
+  }
+}
+
 function addOption() {
   const opts = ensureOptions()
   const nextIdx = opts.length + 1
@@ -1023,5 +1158,31 @@ function removeTabItem(idx: number) {
   font-family: Consolas, monospace;
   max-height: 140px;
   overflow-y: auto;
+}
+
+/* 颜色选择器行与快捷调色芯片 */
+.color-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.palette-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.color-chip {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.color-chip:hover {
+  transform: scale(1.15);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 </style>

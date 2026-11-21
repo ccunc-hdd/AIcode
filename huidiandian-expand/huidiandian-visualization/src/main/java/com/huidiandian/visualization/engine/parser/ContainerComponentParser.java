@@ -47,17 +47,50 @@ public class ContainerComponentParser implements IComponentParser {
         };
     }
 
+    private String getNormalizedId(JSONObject item, String prefix) {
+        String rawId = item.getString("id");
+        if (StringUtils.isEmpty(rawId)) {
+            rawId = item.getString("i");
+        }
+        if (StringUtils.isEmpty(rawId)) {
+            rawId = String.valueOf(System.currentTimeMillis() % 100000);
+        }
+        String clean = rawId.replaceAll("[^a-zA-Z0-9_]", "_");
+        if (Character.isDigit(clean.charAt(0))) {
+            clean = prefix + "_" + clean;
+        }
+        return clean;
+    }
+
+    private int resolveSpan(JSONObject item, int defaultSpan) {
+        int span = item.getIntValue("span", 0);
+        if (span <= 0) {
+            int w = item.getIntValue("w", 0);
+            if (w > 0 && w <= 24) {
+                span = w;
+            } else {
+                span = defaultSpan;
+            }
+        }
+        return span;
+    }
+
     private String parseCanvas(JSONObject item, StringBuilder jsCode, JSONObject config, List<ModelFieldVO> columns) {
         StringBuilder sb = new StringBuilder();
+        int span = resolveSpan(item, 24);
         int w = item.getIntValue("w", 24);
-        sb.append("<div class=\"layout-canvas-container col-").append(w).append("\" style=\"position:relative;\">\n");
+        sb.append("<el-col :span=\"").append(span).append("\" class=\"col-").append(w).append("\" style=\"margin-bottom: 15px;\">\n");
+        sb.append("<div class=\"layout-canvas-container\" style=\"position:relative; width: 100%;\">\n");
+        sb.append("  <el-row :gutter=\"15\">\n");
         JSONArray children = item.getJSONArray("children");
         if (children != null) {
             for (int i = 0; i < children.size(); i++) {
                 sb.append(parseChild(children.getJSONObject(i), jsCode, config, columns));
             }
         }
+        sb.append("  </el-row>\n");
         sb.append("</div>\n");
+        sb.append("</el-col>\n");
         return sb.toString();
     }
 
@@ -65,9 +98,21 @@ public class ContainerComponentParser implements IComponentParser {
         StringBuilder sb = new StringBuilder();
         String activeTab = item.getString("activeTab");
         if (StringUtils.isEmpty(activeTab)) {
-            activeTab = "tab1";
+            JSONArray tabs = item.getJSONArray("tabs");
+            if (tabs != null && !tabs.isEmpty()) {
+                activeTab = tabs.getJSONObject(0).getString("name");
+            } else {
+                activeTab = "tab1";
+            }
         }
-        sb.append("<el-tabs v-model=\"activeTab_").append(item.getString("i")).append("\" type=\"border-card\">\n");
+        String cleanId = getNormalizedId(item, "tab");
+        String tabVar = "activeTab_" + cleanId;
+        if (jsCode != null) {
+            jsCode.append("const ").append(tabVar).append(" = ref('").append(activeTab).append("');\n");
+        }
+        int span = resolveSpan(item, 24);
+        sb.append("<el-col :span=\"").append(span).append("\" style=\"margin-bottom: 15px;\">\n");
+        sb.append("<el-tabs v-model=\"").append(tabVar).append("\" type=\"border-card\" class=\"layout-tabs\">\n");
         JSONArray tabs = item.getJSONArray("tabs");
         if (tabs != null) {
             for (int i = 0; i < tabs.size(); i++) {
@@ -75,47 +120,70 @@ public class ContainerComponentParser implements IComponentParser {
                 String tabName = tab.getString("name");
                 String tabLabel = tab.getString("label");
                 sb.append("  <el-tab-pane label=\"").append(tabLabel).append("\" name=\"").append(tabName).append("\">\n");
+                sb.append("    <el-row :gutter=\"15\">\n");
                 JSONArray children = tab.getJSONArray("children");
                 if (children != null) {
                     for (int j = 0; j < children.size(); j++) {
                         sb.append(parseChild(children.getJSONObject(j), jsCode, config, columns));
                     }
                 }
+                sb.append("    </el-row>\n");
                 sb.append("  </el-tab-pane>\n");
             }
         }
         sb.append("</el-tabs>\n");
+        sb.append("</el-col>\n");
         return sb.toString();
     }
 
     private String parseCards(JSONObject item, StringBuilder jsCode, JSONObject config, List<ModelFieldVO> columns) {
         StringBuilder sb = new StringBuilder();
         JSONObject props = item.getJSONObject("props");
-        String header = props != null ? props.getString("header") : "卡片";
+        String header = props != null ? props.getString("header") : (item.getString("nameDisplay") != null ? item.getString("nameDisplay") : "卡片");
+        int span = resolveSpan(item, 12);
+        int w = item.getIntValue("w", 12);
+        sb.append("<el-col :span=\"").append(span).append("\" class=\"col-").append(w).append("\" style=\"margin-bottom: 15px;\">\n");
         sb.append("<el-card class=\"layout-card\" shadow=\"hover\">\n");
         if (StringUtils.isNotEmpty(header)) {
-            sb.append("  <template #header><div class=\"card-header\"><span>").append(header).append("</span></div></template>\n");
+            sb.append("  <template #header><div class=\"card-header\" style=\"font-weight: 600;\"><span>").append(header).append("</span></div></template>\n");
         }
+        sb.append("  <el-row :gutter=\"15\">\n");
         JSONArray children = item.getJSONArray("children");
         if (children != null) {
             for (int i = 0; i < children.size(); i++) {
                 sb.append(parseChild(children.getJSONObject(i), jsCode, config, columns));
             }
         }
+        sb.append("  </el-row>\n");
         sb.append("</el-card>\n");
+        sb.append("</el-col>\n");
         return sb.toString();
     }
 
     private String parseCollapse(JSONObject item, StringBuilder jsCode, JSONObject config, List<ModelFieldVO> columns) {
         StringBuilder sb = new StringBuilder();
-        sb.append("<el-collapse>\n");
+        String cleanId = getNormalizedId(item, "collapse");
+        String collapseVar = "activeCollapse_" + cleanId;
+        if (jsCode != null) {
+            jsCode.append("const ").append(collapseVar).append(" = ref(['1']);\n");
+        }
+        JSONObject props = item.getJSONObject("props");
+        String title = props != null && props.getString("title") != null ? props.getString("title") : (item.getString("nameDisplay") != null ? item.getString("nameDisplay") : "折叠面板");
+        int span = resolveSpan(item, 24);
+        sb.append("<el-col :span=\"").append(span).append("\" style=\"margin-bottom: 15px;\">\n");
+        sb.append("<el-collapse v-model=\"").append(collapseVar).append("\">\n");
+        sb.append("  <el-collapse-item title=\"").append(title).append("\" name=\"1\">\n");
+        sb.append("    <el-row :gutter=\"15\">\n");
         JSONArray children = item.getJSONArray("children");
         if (children != null) {
             for (int i = 0; i < children.size(); i++) {
                 sb.append(parseChild(children.getJSONObject(i), jsCode, config, columns));
             }
         }
+        sb.append("    </el-row>\n");
+        sb.append("  </el-collapse-item>\n");
         sb.append("</el-collapse>\n");
+        sb.append("</el-col>\n");
         return sb.toString();
     }
 
@@ -123,12 +191,15 @@ public class ContainerComponentParser implements IComponentParser {
         if (child == null) {
             return "";
         }
-        String type = child.getString("displayType");
+        String childDisplayType = child.getString("displayType");
+        if (this.supports(childDisplayType)) {
+            return this.parseToHtml(child, jsCode, config, columns);
+        }
         for (IComponentParser parser : parsers) {
-            if (parser != this && parser.supports(type)) {
+            if (parser.supports(childDisplayType)) {
                 return parser.parseToHtml(child, jsCode, config, columns);
             }
         }
-        return "";
+        return "<!-- 未识别的子组件: " + childDisplayType + " -->\n";
     }
 }

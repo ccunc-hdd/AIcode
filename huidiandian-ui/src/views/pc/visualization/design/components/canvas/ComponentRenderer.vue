@@ -18,14 +18,14 @@
     @drop="handleDrop"
   >
     <!-- 激活时的悬浮操作栏 -->
-    <ComponentActions v-if="isSelected && !store.previewMode" :id="item.i" />
+    <ComponentActions v-if="isSelected && !store.previewMode" :id="item.i || item.id" />
 
     <!-- 容器类组件 -->
     <template v-if="item.displayType === 'canvas'">
       <CanvasContainer :item="item">
         <ComponentRenderer
           v-for="child in item.children"
-          :key="child.i"
+          :key="child.i || child.id"
           :item="child"
         />
       </CanvasContainer>
@@ -36,7 +36,7 @@
         <template #default="{ tabName }">
           <ComponentRenderer
             v-for="child in getTabChildren(tabName)"
-            :key="child.i"
+            :key="child.i || child.id"
             :item="child"
           />
         </template>
@@ -47,7 +47,7 @@
       <CardsContainer :item="item">
         <ComponentRenderer
           v-for="child in item.children"
-          :key="child.i"
+          :key="child.i || child.id"
           :item="child"
         />
       </CardsContainer>
@@ -57,7 +57,7 @@
       <CollapseContainer :item="item">
         <ComponentRenderer
           v-for="child in item.children"
-          :key="child.i"
+          :key="child.i || child.id"
           :item="child"
         />
       </CollapseContainer>
@@ -324,9 +324,14 @@
     </template>
 
     <template v-else-if="item.displayType === 'matrix'">
-      <div class="mock-stat-card">
-        <div class="stat-title">{{ item.props?.title || '指标数据' }}</div>
-        <div class="stat-value">{{ item.props?.value || 8888 }}</div>
+      <div class="mock-stat-card" :style="getMatrixCardStyle(item)">
+        <div class="stat-title" :style="{ color: item.props?.titleColor || '#475569' }">
+          {{ item.props?.title || '指标数据' }}
+        </div>
+        <div class="stat-value" :style="{ color: item.props?.color || '#1d4ed8' }">
+          <span>{{ item.props?.value || 8888 }}</span>
+          <span v-if="item.props?.suffix" class="stat-suffix">{{ item.props.suffix }}</span>
+        </div>
       </div>
     </template>
 
@@ -373,7 +378,7 @@ const props = defineProps<{
 
 const store = useVisualizationDesignerStore()
 
-const isSelected = computed(() => store.selectedId === props.item.i)
+const isSelected = computed(() => store.selectedId === (props.item.i || props.item.id))
 const isContainer = computed(() => ['canvas', 'tabs', 'cards', 'collapse'].includes(props.item.displayType))
 
 const isDragOver = ref(false)
@@ -386,7 +391,7 @@ function handleSelfDragStart(event: DragEvent) {
   if (event.dataTransfer) {
     const payload = JSON.stringify({
       isMove: true,
-      sourceId: props.item.i
+      sourceId: props.item.i || props.item.id
     })
     event.dataTransfer.setData('application/json', payload)
     event.dataTransfer.setData('text/plain', payload)
@@ -435,22 +440,23 @@ function handleDrop(event: DragEvent) {
   const json = event.dataTransfer?.getData('application/json') || event.dataTransfer?.getData('text/plain')
   if (!json) return
 
+  const targetId = props.item.i || props.item.id
   try {
     const data = JSON.parse(json)
     if (isContainer.value && currentDropPos === 'inside') {
       // 放入容器内部
       if (data.isMove && data.sourceId) {
-        store.moveToContainer(data.sourceId, props.item.i)
+        store.moveToContainer(data.sourceId, targetId)
       } else {
-        store.addComponent(data, props.item.i)
+        store.addComponent(data, targetId)
       }
     } else {
       // 同级前后插入
       const pos = currentDropPos === 'after' ? 'after' : 'before'
       if (data.isMove && data.sourceId) {
-        store.moveComponent(data.sourceId, props.item.i, pos)
+        store.moveComponent(data.sourceId, targetId, pos)
       } else {
-        store.insertComponent(data, props.item.i, pos)
+        store.insertComponent(data, targetId, pos)
       }
     }
   } catch (e) {
@@ -458,8 +464,30 @@ function handleDrop(event: DragEvent) {
   }
 }
 
+function getMatrixCardStyle(item: ComponentItem) {
+  const bg = item.props?.bgColor || item.style?.['background-color'] || ''
+  const br = item.style?.['border-radius'] || '8px'
+  const bs = item.style?.['box-shadow'] || '0 1px 4px rgba(0,0,0,0.05)'
+  const styleObj: Record<string, string> = {
+    borderRadius: br,
+    boxShadow: bs
+  }
+  if (bg) {
+    styleObj.background = bg
+  }
+  return styleObj
+}
+
 const wrapperStyle = computed(() => {
-  const w = props.item.w || 12
+  const fullWidthTypes = ['alert', 'divider', 'canvas', 'collapse', 'tabs']
+  let raw = Number(props.item?.w ?? props.item?.span)
+  if (!raw || isNaN(raw) || raw < 1) {
+    raw = fullWidthTypes.includes(props.item?.displayType) ? 24 : 12
+  }
+  if (fullWidthTypes.includes(props.item?.displayType) && raw === 1) {
+    raw = 24
+  }
+  const w = Math.min(24, Math.max(1, Math.round(raw)))
   const spanPercent = (w / 24) * 100
   return {
     width: `calc(${spanPercent}% - 8px)`,
@@ -468,7 +496,10 @@ const wrapperStyle = computed(() => {
 })
 
 function handleSelect() {
-  store.selectComponent(props.item.i)
+  const targetId = props.item.i || props.item.id
+  if (targetId) {
+    store.selectComponent(targetId)
+  }
 }
 
 function getTabChildren(tabName: string) {
@@ -685,6 +716,15 @@ function getTabChildren(tabName: string) {
   font-weight: 700;
   color: #1d4ed8;
   margin-top: 4px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+}
+.stat-suffix {
+  font-size: 13px;
+  font-weight: normal;
+  color: #64748b;
 }
 .mock-chart-container {
   height: 180px;

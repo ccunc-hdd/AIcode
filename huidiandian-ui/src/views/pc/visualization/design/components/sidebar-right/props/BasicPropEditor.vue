@@ -31,7 +31,7 @@
         <template #label>
           <div class="form-item-label">
             <span>栅格占比 (宽度)</span>
-            <span class="grid-value-pill">{{ item.w || 12 }} / 24 栅格</span>
+            <span class="grid-value-pill">{{ gridSpan }} / 24 栅格</span>
           </div>
         </template>
         <div class="grid-preset-row">
@@ -39,19 +39,18 @@
             v-for="preset in gridPresets"
             :key="preset.val"
             class="grid-pill"
-            :class="{ active: (item.w || 12) === preset.val }"
-            @click="item.w = preset.val; item.span = preset.val"
+            :class="{ active: gridSpan === preset.val }"
+            @click="gridSpan = preset.val"
           >
             {{ preset.label }}
           </div>
         </div>
         <el-slider
-          v-model="item.w"
+          v-model="gridSpan"
           :min="1"
           :max="24"
           :show-tooltip="true"
           class="custom-slider"
-          @change="(val) => item.span = val"
         />
       </el-form-item>
 
@@ -132,12 +131,51 @@
 </template>
 
 <script setup lang="ts">
+import { computed, watch } from 'vue'
 import type { ComponentItem } from '../../../types/designer'
 import { Plus, Delete, ArrowDown } from '@element-plus/icons-vue'
 
 const props = defineProps<{
   item: ComponentItem
 }>()
+
+const fullWidthTypes = ['alert', 'divider', 'canvas', 'collapse', 'tabs']
+
+const gridSpan = computed<number>({
+  get() {
+    const raw = Number(props.item?.w ?? props.item?.span)
+    if (!raw || isNaN(raw) || raw < 1) {
+      return fullWidthTypes.includes(props.item?.displayType) ? 24 : 12
+    }
+    return Math.min(24, Math.max(1, Math.round(raw)))
+  },
+  set(val: number) {
+    const safeVal = Math.min(24, Math.max(1, Math.round(Number(val) || 12)))
+    if (props.item) {
+      props.item.w = safeVal
+      props.item.span = safeVal
+    }
+  }
+})
+
+// 自动检测与修复传入组件的合法栅格，杜绝任何等于 0 或 undefined 的非法状态
+watch(
+  () => props.item,
+  (newItem) => {
+    if (!newItem) return
+    const raw = Number(newItem.w ?? newItem.span)
+    if (!raw || isNaN(raw) || raw < 1) {
+      const fallback = fullWidthTypes.includes(newItem.displayType) ? 24 : 12
+      newItem.w = fallback
+      newItem.span = fallback
+    } else {
+      const safe = Math.min(24, Math.max(1, Math.round(raw)))
+      newItem.w = safe
+      newItem.span = safe
+    }
+  },
+  { immediate: true }
+)
 
 const gridPresets = [
   { label: '1/4行 (6)', val: 6 },

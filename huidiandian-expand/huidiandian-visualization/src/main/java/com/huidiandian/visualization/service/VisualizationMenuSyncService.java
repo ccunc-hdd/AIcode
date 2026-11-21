@@ -127,8 +127,10 @@ public class VisualizationMenuSyncService {
         result.setMenuId(menuId);
         result.setNew(isNew);
 
-        // 6. 同步写入低代码动态页面表 sys_lc_page_source & sys_lc_page_registry
-        syncLowCodeTables(moduleId, tableName, pageCode, menuTitle, routePath, sfcCode, username);
+        // 6. 同步写入低代码动态页面表 sys_lc_page_source & sys_lc_page_registry & sys_lc_page_version
+        String newVersion = syncLowCodeTables(moduleId, tableName, pageCode, menuTitle, routePath, sfcCode, username);
+        result.setCurrentVersion(newVersion);
+        result.setSfcCode(sfcCode);
 
         // 7. 同步将编译后的 SFC 代码物理落盘至 huidiandian-ui/src/views/pc/dynamic/{tableName}/{pageCode}.vue
         writePhysicalVueFile(tableName, pageCode, sfcCode);
@@ -189,14 +191,32 @@ public class VisualizationMenuSyncService {
         }
     }
 
-    private void syncLowCodeTables(String moduleId, String tableName, String pageCode, String menuTitle, String routePath, String sfcCode, String username) {
+    private String syncLowCodeTables(String moduleId, String tableName, String pageCode, String menuTitle, String routePath, String sfcCode, String username) {
+        String newVersion = "v1.0.0";
         try {
             Long modIdVal = null;
             if (StringUtils.isNotEmpty(moduleId) && StringUtils.isNumeric(moduleId)) {
                 modIdVal = Long.valueOf(moduleId);
             }
 
-            // A. 同步 sys_lc_page_source
+            // 1. 查询当前页面已有的历史版本，计算下一个自增语义版本号
+            List<String> existVersions = jdbcTemplate.queryForList(
+                    "SELECT version_num FROM sys_lc_page_version WHERE page_code = ? AND terminal_type = 'pc'",
+                    String.class,
+                    pageCode
+            );
+            newVersion = calculateNextVersion(existVersions);
+
+            // 2. 插入版本快照记录到 sys_lc_page_version
+            Long newVersionId = IdUtils.getSnowflakeId();
+            jdbcTemplate.update(
+                    "INSERT INTO sys_lc_page_version (id, page_code, version_num, module_path, status, terminal_type, model_id, vue_source, create_by, create_time, remark) " +
+                            "VALUES (?, ?, ?, ?, '0', 'pc', ?, ?, ?, NOW(), '可视化设计器在线编译发布')",
+                    newVersionId, pageCode, newVersion, routePath, modIdVal, sfcCode, username
+            );
+            log.info("可视化页面 [{}] 归档新版本: {}, versionId={}", pageCode, newVersion, newVersionId);
+
+            // 3. 同步 sys_lc_page_source (保存最新设计源码)
             List<Map<String, Object>> sources = jdbcTemplate.queryForList(
                     "SELECT id FROM sys_lc_page_source WHERE page_code = ? AND (terminal_type = 'pc' OR terminal_type IS NULL) LIMIT 1",
                     pageCode
@@ -216,7 +236,7 @@ public class VisualizationMenuSyncService {
                 );
             }
 
-            // B. 同步 sys_lc_page_registry
+            // 4. 同步 sys_lc_page_registry (指向当前发布最新版本)
             List<Map<String, Object>> regs = jdbcTemplate.queryForList(
                     "SELECT id FROM sys_lc_page_registry WHERE route_path = ? OR page_code = ? LIMIT 1",
                     routePath, pageCode
@@ -224,23 +244,64 @@ public class VisualizationMenuSyncService {
             if (!regs.isEmpty()) {
                 Long regId = ((Number) regs.get(0).get("id")).longValue();
                 jdbcTemplate.update(
-                        "UPDATE sys_lc_page_registry SET route_path = ?, current_version = '1.0.0', update_by = ?, update_time = NOW() WHERE id = ?",
-                        routePath, username, regId
+                        "UPDATE sys_lc_page_registry SET route_path = ?, current_version = ?, update_by = ?, update_time = NOW() WHERE id = ?",
+                        routePath, newVersion, username, regId
                 );
             } else {
                 Long newRegId = IdUtils.getSnowflakeId();
                 jdbcTemplate.update(
                         "INSERT INTO sys_lc_page_registry (id, page_code, route_path, current_version, status, terminal_type, model_id, create_by, create_time) " +
-                                "VALUES (?, ?, ?, '1.0.0', '0', 'pc', ?, ?, NOW())",
-                        newRegId, pageCode, routePath, modIdVal, username
+                                "VALUES (?, ?, ?, ?, '0', 'pc', ?, ?, NOW())",
+                        newRegId, pageCode, routePath, newVersion, modIdVal, username
                 );
             }
         } catch (Exception e) {
-            log.warn("同步更新 sys_lc_page_source/registry 异常: {}", e.getMessage());
+            log.warn("同步更新 sys_lc_page_source/registry/version 异常: {}", e.getMessage(), e);
         }
+        return newVersion;
     }
 
-    private void writePhysicalVueFile(String tableName, String pageCode, String sfcCode) {
+    /**
+     * 计算下一个语义版本号 (例如 v1.0.0 -> v1.0.1)
+     */
+    public static String calculateNextVersion(List<String> versions) {
+        if (versions == null || versions.isEmpty()) {
+            return "v1.0.0";
+        }
+        String latest = versions.stream()
+                .filter(v -> v != null && v.matches("v?\\d+\\.\\d+\\.\\d+"))
+                .max(VisualizationMenuSyncService::compareVersion)
+                .orElse("v1.0.0");
+        return incrementPatch(latest);
+    }
+
+    private static int compareVersion(String v1, String v2) {
+        String[] parts1 = v1.replace("v", "").split("\\.");
+        String[] parts2 = v2.replace("v", "").split("\\.");
+        for (int i = 0; i < Math.min(parts1.length, parts2.length); i++) {
+            int n1 = Integer.parseInt(parts1[i]);
+            int n2 = Integer.parseInt(parts2[i]);
+            if (n1 != n2) {
+                return n1 - n2;
+            }
+        }
+        return parts1.length - parts2.length;
+    }
+
+    private static String incrementPatch(String version) {
+        String prefix = "v";
+        String[] parts = version.replace("v", "").split("\\.");
+        if (parts.length >= 3) {
+            try {
+                int patch = Integer.parseInt(parts[2]);
+                return prefix + parts[0] + "." + parts[1] + "." + (patch + 1);
+            } catch (Exception ignored) {
+            }
+        }
+        return "v1.0.0";
+    }
+
+    public void writePhysicalVueFile(String tableName, String pageCode, String sfcCode) {
         if (StringUtils.isEmpty(sfcCode)) {
             return;
         }

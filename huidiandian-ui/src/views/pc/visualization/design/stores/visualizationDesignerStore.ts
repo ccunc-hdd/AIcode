@@ -74,6 +74,41 @@ function findLocation(list: ComponentItem[], id: string, parent: ComponentItem |
   return null
 }
 
+function normalizeLayoutItem(item: any): ComponentItem {
+  if (!item || typeof item !== 'object') return item
+  const uid = item.i || item.id || generateId()
+  item.i = uid
+  item.id = uid
+
+  // 纠正 w 和 span，避免 Alert/Divider 等组件退化成 1 栅格竖条
+  const fullWidthTypes = ['alert', 'divider', 'canvas', 'collapse', 'tabs']
+  if (fullWidthTypes.includes(item.displayType) && (!item.w || item.w === 1)) {
+    item.w = 24
+  } else if (!item.w || item.w <= 0) {
+    if (item.span && item.span > 0 && item.span <= 24) {
+      item.w = item.span
+    } else {
+      item.w = fullWidthTypes.includes(item.displayType) ? 24 : 12
+    }
+  }
+  if (!item.span || item.span <= 0) {
+    item.span = item.w
+  }
+
+  // 递归处理子容器
+  if (Array.isArray(item.children)) {
+    item.children = item.children.map(normalizeLayoutItem)
+  }
+  if (Array.isArray(item.tabs)) {
+    item.tabs.forEach((tab: any) => {
+      if (Array.isArray(tab.children)) {
+        tab.children = tab.children.map(normalizeLayoutItem)
+      }
+    })
+  }
+  return item
+}
+
 export const useVisualizationDesignerStore = defineStore('visualizationDesigner', {
   state: (): DesignerState => ({
     template: {
@@ -387,7 +422,8 @@ export const useVisualizationDesignerStore = defineStore('visualizationDesigner'
       }
 
       if (parsedResult && typeof parsedResult === 'object') {
-        this.layout = parsedResult.html || []
+        const rawList = parsedResult.html || []
+        this.layout = rawList.map(normalizeLayoutItem)
         this.formConf = parsedResult.form || this.formConf
       } else {
         this.layout = []

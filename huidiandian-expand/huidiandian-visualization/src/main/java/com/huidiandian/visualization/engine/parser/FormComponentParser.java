@@ -1,5 +1,6 @@
 package com.huidiandian.visualization.engine.parser;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.visualization.domain.vo.ModelFieldVO;
@@ -64,16 +65,34 @@ public class FormComponentParser implements IComponentParser {
             jsCode.append("formData.").append(columnName).append(" = '';\n");
         }
 
-        int span = item.getIntValue("span", 24);
+        int span = item.getIntValue("span", 0);
         int w = item.getIntValue("w", 12);
+        if (span <= 0) {
+            span = (w > 0 && w <= 24) ? w : 12;
+        }
         boolean required = item.getIntValue("required", 0) == 1;
         boolean disabled = item.getIntValue("disabled", 0) == 1;
         boolean readonly = item.getIntValue("readonly", 0) == 1;
         String placeholder = item.getString("placeholder");
 
+        // 特殊处理 remark 说明文字
+        if ("remark".equalsIgnoreCase(displayType)) {
+            String defaultVal = item.getString("defaultValue");
+            if (StringUtils.isEmpty(defaultVal)) {
+                defaultVal = placeholder != null ? placeholder : "业务说明说明";
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append("<el-col :span=\"").append(span).append("\" class=\"col-").append(w).append("\" style=\"margin-bottom: 12px;\">\n");
+            sb.append("  <div class=\"remark-field\" style=\"border-left: 4px solid #409EFF; padding: 8px 14px; background: #f0f7ff; border-radius: 0 4px 4px 0;\">\n");
+            sb.append("    <p style=\"margin:0;color:#334155;font-size:13px;line-height:1.6;\">").append(defaultVal).append("</p>\n");
+            sb.append("  </div>\n");
+            sb.append("</el-col>\n");
+            return sb.toString();
+        }
+
         StringBuilder sb = new StringBuilder();
         sb.append("<el-col :span=\"").append(span).append("\" class=\"form-item-col col-").append(w).append("\">\n");
-        sb.append("  <el-form-item label=\"").append(nameDisplay).append("\" prop=\"").append(columnName).append("\"");
+        sb.append("  <el-form-item label=\"").append(nameDisplay).append("\" prop=\"").append(columnName != null ? columnName : "").append("\"");
         if (required) {
             sb.append(" :rules=\"[{ required: true, message: '").append(nameDisplay).append("不能为空', trigger: 'blur' }]\"");
         }
@@ -99,10 +118,45 @@ public class FormComponentParser implements IComponentParser {
             case "text", "textarea", "clob" -> "    <el-input type=\"textarea\" :rows=\"3\" v-model=\"formData." + field + "\" placeholder=\"" + placeholder + "\"" + disabledAttr + readonlyAttr + " />\n";
             case "int", "float", "number", "input-number" -> "    <el-input-number v-model=\"formData." + field + "\" :min=\"0\" style=\"width:100%;\"" + disabledAttr + " />\n";
             case "editor" -> "    <Editor v-model=\"formData." + field + "\" :min-height=\"300\" />\n";
-            case "remark" -> "    <div class=\"remark-field\" style=\"border-left: 3px solid #409eff; padding: 6px 0 6px 12px; margin-bottom: 4px;\"><p style=\"margin:0;color:#606266;font-size:14px;line-height:1.6;\">{{ formData." + field + " || '" + placeholder + "' }}</p></div>\n";
-            case "select" -> "    <el-select v-model=\"formData." + field + "\" placeholder=\"" + placeholder + "\" style=\"width:100%;\"" + disabledAttr + " clearable><el-option label=\"选项1\" value=\"1\" /></el-select>\n";
-            case "radio" -> "    <el-radio-group v-model=\"formData." + field + "\"" + disabledAttr + "><el-radio label=\"1\">选项一</el-radio><el-radio label=\"2\">选项二</el-radio></el-radio-group>\n";
-            case "checkbox", "checkbox-group" -> "    <el-checkbox-group v-model=\"formData." + field + "\"" + disabledAttr + "><el-checkbox label=\"1\">选项一</el-checkbox></el-checkbox-group>\n";
+            case "select" -> {
+                JSONArray options = item.getJSONArray("optionsArray");
+                StringBuilder opts = new StringBuilder();
+                if (options != null && !options.isEmpty()) {
+                    for (int i = 0; i < options.size(); i++) {
+                        JSONObject opt = options.getJSONObject(i);
+                        opts.append("<el-option label=\"").append(opt.getString("label")).append("\" value=\"").append(opt.getString("value")).append("\" />");
+                    }
+                } else {
+                    opts.append("<el-option label=\"选项1\" value=\"1\" />");
+                }
+                yield "    <el-select v-model=\"formData." + field + "\" placeholder=\"" + placeholder + "\" style=\"width:100%;\"" + disabledAttr + " clearable>" + opts + "</el-select>\n";
+            }
+            case "radio" -> {
+                JSONArray options = item.getJSONArray("optionsArray");
+                StringBuilder opts = new StringBuilder();
+                if (options != null && !options.isEmpty()) {
+                    for (int i = 0; i < options.size(); i++) {
+                        JSONObject opt = options.getJSONObject(i);
+                        opts.append("<el-radio label=\"").append(opt.getString("value")).append("\">").append(opt.getString("label")).append("</el-radio>");
+                    }
+                } else {
+                    opts.append("<el-radio label=\"1\">选项一</el-radio><el-radio label=\"2\">选项二</el-radio>");
+                }
+                yield "    <el-radio-group v-model=\"formData." + field + "\"" + disabledAttr + ">" + opts + "</el-radio-group>\n";
+            }
+            case "checkbox", "checkbox-group" -> {
+                JSONArray options = item.getJSONArray("optionsArray");
+                StringBuilder opts = new StringBuilder();
+                if (options != null && !options.isEmpty()) {
+                    for (int i = 0; i < options.size(); i++) {
+                        JSONObject opt = options.getJSONObject(i);
+                        opts.append("<el-checkbox label=\"").append(opt.getString("value")).append("\">").append(opt.getString("label")).append("</el-checkbox>");
+                    }
+                } else {
+                    opts.append("<el-checkbox label=\"1\">选项一</el-checkbox>");
+                }
+                yield "    <el-checkbox-group v-model=\"formData." + field + "\"" + disabledAttr + ">" + opts + "</el-checkbox-group>\n";
+            }
             case "cascader" -> "    <el-cascader v-model=\"formData." + field + "\" placeholder=\"" + placeholder + "\" style=\"width:100%;\"" + disabledAttr + " />\n";
             case "switch" -> "    <el-switch v-model=\"formData." + field + "\"" + disabledAttr + " />\n";
             case "rate" -> "    <el-rate v-model=\"formData." + field + "\"" + disabledAttr + " />\n";

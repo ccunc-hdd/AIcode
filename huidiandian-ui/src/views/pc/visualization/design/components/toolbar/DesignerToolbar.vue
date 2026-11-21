@@ -89,6 +89,12 @@
             <el-icon><Check /></el-icon> 编译成功
           </el-tag>
         </div>
+        <div v-if="publishedVersion" class="info-item">
+          <span class="info-label">发布版本:</span>
+          <el-tag type="success" size="small" effect="plain" class="mono-font" style="font-weight: 600;">
+            {{ publishedVersion }}
+          </el-tag>
+        </div>
         <div class="info-item">
           <span class="info-label">生成文件名:</span>
           <el-tag type="info" size="small" class="mono-font">{{ targetFileName }}</el-tag>
@@ -202,6 +208,7 @@ const compileDialogVisible = ref(false)
 const compileCode = ref('')
 const targetMenuName = ref('')
 const targetRoutePath = ref('')
+const publishedVersion = ref('')
 const importDialogVisible = ref(false)
 const importJsonStr = ref('')
 
@@ -304,12 +311,14 @@ async function handleOnlineCompile() {
       compileCode.value = res.sfcCode || res.data?.sfcCode || res.data?.code || (typeof res.data === 'string' ? res.data : '') || ''
       targetMenuName.value = res.menuName || store.template.name || ''
       targetRoutePath.value = res.routePath || ''
+      publishedVersion.value = res.version || res.data?.version || ''
       compileDialogVisible.value = true
       
+      const verText = publishedVersion.value ? `（发布版本：${publishedVersion.value}）` : ''
       if (res.routePath) {
-        ElMessage.success(`在线编译成功，已同步生成系统访问菜单：【${targetMenuName.value}】！`)
+        ElMessage.success(`在线编译成功${verText}，已同步生成系统访问菜单：【${targetMenuName.value}】！`)
       } else {
-        ElMessage.success('在线编译成功，已生成 Vue 3 SFC 单文件源码！')
+        ElMessage.success(`在线编译成功${verText}，已生成 Vue 3 SFC 单文件源码！`)
       }
 
       // 如果返回了持久化的 ID 则自动同步

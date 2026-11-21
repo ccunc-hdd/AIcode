@@ -222,6 +222,9 @@ async function fetchModelList() {
       ? dataObj.records
       : (Array.isArray(dataObj.rows) ? dataObj.rows : (Array.isArray(dataObj) ? dataObj : []))
     modelList.value = rawList || []
+    if (!store.template.moduleId && modelList.value.length > 0) {
+      store.template.moduleId = String(modelList.value[0].id)
+    }
   } catch (e) {
     console.error('加载模型列表失败:', e)
   }

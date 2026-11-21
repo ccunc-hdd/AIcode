@@ -62,4 +62,20 @@ public interface ISysVisualizationTemplateService {
      * @return 包含源码与菜单信息的同步结果 VO
      */
     com.huidiandian.visualization.domain.vo.VisualizationMenuSyncResultVO compilePageAndSyncMenu(String id);
+
+    /**
+     * 查询指定模板的历史发布版本列表
+     *
+     * @param id 模板ID
+     * @return 版本列表
+     */
+    java.util.List<java.util.Map<String, Object>> getVersionList(String id);
+
+    /**
+     * 回滚指定模板到某个历史发布版本
+     *
+     * @param id         模板ID
+     * @param versionNum 目标版本号 (如 v1.0.0)
+     */
+    void rollbackVersion(String id, String versionNum);
 }

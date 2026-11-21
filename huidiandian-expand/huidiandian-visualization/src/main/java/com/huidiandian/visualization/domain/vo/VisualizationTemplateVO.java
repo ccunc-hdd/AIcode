@@ -30,6 +30,11 @@ public class VisualizationTemplateVO implements Serializable {
     private String configs;
     private JSONObject result;
 
+    /**
+     * 当前编译发布版本号 (如 v1.0.0, v1.0.1)
+     */
+    private String currentVersion;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date createTime;
 
@@ -122,6 +127,14 @@ public class VisualizationTemplateVO implements Serializable {
 
     public void setResult(JSONObject result) {
         this.result = result;
+    }
+
+    public String getCurrentVersion() {
+        return currentVersion;
+    }
+
+    public void setCurrentVersion(String currentVersion) {
+        this.currentVersion = currentVersion;
     }
 
     public Date getCreateTime() {

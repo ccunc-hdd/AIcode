@@ -6,11 +6,10 @@
         <el-icon class="banner-icon"><Grid /></el-icon>
         <div class="banner-info">
           <span class="banner-title">当前业务模块：{{ currentModelInfo.tableComment || currentModelInfo.moduleName || currentModelInfo.tableName }}</span>
-          <span class="banner-subtitle">物理表名: <code>{{ currentModelInfo.tableName }}</code> | 模块ID: {{ queryParams.moduleId }}</span>
+          <span class="banner-subtitle">物理表名: <code>{{ currentModelInfo.tableName }}</code></span>
         </div>
       </div>
       <div class="banner-right">
-        <el-button size="small" @click="handleClearModuleFilter">查看全部模块页面</el-button>
         <el-button size="small" type="primary" plain @click="handleBackToModelList">返回模型列表</el-button>
       </div>
     </div>
@@ -113,14 +112,47 @@
           </template>
         </el-table-column>
 
+        <el-table-column label="发布版本" width="110" align="center">
+          <template #default="scope">
+            <el-tag v-if="scope.row.currentVersion" size="small" type="success" effect="plain" class="version-badge">
+              {{ scope.row.currentVersion }}
+            </el-tag>
+            <el-tag v-else size="small" type="info" effect="plain">未发布</el-tag>
+          </template>
+        </el-table-column>
+
         <el-table-column label="最后修改时间" prop="updateTime" width="170" align="center" />
 
-        <el-table-column label="操作" width="280" align="center" fixed="right">
+        <el-table-column label="操作" width="190" align="center" fixed="right">
           <template #default="scope">
-            <el-button link type="primary" icon="Grid" @click="handleOpenDesigner(scope.row)">设计</el-button>
-            <el-button link type="primary" icon="Edit" @click="handleOpenEditDialog(scope.row)">编辑信息</el-button>
-            <el-button link type="success" icon="Cpu" @click="handleOnlineCompile(scope.row)">在线编译</el-button>
-            <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
+            <div class="action-buttons-wrap">
+              <el-button link type="primary" icon="Grid" @click="handleOpenDesigner(scope.row)">设计</el-button>
+              <el-button link type="success" icon="View" @click="handlePreviewPage(scope.row)">预览</el-button>
+              <el-dropdown trigger="click" @command="(cmd: string) => handleDropdownCommand(cmd, scope.row)">
+                <el-button link type="info" class="more-action-btn">
+                  更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu class="table-action-dropdown">
+                    <el-dropdown-item command="compile">
+                      <el-icon><Cpu /></el-icon> 在线编译
+                    </el-dropdown-item>
+                    <el-dropdown-item command="version">
+                      <el-icon><Clock /></el-icon> 版本管理
+                    </el-dropdown-item>
+                    <el-dropdown-item command="edit">
+                      <el-icon><Edit /></el-icon> 编辑信息
+                    </el-dropdown-item>
+                    <el-dropdown-item command="newTab">
+                      <el-icon><Position /></el-icon> 新窗口打开
+                    </el-dropdown-item>
+                    <el-dropdown-item command="delete" divided style="color: #f56c6c;">
+                      <el-icon><Delete /></el-icon> 删除页面
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -144,7 +176,20 @@
       destroy-on-close
     >
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="100px" size="small">
-        <el-form-item label="所属业务模型" prop="moduleId">
+        <!-- 新增模式：不需要手动选择，自动给默认值并只读展示 -->
+        <el-form-item v-if="dialogMode === 'add'" label="所属业务模型">
+          <div class="default-model-wrapper">
+            <el-tag type="primary" effect="plain" class="default-model-tag">
+              <el-icon style="margin-right: 4px;"><Connection /></el-icon>
+              <span>{{ getModelComment(form.moduleId) || '系统默认模型' }}</span>
+              <span v-if="getModelTableName(form.moduleId)" style="color:#64748b;margin-left:4px;">({{ getModelTableName(form.moduleId) }})</span>
+            </el-tag>
+            <span class="default-model-hint">（已自动分配默认业务模型，无需手动选择）</span>
+          </div>
+        </el-form-item>
+
+        <!-- 编辑模式：保留下拉选择以支持按需调整模型 -->
+        <el-form-item v-else label="所属业务模型" prop="moduleId">
           <el-select
             v-model="form.moduleId"
             placeholder="请选择关联的模型"
@@ -262,6 +307,141 @@
         </div>
       </div>
     </el-drawer>
+
+    <!-- 7. 历史版本管理对话框 -->
+    <el-dialog
+      v-model="versionDialogVisible"
+      :title="'历史版本管理 - ' + (currentVersionPage?.name || currentVersionPage?.pageName || '')"
+      width="880px"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="version-dialog-content">
+        <div class="version-dialog-header">
+          <div class="header-tip">
+            <el-icon style="color: #409eff; margin-right: 4px;"><InfoFilled /></el-icon>
+            每次在设计器或列表点击“在线编译”，系统会自动递增版本号并留存 SFC 源码快照，支持随时回退与查看。
+          </div>
+          <el-tag v-if="currentVersionPage?.currentVersion" type="success" effect="light">
+            当前生效版本：{{ currentVersionPage.currentVersion }}
+          </el-tag>
+        </div>
+
+        <el-table
+          v-loading="versionLoading"
+          :data="versionList"
+          border
+          size="small"
+          style="width: 100%; margin-top: 12px;"
+        >
+          <el-table-column label="版本号" prop="versionNum" width="130" align="center">
+            <template #default="{ row }">
+              <span style="font-weight: 600;">{{ row.versionNum }}</span>
+              <el-tag
+                v-if="row.versionNum === currentVersionPage?.currentVersion"
+                size="small"
+                type="success"
+                effect="dark"
+                style="margin-left: 6px; transform: scale(0.85);"
+              >当前</el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="路由 / 模块路径" prop="modulePath" min-width="180" show-overflow-tooltip />
+
+          <el-table-column label="源码大小" width="100" align="center">
+            <template #default="{ row }">
+              <span>{{ formatBytes(row.sourceLength) }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="发布时间" prop="createTime" width="160" align="center" />
+
+          <el-table-column label="操作人" prop="createBy" width="110" align="center" show-overflow-tooltip />
+
+          <el-table-column label="操作" width="200" align="center" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" icon="View" @click="handleViewVersionSource(row)">查看源码</el-button>
+              <el-button
+                link
+                type="warning"
+                icon="RefreshLeft"
+                :disabled="row.versionNum === currentVersionPage?.currentVersion"
+                @click="handleRollbackVersion(row)"
+              >回退到此版本</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-if="!versionLoading && versionList.length === 0" description="暂无历史版本记录，请先点击在线编译发布" />
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="versionDialogVisible = false">关闭</el-button>
+        </span>
+      </template>
+    </el-dialog>
+
+    <!-- 8. 版本源码查看对话框 -->
+    <el-dialog
+      v-model="sourceViewVisible"
+      :title="'版本源码快照 - ' + viewingVersionNum"
+      width="900px"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="code-editor-box">
+        <div class="editor-header">
+          <span class="tab-title">{{ currentVersionPage?.pageName }} ({{ viewingVersionNum }})</span>
+          <div class="actions">
+            <el-button link type="primary" size="small" @click="copyVersionSource">
+              <el-icon><CopyDocument /></el-icon> 复制代码
+            </el-button>
+          </div>
+        </div>
+        <el-input
+          v-model="viewingSourceCode"
+          type="textarea"
+          :rows="20"
+          readonly
+          class="dark-code-editor"
+        />
+      </div>
+    </el-dialog>
+
+    <!-- 9. 页面实时预览对话框 -->
+    <el-dialog
+      v-model="previewDialogVisible"
+      :title="'页面实时预览 - ' + (previewPage?.name || previewPage?.pageName || '')"
+      width="85%"
+      top="4vh"
+      append-to-body
+      destroy-on-close
+      class="preview-dialog"
+    >
+      <div class="preview-dialog-header">
+        <div class="header-left">
+          <span class="route-badge">访问路由：<code>{{ previewRoutePath }}</code></span>
+          <el-tag v-if="previewPage?.currentVersion" size="small" type="success" effect="plain" style="margin-left: 8px;">
+            生效版本：{{ previewPage.currentVersion }}
+          </el-tag>
+          <el-tag v-else size="small" type="warning" effect="plain" style="margin-left: 8px;">
+            未编译发布
+          </el-tag>
+        </div>
+        <div class="header-right">
+          <el-button size="small" type="primary" plain icon="Position" @click="handleOpenInNewTab(previewPage)">
+            新窗口全屏打开
+          </el-button>
+        </div>
+      </div>
+      <div class="preview-dialog-body">
+        <dynamic-renderer
+          v-if="previewDialogVisible && previewRoutePath"
+          :path="previewRoutePath"
+          :key="previewRoutePath + '-' + previewDialogKey"
+        />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -275,7 +455,9 @@ import {
   updateTemplate,
   deleteTemplate,
   generatorPage,
-  compileTemplate
+  compileTemplate,
+  getTemplateVersions,
+  rollbackTemplateVersion
 } from '@/api/visualization/design'
 import { listModelTable } from '@/api/lowCode/model'
 import {
@@ -284,7 +466,14 @@ import {
   CopyDocument,
   Cpu,
   Check,
-  Position
+  Position,
+  Clock,
+  View,
+  RefreshLeft,
+  InfoFilled,
+  Edit,
+  Delete,
+  ArrowDown
 } from '@element-plus/icons-vue'
 
 const route = useRoute()
@@ -298,6 +487,25 @@ const modelOptions = ref<any[]>([])
 const currentModelInfo = ref<any>(null)
 const currentRoutePath = ref('')
 const currentMenuName = ref('')
+
+// 页面实时预览相关状态
+const previewDialogVisible = ref(false)
+const previewPage = ref<any>(null)
+const previewDialogKey = ref(0)
+
+const previewRoutePath = computed(() => {
+  if (!previewPage.value) return ''
+  return getPageRoutePath(previewPage.value)
+})
+
+// 版本管理相关状态
+const versionDialogVisible = ref(false)
+const versionLoading = ref(false)
+const versionList = ref<any[]>([])
+const currentVersionPage = ref<any>(null)
+const sourceViewVisible = ref(false)
+const viewingVersionNum = ref('')
+const viewingSourceCode = ref('')
 
 const queryParams = reactive({
   pageNum: 1,
@@ -321,7 +529,19 @@ const form = reactive({
 })
 
 const formRules = {
-  moduleId: [{ required: true, message: '请选择关联业务模型', trigger: 'change' }],
+  moduleId: [
+    {
+      validator: (rule: any, value: any, callback: any) => {
+        // 新增模式下自动填充默认值，无需手动选择；编辑模式下校验必须有值
+        if (dialogMode.value === 'add' || value) {
+          callback()
+        } else {
+          callback(new Error('请选择关联业务模型'))
+        }
+      },
+      trigger: 'change'
+    }
+  ],
   name: [{ required: true, message: '页面名称不能为空', trigger: 'blur' }],
   pageName: [{ required: true, message: '页面编码标识不能为空', trigger: 'blur' }]
 }
@@ -363,6 +583,24 @@ function countComponents(configsStr: any): number {
   }
 }
 
+function resolveDefaultModuleId(): string {
+  // 1. 优先使用当前列表过滤条件中指定的模型ID
+  if (queryParams.moduleId) {
+    return String(queryParams.moduleId)
+  }
+  // 2. 其次使用路由 URL 中的 moduleId 参数
+  const routeModId = (route.query.moduleId as string) || ''
+  if (routeModId) {
+    return String(routeModId)
+  }
+  // 3. 再次默认使用可用业务模型的第一项
+  if (modelOptions.value.length > 0 && modelOptions.value[0]?.id) {
+    return String(modelOptions.value[0].id)
+  }
+  // 4. 兜底默认值
+  return '1'
+}
+
 async function fetchModelOptions() {
   try {
     const res = await listModelTable({ page: 1, size: 500 })
@@ -370,6 +608,11 @@ async function fetchModelOptions() {
     modelOptions.value = Array.isArray(dataObj.records)
       ? dataObj.records
       : (Array.isArray(dataObj.rows) ? dataObj.rows : (Array.isArray(dataObj) ? dataObj : []))
+
+    // 若当前正在新增对话框中且尚未填入模型，自动设置默认值
+    if (dialogMode.value === 'add' && (!form.moduleId || form.moduleId === '1')) {
+      form.moduleId = resolveDefaultModuleId()
+    }
 
     if (queryParams.moduleId) {
       updateCurrentModelInfo()
@@ -442,6 +685,46 @@ function handleOpenDesigner(row: any) {
   window.open(url, '_blank')
 }
 
+function getPageRoutePath(row: any): string {
+  if (!row) return ''
+  const tableName = getModelTableName(row.moduleId) || 'common'
+  const pName = row.pageName || (row.id + '.vue')
+  const pageCode = pName.replace(/\.vue$/i, '').trim()
+  return `/dynamic/${tableName}/${pageCode}`
+}
+
+function handlePreviewPage(row: any) {
+  previewPage.value = row
+  previewDialogKey.value++
+  previewDialogVisible.value = true
+}
+
+function handleOpenInNewTab(row: any) {
+  if (!row) return
+  const path = getPageRoutePath(row)
+  window.open(path, '_blank')
+}
+
+function handleDropdownCommand(command: string, row: any) {
+  switch (command) {
+    case 'compile':
+      handleOnlineCompile(row)
+      break
+    case 'version':
+      handleOpenVersionHistory(row)
+      break
+    case 'edit':
+      handleOpenEditDialog(row)
+      break
+    case 'newTab':
+      handleOpenInNewTab(row)
+      break
+    case 'delete':
+      handleDelete(row)
+      break
+  }
+}
+
 function handleOpenBlankDesigner() {
   const url = queryParams.moduleId
     ? `/visualization/design?moduleId=${encodeURIComponent(queryParams.moduleId)}`
@@ -452,7 +735,7 @@ function handleOpenBlankDesigner() {
 function handleOpenAddDialog() {
   dialogMode.value = 'add'
   form.id = ''
-  form.moduleId = queryParams.moduleId || (modelOptions.value[0]?.id ? String(modelOptions.value[0].id) : '')
+  form.moduleId = resolveDefaultModuleId()
   form.name = ''
   form.pageName = ''
   form.remark = ''
@@ -479,6 +762,9 @@ async function handleSaveAndEnterDesigner() {
 
 async function doSave(enterDesigner: boolean) {
   if (!formRef.value) return
+  if (!form.moduleId) {
+    form.moduleId = resolveDefaultModuleId()
+  }
   await formRef.value.validate()
   submitLoading.value = true
   try {
@@ -561,12 +847,14 @@ async function handleOnlineCompile(row: any) {
     currentCodePageName.value = row.pageName ? (row.pageName.endsWith('.vue') ? row.pageName : `${row.pageName}.vue`) : `${row.name || 'page'}.vue`
     // 优先调用按 ID 在线编译接口
     let sfc = ''
+    let publishedVer = ''
     try {
       const res: any = await compileTemplate(row.id)
       if (res.code === 200 || res.code === 0) {
         sfc = res.sfcCode || res.data?.sfcCode || res.data || ''
         currentRoutePath.value = res.routePath || ''
         currentMenuName.value = res.menuName || row.name || ''
+        publishedVer = res.version || res.data?.version || ''
       }
     } catch (e) {
       // 容错降级
@@ -582,18 +870,103 @@ async function handleOnlineCompile(row: any) {
       sfc = genRes.sfcCode || genRes.data?.sfcCode || genRes.data || '// 编译完成'
       currentRoutePath.value = genRes.routePath || ''
       currentMenuName.value = genRes.menuName || row.name || ''
+      publishedVer = genRes.version || genRes.data?.version || ''
     }
 
     generatedCode.value = sfc
     codeDrawerVisible.value = true
+    const verTip = publishedVer ? `（新版本：${publishedVer}）` : ''
     if (currentRoutePath.value) {
-      ElMessage.success(`在线编译成功，已同步生成系统访问菜单：【${currentMenuName.value}】！`)
+      ElMessage.success(`在线编译发布成功${verTip}，已同步生成系统访问菜单：【${currentMenuName.value}】！`)
     } else {
-      ElMessage.success('在线编译成功！')
+      ElMessage.success(`在线编译发布成功${verTip}！`)
     }
+    // 自动刷新列表，显示最新版本号
+    getList()
   } catch (e: any) {
     ElMessage.error('在线编译失败: ' + (e?.message || ''))
   }
+}
+
+// 打开版本历史管理弹窗
+async function handleOpenVersionHistory(row: any) {
+  currentVersionPage.value = row
+  versionDialogVisible.value = true
+  loadVersionList(row.id)
+}
+
+// 加载历史版本列表
+async function loadVersionList(templateId: string) {
+  versionLoading.value = true
+  try {
+    const res: any = await getTemplateVersions(templateId)
+    versionList.value = res.data || []
+  } catch (e: any) {
+    ElMessage.error('加载历史版本列表失败: ' + (e?.message || ''))
+    versionList.value = []
+  } finally {
+    versionLoading.value = false
+  }
+}
+
+// 查看指定版本的 Vue SFC 源码快照
+function handleViewVersionSource(row: any) {
+  viewingVersionNum.value = row.versionNum || ''
+  viewingSourceCode.value = row.vueSource || '// 暂无源码'
+  sourceViewVisible.value = true
+}
+
+// 复制代码快照
+function copyVersionSource() {
+  if (!viewingSourceCode.value) return
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(viewingSourceCode.value)
+    ElMessage.success('版本源码已复制到剪贴板！')
+  } else {
+    const textArea = document.createElement('textarea')
+    textArea.value = viewingSourceCode.value
+    document.body.appendChild(textArea)
+    textArea.select()
+    document.execCommand('copy')
+    document.body.removeChild(textArea)
+    ElMessage.success('版本源码已复制到剪贴板！')
+  }
+}
+
+// 回退到指定历史版本
+async function handleRollbackVersion(row: any) {
+  try {
+    await ElMessageBox.confirm(
+      `确定要将页面回退到历史版本【${row.versionNum}】吗？回退后系统将恢复该版本的 Vue 页面源码并立即生效！`,
+      '确认版本回滚',
+      {
+        confirmButtonText: '确定回退',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    versionLoading.value = true
+    await rollbackTemplateVersion(currentVersionPage.value.id, row.versionNum)
+    ElMessage.success(`回滚成功！已成功恢复至版本【${row.versionNum}】`)
+    if (currentVersionPage.value) {
+      currentVersionPage.value.currentVersion = row.versionNum
+    }
+    // 重新获取列表与刷新当前版本
+    getList()
+    loadVersionList(currentVersionPage.value.id)
+  } catch (e: any) {
+    if (e !== 'cancel') {
+      ElMessage.error('版本回滚失败: ' + (e?.message || ''))
+    }
+  } finally {
+    versionLoading.value = false
+  }
+}
+
+function formatBytes(bytes: number) {
+  if (!bytes) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  return `${(bytes / 1024).toFixed(1)} KB`
 }
 
 function handleOpenLivePage() {
@@ -869,5 +1242,107 @@ onMounted(async () => {
 .menu-sync-item {
   border-left: 2px solid #10b981;
   padding-left: 8px;
+}
+
+/* 默认模型只读显示 */
+.default-model-wrapper {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.default-model-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+.default-model-hint {
+  font-size: 12px;
+  color: #64748b;
+}
+
+/* 版本管理弹窗样式 */
+.version-badge {
+  font-weight: 600;
+  border-radius: 4px;
+}
+.version-dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f8fafc;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+.header-tip {
+  font-size: 12px;
+  color: #475569;
+  display: flex;
+  align-items: center;
+}
+
+/* 操作列与更多下拉菜单 */
+.action-buttons-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.more-action-btn {
+  display: inline-flex;
+  align-items: center;
+  color: #64748b !important;
+  font-size: 13px;
+  padding: 0 4px;
+}
+.more-action-btn:hover {
+  color: #409eff !important;
+}
+
+/* 预览弹窗样式 */
+.preview-dialog :deep(.el-dialog__body) {
+  padding: 12px 20px 20px;
+  background-color: #f8fafc;
+}
+.preview-dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #ffffff;
+  padding: 10px 16px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.preview-dialog-header .header-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.preview-dialog-header .route-badge {
+  font-size: 13px;
+  color: #334155;
+}
+.preview-dialog-header .route-badge code {
+  background-color: #f1f5f9;
+  padding: 2px 8px;
+  border-radius: 4px;
+  color: #0284c7;
+  font-family: monospace;
+  font-weight: 600;
+}
+.preview-dialog-body {
+  min-height: 560px;
+  max-height: 76vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
 }
 </style>

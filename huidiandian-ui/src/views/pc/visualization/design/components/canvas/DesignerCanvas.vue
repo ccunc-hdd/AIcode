@@ -32,7 +32,7 @@
         <div v-else class="canvas-flow-grid">
           <ComponentRenderer
             v-for="item in store.layout"
-            :key="item.i"
+            :key="item.i || item.id"
             :item="item"
           />
         </div>
@@ -84,9 +84,9 @@ function handleRootDrop(event: DragEvent) {
 
 <style scoped>
 .designer-canvas-wrapper {
-  flex: 1;
+  width: 100%;
   min-height: 100%;
-  overflow-y: auto;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
