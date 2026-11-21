@@ -57,6 +57,13 @@ public class VisualizationCompilerEngine {
         if (formConf == null) {
             formConf = new JSONObject();
         }
+        if (StringUtils.isNotEmpty(template.getModuleId())) {
+            String tableName = modelMetadataAdapter.getTableNameByModuleId(template.getModuleId());
+            if (StringUtils.isNotEmpty(tableName)) {
+                formConf.put("tableName", tableName);
+            }
+            formConf.put("moduleId", template.getModuleId());
+        }
 
         StringBuilder htmlBuilder = new StringBuilder();
         StringBuilder jsBuilder = new StringBuilder();
@@ -98,7 +105,11 @@ public class VisualizationCompilerEngine {
                 .append("</template>\n\n")
                 .append("<script setup lang=\"ts\">\n")
                 .append("import { ref, reactive, onMounted } from 'vue';\n")
+                .append("import { useRouter } from 'vue-router';\n")
+                .append("import { ElMessage, ElMessageBox } from 'element-plus';\n")
                 .append("import request from '@/utils/request';\n\n")
+                .append("const router = useRouter();\n")
+                .append("const elFormRef = ref();\n")
                 .append("const formData = reactive({});\n")
                 .append(jsBuilder)
                 .append("\n")

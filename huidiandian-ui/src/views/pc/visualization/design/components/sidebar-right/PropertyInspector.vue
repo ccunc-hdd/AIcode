@@ -182,7 +182,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useVisualizationDesignerStore } from '../../stores/visualizationDesignerStore'
 import BasicPropEditor from './props/BasicPropEditor.vue'
 import SpecificPropEditor from './props/SpecificPropEditor.vue'
@@ -274,8 +274,14 @@ function copyComponentId() {
 
 function handleDeleteComponent() {
   if (store.selectedComponent?.i) {
-    store.removeComponent(store.selectedComponent.i)
-    ElMessage.info('已移除组件')
+    ElMessageBox.confirm('确定要删除该组件吗？删除后不可恢复。', '删除确认', {
+      confirmButtonText: '确定删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }).then(() => {
+      store.removeComponent(store.selectedComponent.i)
+      ElMessage.success('组件已成功删除')
+    }).catch(() => {})
   }
 }
 </script>

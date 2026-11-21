@@ -46,10 +46,191 @@ public class WidgetComponentParser implements IComponentParser {
 
         switch (displayType.toLowerCase()) {
             case "button", "buttons" -> {
-                String btnText = props != null && props.getString("text") != null ? props.getString("text") : (StringUtils.isNotEmpty(nameDisplay) ? nameDisplay : "提交申报计划");
-                sb.append("  <div class=\"widget-buttons\" style=\"display: flex; gap: 10px;\">\n");
-                sb.append("    <el-button type=\"primary\" icon=\"Check\">").append(btnText).append("</el-button>\n");
-                sb.append("    <el-button icon=\"Refresh\">重置</el-button>\n");
+                String align = props != null && props.getString("align") != null ? props.getString("align") : "flex-start";
+                String gap = props != null && props.getString("gap") != null ? props.getString("gap") : "10px";
+                com.alibaba.fastjson2.JSONArray btnList = props != null ? props.getJSONArray("btnList") : null;
+
+                String defaultTable = "lc_annual_plan_pl";
+                if (config != null) {
+                    if (StringUtils.isNotEmpty(config.getString("tableName"))) {
+                        defaultTable = config.getString("tableName");
+                    } else {
+                        JSONObject formConf = config.getJSONObject("formConf");
+                        if (formConf != null && StringUtils.isNotEmpty(formConf.getString("targetTable"))) {
+                            defaultTable = formConf.getString("targetTable");
+                        }
+                    }
+                }
+
+                sb.append("  <div class=\"widget-buttons\" style=\"display: flex; gap: ").append(gap)
+                  .append("; justify-content: ").append(align).append("; flex-wrap: wrap; align-items: center;\">\n");
+
+                if (btnList != null && !btnList.isEmpty()) {
+                    for (int bi = 0; bi < btnList.size(); bi++) {
+                        JSONObject btn = btnList.getJSONObject(bi);
+                        if (btn == null) {
+                            continue;
+                        }
+                        String text = btn.getString("text");
+                        if (StringUtils.isEmpty(text)) {
+                            text = "按钮" + (bi + 1);
+                        }
+                        String type = btn.getString("type");
+                        String icon = btn.getString("icon");
+                        String action = btn.getString("action");
+                        boolean plain = btn.getBooleanValue("plain", false);
+                        boolean round = btn.getBooleanValue("round", false);
+
+                        sb.append("    <el-button");
+                        if (StringUtils.isNotEmpty(type) && !"default".equalsIgnoreCase(type)) {
+                            sb.append(" type=\"").append(type).append("\"");
+                        }
+                        if (plain) {
+                            sb.append(" plain");
+                        }
+                        if (round) {
+                            sb.append(" round");
+                        }
+                        if (StringUtils.isNotEmpty(icon)) {
+                            sb.append(" icon=\"").append(icon).append("\"");
+                        }
+
+                        if ("submit".equalsIgnoreCase(action)) {
+                            sb.append(" @click=\"handleSubmitForm\"");
+                            // 生成真实提交/保存逻辑
+                            if (jsCode != null && !jsCode.toString().contains("function handleSubmitForm")) {
+                                String targetTable = btn.getString("submitTargetTable");
+                                if (StringUtils.isEmpty(targetTable)) {
+                                    targetTable = defaultTable;
+                                }
+                                String successAction = btn.getString("submitSuccessAction");
+                                boolean validate = btn.getBooleanValue("validateBeforeSubmit", true);
+
+                                jsCode.append("// 【提交/保存】表单业务处理逻辑\n")
+                                      .append("const submitting = ref(false);\n")
+                                      .append("async function handleSubmitForm() {\n")
+                                      .append("  if (!elFormRef.value) return;\n");
+                                if (validate) {
+                                    jsCode.append("  await elFormRef.value.validate(async (valid) => {\n")
+                                          .append("    if (!valid) return;\n")
+                                          .append("    submitting.value = true;\n")
+                                          .append("    try {\n")
+                                          .append("      const isEdit = !!formData.id;\n")
+                                          .append("      const targetUrl = isEdit ? '/modules/").append(targetTable).append("/update' : '/modules/").append(targetTable).append("/save';\n")
+                                          .append("      const res = await request({\n")
+                                          .append("        url: targetUrl,\n")
+                                          .append("        method: 'post',\n")
+                                          .append("        data: formData\n")
+                                          .append("      });\n")
+                                          .append("      if (res.code === 200 || res.code === 0) {\n")
+                                          .append("        ElMessage.success('数据保存成功');\n");
+                                    if ("reset".equalsIgnoreCase(successAction)) {
+                                        jsCode.append("        elFormRef.value.resetFields();\n");
+                                    } else if ("back".equalsIgnoreCase(successAction)) {
+                                        jsCode.append("        router.back();\n");
+                                    }
+                                    jsCode.append("      } else {\n")
+                                          .append("        ElMessage.error(res.msg || '保存失败');\n")
+                                          .append("      }\n")
+                                          .append("    } catch (e) {\n")
+                                          .append("      console.error('提交失败:', e);\n")
+                                          .append("      ElMessage.error('提交处理异常，请检查网络或配置');\n")
+                                          .append("    } finally {\n")
+                                          .append("      submitting.value = false;\n")
+                                          .append("    }\n")
+                                          .append("  });\n")
+                                          .append("}\n\n");
+                                } else {
+                                    jsCode.append("  submitting.value = true;\n")
+                                          .append("  try {\n")
+                                          .append("    const isEdit = !!formData.id;\n")
+                                          .append("    const targetUrl = isEdit ? '/modules/").append(targetTable).append("/update' : '/modules/").append(targetTable).append("/save';\n")
+                                          .append("    const res = await request({ url: targetUrl, method: 'post', data: formData });\n")
+                                          .append("    if (res.code === 200 || res.code === 0) {\n")
+                                          .append("      ElMessage.success('数据保存成功');\n");
+                                    if ("reset".equalsIgnoreCase(successAction)) {
+                                        jsCode.append("      elFormRef.value.resetFields();\n");
+                                    } else if ("back".equalsIgnoreCase(successAction)) {
+                                        jsCode.append("      router.back();\n");
+                                    }
+                                    jsCode.append("    } else { ElMessage.error(res.msg || '保存失败'); }\n")
+                                          .append("  } catch (e) { ElMessage.error('提交处理异常'); } finally { submitting.value = false; }\n")
+                                          .append("}\n\n");
+                                }
+                            }
+                        } else if ("reset".equalsIgnoreCase(action)) {
+                            sb.append(" @click=\"handleResetForm\"");
+                            if (jsCode != null && !jsCode.toString().contains("function handleResetForm")) {
+                                boolean needConfirm = btn.getBooleanValue("needConfirm", false);
+                                jsCode.append("// 【重置表单】操作逻辑\n")
+                                      .append("function handleResetForm() {\n");
+                                if (needConfirm) {
+                                    jsCode.append("  ElMessageBox.confirm('确定要清空并重置当前表单所有填写内容吗？', '重置确认', {\n")
+                                          .append("    confirmButtonText: '确定重置',\n")
+                                          .append("    cancelButtonText: '取消',\n")
+                                          .append("    type: 'warning'\n")
+                                          .append("  }).then(() => {\n")
+                                          .append("    if (elFormRef.value) { elFormRef.value.resetFields(); }\n")
+                                          .append("    ElMessage.info('表单已重置');\n")
+                                          .append("  }).catch(() => {});\n");
+                                } else {
+                                    jsCode.append("  if (elFormRef.value) {\n")
+                                          .append("    elFormRef.value.resetFields();\n")
+                                          .append("    ElMessage.info('表单已重置');\n")
+                                          .append("  }\n");
+                                }
+                                jsCode.append("}\n\n");
+                            }
+                        } else if ("custom".equalsIgnoreCase(action)) {
+                            String methodCustom = "handleCustomAction_" + bi;
+                            sb.append(" @click=\"").append(methodCustom).append("\"");
+                            String customScript = btn.getString("customScript");
+                            if (StringUtils.isEmpty(customScript)) {
+                                customScript = "console.log('执行按钮 [" + text + "] 自定义动作', formData);\nElMessage.success('操作已执行');";
+                            }
+                            if (jsCode != null && !jsCode.toString().contains("function " + methodCustom)) {
+                                jsCode.append("// 按钮 [").append(text).append("] 自定义脚本动作\n")
+                                      .append("function ").append(methodCustom).append("() {\n")
+                                      .append("  ").append(customScript.replace("\n", "\n  ")).append("\n")
+                                      .append("}\n\n");
+                            }
+                        } else if ("link".equalsIgnoreCase(action)) {
+                            String methodLink = "handleLinkAction_" + bi;
+                            sb.append(" @click=\"").append(methodLink).append("\"");
+                            String linkUrl = btn.getString("linkUrl");
+                            if (StringUtils.isEmpty(linkUrl)) {
+                                linkUrl = "/";
+                            }
+                            String linkTarget = btn.getString("linkTarget");
+                            boolean withParams = btn.getBooleanValue("linkWithParams", false);
+                            if (jsCode != null && !jsCode.toString().contains("function " + methodLink)) {
+                                jsCode.append("// 按钮 [").append(text).append("] 链接跳转动作\n")
+                                      .append("function ").append(methodLink).append("() {\n");
+                                if (withParams) {
+                                    jsCode.append("  const query = new URLSearchParams(Object.entries(formData).filter(([_, v]) => v != null && v !== '')).toString();\n")
+                                          .append("  const finalUrl = '").append(linkUrl).append("'.includes('?') ? '").append(linkUrl).append("&' + query : '").append(linkUrl).append("?' + query;\n");
+                                    if ("_blank".equalsIgnoreCase(linkTarget)) {
+                                        jsCode.append("  window.open(finalUrl, '_blank');\n");
+                                    } else {
+                                        jsCode.append("  router.push(finalUrl);\n");
+                                    }
+                                } else {
+                                    if ("_blank".equalsIgnoreCase(linkTarget)) {
+                                        jsCode.append("  window.open('").append(linkUrl).append("', '_blank');\n");
+                                    } else {
+                                        jsCode.append("  router.push('").append(linkUrl).append("');\n");
+                                    }
+                                }
+                                jsCode.append("}\n\n");
+                            }
+                        }
+                        sb.append(">").append(text).append("</el-button>\n");
+                    }
+                } else {
+                    String btnText = props != null && props.getString("text") != null ? props.getString("text") : (StringUtils.isNotEmpty(nameDisplay) ? nameDisplay : "提交申报计划");
+                    sb.append("    <el-button type=\"primary\" icon=\"Check\" @click=\"handleSubmitForm\">").append(btnText).append("</el-button>\n");
+                    sb.append("    <el-button icon=\"Refresh\" @click=\"handleResetForm\">重置</el-button>\n");
+                }
                 sb.append("  </div>\n");
             }
             case "divider" -> {

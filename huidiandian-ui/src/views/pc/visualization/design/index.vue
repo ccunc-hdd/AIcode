@@ -36,7 +36,7 @@
       <div
         class="sidebar-right"
         :class="{ 'is-collapsed': isRightCollapsed }"
-        :style="{ width: isRightCollapsed ? '0px' : '320px' }"
+        :style="{ width: isRightCollapsed ? '0px' : '380px' }"
       >
         <div class="collapse-toggle-btn right-toggle" @click="isRightCollapsed = !isRightCollapsed">
           <el-icon><component :is="isRightCollapsed ? ArrowLeft : ArrowRight" /></el-icon>
@@ -54,6 +54,7 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
+import { ElMessageBox, ElMessage } from 'element-plus'
 import { useVisualizationDesignerStore } from './stores/visualizationDesignerStore'
 import { getTemplateDetail, listTemplates } from '@/api/visualization/design'
 import DesignerToolbar from './components/toolbar/DesignerToolbar.vue'
@@ -94,10 +95,18 @@ function handleKeydown(e: KeyboardEvent) {
     }
   }
 
-  // Delete 或 Backspace: 删除当前选中的组件
+  // Delete 或 Backspace: 删除当前选中的组件 (带有二次确认)
   if (e.key === 'Delete' && store.selectedId) {
     e.preventDefault()
-    store.removeComponent(store.selectedId)
+    const targetId = store.selectedId
+    ElMessageBox.confirm('确定要删除选中的组件吗？删除后不可恢复。', '删除确认', {
+      confirmButtonText: '确定删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }).then(() => {
+      store.removeComponent(targetId)
+      ElMessage.success('组件已成功删除')
+    }).catch(() => {})
   }
 }
 
@@ -200,7 +209,7 @@ onUnmounted(() => {
   height: 100%;
   position: relative;
   overflow-y: auto;
-  overflow-x: hidden;
+  overflow-x: auto;
 }
 .collapse-toggle-btn {
   position: absolute;

@@ -20,6 +20,19 @@
     <!-- 激活时的悬浮操作栏 -->
     <ComponentActions v-if="isSelected && !store.previewMode" :id="item.i || item.id" />
 
+    <!-- 激活时的右下角拖拽拉伸收缩手柄 (非全宽组件生效) -->
+    <div
+      v-if="isSelected && !store.previewMode && !isFullWidth"
+      class="resize-handle"
+      title="按住向左/向右拖拽调整组件栅格占比"
+      @mousedown.stop.prevent="handleResizeStart"
+    >
+      <div class="resize-handle-icon" />
+      <div v-if="isResizing" class="resize-badge">
+        {{ resizeTooltip }}
+      </div>
+    </div>
+
     <!-- 容器类组件 -->
     <template v-if="item.displayType === 'canvas'">
       <CanvasContainer :item="item">
@@ -146,7 +159,21 @@
 
     <template v-else-if="item.displayType === 'cascader'">
       <el-form-item :label="item.nameDisplay" :required="item.required === 1">
-        <el-cascader :placeholder="item.placeholder || '请选择分类层级'" style="width: 100%;" :disabled="item.disabled === 1" />
+        <el-cascader
+          :options="(item.optionsArray && item.optionsArray.length > 0) ? item.optionsArray : defaultCascaderOptions"
+          :props="{
+            value: item.props?.valueField || 'value',
+            label: item.props?.labelField || 'label',
+            children: item.props?.childrenField || 'children',
+            emitPath: false,
+            checkStrictly: item.props?.checkStrictly !== false
+          }"
+          :placeholder="item.placeholder || '请选择分类层级'"
+          style="width: 100%;"
+          :disabled="item.disabled === 1"
+          clearable
+          filterable
+        />
       </el-form-item>
     </template>
 
@@ -268,7 +295,22 @@
 
     <template v-else-if="item.displayType === 'relate-dept'">
       <el-form-item :label="item.nameDisplay" :required="item.required === 1">
-        <el-cascader :placeholder="item.placeholder || '请选择部门机构'" style="width: 100%;" :disabled="item.disabled === 1" />
+        <el-cascader
+          :options="sharedDeptOptions"
+          :props="{
+            value: 'id',
+            label: 'label',
+            children: 'children',
+            emitPath: false,
+            checkStrictly: item.props?.checkStrictly !== false
+          }"
+          :placeholder="item.placeholder || '请选择部门机构'"
+          style="width: 100%;"
+          :disabled="item.disabled === 1"
+          clearable
+          filterable
+          @focus="loadSharedDeptTree"
+        />
       </el-form-item>
     </template>
 
@@ -309,9 +351,36 @@
 
     <!-- 展示与辅助类 -->
     <template v-else-if="item.displayType === 'buttons'">
-      <div class="widget-btn-row">
-        <el-button type="primary">{{ item.props?.text || '查询' }}</el-button>
-        <el-button>重置</el-button>
+      <div
+        class="widget-btn-row"
+        :style="{
+          display: 'flex',
+          justifyContent: item.props?.align || 'flex-start',
+          gap: item.props?.gap || '10px',
+          flexWrap: 'wrap',
+          alignItems: 'center'
+        }"
+      >
+        <template v-if="item.props?.btnList && item.props.btnList.length > 0">
+          <el-button
+            v-for="(btn, bIdx) in item.props.btnList"
+            :key="btn.id || bIdx"
+            :type="btn.type === 'default' ? '' : btn.type"
+            :plain="btn.plain"
+            :round="btn.round"
+          >
+            <el-icon v-if="btn.icon" style="margin-right: 4px;">
+              <component :is="resolveIcon(btn.icon)" />
+            </el-icon>
+            {{ btn.text || '按钮' }}
+          </el-button>
+        </template>
+        <template v-else>
+          <el-button :type="item.props?.type || 'primary'" :plain="item.props?.plain" :round="item.props?.round">
+            {{ item.props?.text || '查询' }}
+          </el-button>
+          <el-button>重置</el-button>
+        </template>
       </div>
     </template>
 
@@ -371,6 +440,49 @@ import {
   VideoPlay,
   Headset
 } from '@element-plus/icons-vue'
+import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+import { deptTreeSelect } from '@/api/system/user'
+
+const sharedDeptOptions = ref<any[]>([])
+let deptLoaded = false
+
+const defaultCascaderOptions = [
+  {
+    value: 'cat_tech',
+    label: '专业技术类',
+    children: [
+      { value: 'cat_front', label: '前端架构与工程化' },
+      { value: 'cat_back', label: '微服务与分布式高可用' },
+      { value: 'cat_data', label: '大数据与AI智能算法' }
+    ]
+  },
+  {
+    value: 'cat_mgmt',
+    label: '管理干部类',
+    children: [
+      { value: 'cat_leader', label: '战略领导力' },
+      { value: 'cat_proj', label: '敏捷项目实战' }
+    ]
+  }
+]
+
+function loadSharedDeptTree() {
+  if (deptLoaded && sharedDeptOptions.value.length > 0) return
+  deptLoaded = true
+  deptTreeSelect().then((res: any) => {
+    sharedDeptOptions.value = res.data || []
+  }).catch((e: any) => {
+    console.error('加载部门树失败:', e)
+  })
+}
+
+// 初始化时如果包含部门组件则自动预加载
+loadSharedDeptTree()
+
+function resolveIcon(name?: string) {
+  if (!name) return null
+  return (ElementPlusIconsVue as any)[name] || null
+}
 
 const props = defineProps<{
   item: ComponentItem
@@ -378,8 +490,56 @@ const props = defineProps<{
 
 const store = useVisualizationDesignerStore()
 
-const isSelected = computed(() => store.selectedId === (props.item.i || props.item.id))
+const isSelected = computed(() => {
+  const compId = props.item?.i || props.item?.id
+  if (!store.selectedId || !compId) return false
+  return store.selectedId === compId
+})
 const isContainer = computed(() => ['canvas', 'tabs', 'cards', 'collapse'].includes(props.item.displayType))
+const fullWidthTypes = ['alert', 'divider', 'canvas', 'collapse', 'tabs']
+const isFullWidth = computed(() => fullWidthTypes.includes(props.item?.displayType))
+
+const isResizing = ref(false)
+const resizeTooltip = ref('')
+
+function handleResizeStart(e: MouseEvent) {
+  if (isFullWidth.value || store.previewMode) return
+  isResizing.value = true
+  const startX = e.clientX
+  const startSpan = Number(props.item?.span ?? props.item?.w) || 12
+
+  // 向上查找到 .canvas-flow-grid 获取总宽度
+  const gridEl = (e.currentTarget as HTMLElement)?.closest('.canvas-flow-grid') as HTMLElement
+  const containerWidth = gridEl ? gridEl.clientWidth : 1100
+  const colWidth = containerWidth / 24
+
+  document.body.style.cursor = 'ew-resize'
+  document.body.style.userSelect = 'none'
+
+  const onMouseMove = (moveEvent: MouseEvent) => {
+    const deltaX = moveEvent.clientX - startX
+    const deltaSpan = Math.round(deltaX / colWidth)
+    const newSpan = Math.min(24, Math.max(4, startSpan + deltaSpan))
+    if (newSpan !== props.item.span) {
+      props.item.span = newSpan
+      props.item.w = newSpan
+    }
+    resizeTooltip.value = `${newSpan} / 24 栅格 (${Math.round((newSpan / 24) * 100)}%)`
+  }
+
+  const onMouseUp = () => {
+    isResizing.value = false
+    resizeTooltip.value = ''
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+    window.removeEventListener('mousemove', onMouseMove)
+    window.removeEventListener('mouseup', onMouseUp)
+    store.recordHistory()
+  }
+
+  window.addEventListener('mousemove', onMouseMove)
+  window.addEventListener('mouseup', onMouseUp)
+}
 
 const isDragOver = ref(false)
 const isSelfDragging = ref(false)
@@ -479,18 +639,24 @@ function getMatrixCardStyle(item: ComponentItem) {
 }
 
 const wrapperStyle = computed(() => {
-  const fullWidthTypes = ['alert', 'divider', 'canvas', 'collapse', 'tabs']
-  let raw = Number(props.item?.w ?? props.item?.span)
-  if (!raw || isNaN(raw) || raw < 1) {
-    raw = fullWidthTypes.includes(props.item?.displayType) ? 24 : 12
+  if (isFullWidth.value) {
+    return {
+      width: 'calc(100% - 8px)',
+      flex: '0 0 calc(100% - 8px)',
+      alignSelf: 'flex-start',
+      minHeight: '40px'
+    }
   }
-  if (fullWidthTypes.includes(props.item?.displayType) && raw === 1) {
-    raw = 24
+  let raw = Number(props.item?.span ?? props.item?.w)
+  if (!raw || isNaN(raw) || raw < 4) {
+    raw = 12
   }
-  const w = Math.min(24, Math.max(1, Math.round(raw)))
+  const w = Math.min(24, Math.max(4, Math.round(raw)))
   const spanPercent = (w / 24) * 100
   return {
     width: `calc(${spanPercent}% - 8px)`,
+    flex: `0 0 calc(${spanPercent}% - 8px)`,
+    alignSelf: 'flex-start',
     minHeight: '40px'
   }
 })
@@ -519,6 +685,8 @@ function getTabChildren(tabName: string) {
   border-radius: 4px;
   transition: all 0.15s ease;
   cursor: default;
+  flex: 0 0 auto;
+  align-self: flex-start;
 }
 .component-wrapper:not(.is-container) {
   cursor: grab;
@@ -759,5 +927,48 @@ function getTabChildren(tabName: string) {
 .widget-btn-row {
   display: flex;
   gap: 8px;
+}
+/* 右下角拖拽拉伸收缩手柄 */
+.resize-handle {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  cursor: ew-resize;
+  background-color: #3b82f6;
+  border-radius: 4px 0 4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.resize-handle:hover,
+.resize-handle:active {
+  background-color: #1d4ed8;
+  transform: scale(1.15);
+}
+.resize-handle-icon {
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+}
+.resize-badge {
+  position: absolute;
+  bottom: 22px;
+  right: 0;
+  background: #1e293b;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  z-index: 70;
 }
 </style>

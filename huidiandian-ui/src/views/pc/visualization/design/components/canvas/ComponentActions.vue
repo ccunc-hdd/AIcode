@@ -26,6 +26,7 @@
 
 <script setup lang="ts">
 import { Rank, Top, Bottom, CopyDocument, Delete } from '@element-plus/icons-vue'
+import { ElMessageBox, ElMessage } from 'element-plus'
 import { useVisualizationDesignerStore } from '../../stores/visualizationDesignerStore'
 
 const props = defineProps<{
@@ -63,7 +64,14 @@ function handleClone() {
 }
 
 function handleDelete() {
-  store.removeComponent(props.id)
+  ElMessageBox.confirm('确定要删除该组件吗？删除后不可恢复。', '删除确认', {
+    confirmButtonText: '确定删除',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    store.removeComponent(props.id)
+    ElMessage.success('组件已成功删除')
+  }).catch(() => {})
 }
 </script>
 

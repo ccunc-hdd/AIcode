@@ -176,20 +176,8 @@
       destroy-on-close
     >
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="100px" size="small">
-        <!-- 新增模式：不需要手动选择，自动给默认值并只读展示 -->
-        <el-form-item v-if="dialogMode === 'add'" label="所属业务模型">
-          <div class="default-model-wrapper">
-            <el-tag type="primary" effect="plain" class="default-model-tag">
-              <el-icon style="margin-right: 4px;"><Connection /></el-icon>
-              <span>{{ getModelComment(form.moduleId) || '系统默认模型' }}</span>
-              <span v-if="getModelTableName(form.moduleId)" style="color:#64748b;margin-left:4px;">({{ getModelTableName(form.moduleId) }})</span>
-            </el-tag>
-            <span class="default-model-hint">（已自动分配默认业务模型，无需手动选择）</span>
-          </div>
-        </el-form-item>
-
         <!-- 编辑模式：保留下拉选择以支持按需调整模型 -->
-        <el-form-item v-else label="所属业务模型" prop="moduleId">
+        <el-form-item v-if="dialogMode === 'edit'" label="所属业务模型" prop="moduleId">
           <el-select
             v-model="form.moduleId"
             placeholder="请选择关联的模型"

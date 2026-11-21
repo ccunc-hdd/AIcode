@@ -23,6 +23,7 @@
       <LcChart
         v-if="hasService"
         :key="serviceCode + '_' + item.displayType + '_' + refreshKey"
+        custom-class="designer-lc-chart-embed"
         :service-code="serviceCode"
         :chart-type="chartType"
         :chart-title="''"
@@ -233,6 +234,8 @@ onUnmounted(() => {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 .chart-top-bar {
   display: flex;
@@ -265,6 +268,26 @@ onUnmounted(() => {
 .chart-canvas-wrapper {
   position: relative;
   width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.chart-canvas-wrapper :deep(.lc-chart-container.designer-lc-chart-embed),
+.chart-canvas-wrapper :deep(.lc-chart-container) {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  box-sizing: border-box;
+}
+.chart-canvas-wrapper :deep(.lc-chart-title) {
+  display: none !important;
+}
+.chart-canvas-wrapper :deep(.lc-chart-dom) {
+  width: 100% !important;
+  height: 100% !important;
 }
 .demo-echart-dom {
   width: 100%;

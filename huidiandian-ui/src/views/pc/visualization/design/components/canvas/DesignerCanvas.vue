@@ -85,6 +85,7 @@ function handleRootDrop(event: DragEvent) {
 <style scoped>
 .designer-canvas-wrapper {
   width: 100%;
+  min-width: max-content;
   min-height: 100%;
   box-sizing: border-box;
   display: flex;
@@ -100,11 +101,13 @@ function handleRootDrop(event: DragEvent) {
 /* 电脑版模式 */
 .canvas-content-board {
   width: 100%;
+  min-width: 900px;
   max-width: 1200px;
   min-height: calc(100vh - 160px);
   padding: 24px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
   border: 1px solid #e2e8f0;
+  box-sizing: border-box;
   transition: width 0.3s ease;
 }
 
@@ -162,6 +165,7 @@ function handleRootDrop(event: DragEvent) {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  align-items: flex-start;
   align-content: flex-start;
 }
 .canvas-empty-placeholder {
