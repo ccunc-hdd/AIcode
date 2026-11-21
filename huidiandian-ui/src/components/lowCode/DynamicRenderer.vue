@@ -136,8 +136,10 @@ const loadDynamicComponent = async () => {
     return
   }
 
-  // 优先尝试加载本地组件(如果配置了 forceLocal 或存在本地映射)
-  const shouldUseLocal = props.forceLocal || resolveLocalLoader(cleanPath)
+  // 优先尝试加载本地组件(如果配置了 forceLocal 或开发环境下未指定 _version 时存在本地映射)
+  const isDevMode = import.meta.env.DEV
+  const hasVersionParam = !!(route && route.query && route.query._version)
+  const shouldUseLocal = props.forceLocal || (isDevMode && !hasVersionParam && resolveLocalLoader(cleanPath))
 
   if (shouldUseLocal) {
     try {
@@ -211,10 +213,25 @@ const loadDynamicComponent = async () => {
         errorMsg.value = '无法获取远程组件模块内容'
       }
     } else {
+      // 远端未注册，尝试回退本地静态组件
+      const localComp = await loadLocalComponent(cleanPath)
+      if (localComp) {
+        localComponent.value = localComp
+        console.log(`[DynamicRenderer] 🛠️ 远端未注册，回退本地组件: ${cleanPath}`)
+        return
+      }
       errorMsg.value = res.msg || '页面未注册'
     }
   } catch (err) {
-    // console.error('Failed to load dynamic component:', err)
+    // 远程加载异常，尝试回退本地静态组件
+    try {
+      const localComp = await loadLocalComponent(cleanPath)
+      if (localComp) {
+        localComponent.value = localComp
+        console.log(`[DynamicRenderer] 🛠️ 远程异常，回退本地组件: ${cleanPath}`)
+        return
+      }
+    } catch (_) {}
     errorMsg.value = '组件加载失败: ' + err.message
   } finally {
     loading.value = false

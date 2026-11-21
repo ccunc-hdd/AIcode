@@ -67,6 +67,9 @@ export async function runDynamicPageGuard(to, from) {
   let LocalComponent = null
   let pageTitle = '动态页面'
   const routeName = 'DynPage_' + to.path.replace(/\//g, '_')
+  let targetKey = null
+  let devPages = null
+  let lastSegment = ''
 
   // 剥离终端工作模式前缀（如 /dev, /user-mode, /portal）以及子应用前缀（如 /app/:appKey）
   // 这样才能匹配发布时生成的无前缀干净路径：/dynamic/... 或 /mobile/dynamic/... 或 /register/...
@@ -80,26 +83,30 @@ export async function runDynamicPageGuard(to, from) {
   if (match) {
     const pageSubPath = match[2]
     const segments = pageSubPath.split('/')
-    const lastSegment = segments[segments.length - 1]
+    lastSegment = segments[segments.length - 1]
 
     // 同名页面可能同时存在于 pc 与 mobile 目录：/mobile/dynamic/... 必须优先命中 mobile 目录，
     // 否则会因 pc 键排在前面先命中 pc 版本，导致移动端渲染电脑端页面（反之亦然）
     const isMobilePath = to.path.includes('/mobile/dynamic/')
     // 本地开发专用：_local/{appKey}/ 下多应用实体源码优先（无 /app/{appKey} 前缀时默认 main）
-    const devPages = isMobilePath ? localDevMobilePages : localDevPcPages
+    devPages = isMobilePath ? localDevMobilePages : localDevPcPages
     const appKey = (to.path.match(/^\/app\/([^/]+)\//) || [])[1] || 'main'
     const devTargetKey = Object.keys(devPages).find(key =>
       key.endsWith('/_local/' + appKey + '/' + pageSubPath + '.vue')
     )
     const primaryKeys = Object.keys(isMobilePath ? localMobilePages : localPcPages)
     const fallbackKeys = Object.keys(isMobilePath ? localPcPages : localMobilePages)
-    const targetKey = devTargetKey || primaryKeys.find(key =>
+    targetKey = devTargetKey || primaryKeys.find(key =>
       key.endsWith('/' + pageSubPath + '.vue')
     ) || fallbackKeys.find(key =>
       key.endsWith('/' + pageSubPath + '.vue')
     )
 
-    if (targetKey) {
+    // 仅在明确本地开发调试模式 (import.meta.env.DEV) 且未显式指定 _version 时，才优先加载本地调试源码（以支持 Vite HMR）；
+    // 生产环境 (import.meta.env.PROD) 或带 _version 查询时，必须优先查询远程已发布的微前端模块，保证在线编译后即刻生效！
+    const shouldUseLocalDev = import.meta.env.DEV && !to.query._version
+
+    if (targetKey && shouldUseLocalDev) {
       // 权限上下文 reset 会清掉动态路由，但 loadedDynamicPages 仍保留。
       // 若当前仍是 404，必须重新注册，否则会跳转空转卡死。
       if (loadedDynamicPages.has(to.path) && !isRouteNotFound(to)) {
@@ -248,8 +255,40 @@ export async function runDynamicPageGuard(to, from) {
       pageInfo = await queryRegistry(requestRoute.replace('/mobile/dynamic/', '/dynamic/'))
     }
 
-    // 如果也没有低代码注册页面，那就让它堂堂正正的404
+    // 如果远端未发布或未查到产物，但本地构建包含该页面源码，优雅回退到本地组件
     if (!pageInfo || !pageInfo.remoteUrl) {
+      if (targetKey) {
+        try {
+          const loader = devPages[targetKey] || localPcPages[targetKey] || localMobilePages[targetKey]
+          const module = await loader()
+          LocalComponent = module.default || module
+          if (LocalComponent) {
+            console.log('[DynamicPageGuard] 远端未发布，优雅回退至本地静态组件:', targetKey)
+            const ComponentToRegister = markRaw(defineComponent({
+              name: routeName,
+              render() {
+                return h(LocalComponent)
+              }
+            }))
+            router.addRoute({
+              path: to.path,
+              component: LayoutComponent,
+              children: [{
+                path: '',
+                name: routeName,
+                component: ComponentToRegister,
+                meta: { title: lastSegment || '动态页面', noCache: false }
+              }]
+            })
+            loadedDynamicPages.add(to.path)
+            bumpRedirect(to.path)
+            return { path: to.path, query: stripRdFromQuery(to.query), replace: shouldReplaceHistory }
+          }
+        } catch (fallbackErr) {
+          console.warn('[DynamicPageGuard] 本地回退组件加载失败:', fallbackErr)
+        }
+      }
+
       if (to.path.includes('/dynamic/') || isRegisterPagePath) {
         ElMessage.error(isRegisterPagePath ? '注册页面不存在或尚未生成' : '页面不存在')
       }

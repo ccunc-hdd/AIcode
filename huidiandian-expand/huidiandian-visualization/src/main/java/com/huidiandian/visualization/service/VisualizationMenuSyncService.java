@@ -3,11 +3,14 @@ package com.huidiandian.visualization.service;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
+import com.huidiandian.lowcode.dto.PagePublishDTO;
+import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.visualization.adapter.IModelMetadataAdapter;
 import com.huidiandian.visualization.domain.entity.SysVisualizationTemplate;
 import com.huidiandian.visualization.domain.vo.VisualizationMenuSyncResultVO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,11 +35,17 @@ public class VisualizationMenuSyncService {
 
     private final JdbcTemplate jdbcTemplate;
     private final IModelMetadataAdapter modelMetadataAdapter;
+    private SysLcDynamicPageService dynamicPageService;
 
     public VisualizationMenuSyncService(JdbcTemplate jdbcTemplate,
                                        IModelMetadataAdapter modelMetadataAdapter) {
         this.jdbcTemplate = jdbcTemplate;
         this.modelMetadataAdapter = modelMetadataAdapter;
+    }
+
+    @Autowired(required = false)
+    public void setDynamicPageService(SysLcDynamicPageService dynamicPageService) {
+        this.dynamicPageService = dynamicPageService;
     }
 
     /**
@@ -202,24 +211,7 @@ public class VisualizationMenuSyncService {
                 modIdVal = Long.valueOf(moduleId);
             }
 
-            // 1. 查询当前页面已有的历史版本，计算下一个自增语义版本号
-            List<String> existVersions = jdbcTemplate.queryForList(
-                    "SELECT version_num FROM sys_lc_page_version WHERE page_code = ? AND terminal_type = 'pc'",
-                    String.class,
-                    pageCode
-            );
-            newVersion = calculateNextVersion(existVersions);
-
-            // 2. 插入版本快照记录到 sys_lc_page_version
-            Long newVersionId = IdUtils.getSnowflakeId();
-            jdbcTemplate.update(
-                    "INSERT INTO sys_lc_page_version (id, page_code, version_num, module_path, status, terminal_type, model_id, vue_source, create_by, create_time, remark) " +
-                            "VALUES (?, ?, ?, ?, '0', 'pc', ?, ?, ?, NOW(), '可视化设计器在线编译发布')",
-                    newVersionId, pageCode, newVersion, routePath, modIdVal, sfcCode, username
-            );
-            log.info("可视化页面 [{}] 归档新版本: {}, versionId={}", pageCode, newVersion, newVersionId);
-
-            // 3. 同步 sys_lc_page_source (保存最新设计源码)
+            // 1. 先同步 sys_lc_page_source (保存最新设计源码，供编译发布读取)
             List<Map<String, Object>> sources = jdbcTemplate.queryForList(
                     "SELECT id FROM sys_lc_page_source WHERE page_code = ? AND (terminal_type = 'pc' OR terminal_type IS NULL) LIMIT 1",
                     pageCode
@@ -239,24 +231,88 @@ public class VisualizationMenuSyncService {
                 );
             }
 
-            // 4. 同步 sys_lc_page_registry (指向当前发布最新版本)
-            List<Map<String, Object>> regs = jdbcTemplate.queryForList(
-                    "SELECT id FROM sys_lc_page_registry WHERE route_path = ? OR page_code = ? LIMIT 1",
-                    routePath, pageCode
-            );
-            if (!regs.isEmpty()) {
-                Long regId = ((Number) regs.get(0).get("id")).longValue();
-                jdbcTemplate.update(
-                        "UPDATE sys_lc_page_registry SET route_path = ?, current_version = ?, update_by = ?, update_time = NOW() WHERE id = ?",
-                        routePath, newVersion, username, regId
+            // 2. 尝试联动低代码构建服务进行不可变 ESM 打包发布 (生成真实的 remoteEntry.js 供生产环境加载)
+            boolean publishedByBuildService = false;
+            if (dynamicPageService != null) {
+                try {
+                    String nextVer = dynamicPageService.getNextVersion(pageCode, "pc", modIdVal);
+                    if (StringUtils.isNotEmpty(nextVer)) {
+                        newVersion = nextVer;
+                    }
+                    PagePublishDTO publishDTO = new PagePublishDTO();
+                    publishDTO.setPageCode(pageCode);
+                    publishDTO.setModelId(modIdVal);
+                    publishDTO.setVersionNum(newVersion);
+                    publishDTO.setRoutePath(routePath);
+                    publishDTO.setTerminalType("pc");
+                    dynamicPageService.publishVersion(publishDTO);
+                    publishedByBuildService = true;
+                    log.info("可视化页面 [{}] 联动低代码构建服务发布成功: {}", pageCode, newVersion);
+                } catch (Exception pubEx) {
+                    log.warn("可视化页面 [{}] 联动低代码构建发布异常（降级保留基础版本记录）: {}", pageCode, pubEx.getMessage());
+                }
+            }
+
+            // 3. 若未通过构建服务发布（如本地开发环境未开启 :3000 构建服务），执行降级版本快照与路由注册
+            if (!publishedByBuildService) {
+                List<String> existVersions = jdbcTemplate.queryForList(
+                        "SELECT version_num FROM sys_lc_page_version WHERE page_code = ? AND terminal_type = 'pc'",
+                        String.class,
+                        pageCode
                 );
-            } else {
-                Long newRegId = IdUtils.getSnowflakeId();
+                newVersion = calculateNextVersion(existVersions);
+
+                Long newVersionId = IdUtils.getSnowflakeId();
                 jdbcTemplate.update(
-                        "INSERT INTO sys_lc_page_registry (id, page_code, route_path, current_version, status, terminal_type, model_id, create_by, create_time) " +
-                                "VALUES (?, ?, ?, ?, '0', 'pc', ?, ?, NOW())",
-                        newRegId, pageCode, routePath, newVersion, modIdVal, username
+                        "INSERT INTO sys_lc_page_version (id, page_code, version_num, module_path, status, terminal_type, model_id, vue_source, create_by, create_time, remark) " +
+                                "VALUES (?, ?, ?, ?, '0', 'pc', ?, ?, ?, NOW(), '可视化设计器在线编译发布')",
+                        newVersionId, pageCode, newVersion, routePath, modIdVal, sfcCode, username
                 );
+                log.info("可视化页面 [{}] 归档降级版本: {}, versionId={}", pageCode, newVersion, newVersionId);
+
+                List<Map<String, Object>> regs = jdbcTemplate.queryForList(
+                        "SELECT id FROM sys_lc_page_registry WHERE route_path = ? OR page_code = ? LIMIT 1",
+                        routePath, pageCode
+                );
+                if (!regs.isEmpty()) {
+                    Long regId = ((Number) regs.get(0).get("id")).longValue();
+                    jdbcTemplate.update(
+                            "UPDATE sys_lc_page_registry SET route_path = ?, current_version = ?, update_by = ?, update_time = NOW() WHERE id = ?",
+                            routePath, newVersion, username, regId
+                    );
+                } else {
+                    Long newRegId = IdUtils.getSnowflakeId();
+                    jdbcTemplate.update(
+                            "INSERT INTO sys_lc_page_registry (id, page_code, route_path, current_version, status, terminal_type, model_id, create_by, create_time) " +
+                                    "VALUES (?, ?, ?, ?, '0', 'pc', ?, ?, NOW())",
+                            newRegId, pageCode, routePath, newVersion, modIdVal, username
+                    );
+                }
+            }
+
+            // 4. 确保移动端路由同时注册，防止自适应或窄屏视口下访问 /mobile/dynamic/... 报未找到路由注册
+            try {
+                String mobileRoutePath = routePath.startsWith("/mobile") ? routePath : "/mobile" + routePath;
+                List<Map<String, Object>> mobileRegs = jdbcTemplate.queryForList(
+                        "SELECT id FROM sys_lc_page_registry WHERE route_path = ? LIMIT 1",
+                        mobileRoutePath
+                );
+                if (!mobileRegs.isEmpty()) {
+                    Long mRegId = ((Number) mobileRegs.get(0).get("id")).longValue();
+                    jdbcTemplate.update(
+                            "UPDATE sys_lc_page_registry SET current_version = ?, update_by = ?, update_time = NOW() WHERE id = ?",
+                            newVersion, username, mRegId
+                    );
+                } else {
+                    Long newMRegId = IdUtils.getSnowflakeId();
+                    jdbcTemplate.update(
+                            "INSERT INTO sys_lc_page_registry (id, page_code, route_path, current_version, status, terminal_type, model_id, create_by, create_time) " +
+                                    "VALUES (?, ?, ?, ?, '0', 'mobile', ?, ?, NOW())",
+                            newMRegId, pageCode, mobileRoutePath, newVersion, modIdVal, username
+                    );
+                }
+            } catch (Exception mEx) {
+                log.debug("同步移动端路由注册记录忽略: {}", mEx.getMessage());
             }
         } catch (Exception e) {
             log.warn("同步更新 sys_lc_page_source/registry/version 异常: {}", e.getMessage(), e);
@@ -309,17 +365,30 @@ public class VisualizationMenuSyncService {
             return;
         }
         try {
-            // 智能查找前端 huidiandian-ui 目录
+            // 智能查找前端 huidiandian-ui 目录（优先探测生产服务器已知稳定路径）
             File uiDir = null;
-            File current = new File(".").getCanonicalFile();
-            for (int i = 0; i < 4; i++) {
-                File candidate = new File(current, "huidiandian-ui/src/views/pc/dynamic");
-                if (candidate.exists()) {
-                    uiDir = candidate;
+            File[] knownDirs = new File[] {
+                    new File("/data/hdd/huidiandian-ui/src/views/pc/dynamic"),
+                    new File("/opt/huidiandian-ui/src/views/pc/dynamic")
+            };
+            for (File kd : knownDirs) {
+                if (kd.exists() && kd.isDirectory()) {
+                    uiDir = kd;
                     break;
                 }
-                if (current.getParentFile() == null) break;
-                current = current.getParentFile();
+            }
+
+            if (uiDir == null) {
+                File current = new File(".").getCanonicalFile();
+                for (int i = 0; i < 4; i++) {
+                    File candidate = new File(current, "huidiandian-ui/src/views/pc/dynamic");
+                    if (candidate.exists()) {
+                        uiDir = candidate;
+                        break;
+                    }
+                    if (current.getParentFile() == null) break;
+                    current = current.getParentFile();
+                }
             }
 
             if (uiDir != null) {

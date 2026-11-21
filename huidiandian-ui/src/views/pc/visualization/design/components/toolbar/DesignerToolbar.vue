@@ -68,6 +68,10 @@
         <el-icon><FolderChecked /></el-icon> 保存设计
       </el-button>
 
+      <el-button size="small" type="warning" plain :loading="compiling" @click="handleOpenPreviewDialog">
+        <el-icon><View /></el-icon> 实时预览
+      </el-button>
+
       <el-button size="small" type="success" :loading="compiling" class="compile-btn" @click="handleOnlineCompile">
         <el-icon><Cpu /></el-icon> 在线编译
       </el-button>
@@ -171,6 +175,35 @@
         <el-button type="primary" @click="confirmImport">确认导入</el-button>
       </template>
     </el-dialog>
+
+    <!-- 实时预览对话框 -->
+    <el-dialog
+      v-model="previewDialogVisible"
+      :title="'页面实时运行预览 - ' + (store.template.name || '可视化页面')"
+      width="85%"
+      top="4vh"
+      append-to-body
+      destroy-on-close
+      class="preview-dialog"
+    >
+      <div class="preview-dialog-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+        <div>
+          <span style="font-size:13px;color:#64748b;">访问路由：<code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;color:#0f172a;">{{ previewRoute }}</code></span>
+        </div>
+        <div>
+          <el-button size="small" type="primary" plain @click="handleOpenLivePage">
+            <el-icon><Position /></el-icon> 新窗口全屏打开
+          </el-button>
+        </div>
+      </div>
+      <div class="preview-dialog-body" style="min-height:500px;max-height:75vh;overflow-y:auto;">
+        <dynamic-renderer
+          v-if="previewDialogVisible && previewRoute"
+          :path="previewRoute"
+          :key="previewRoute + '-' + previewDialogKey"
+        />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -194,7 +227,8 @@ import {
   DocumentCopy,
   InfoFilled,
   Menu,
-  Position
+  Position,
+  View
 } from '@element-plus/icons-vue'
 import { useVisualizationDesignerStore } from '../../stores/visualizationDesignerStore'
 import { saveTemplate, generatorPage } from '@/api/visualization/design'
@@ -211,6 +245,9 @@ const targetRoutePath = ref('')
 const publishedVersion = ref('')
 const importDialogVisible = ref(false)
 const importJsonStr = ref('')
+const previewDialogVisible = ref(false)
+const previewRoute = ref('')
+const previewDialogKey = ref(0)
 
 const targetFileName = computed(() => {
   const pName = store.template.pageName || ''
@@ -344,8 +381,27 @@ async function handleOnlineCompile() {
 }
 
 function handleOpenLivePage() {
-  if (!targetRoutePath.value) return
-  window.open(targetRoutePath.value, '_blank')
+  const path = targetRoutePath.value || previewRoute.value
+  if (!path) return
+  const match = route.path.match(/^\/app\/([^/]+)/)
+  const appPrefix = match ? match[0] : ''
+  const liveUrl = appPrefix ? `${appPrefix}${path}` : path
+  window.open(liveUrl, '_blank')
+}
+
+function handleOpenPreviewDialog() {
+  const pName = store.template.pageName || ''
+  const pageCode = pName.replace(/\.vue$/i, '').trim()
+  if (targetRoutePath.value) {
+    previewRoute.value = targetRoutePath.value
+  } else if (pageCode) {
+    previewRoute.value = `/dynamic/lc_annual_plan_pl/${pageCode}`
+  } else {
+    ElMessage.warning('请先点击在线编译生成页面路由')
+    return
+  }
+  previewDialogKey.value++
+  previewDialogVisible.value = true
 }
 
 // 复制代码

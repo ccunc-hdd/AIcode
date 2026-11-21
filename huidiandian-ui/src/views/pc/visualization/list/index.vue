@@ -690,7 +690,10 @@ function handlePreviewPage(row: any) {
 function handleOpenInNewTab(row: any) {
   if (!row) return
   const path = getPageRoutePath(row)
-  window.open(path, '_blank')
+  const match = route.path.match(/^\/app\/([^/]+)/)
+  const appPrefix = match ? match[0] : ''
+  const fullUrl = appPrefix ? `${appPrefix}${path}` : path
+  window.open(fullUrl, '_blank')
 }
 
 function handleDropdownCommand(command: string, row: any) {
