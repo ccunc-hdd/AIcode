@@ -180,12 +180,15 @@ function handleDragStart(event: DragEvent, col: any) {
   const item: Partial<ComponentItem> = {
     nameDisplay: col.nameDisplay || col.columnName,
     columnName: col.columnName,
+    columnType: col.columnType,
     displayType: col.displayType || 'string',
     w: 12,
     h: 4,
     span: 12,
     placeholder: '请输入' + (col.nameDisplay || col.columnName),
-    required: col.required || 0
+    required: col.required || 0,
+    fromModel: true, // 明确标记直接来自已有业务模型物理字段（无需新建数据库字段）
+    isNewColumn: false
   }
   if (event.dataTransfer) {
     const payload = JSON.stringify(item)
@@ -199,12 +202,15 @@ function handleClickAdd(col: any) {
   store.addComponent({
     nameDisplay: col.nameDisplay || col.columnName,
     columnName: col.columnName,
+    columnType: col.columnType,
     displayType: col.displayType || 'string',
     w: 12,
     h: 4,
     span: 12,
     placeholder: '请输入' + (col.nameDisplay || col.columnName),
-    required: col.required || 0
+    required: col.required || 0,
+    fromModel: true, // 明确标记直接来自已有业务模型物理字段（无需新建数据库字段）
+    isNewColumn: false
   })
 }
 

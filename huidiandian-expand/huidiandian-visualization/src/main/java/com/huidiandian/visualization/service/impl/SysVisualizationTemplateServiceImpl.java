@@ -14,6 +14,7 @@ import com.huidiandian.visualization.engine.VisualizationCompilerEngine;
 import com.huidiandian.visualization.mapper.SysVisualizationTemplateMapper;
 import com.huidiandian.visualization.service.ISysVisualizationTemplateService;
 import com.huidiandian.visualization.service.VisualizationMenuSyncService;
+import com.huidiandian.visualization.service.VisualizationModelFieldSyncService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
@@ -41,17 +42,20 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
     private final IModelMetadataAdapter modelMetadataAdapter;
     private final VisualizationCompilerEngine compilerEngine;
     private final VisualizationMenuSyncService menuSyncService;
+    private final VisualizationModelFieldSyncService modelFieldSyncService;
     private final JdbcTemplate jdbcTemplate;
 
     public SysVisualizationTemplateServiceImpl(SysVisualizationTemplateMapper templateMapper,
                                                IModelMetadataAdapter modelMetadataAdapter,
                                                VisualizationCompilerEngine compilerEngine,
                                                VisualizationMenuSyncService menuSyncService,
+                                               VisualizationModelFieldSyncService modelFieldSyncService,
                                                JdbcTemplate jdbcTemplate) {
         this.templateMapper = templateMapper;
         this.modelMetadataAdapter = modelMetadataAdapter;
         this.compilerEngine = compilerEngine;
         this.menuSyncService = menuSyncService;
+        this.modelFieldSyncService = modelFieldSyncService;
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -160,6 +164,13 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
             }
         }
 
+        // 自动审计并同步创建新组件字段（从组件库拖入的四大类组件自动建表，从模型拖入的直接跳过）
+        try {
+            modelFieldSyncService.syncModelFieldsFromConfigs(entity);
+        } catch (Exception e) {
+            log.error("保存模板后同步数据库模型字段异常: {}", e.getMessage(), e);
+        }
+
         return entity.getId();
     }
 
@@ -185,6 +196,12 @@ public class SysVisualizationTemplateServiceImpl implements ISysVisualizationTem
         SysVisualizationTemplate template = templateMapper.selectById(id);
         if (template == null) {
             throw new ServiceException("未找到对应的可视化模板数据");
+        }
+        // 编译发布前先执行模型字段同步（确保物理表和元数据已就绪）
+        try {
+            modelFieldSyncService.syncModelFieldsFromConfigs(template);
+        } catch (Exception e) {
+            log.error("编译发布前同步数据库模型字段异常: {}", e.getMessage(), e);
         }
         String sfcCode = compilerEngine.compileToVueSfc(template);
         return menuSyncService.syncMenuAndPageSource(template, sfcCode);

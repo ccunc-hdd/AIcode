@@ -44,6 +44,9 @@ export interface ComponentItem {
   minW?: number
   minH?: number
   columnName?: string
+  columnType?: string
+  fromModel?: boolean // 是否直接来自已有业务模型物理字段（无需建表）
+  isNewColumn?: boolean // 是否需要新建数据库表字段（从组件库拖入的输入/选择/文件/业务组件）
   label?: string
   defaultValue?: any
   placeholder?: string

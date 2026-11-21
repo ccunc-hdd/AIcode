@@ -24,10 +24,11 @@
         v-if="hasService"
         :key="serviceCode + '_' + item.displayType + '_' + refreshKey"
         custom-class="designer-lc-chart-embed"
+        :custom-style="{ background: 'transparent', border: 'none', borderRadius: '0', boxShadow: 'none', padding: '0', width: '100%', height: '100%' }"
         :service-code="serviceCode"
         :chart-type="chartType"
         :chart-title="''"
-        :height="chartHeight + 'px'"
+        :height="'100%'"
         :chart-options="customChartOptions"
       />
 

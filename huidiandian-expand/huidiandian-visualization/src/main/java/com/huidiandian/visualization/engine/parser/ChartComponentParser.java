@@ -66,12 +66,13 @@ public class ChartComponentParser implements IComponentParser {
 
         // 若绑定了数据服务，输出声明式低代码动态图表组件
         if (serviceCode != null && !serviceCode.trim().isEmpty()) {
-            sb.append("  <div class=\"chart-container\" style=\"background:#fff;border-radius:8px;padding:12px;border:1px solid #e2e8f0;\">\n");
+            sb.append("  <div class=\"chart-container\" style=\"background:#fff;border-radius:8px;padding:12px;border:1px solid #e2e8f0;box-sizing:border-box;overflow:hidden;\">\n");
             sb.append("    <lc-chart\n");
             sb.append("      service-code=\"").append(serviceCode.trim()).append("\"\n");
             sb.append("      chart-type=\"").append(chartType).append("\"\n");
             sb.append("      chart-title=\"").append(title).append("\"\n");
             sb.append("      height=\"").append(h).append("px\"\n");
+            sb.append("      :custom-style=\"{ background: 'transparent', border: 'none', borderRadius: '0', boxShadow: 'none', padding: '0', width: '100%' }\"\n");
             sb.append("    />\n");
             sb.append("  </div>\n");
         } else {

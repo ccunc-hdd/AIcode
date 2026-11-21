@@ -1,6 +1,22 @@
 <template>
   <div class="basic-prop-editor">
     <el-form label-position="top" size="small" class="custom-form">
+      <!-- 字段来源与新建状态横幅 -->
+      <div v-if="item.fromModel" class="field-source-banner from-model-banner">
+        <div class="banner-top">
+          <el-tag type="success" size="small" effect="dark" round>已绑定模型字段</el-tag>
+          <span class="banner-key">{{ item.columnName }}</span>
+        </div>
+        <div class="banner-desc">该组件直接引用业务模型物理列，保存时无需且不会创建新字段。</div>
+      </div>
+      <div v-else-if="item.isNewColumn" class="field-source-banner new-column-banner">
+        <div class="banner-top">
+          <el-tag type="warning" size="small" effect="dark" round>待新建数据库字段</el-tag>
+          <span class="banner-hint">组件库拖入</span>
+        </div>
+        <div class="banner-desc">保存或在线编译时，系统将自动在关联业务模型表中新增该物理列并同步元数据。</div>
+      </div>
+
       <!-- 组件标题与字段名 -->
       <el-form-item>
         <template #label>
@@ -12,18 +28,42 @@
         <el-input v-model="item.nameDisplay" placeholder="例如：用户姓名" clearable />
       </el-form-item>
 
-      <el-form-item>
+      <el-form-item v-if="item.fromModel || item.isNewColumn || item.columnName">
         <template #label>
           <div class="form-item-label">
             <span>字段标识 (columnName)</span>
-            <span class="label-hint">绑定的属性键名</span>
+            <span class="label-hint">{{ item.fromModel ? '物理列名 (已锁定)' : '数据库物理列英文键名' }}</span>
           </div>
         </template>
-        <el-input v-model="item.columnName" placeholder="例如：user_name" clearable>
+        <el-input
+          v-model="item.columnName"
+          :disabled="item.fromModel"
+          placeholder="例如：user_name"
+          clearable
+        >
           <template #prefix>
             <span class="field-prefix">#</span>
           </template>
         </el-input>
+      </el-form-item>
+
+      <!-- 待新建字段的数据库物理存储类型 -->
+      <el-form-item v-if="item.isNewColumn && !item.fromModel">
+        <template #label>
+          <div class="form-item-label">
+            <span>数据库存储类型 (columnType)</span>
+            <span class="label-hint">物理表建表类型</span>
+          </div>
+        </template>
+        <el-select v-model="item.columnType" placeholder="请选择字段类型" style="width: 100%;">
+          <el-option label="单行字符 (VARCHAR 255)" value="VARCHAR(255)" />
+          <el-option label="长文本 / 富文本 (TEXT)" value="TEXT" />
+          <el-option label="整数 (INT)" value="INT" />
+          <el-option label="大整数 / 关联ID (BIGINT)" value="BIGINT" />
+          <el-option label="高精度小数 / 金额 (DECIMAL 18,2)" value="DECIMAL(18,2)" />
+          <el-option label="日期时间 (DATETIME)" value="DATETIME" />
+          <el-option label="超长字符 (VARCHAR 500)" value="VARCHAR(500)" />
+        </el-select>
       </el-form-item>
 
       <!-- 栅格占比快捷选择与滑块 -->
@@ -385,5 +425,43 @@ function applyPresetOptions(type: string) {
   align-items: center;
   width: 100%;
   box-sizing: border-box;
+}
+
+/* 字段来源横幅样式 */
+.field-source-banner {
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.from-model-banner {
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+.new-column-banner {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+}
+.banner-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.banner-key {
+  font-size: 12px;
+  font-weight: 600;
+  font-family: monospace;
+  color: #15803d;
+}
+.banner-hint {
+  font-size: 11px;
+  color: #b45309;
+}
+.banner-desc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #475569;
 }
 </style>

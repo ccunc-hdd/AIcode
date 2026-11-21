@@ -13,8 +13,8 @@
             :key="idx"
             class="component-card"
             draggable="true"
-            @dragstart="handleDragStart($event, item)"
-            @click="handleClickAdd(item)"
+            @dragstart="handleDragStart($event, item, cat.name)"
+            @click="handleClickAdd(item, cat.name)"
           >
             <div class="icon-badge" :style="getIconBadgeStyle(item.displayType)">
               <el-icon class="card-icon"><component :is="getIcon(item.displayType)" /></el-icon>
@@ -162,17 +162,43 @@ function getIconBadgeStyle(displayType?: string) {
   }
 }
 
-function handleDragStart(event: DragEvent, item: Partial<ComponentItem>) {
+const NEED_NEW_COLUMN_CATEGORIES = ['input', 'select', 'upload', 'business']
+
+function resolveDefaultColumnType(displayType?: string): string {
+  if (!displayType) return 'VARCHAR(255)'
+  const dt = displayType.toLowerCase()
+  if (['input-number', 'number', 'rate', 'slider'].includes(dt)) return 'DECIMAL(18,2)'
+  if (['editor', 'textarea'].includes(dt)) return 'TEXT'
+  if (['date-picker', 'time-picker'].includes(dt)) return 'DATETIME'
+  if (['relate-user', 'user-select', 'relate-dept', 'dept-select'].includes(dt)) return 'BIGINT'
+  if (['upload', 'image-upload'].includes(dt)) return 'VARCHAR(500)'
+  return 'VARCHAR(255)'
+}
+
+function prepareComponentItem(item: Partial<ComponentItem>, categoryName?: string): Partial<ComponentItem> {
+  const isFieldComponent = NEED_NEW_COLUMN_CATEGORIES.includes(categoryName || '')
+  return {
+    ...item,
+    category: categoryName,
+    fromModel: false, // 来自组件库
+    isNewColumn: isFieldComponent, // 四大类组件标记需要新建数据库表字段
+    columnType: isFieldComponent ? resolveDefaultColumnType(item.displayType) : undefined
+  }
+}
+
+function handleDragStart(event: DragEvent, item: Partial<ComponentItem>, categoryName?: string) {
   if (event.dataTransfer) {
-    const payload = JSON.stringify(item)
+    const finalItem = prepareComponentItem(item, categoryName)
+    const payload = JSON.stringify(finalItem)
     event.dataTransfer.setData('application/json', payload)
     event.dataTransfer.setData('text/plain', payload)
     event.dataTransfer.effectAllowed = 'all'
   }
 }
 
-function handleClickAdd(item: Partial<ComponentItem>) {
-  store.addComponent(item)
+function handleClickAdd(item: Partial<ComponentItem>, categoryName?: string) {
+  const finalItem = prepareComponentItem(item, categoryName)
+  store.addComponent(finalItem)
 }
 </script>
 

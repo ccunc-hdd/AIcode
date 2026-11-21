@@ -191,17 +191,25 @@ export const useVisualizationDesignerStore = defineStore('visualizationDesigner'
 
     addComponent(component: Partial<ComponentItem>, targetContainerId?: string) {
       const newId = generateId()
+      // 如果未指定 columnName，且是需要建表的新字段组件，生成规范的小写英文下划线字段标识符
+      const isField = component.isNewColumn ?? ['input', 'select', 'upload', 'business'].includes(component.category || '')
+      const generatedColName = isField ? `col_${Math.random().toString(36).slice(2, 8)}` : newId
+
       const newItem: ComponentItem = {
         id: newId,
         i: newId,
         nameDisplay: component.nameDisplay || '新组件',
         displayType: component.displayType || 'string',
+        category: component.category,
+        fromModel: component.fromModel ?? false,
+        isNewColumn: component.isNewColumn ?? (isField && !component.fromModel),
+        columnType: component.columnType,
         x: component.x ?? 0,
         y: component.y ?? 0,
         w: component.w ?? (this.deviceMode === 'mobile' ? 24 : 12),
         h: component.h ?? 4,
         span: component.span ?? 12,
-        columnName: component.columnName || newId,
+        columnName: component.columnName || generatedColName,
         placeholder: component.placeholder || '',
         required: component.required ?? 0,
         disabled: component.disabled ?? 0,

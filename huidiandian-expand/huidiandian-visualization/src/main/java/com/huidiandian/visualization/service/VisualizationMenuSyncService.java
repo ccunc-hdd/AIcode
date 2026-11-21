@@ -110,6 +110,9 @@ public class VisualizationMenuSyncService {
                         "VALUES (?, ?, ?, 1, ?, ?, ?, '1', '0', 'C', '0', '0', ?, 'form', '0', '1', ?, NOW())";
                 String perms = "visualization:page:" + pageCode;
                 String routeName = "dynamic_" + tableName + "_" + pageCode;
+                if (routeName.length() > 50) {
+                    routeName = routeName.substring(0, 50);
+                }
                 jdbcTemplate.update(insertSql, menuId, menuTitle, parentId, routePath, component, routeName, perms, username);
                 log.info("同步新增可视化页面系统菜单: id={}, name={}, path={}", menuId, menuTitle, routePath);
 
