@@ -7,6 +7,9 @@ import org.springframework.web.bind.annotation.*;
 import com.github.pagehelper.PageHelper;
 import com.huidiandian.ai.client.OctopApiClient;
 import com.huidiandian.ai.domain.agent.AiAgentInfo;
+import com.huidiandian.ai.domain.dto.agent.AgentBundleRequest;
+import com.huidiandian.ai.service.agent.IAgentBundleService;
+import com.huidiandian.ai.service.agent.IAgentFullService;
 import com.huidiandian.ai.service.agent.IAgentService;
 import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.core.controller.BaseController;
@@ -32,6 +35,12 @@ public class AgentResource extends BaseController {
 
     @Autowired
     private OctopApiClient octopClient;
+
+    @Autowired
+    private IAgentBundleService bundleService;
+
+    @Autowired
+    private IAgentFullService fullService;
 
     /** 分页查询智能体列表 */
     @PreAuthorize("@ss.hasPermi('agent:list')")
@@ -61,6 +70,25 @@ public class AgentResource extends BaseController {
     @GetMapping(value = "/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id) {
         return success(agentService.selectById(id));
+    }
+
+    /**
+     * R1 批量落库：一次事务提交一个智能体的全部落库内容，成功后按需触发构建并直接返回构建结果。
+     */
+    @PreAuthorize("@ss.hasPermi('agent:edit')")
+    @Log(title = "智能体批量落库", businessType = BusinessType.INSERT)
+    @PostMapping("/bundle")
+    public AjaxResult bundle(@RequestBody AgentBundleRequest request) {
+        return success(bundleService.bundle(request));
+    }
+
+    /**
+     * R3 合并回读：一次请求返回一个智能体的全部状态（七表 + 构建历史 + octop 实况）。
+     */
+    @PreAuthorize("@ss.hasPermi('agent:list')")
+    @GetMapping("/{id}/full")
+    public AjaxResult full(@PathVariable("id") Long id) {
+        return success(fullService.getFull(id));
     }
 
     /** 按agentCode查询 */

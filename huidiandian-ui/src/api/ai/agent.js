@@ -21,10 +21,11 @@ export function listAllAgent(query) {
 }
 
 // 查询智能体详细
-export function getAgent(id) {
+export function getAgent(id, config = {}) {
     return request({
         url: '/agent/' + id,
-        method: 'get'
+        method: 'get',
+        ...config
     })
 }
 
@@ -257,26 +258,56 @@ export function getAgentMonitorHistory(agentId) { return listMonitorHistory(agen
 // ==================== 页面关联 ====================
 
 // 查询页面可用的智能体关联
-export function listPageRelByPage(pageId) {
+export function listPageRelByPage(pageId, config = {}) {
     return request({
         url: '/agent/pageRel/byPage/' + pageId,
-        method: 'get'
+        method: 'get',
+        ...config
     })
 }
 
 // 按页面编码查询页面可用的智能体关联（低代码页面渲染器用）
-export function listPageRelByPageCode(pageCode) {
+export function listPageRelByPageCode(pageCode, config = {}) {
     return request({
         url: '/agent/pageRel/byPageCode/' + encodeURIComponent(pageCode),
-        method: 'get'
+        method: 'get',
+        ...config
     })
+}
+
+// 伴随入口专用会话级缓存：以 pageCode 为主键，空结果同样缓存
+const pageRelEntryCache = new Map()
+const pageRelEntryPending = new Map()
+
+export function listPageRelForEntry(pageId, pageCode) {
+    const normalizedPageCode = pageCode ? String(pageCode) : ''
+    const cacheKey = normalizedPageCode || `pageId:${pageId}`
+    if (!pageId && !normalizedPageCode) return Promise.resolve({ data: [] })
+    if (pageRelEntryCache.has(cacheKey)) return Promise.resolve(pageRelEntryCache.get(cacheKey))
+    if (pageRelEntryPending.has(cacheKey)) return pageRelEntryPending.get(cacheKey)
+
+    const config = { headers: { ignoreGlobalError: true } }
+    const pending = (pageId ? listPageRelByPage(pageId, config) : listPageRelByPageCode(normalizedPageCode, config))
+        .then(res => {
+            pageRelEntryCache.set(cacheKey, res)
+            return res
+        })
+        .finally(() => pageRelEntryPending.delete(cacheKey))
+    pageRelEntryPending.set(cacheKey, pending)
+    return pending
+}
+
+// 页面关联配置保存后可使指定页面缓存失效
+export function invalidatePageRelCache(pageCode) {
+    pageRelEntryCache.delete(String(pageCode))
 }
 
 // 查询页面关联的 OCTOP 对话页嵌入地址
 export function getPageRelEmbedUrl(relId) {
     return request({
         url: '/agent/pageRel/embed-url/' + relId,
-        method: 'get'
+        method: 'get',
+        headers: { ignoreGlobalError: true }
     })
 }
 

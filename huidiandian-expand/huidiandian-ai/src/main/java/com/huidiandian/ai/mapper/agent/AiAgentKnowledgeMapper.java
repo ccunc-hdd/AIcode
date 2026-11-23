@@ -1,6 +1,7 @@
 package com.huidiandian.ai.mapper.agent;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.huidiandian.ai.domain.agent.AiAgentKnowledge;
 
 /**
@@ -19,4 +20,7 @@ public interface AiAgentKnowledgeMapper {
 
     /** 查询指定子系统下已同步到 OCTOP 的知识库ID（用于子系统级知识库复用） */
     public String selectKbIdBySubsystemId(Long subsystemId);
+
+    /** R4：按内容哈希查询已同步到 OCTOP 的知识库ID（跨智能体复用，命中则不新建） */
+    public String selectKbIdByContentHash(@Param("hash") String hash);
 }

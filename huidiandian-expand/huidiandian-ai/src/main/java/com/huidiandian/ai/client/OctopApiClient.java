@@ -169,6 +169,31 @@ public class OctopApiClient {
         return null;
     }
 
+    /**
+     * GET /api/agents/{slug} — 读取 Agent 完整配置（system_prompt / skills / mcp_servers /
+     * knowledge_base_ids / default_model 等），用于 R3 /full 的 octop 实况回读。
+     * 不可达或非 2xx 返回 null，由调用方降级为 octop.error（HTTP 仍 200）。
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getAgent(String slug) {
+        if (slug == null || slug.isBlank()) {
+            return null;
+        }
+        try {
+            String url = props.getBaseUrl() + props.getApiPrefix() + "/agents/" + slug;
+            ResponseEntity<Map> resp = restTemplate.exchange(url, HttpMethod.GET,
+                    new HttpEntity<>(authHeaders()), Map.class);
+            if (resp.getStatusCode().is2xxSuccessful()) {
+                return resp.getBody();
+            }
+            log.warn("OCTOP getAgent({}) 返回 HTTP {}", slug, resp.getStatusCode().value());
+            return null;
+        } catch (Exception e) {
+            log.warn("OCTOP getAgent({}) 失败: {}", slug, e.getMessage());
+            return null;
+        }
+    }
+
     // ==================== Custom MCP ====================
 
     /** GET /api/connectors/custom-mcp — 读取当前用户的 custom MCP servers */

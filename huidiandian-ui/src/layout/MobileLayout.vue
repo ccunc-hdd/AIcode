@@ -8,6 +8,7 @@
           </keep-alive>
         </transition>
       </router-view>
+      <AgentEntryButton v-if="agentEntryPageCode" :page-code="agentEntryPageCode" />
     </div>
 
     <!-- Global Mobile Tabbar（应用级自定义：sys_config 的 sys.mobile.tabbar）
@@ -61,8 +62,11 @@ import MobileMenuTree from '@/views/mobile/components/MobileMenuTree.vue'
 import { getAppPath } from '@/utils/huidiandian'
 import { TerminalType } from '@/utils/routeContext'
 import { showConfirmDialog } from 'vant'
+import AgentEntryButton from '@/components/AgentEntryButton/index.vue'
+import { resolveAgentEntryPageCode } from '@/utils/agentEntry'
 
 const route = useRoute()
+const agentEntryPageCode = computed(() => resolveAgentEntryPageCode(route))
 const router = useRouter()
 const tagsViewStore = useTagsViewStore()
 const userStore = useUserStore()

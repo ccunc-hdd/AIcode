@@ -14,6 +14,9 @@
         <result property="octopSkillsConfigured" column="octop_skills_configured"/>
         <result property="octopMcpConfigured" column="octop_mcp_configured"/>
         <result property="octopKnowledgeUploaded" column="octop_knowledge_uploaded"/>
+        <result property="stepsJson" column="steps_json"/>
+        <result property="octopMcpMounted" column="octop_mcp_mounted"/>
+        <result property="octopKnowledgeMounted" column="octop_knowledge_mounted"/>
         <result property="buildStartTime" column="build_start_time"/>
         <result property="buildEndTime" column="build_end_time"/>
         <result property="buildDurationMs" column="build_duration_ms"/>
@@ -38,6 +41,9 @@
             <if test="octopSkillsConfigured != null">octop_skills_configured,</if>
             <if test="octopMcpConfigured != null">octop_mcp_configured,</if>
             <if test="octopKnowledgeUploaded != null">octop_knowledge_uploaded,</if>
+            <if test="stepsJson != null">steps_json,</if>
+            <if test="octopMcpMounted != null">octop_mcp_mounted,</if>
+            <if test="octopKnowledgeMounted != null">octop_knowledge_mounted,</if>
             <if test="buildStartTime != null">build_start_time,</if><if test="buildEndTime != null">build_end_time,</if>
             <if test="buildDurationMs != null">build_duration_ms,</if><if test="buildLog != null">build_log,</if>
             <if test="buildErrorMsg != null">build_error_msg,</if><if test="createBy != null">create_by,</if>
@@ -50,6 +56,9 @@
             <if test="octopSkillsConfigured != null">#{octopSkillsConfigured},</if>
             <if test="octopMcpConfigured != null">#{octopMcpConfigured},</if>
             <if test="octopKnowledgeUploaded != null">#{octopKnowledgeUploaded},</if>
+            <if test="stepsJson != null">#{stepsJson},</if>
+            <if test="octopMcpMounted != null">#{octopMcpMounted},</if>
+            <if test="octopKnowledgeMounted != null">#{octopKnowledgeMounted},</if>
             <if test="buildStartTime != null">#{buildStartTime},</if><if test="buildEndTime != null">#{buildEndTime},</if>
             <if test="buildDurationMs != null">#{buildDurationMs},</if><if test="buildLog != null">#{buildLog},</if>
             <if test="buildErrorMsg != null">#{buildErrorMsg},</if><if test="createBy != null">#{createBy},</if>
@@ -67,6 +76,9 @@
             <if test="octopSkillsConfigured != null">octop_skills_configured = #{octopSkillsConfigured},</if>
             <if test="octopMcpConfigured != null">octop_mcp_configured = #{octopMcpConfigured},</if>
             <if test="octopKnowledgeUploaded != null">octop_knowledge_uploaded = #{octopKnowledgeUploaded},</if>
+            <if test="stepsJson != null">steps_json = #{stepsJson},</if>
+            <if test="octopMcpMounted != null">octop_mcp_mounted = #{octopMcpMounted},</if>
+            <if test="octopKnowledgeMounted != null">octop_knowledge_mounted = #{octopKnowledgeMounted},</if>
             <if test="buildEndTime != null">build_end_time = #{buildEndTime},</if>
             <if test="buildDurationMs != null">build_duration_ms = #{buildDurationMs},</if>
             <if test="buildLog != null">build_log = #{buildLog},</if>

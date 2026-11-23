@@ -21,7 +21,8 @@ import java.util.regex.Pattern;
  * 积木报表 / BI 页面定制与应用上下文注入过滤器。
  *
  * <p>积木报表页面（/jmreport/**）、BI 页面（/drag/**、/jimubi/**）的页签标题、favicon 由引擎模板写死，
- * 这里统一拦截页面 HTML 响应：替换页签标题、移除 favicon，并锁定标题防止页面脚本再次改写。</p>
+ * 这里统一拦截页面 HTML 响应：设计页替换页签标题并锁定标题防止页面脚本再次改写，
+ * 设计、预览页统一清空 favicon（浏览器才不会回退请求 /favicon.ico）。</p>
  *
  * <p>同时把当前应用标识注入页面：设计器/预览 iframe 内的 XHR、fetch 会自动携带 X-App-Id，
  * 页内跳转、window.open、表单提交打开的报表链接会自动补 appId，保证设计、预览、导出链路
@@ -30,11 +31,14 @@ import java.util.regex.Pattern;
  */
 public class JimuPageTitleFilter implements Filter {
 
-    /** 报表相关页面页签标题 */
-    private static final String REPORT_TITLE = "报表设计开发";
+    /** 报表设计页面页签标题 */
+    private static final String REPORT_TITLE = "报表设计";
 
-    /** BI 大屏相关页面页签标题 */
-    private static final String BI_TITLE = "大屏设计开发";
+    /** BI 大屏设计页面页签标题 */
+    private static final String BI_TITLE = "大屏设计";
+
+    /** 积木引擎页签图标：替换为空图标，避免浏览器回退请求站点 /favicon.ico */
+    private static final String EMPTY_ICON_LINK = "<link rel=\"icon\" href=\"data:,\">";
 
     private static final Pattern TITLE_PATTERN =
             Pattern.compile("<title\\b[^>]*>.*?</title>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
@@ -48,9 +52,19 @@ public class JimuPageTitleFilter implements Filter {
 
     private static final String JMREPORT_PREFIX = "/jmreport/";
 
+    /** 报表预览路径前缀 */
+    private static final String REPORT_VIEW_PREFIX = "/jmreport/view/";
+
     private static final String DRAG_PREFIX = "/drag/";
 
+    /** 大屏分享预览路径前缀 */
+    private static final String BI_SHARE_VIEW_PREFIX = "/drag/share/view/";
+
     private static final String JIMUBI_PREFIX = "/jimubi/";
+
+    private static final String PAGE_TYPE_PARAM = "pageType";
+
+    private static final String VIEW_PAGE_TYPE = "view";
 
     private static final String COMMON_PREFIX = "/common";
 
@@ -68,10 +82,11 @@ public class JimuPageTitleFilter implements Filter {
             return;
         }
         String path = resolvePath(httpRequest);
-        String title = resolveTitle(httpRequest, path);
+        boolean jimuPage = isHtmlPageRequest(httpRequest, path);
+        String title = jimuPage ? resolveTitle(httpRequest, path) : null;
         String appId = resolveReportAppId(httpRequest, path);
         boolean dragPageQuery = isDragPageQuery(path);
-        if (title == null && appId == null && !dragPageQuery) {
+        if (!jimuPage && appId == null && !dragPageQuery) {
             chain.doFilter(request, response);
             return;
         }
@@ -83,7 +98,7 @@ public class JimuPageTitleFilter implements Filter {
             if (contentType != null && contentType.toLowerCase().contains("text/html")) {
                 Charset charset = resolveCharset(contentType);
                 String html = new String(wrapper.getContentAsByteArray(), charset);
-                String rewritten = rewriteHtml(html, title, appId);
+                String rewritten = rewriteHtml(html, title, appId, jimuPage);
                 if (!rewritten.equals(html)) {
                     wrapper.resetBuffer();
                     wrapper.getOutputStream().write(rewritten.getBytes(charset));
@@ -103,24 +118,35 @@ public class JimuPageTitleFilter implements Filter {
     }
 
     /**
-     * 判断请求是否为积木报表 / BI 页面请求，并返回对应页签标题。
+     * 判断请求是否为浏览器打开的积木页面请求（仅此类请求才改写 HTML）。
+     */
+    private boolean isHtmlPageRequest(HttpServletRequest request, String path) {
+        if (!"GET".equalsIgnoreCase(request.getMethod()) || path == null || !isJimuPage(path)) {
+            return false;
+        }
+        String accept = request.getHeader("Accept");
+        return accept != null && accept.contains("text/html");
+    }
+
+    /**
+     * 返回设计页页签标题；预览页保持引擎自身标题，仅清空页签图标。
      */
     private String resolveTitle(HttpServletRequest request, String path) {
-        if (!"GET".equalsIgnoreCase(request.getMethod()) || path == null) {
-            return null;
-        }
-        // 仅处理浏览器页面导航请求，避免缓存 API/静态资源响应
-        String accept = request.getHeader("Accept");
-        if (accept == null || !accept.contains("text/html")) {
-            return null;
-        }
         if (path.startsWith(JMREPORT_PREFIX)) {
-            return REPORT_TITLE;
+            return path.startsWith(REPORT_VIEW_PREFIX) ? null : REPORT_TITLE;
         }
         if (path.startsWith(DRAG_PREFIX) || path.startsWith(JIMUBI_PREFIX)) {
-            return BI_TITLE;
+            return isBiPreview(request, path) ? null : BI_TITLE;
         }
         return null;
+    }
+
+    /**
+     * 大屏预览：分享预览路径，或带 pageType=view 参数打开的大屏页面。
+     */
+    private boolean isBiPreview(HttpServletRequest request, String path) {
+        return path.startsWith(BI_SHARE_VIEW_PREFIX)
+                || VIEW_PAGE_TYPE.equalsIgnoreCase(request.getParameter(PAGE_TYPE_PARAM));
     }
 
     /**
@@ -243,22 +269,39 @@ public class JimuPageTitleFilter implements Filter {
         return StandardCharsets.UTF_8;
     }
 
-    private String rewriteHtml(String html, String title, String appId) {
+    private String rewriteHtml(String html, String title, String appId, boolean jimuPage) {
         String result = html;
-        if (title != null) {
-            result = TITLE_PATTERN.matcher(result).replaceAll("<title>" + title + "</title>");
-            result = ICON_LINK_PATTERN.matcher(result).replaceAll("");
+        if (jimuPage) {
+            if (title != null) {
+                result = TITLE_PATTERN.matcher(result).replaceAll("<title>" + title + "</title>");
+            }
+            // 已有图标链接则替换，没有（如报表预览页）则补一个，避免浏览器回退请求 /favicon.ico
+            if (ICON_LINK_PATTERN.matcher(result).find()) {
+                result = ICON_LINK_PATTERN.matcher(result).replaceAll(EMPTY_ICON_LINK);
+            } else {
+                result = injectIntoHead(result, EMPTY_ICON_LINK);
+            }
+        }
+        if (title == null && appId == null) {
+            return result;
         }
         String script = buildPageScript(title, appId);
-        int headStart = indexOfHeadStart(result);
+        return injectIntoHead(result, script);
+    }
+
+    /**
+     * 把片段插入 &lt;head&gt; 起始标签之后；无 head 时退化为插入 &lt;/head&gt; 之前或文档末尾。
+     */
+    private String injectIntoHead(String html, String snippet) {
+        int headStart = indexOfHeadStart(html);
         if (headStart >= 0) {
-            return result.substring(0, headStart) + script + result.substring(headStart);
+            return html.substring(0, headStart) + snippet + html.substring(headStart);
         }
-        int headEnd = result.indexOf("</head>");
+        int headEnd = html.indexOf("</head>");
         if (headEnd >= 0) {
-            return result.substring(0, headEnd) + script + result.substring(headEnd);
+            return html.substring(0, headEnd) + snippet + html.substring(headEnd);
         }
-        return result + script;
+        return html + snippet;
     }
 
     /**

@@ -24,6 +24,12 @@ public class AiAgentBuild {
     private String octopSkillsConfigured;
     private String octopMcpConfigured;
     private String octopKnowledgeUploaded;
+    /** 构建结构化步骤(JSON)：R2 */
+    private String stepsJson;
+    /** OCTOP MCP 实际挂载结果(1已挂载 0未挂载)，区别于 octop_mcp_configured(本地已配置)：R5 */
+    private String octopMcpMounted;
+    /** OCTOP 知识库实际挂载结果(1已挂载 0未挂载)，区别于 octop_knowledge_uploaded(本地已配置)：R5 */
+    private String octopKnowledgeMounted;
     private Date buildStartTime;
     private Date buildEndTime;
     private Long buildDurationMs;
@@ -54,6 +60,12 @@ public class AiAgentBuild {
     public String getOctopMcpConfigured() { return octopMcpConfigured; }
     public void setOctopKnowledgeUploaded(String octopKnowledgeUploaded) { this.octopKnowledgeUploaded = octopKnowledgeUploaded; }
     public String getOctopKnowledgeUploaded() { return octopKnowledgeUploaded; }
+    public void setStepsJson(String stepsJson) { this.stepsJson = stepsJson; }
+    public String getStepsJson() { return stepsJson; }
+    public void setOctopMcpMounted(String octopMcpMounted) { this.octopMcpMounted = octopMcpMounted; }
+    public String getOctopMcpMounted() { return octopMcpMounted; }
+    public void setOctopKnowledgeMounted(String octopKnowledgeMounted) { this.octopKnowledgeMounted = octopKnowledgeMounted; }
+    public String getOctopKnowledgeMounted() { return octopKnowledgeMounted; }
     public void setBuildStartTime(Date buildStartTime) { this.buildStartTime = buildStartTime; }
     public Date getBuildStartTime() { return buildStartTime; }
     public void setBuildEndTime(Date buildEndTime) { this.buildEndTime = buildEndTime; }

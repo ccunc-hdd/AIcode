@@ -7,6 +7,7 @@
         </keep-alive>
       </transition>
     </router-view>
+    <AgentEntryButton v-if="agentEntryPageCode" :page-code="agentEntryPageCode" />
     <iframe-toggle />
     <copyright />
   </section>
@@ -18,8 +19,11 @@ import iframeToggle from "./IframeToggle/index"
 import useTagsViewStore from '@/store/modules/tagsView'
 import useAppStore from '@/store/modules/app'
 import useSettingsStore from '@/store/modules/settings'
+import AgentEntryButton from '@/components/AgentEntryButton/index.vue'
+import { resolveAgentEntryPageCode } from '@/utils/agentEntry'
 
 const route = useRoute()
+const agentEntryPageCode = computed(() => resolveAgentEntryPageCode(route))
 const tagsViewStore = useTagsViewStore()
 const appStore = useAppStore()
 const settingsStore = useSettingsStore()

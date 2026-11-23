@@ -14,6 +14,7 @@ import com.huidiandian.ai.mapper.agent.*;
 import com.huidiandian.ai.service.agent.IAgentBuildService;
 import com.huidiandian.ai.service.agent.IAgentDesignService;
 import com.huidiandian.ai.service.agent.IAgentService;
+import com.huidiandian.ai.service.agent.helper.AgentBuildStepCodec;
 
 /**
  * 智能体构建部署Service实现 — OCTOP 7步构建流程
@@ -86,25 +87,35 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
         build.setOctopSkillsConfigured("0");
         build.setOctopMcpConfigured("0");
         build.setOctopKnowledgeUploaded("0");
+        build.setOctopMcpMounted("0");
+        build.setOctopKnowledgeMounted("0");
         build.setBuildStartTime(new Date());
         build.setCreateTime(new Date());
         buildMapper.insert(build);
-        StringBuilder logBuf = new StringBuilder();
 
+        List<AgentBuildStep> steps = initSteps();
+        StringBuilder logBuf = new StringBuilder();
         long t0 = System.currentTimeMillis();
 
         try {
+            // ---- 步骤 1/7: 前置检查 ----
             append(logBuf, "=== 步骤 1/7: 前置检查 ===");
+            AgentBuildStep s1 = steps.get(0);
             if (!octopProps.isEnabled()) {
+                s1.setStatus("ok"); s1.setDetail("骨架模式 octop.enabled=false");
                 append(logBuf, "  OCTOP 集成未启用 (octop.enabled=false)，跳过远端调用");
             } else if (!octopClient.healthCheck()) {
+                s1.setStatus("ok"); s1.setDetail("OCTOP 健康检查失败，继续尝试构建");
                 append(logBuf, "  ⚠️ OCTOP 服务健康检查失败，但继续尝试构建");
             } else {
+                s1.setStatus("ok"); s1.setDetail("OCTOP 正常 " + octopProps.getBaseUrl());
                 append(logBuf, "  ✓ OCTOP 服务正常: " + octopProps.getBaseUrl());
             }
+            persistProgress(build, logBuf, steps);
 
-            // 2. 创建 OCTOP Agent
+            // ---- 步骤 2/7: 创建/复用 OCTOP Agent ----
             append(logBuf, "=== 步骤 2/7: 创建 OCTOP Agent ===");
+            AgentBuildStep s2 = steps.get(1);
             Long octopAgentId = null;
             String octopAgentSlug = null;
             AiAgentDesign design = designMapper.selectLatestByAgentId(agentId);
@@ -117,6 +128,7 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                     Object slugObj = existingAgent.get("agent_id");
                     octopAgentId = idObj != null ? Long.valueOf(idObj.toString()) : null;
                     octopAgentSlug = slugObj != null ? slugObj.toString() : null;
+                    s2.setStatus("ok"); s2.setDetail("reuse id=" + octopAgentId);
                     append(logBuf, "  ✓ 复用已存在的 OCTOP Agent, id=" + octopAgentId + ", slug=" + octopAgentSlug);
                 } else {
                     Map<String, Object> createBody = new HashMap<>();
@@ -133,6 +145,7 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                         Object slugObj = created.get("agent_id");
                         octopAgentId = idObj != null ? Long.valueOf(idObj.toString()) : null;
                         octopAgentSlug = slugObj != null ? slugObj.toString() : null;
+                        s2.setStatus("ok"); s2.setDetail("created id=" + octopAgentId);
                         append(logBuf, "  ✓ OCTOP Agent 已创建, id=" + octopAgentId + ", slug=" + octopAgentSlug);
                     } catch (Exception e) {
                         // 并发或名称比较差异导致的 409，回退为复用已有 Agent
@@ -142,8 +155,11 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                             Object slugObj = fallback.get("agent_id");
                             octopAgentId = idObj != null ? Long.valueOf(idObj.toString()) : null;
                             octopAgentSlug = slugObj != null ? slugObj.toString() : null;
+                            s2.setStatus("ok"); s2.setDetail("reuse(409) id=" + octopAgentId);
                             append(logBuf, "  ✓ 同名 Agent 已存在，复用 slug=" + octopAgentSlug);
                         } else {
+                            s2.setStatus("failed"); s2.setCode(AgentBuildStepCodec.errorCodeOf(e.getMessage()));
+                            s2.setMessage(e.getMessage());
                             append(logBuf, "  ✗ OCTOP 创建失败: " + e.getMessage() + "（骨架模式将继续）");
                         }
                     }
@@ -151,17 +167,19 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
             } else {
                 octopAgentId = -(System.currentTimeMillis() % 100000);
                 octopAgentSlug = "SKELTON_" + octopAgentId;
+                s2.setStatus("skipped"); s2.setDetail("骨架模式");
                 append(logBuf, "  骨架模式：跳过 OCTOP 创建，octopAgentId=" + octopAgentId + ", slug=" + octopAgentSlug);
             }
 
             build.setOctopAgentId(octopAgentId);
             build.setOctopAgentSlug(octopAgentSlug);
             build.setOctopAgentCreated("1");
-            buildMapper.update(build);
+            persistProgress(build, logBuf, steps);
             agentInfoMapper.updateOctopInfo(agentId, octopAgentId, octopAgentSlug, "BUILT");
 
-            // 3. 同步配置（MBTI、欢迎语等）
+            // ---- 步骤 3/7: 同步配置 ----
             append(logBuf, "=== 步骤 3/7: 同步 Agent 配置 ===");
+            AgentBuildStep s3 = steps.get(2);
             if (octopProps.isEnabled() && octopAgentSlug != null && design != null) {
                 try {
                     Map<String, Object> patch = new HashMap<>();
@@ -173,19 +191,25 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                     if (design.getPromptSystem() != null) patch.put("system_prompt", buildSystemPrompt(design, null));
                     if (!patch.isEmpty()) {
                         octopClient.updateAgent(octopAgentSlug, patch);
+                        s3.setStatus("ok"); s3.setDetail("MBTI/Welcome/Model/Prompt");
                         append(logBuf, "  ✓ 配置已同步 (MBTI/Welcome/Model/Prompt)");
                     } else {
+                        s3.setStatus("skipped"); s3.setDetail("无额外配置");
                         append(logBuf, "  - 无额外配置需要同步");
                     }
                 } catch (Exception e) {
+                    s3.setStatus("failed"); s3.setMessage(e.getMessage());
                     append(logBuf, "  ✗ 配置同步失败: " + e.getMessage());
                 }
             } else {
+                s3.setStatus("skipped"); s3.setDetail("骨架模式");
                 append(logBuf, "  骨架模式：跳过");
             }
+            persistProgress(build, logBuf, steps);
 
-            // 4. Skill 技能：逐个创建到 OCTOP Agent workspace
+            // ---- 步骤 4/7: Skill 同步 ----
             append(logBuf, "=== 步骤 4/7: Skill 技能同步 ===");
+            AgentBuildStep s4 = steps.get(3);
             // OCTOP 要求在 Agent 运行状态下才能创建 workspace 技能
             if (octopProps.isEnabled() && octopAgentSlug != null) {
                 try {
@@ -215,26 +239,47 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                     }
                 }
                 append(logBuf, "  技能同步结果: " + skillOk + "/" + skills.size() + " 成功");
+                s4.setStatus("ok"); s4.setDetail(skillOk + "/" + skills.size());
             } else {
+                s4.setStatus("skipped"); s4.setDetail("骨架模式");
                 append(logBuf, "  骨架模式：跳过 OCTOP 技能创建");
             }
             build.setOctopSkillsConfigured(skillOk > 0 ? "1" : "0");
-            buildMapper.update(build);
+            persistProgress(build, logBuf, steps);
 
-            // 5. MCP 工具：合并注册到 custom-mcp，然后挂载到 Agent
+            // ---- 步骤 5/7: MCP 注册与挂载 ----
             append(logBuf, "=== 步骤 5/7: MCP 工具注册与挂载 ===");
+            AgentBuildStep s5 = steps.get(4);
             List<AiAgentMcp> mcps = mcpMapper.selectByAgentId(agentId);
             append(logBuf, "  本地 MCP 数量: " + mcps.size());
             List<String> mcpServerNames = new ArrayList<>();
-            if (octopProps.isEnabled() && !mcps.isEmpty()) {
+            boolean mcpMounted = false;
+            // R5：octop_mcp_configured 语义=本地已配置（存在启用的 MCP 行）
+            boolean mcpConfigured = mcps.stream().anyMatch(m -> "1".equals(m.getEnabled()));
+            build.setOctopMcpConfigured(mcpConfigured ? "1" : "0");
+            if (!octopProps.isEnabled()) {
+                s5.setStatus("skipped"); s5.setDetail("骨架模式");
+                append(logBuf, "  骨架模式：跳过");
+            } else if (!mcpConfigured) {
+                s5.setStatus("skipped"); s5.setDetail("无启用的 MCP 工具");
+                append(logBuf, "  - 无启用的 MCP 工具需要注册");
+            } else {
                 try {
                     Map<String, Object> mcpServerMap = new HashMap<>();
+                    int skippedNoConn = 0;
                     for (AiAgentMcp mcp : mcps) {
                         if (!"1".equals(mcp.getEnabled())) {
                             append(logBuf, "  - [" + mcp.getMcpName() + "] 已禁用，跳过");
                             continue;
                         }
-                        // OCTOP server key 仅允许字母/数字/_/-，中文名放 display_name
+                        // R5/R7：仅注册可挂载的 server（有 url 或 command）；无地址则不注册，记 MCP_NO_SERVER_URL
+                        boolean hasUrl = mcp.getMcpUrl() != null && !mcp.getMcpUrl().isBlank();
+                        boolean hasCmd = mcp.getMcpCommand() != null && !mcp.getMcpCommand().isBlank();
+                        if (!hasUrl && !hasCmd) {
+                            skippedNoConn++;
+                            append(logBuf, "  - [" + mcp.getMcpName() + "] 无 url/command，跳过注册");
+                            continue;
+                        }
                         String serverKey = toMcpServerKey(mcp);
                         Map<String, Object> serverDef = new HashMap<>();
                         serverDef.put("transport", normalizeMcpTransport(mcp.getMcpType()));
@@ -252,11 +297,14 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                         mcpServerNames.add(serverKey);
                         mcp.setOctopMcpServerName(serverKey);
                     }
-                    if (!mcpServerMap.isEmpty()) {
+                    if (mcpServerMap.isEmpty()) {
+                        s5.setStatus("skipped"); s5.setCode("MCP_NO_SERVER_URL");
+                        s5.setMessage("登记态无 Server 地址（url/command 均为空），未挂载");
+                        append(logBuf, "  - 启用的 MCP 均无 url/command，未注册（MCP_NO_SERVER_URL）");
+                    } else {
                         // 合并式写入（PUT 是全量替换，必须保留用户已有的其他 server）
                         octopClient.mergeCustomMcpServers(mcpServerMap);
                         append(logBuf, "  ✓ 已合并注册 " + mcpServerMap.size() + " 个自定义 MCP Server（/connectors 页面可见）");
-                        // 回写 octop_mcp_server_name（已在循环内 set，此处统一持久化）
                         for (AiAgentMcp mcp : mcps) {
                             if (mcp.getOctopMcpServerName() != null) {
                                 mcpMapper.update(mcp);
@@ -267,44 +315,79 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                             Map<String, Object> attach = new HashMap<>();
                             attach.put("mcp_servers", mcpServerNames);
                             octopClient.updateAgent(octopAgentSlug, attach);
+                            mcpMounted = true;
                             append(logBuf, "  ✓ MCP Server 已挂载到 Agent: " + mcpServerNames);
                         }
-                    } else {
-                        append(logBuf, "  - 无启用的 MCP 工具需要注册");
+                        s5.setStatus("ok");
+                        s5.setDetail(mcpServerNames.size() + " 个已挂载"
+                                + (skippedNoConn > 0 ? "，跳过 " + skippedNoConn + " 个无地址" : ""));
                     }
                 } catch (Exception e) {
+                    String code = AgentBuildStepCodec.errorCodeOf(e.getMessage());
+                    s5.setStatus("failed"); s5.setCode(code); s5.setMessage(e.getMessage());
                     append(logBuf, "  ✗ MCP 注册/挂载失败: " + e.getMessage());
                 }
-            } else {
-                append(logBuf, "  骨架模式或无 MCP 工具：跳过");
             }
-            build.setOctopMcpConfigured(mcpServerNames.isEmpty() ? "0" : "1");
-            buildMapper.update(build);
+            build.setOctopMcpMounted(mcpMounted ? "1" : "0");
+            persistProgress(build, logBuf, steps);
 
-            // 6. 知识库：按子系统复用/创建知识库，上传文档，挂载到 Agent
+            // ---- 步骤 6/7: 知识库挂载（R4 复用优先） ----
             append(logBuf, "=== 步骤 6/7: 知识库同步 ===");
+            AgentBuildStep s6 = steps.get(5);
             List<AiAgentKnowledge> knowledge = knowledgeMapper.selectByAgentId(agentId);
             append(logBuf, "  本地知识库文件数量: " + knowledge.size());
-            if (octopProps.isEnabled() && !knowledge.isEmpty()) {
+            boolean kbMounted = false;
+            // R5：octop_knowledge_uploaded 语义=本地已配置（存在知识库行）
+            build.setOctopKnowledgeUploaded(knowledge.isEmpty() ? "0" : "1");
+            if (!octopProps.isEnabled()) {
+                s6.setStatus("skipped"); s6.setDetail("骨架模式");
+                append(logBuf, "  骨架模式：跳过");
+            } else if (knowledge.isEmpty()) {
+                s6.setStatus("skipped"); s6.setDetail("无知识库");
+                append(logBuf, "  - 无知识库文件：跳过");
+            } else {
+                String reusePolicy = resolveReusePolicy(knowledge);
+                String kbId = null;
+                boolean reused = false;
                 try {
-                    // 6.1 按子系统查找已有知识库（一个子系统只创建一个知识库）
-                    String kbId = info.getSubsystemId() != null
-                            ? knowledgeMapper.selectKbIdBySubsystemId(info.getSubsystemId()) : null;
-                    if (kbId == null || kbId.isBlank()) {
+                    if (!"create".equals(reusePolicy)) {
+                        // R4：三级查找可复用库 —— 内容哈希 → 子系统 → OCTOP 同名
+                        kbId = findReusableKb(info, knowledge);
+                        if (kbId != null && !kbId.isBlank()) {
+                            reused = true;
+                            s6.setStatus("skipped"); s6.setCode("KNOWLEDGE_REUSED");
+                            s6.setDetail("reuse id=" + kbId);
+                            append(logBuf, "  ✓ 复用已有知识库, kbId=" + kbId + "（策略=" + reusePolicy + "）");
+                        }
+                    }
+                    if (!reused) {
                         String kbName = info.getAgentName() + "-知识库";
                         Map<String, Object> kb = octopClient.createKnowledgeBase(kbName,
                                 "慧点点平台自动同步：子系统ID[" + info.getSubsystemId() + "]的共享知识库");
                         Object idObj = kb.get("id");
                         kbId = idObj != null ? idObj.toString() : null;
+                        s6.setStatus("ok"); s6.setDetail("created id=" + kbId);
                         append(logBuf, "  ✓ 知识库已创建: " + kbName + ", kbId=" + kbId);
-                    } else {
-                        append(logBuf, "  ✓ 复用子系统已有知识库, kbId=" + kbId);
                     }
+                } catch (Exception e) {
+                    String code = AgentBuildStepCodec.errorCodeOf(e.getMessage());
+                    if ("KNOWLEDGE_LIMIT".equals(code)) {
+                        s6.setStatus("failed"); s6.setCode("KNOWLEDGE_LIMIT");
+                        s6.setMessage("已达知识库上限，可复用候选：" + candidateKbList());
+                        append(logBuf, "  ✗ 知识库创建失败(KNOWLEDGE_LIMIT): " + e.getMessage());
+                    } else {
+                        s6.setStatus("failed"); s6.setCode(code); s6.setMessage(e.getMessage());
+                        append(logBuf, "  ✗ 知识库同步失败: " + e.getMessage());
+                    }
+                }
 
-                    // 6.2 逐个上传文档（已上传过的跳过）
+                // 逐个上传文档（已上传过且非 overwrite 时跳过）
+                if (kbId != null && !kbId.isBlank()) {
                     int docOk = 0;
                     for (AiAgentKnowledge k : knowledge) {
-                        if (k.getOctopKnowledgeDocId() != null && !k.getOctopKnowledgeDocId().isBlank()) {
+                        ensureContentHash(k);
+                        if (k.getOctopKnowledgeDocId() != null && !k.getOctopKnowledgeDocId().isBlank()
+                                && !"overwrite".equals(reusePolicy)) {
                             append(logBuf, "  - [" + k.getKnowledgeName() + "] 已上传过，跳过");
                             docOk++;
                             continue;
@@ -328,34 +411,39 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                     }
                     append(logBuf, "  文档上传结果: " + docOk + "/" + knowledge.size() + " 成功");
 
-                    // 6.3 挂载知识库到 Agent
-                    if (octopAgentSlug != null && kbId != null) {
-                        Map<String, Object> attach = new HashMap<>();
-                        attach.put("knowledge_base_ids", Collections.singletonList(kbId));
-                        octopClient.updateAgent(octopAgentSlug, attach);
-                        append(logBuf, "  ✓ 知识库已挂载到 Agent");
+                    // 挂载知识库到 Agent
+                    if (octopAgentSlug != null) {
+                        try {
+                            Map<String, Object> attach = new HashMap<>();
+                            attach.put("knowledge_base_ids", Collections.singletonList(kbId));
+                            octopClient.updateAgent(octopAgentSlug, attach);
+                            kbMounted = true;
+                            append(logBuf, "  ✓ 知识库已挂载到 Agent");
+                        } catch (Exception e) {
+                            append(logBuf, "  ✗ 知识库挂载失败: " + e.getMessage());
+                        }
                     }
-                } catch (Exception e) {
-                    append(logBuf, "  ✗ 知识库同步失败: " + e.getMessage());
                 }
-            } else {
-                append(logBuf, "  骨架模式或无知识库文件：跳过");
             }
-            build.setOctopKnowledgeUploaded(knowledge.isEmpty() ? "0" : "1");
-            buildMapper.update(build);
+            build.setOctopKnowledgeMounted(kbMounted ? "1" : "0");
+            persistProgress(build, logBuf, steps);
 
-            // 7. 启动 Agent
+            // ---- 步骤 7/7: 启动 Agent ----
             append(logBuf, "=== 步骤 7/7: 启动 Agent ===");
+            AgentBuildStep s7 = steps.get(6);
             if (octopProps.isEnabled() && octopAgentSlug != null) {
                 try {
                     octopClient.startAgent(octopAgentSlug);
+                    s7.setStatus("ok");
                     append(logBuf, "  ✓ Agent 已启动");
                     agentInfoMapper.updateOctopInfo(agentId, octopAgentId, octopAgentSlug, "RUNNING");
                 } catch (Exception e) {
+                    s7.setStatus("failed"); s7.setMessage(e.getMessage());
                     append(logBuf, "  ✗ 启动失败: " + e.getMessage() + "（状态保持 BUILT）");
                     agentInfoMapper.updateOctopInfo(agentId, octopAgentId, octopAgentSlug, "BUILT");
                 }
             } else {
+                s7.setStatus("skipped"); s7.setDetail("骨架模式");
                 append(logBuf, "  骨架模式：标记为 BUILT");
                 agentInfoMapper.updateOctopInfo(agentId, octopAgentId, octopAgentSlug, "BUILT");
             }
@@ -372,23 +460,133 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
             append(logBuf, octopAgentMissing
                     ? "=== 构建失败：OCTOP Agent 未创建，后续要素未挂载 ==="
                     : "=== 构建完成，耗时 " + duration + " ms ===");
-            build.setBuildLog(logBuf.toString());
-            buildMapper.update(build);
+            persistProgress(build, logBuf, steps);
 
             log.info("Agent [{}] build {} in {}ms, octopAgentId={}", agentId,
                     build.getBuildStatus(), duration, octopAgentId);
 
         } catch (Exception e) {
             log.error("Agent build FAILED: ", e);
+            // 标记尚未收尾的步骤为 failed
+            for (AgentBuildStep st : steps) {
+                if (st.getStatus() == null) {
+                    st.setStatus("failed");
+                    st.setMessage("构建中断: " + e.getMessage());
+                }
+            }
             build.setBuildStatus("FAILED");
             build.setBuildEndTime(new Date());
             build.setBuildErrorMsg(e.getMessage());
             build.setBuildLog(logBuf.toString() + "\n[ERROR] " + e.getMessage());
+            build.setStepsJson(AgentBuildStepCodec.toJson(steps));
             buildMapper.update(build);
             agentInfoMapper.updateOctopInfo(agentId, build.getOctopAgentId(), build.getOctopAgentSlug(), "DRAFT");
         }
 
         return build;
+    }
+
+    // ============ R2/R4 构建步骤辅助方法 ============
+
+    /** R2：初始化 7 步骨架（name 固定，status 后续填充） */
+    private List<AgentBuildStep> initSteps() {
+        List<AgentBuildStep> steps = new ArrayList<>();
+        steps.add(new AgentBuildStep(1, "OCTOP 健康检查"));
+        steps.add(new AgentBuildStep(2, "复用/创建 Agent"));
+        steps.add(new AgentBuildStep(3, "配置同步"));
+        steps.add(new AgentBuildStep(4, "Skill 同步"));
+        steps.add(new AgentBuildStep(5, "MCP 注册"));
+        steps.add(new AgentBuildStep(6, "知识库挂载"));
+        steps.add(new AgentBuildStep(7, "Agent 启动"));
+        return steps;
+    }
+
+    /** R2：每步完成后实时落库 build_log + steps_json（崩溃不丢中间日志） */
+    private void persistProgress(AiAgentBuild build, StringBuilder logBuf, List<AgentBuildStep> steps) {
+        build.setBuildLog(logBuf.toString());
+        build.setStepsJson(AgentBuildStepCodec.toJson(steps));
+        buildMapper.update(build);
+    }
+
+    /** R4：取首条知识的复用策略，缺省 reuse */
+    private String resolveReusePolicy(List<AiAgentKnowledge> knowledge) {
+        if (knowledge == null || knowledge.isEmpty()) {
+            return "reuse";
+        }
+        String policy = knowledge.get(0).getReusePolicy();
+        return (policy == null || policy.isBlank()) ? "reuse" : policy;
+    }
+
+    /**
+     * R4：三级查找可复用知识库：
+     * <ol>
+     *   <li>内容哈希命中（跨智能体/跨子系统）</li>
+     *   <li>子系统级已有库</li>
+     *   <li>OCTOP 同名库</li>
+     * </ol>
+     */
+    private String findReusableKb(AiAgentInfo info, List<AiAgentKnowledge> knowledge) {
+        for (AiAgentKnowledge k : knowledge) {
+            ensureContentHash(k);
+            if (k.getKnowledgeFileHash() != null && !k.getKnowledgeFileHash().isBlank()) {
+                String id = knowledgeMapper.selectKbIdByContentHash(k.getKnowledgeFileHash());
+                if (id != null && !id.isBlank()) {
+                    return id;
+                }
+            }
+        }
+        if (info.getSubsystemId() != null) {
+            String id = knowledgeMapper.selectKbIdBySubsystemId(info.getSubsystemId());
+            if (id != null && !id.isBlank()) {
+                return id;
+            }
+        }
+        String kbName = info.getAgentName() + "-知识库";
+        try {
+            for (Map<String, Object> kb : octopClient.listKnowledgeBases()) {
+                Object name = kb.get("name");
+                if (name != null && kbName.equals(name.toString())) {
+                    Object id = kb.get("id");
+                    if (id != null) {
+                        return id.toString();
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("OCTOP listKnowledgeBases 复用匹配失败: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    /** R4：确保知识行有内容哈希（缺失时计算并回写，供后续复用命中） */
+    private void ensureContentHash(AiAgentKnowledge k) {
+        if (k.getKnowledgeFileHash() == null || k.getKnowledgeFileHash().isBlank()) {
+            String hash = AgentBuildStepCodec.sha256(k.getKnowledgeContent());
+            if (hash != null) {
+                k.setKnowledgeFileHash(hash);
+                try {
+                    knowledgeMapper.update(k);
+                } catch (Exception ignored) {
+                    // 哈希回写失败不影响本次构建
+                }
+            }
+        }
+    }
+
+    /** R4：达上限时返回候选可复用知识库列表 name(id) */
+    private String candidateKbList() {
+        try {
+            List<Map<String, Object>> list = octopClient.listKnowledgeBases();
+            List<String> parts = new ArrayList<>();
+            for (Map<String, Object> kb : list) {
+                Object name = kb.get("name");
+                Object id = kb.get("id");
+                parts.add((name == null ? "?" : name.toString()) + "(" + (id == null ? "?" : id.toString()) + ")");
+            }
+            return parts.isEmpty() ? "无" : String.join(", ", parts);
+        } catch (Exception e) {
+            return "不可达";
+        }
     }
 
     // ============ 启停重载 ============

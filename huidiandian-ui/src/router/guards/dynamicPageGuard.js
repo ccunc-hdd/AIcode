@@ -232,7 +232,13 @@ export async function runDynamicPageGuard(to, from) {
       return res.data || res
     }
 
-    let pageInfo = await queryRegistry(requestRoute)
+    let pageInfo = null
+    try {
+      pageInfo = await queryRegistry(requestRoute)
+    } catch (e) {
+      // 手机版路由未注册时后端返回业务 500，仍需继续执行下方 PC 版兜底查询
+      if (!requestRoute.includes('/mobile/dynamic/')) throw e
+    }
 
     // 手机端本端没有注册手机版动态页面时，回退查询 PC 版注册记录：
     // 让「没有手机版页面」的菜单也能在手机壳内直接展示电脑版页面。

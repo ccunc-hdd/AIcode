@@ -1,14 +1,19 @@
 <template>
-    <div class="agent-entry-container">
+    <div v-if="isAgentEntryOwner" class="agent-entry-container">
         <!-- 悬浮按钮组 -->
         <transition-group name="agent-float" tag="div" class="agent-float-btns">
             <div
                 v-for="item in visibleAgents"
-                :key="item.agentId"
+                :key="item.relId || item.agentId"
                 class="agent-float-btn"
                 :style="buttonInlineStyle(item)"
+                :title="item.agentName"
+                :aria-label="item.agentName"
+                role="button"
+                tabindex="0"
                 @click="openDrawer(item)"
-                :title="'打开 ' + item.agentName + ' 对话'">
+                @keydown.enter="openDrawer(item)"
+                @keydown.space.prevent="openDrawer(item)">
                 <el-tooltip :content="item.agentName" placement="left" effect="dark">
                     <div class="float-btn-inner">
                         <el-icon :size="18"><component :is="buttonIcon(item.buttonIcon)" /></el-icon>
@@ -27,55 +32,43 @@
 /**
  * 智能体悬浮入口按钮（伴随时调用）
  *
- * 使用方式：
- *   // 全局引入（App.vue 或 Layout 中）
- *   <AgentEntryButton />
- *
- *   // 低代码页面手动指定 pageId（推荐）
- *   <AgentEntryButton :page-id="currentPageId" />
- *
- * 数据来源：
- *   1. prop pageId  → 调 GET /agent/byPage/{pageId}
- *   2. route.meta.pageId → 同上
- *   3. 都没有 → 不渲染（安全兜底）
+ * PC / 手机布局对已发布动态页统一挂载；renderer 保留用于预览路径。
+ * 多个实例同时存在时由模块级注册表保证全站仅一个入口容器。
  */
 import AgentDrawer from "@/components/AgentDrawer/index.vue";
-import { listPageRelByPage, listPageRelByPageCode } from "@/api/ai/agent";
-import { getAgent } from "@/api/ai/agent";
+import { getAgent, listPageRelForEntry } from "@/api/ai/agent";
+import { resolveAgentEntryPageCode, useAgentEntryRegistry } from "@/utils/agentEntry";
 
 const props = defineProps({
     /** 当前页面 ID（低代码页面页面） */
     pageId: { type: [Number, String], default: null },
     /** 当前页面编码（低代码页面渲染器可直接传 pageCode，免查 pageId） */
     pageCode: { type: String, default: "" },
-    /** 悬浮位置 */
+    /** 悬浮位置（行配置为空时兜底） */
     position: { type: String, default: "bottom-right" },
-    /** 抽屉宽度 */
+    /** 抽屉宽度（行配置为空时兜底） */
     drawerWidth: { type: String, default: "600px" }
 });
 
+const route = useRoute();
 const drawerRef = ref(null);
-const agentList = ref([]); // [{relId, agentId, agentName, octopAgentSlug, octopAgentUrl, buttonLabel, buttonIcon}]
+const agentList = ref([]);
+const { isAgentEntryOwner } = useAgentEntryRegistry();
+let loadSerial = 0;
 
-// 从 prop 或 meta 取 pageId
+// 查询优先级：pageId > pageCode
 const resolvedPageId = computed(() => {
     if (props.pageId) return props.pageId;
-    const route = useRoute();
-    if (route.meta && route.meta.pageId) return route.meta.pageId;
-    return null;
+    return route.meta?.pageId || null;
 });
 
-// 页面编码：优先用 prop；否则从路由最后一段取（/dynamic/{table}/{pageCode}）
 const resolvedPageCode = computed(() => {
     if (props.pageCode) return props.pageCode;
-    const route = useRoute();
-    if (route.meta && route.meta.pageCode) return route.meta.pageCode;
-    const parts = (route.path || "").split("/").filter(Boolean);
-    return parts.length ? parts[parts.length - 1] : "";
+    return resolveAgentEntryPageCode(route);
 });
 
-// 过滤：有 slug 或后端已下发的对话地址 + 启用中才显示
-const visibleAgents = computed(() => agentList.value.filter(a => (a.octopAgentSlug || a.octopAgentUrl) && a.enabled !== "0"));
+// 有 slug 或后端已下发的对话地址，且启用中才显示
+const visibleAgents = computed(() => agentList.value.filter(a => (a.octopAgentSlug || a.embedUrl) && a.enabled !== "0"));
 
 function buttonIcon(iconName) {
     if (!iconName) return "ChatDotRound";
@@ -83,51 +76,88 @@ function buttonIcon(iconName) {
     return iconMap[iconName.toLowerCase()] || "ChatDotRound";
 }
 
+function normalizeButtonPosition(value) {
+    const position = String(value || "").trim().toLowerCase().replace(/[\s_]+/g, "-");
+    const aliases = { right: "bottom-right", left: "bottom-left", top: "top-right", bottom: "bottom-right" };
+    const normalized = aliases[position] || position;
+    return ["bottom-right", "bottom-left", "top-right", "top-left"].includes(normalized) ? normalized : "bottom-right";
+}
+
+function normalizeDrawerDirection(value) {
+    const position = String(value || "").trim().toLowerCase();
+    const directions = {
+        rtl: "rtl", right: "rtl",
+        ltr: "ltr", left: "ltr",
+        ttb: "ttb", top: "ttb",
+        btt: "btt", bottom: "btt"
+    };
+    return directions[position] || "rtl";
+}
+
+function resolveDrawerWidth(value) {
+    const width = value || props.drawerWidth || "600px";
+    return /^\d+(\.\d+)?$/.test(String(width)) ? `${width}px` : String(width);
+}
+
 function buttonInlineStyle(item) {
     const base = { position: "fixed", zIndex: 2100, cursor: "pointer" };
-    const pos = props.position;
-    if (pos.includes("right")) base.right = "24px";
+    const position = normalizeButtonPosition(item.buttonPosition || props.position);
+    const index = Math.max(visibleAgents.value.indexOf(item), 0);
+    const offset = `calc(120px + ${index * 56}px)`;
+    if (position.includes("right")) base.right = "24px";
     else base.left = "24px";
-    if (pos.includes("bottom")) base.bottom = "calc(120px + " + (visibleAgents.value.indexOf(item) || 0) * "56px)";
-    else base.top = "120px";
+    if (position.includes("bottom")) base.bottom = offset;
+    else base.top = offset;
     return base;
 }
 
-function loadAgents() {
+async function loadAgents() {
+    const serial = ++loadSerial;
     const pageId = resolvedPageId.value;
     const pageCode = resolvedPageCode.value;
-    if (!pageId && !pageCode) { agentList.value = []; return; }
+    if (!isAgentEntryOwner.value || (!pageId && !pageCode)) {
+        agentList.value = [];
+        return;
+    }
 
-    const request = pageId ? listPageRelByPage(pageId) : listPageRelByPageCode(pageCode);
-    request.then(res => {
-        const rels = res.data || [];
-        // embedUrl 由后端按平台 octop.base-url 下发；getAgent 仅用于补充 slug 展示信息
-        const promises = rels.map(rel => {
+    try {
+        const res = await listPageRelForEntry(pageId, pageCode);
+        const rels = Array.isArray(res.data) ? res.data : [];
+        // embedUrl 由后端按平台 octop.base-url 下发；getAgent 仅补充名称与 slug
+        const items = await Promise.all(rels.map(async rel => {
             const base = {
                 relId: rel.id,
                 agentId: rel.agentId,
                 agentName: rel.buttonLabel || "",
                 octopAgentSlug: "",
-                octopAgentUrl: rel.embedUrl || "",
-                buttonLabel: rel.buttonLabel,
+                embedUrl: rel.embedUrl || "",
                 buttonIcon: rel.buttonIcon,
                 enabled: rel.enabled,
-                sortOrder: rel.sortOrder
+                sortOrder: rel.sortOrder,
+                drawerWidth: rel.drawerWidth,
+                drawerPosition: rel.drawerPosition,
+                buttonPosition: rel.buttonPosition
             };
-            if (!rel.agentId) return Promise.resolve(base);
-            return getAgent(rel.agentId).then(ar => {
+            if (!rel.agentId) return base;
+            try {
+                const ar = await getAgent(rel.agentId, { headers: { ignoreGlobalError: true } });
                 const agent = ar.data || {};
                 return {
                     ...base,
                     agentName: rel.buttonLabel || agent.agentName || "",
                     octopAgentSlug: agent.octopAgentSlug || ""
                 };
-            }).catch(() => base);
-        });
-        Promise.all(promises).then(items => {
-            agentList.value = items.filter(x => x).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-        });
-    });
+            } catch (e) {
+                return base;
+            }
+        }));
+        if (serial === loadSerial && isAgentEntryOwner.value) {
+            agentList.value = items.filter(Boolean).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+        }
+    } catch (e) {
+        // 智能体接口异常不影响业务页面
+        if (serial === loadSerial) agentList.value = [];
+    }
 }
 
 function openDrawer(item) {
@@ -136,20 +166,16 @@ function openDrawer(item) {
         agentId: item.agentId,
         agentName: item.agentName,
         octopAgentSlug: item.octopAgentSlug,
-        octopAgentUrl: item.octopAgentUrl,
-        drawerWidth: props.drawerWidth,
-        drawerDirection: "rtl"
+        octopAgentUrl: item.embedUrl,
+        drawerWidth: resolveDrawerWidth(item.drawerWidth),
+        drawerDirection: normalizeDrawerDirection(item.drawerPosition)
     });
 }
 
-// 路由变化时重新加载
-watch([resolvedPageId, resolvedPageCode], ([newId, newCode], [oldId, oldCode]) => {
-    if (newId !== oldId || newCode !== oldCode) loadAgents();
-});
+// 路由或唯一渲染权变化时重新加载；pageRel 由 API 层会话缓存去重
+watch([resolvedPageId, resolvedPageCode, isAgentEntryOwner], loadAgents);
+onMounted(loadAgents);
 
-onMounted(() => loadAgents());
-
-// 暴露给父组件：强制刷新
 defineExpose({ reload: loadAgents });
 </script>
 

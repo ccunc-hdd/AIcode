@@ -25,6 +25,8 @@ public class AiAgentKnowledge extends BaseEntity {
     private String octopKnowledgeDocId;
     private String octopEmbeddingStatus;
     private Integer sortOrder;
+    /** 知识库复用策略 reuse/overwrite/create：R4 */
+    private String reusePolicy;
 
     public void setId(Long id) { this.id = id; }
     public Long getId() { return id; }
@@ -52,6 +54,8 @@ public class AiAgentKnowledge extends BaseEntity {
     public String getOctopEmbeddingStatus() { return octopEmbeddingStatus; }
     public void setSortOrder(Integer sortOrder) { this.sortOrder = sortOrder; }
     public Integer getSortOrder() { return sortOrder; }
+    public void setReusePolicy(String reusePolicy) { this.reusePolicy = reusePolicy; }
+    public String getReusePolicy() { return reusePolicy; }
 
     @Override
     public String toString() {
