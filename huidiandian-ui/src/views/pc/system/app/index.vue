@@ -40,8 +40,8 @@
             @click="handleEnter(selectedRows[0])" v-hasPermi="['system:app:enter']">进入应用</el-button> -->
           <el-button type="primary" plain icon="Platform" :disabled="single"
             @click="handleDevelop(selectedRows[0])" v-hasPermi="['system:app:enter']">应用开发</el-button>
-          <el-button type="primary" plain icon="Cpu" :disabled="single"
-            @click="handleAiDevelop(selectedRows[0])" v-hasPermi="['system:app:enter']">AI开发</el-button>
+          <!-- <el-button type="primary" plain icon="Cpu" :disabled="single"
+            @click="handleAiDevelop(selectedRows[0])" v-hasPermi="['system:app:enter']">AI开发</el-button> -->
           <el-button type="primary" plain icon="CopyDocument" :disabled="single || selectedRows[0]?.status !== '1'"
             @click="handleCopy(selectedRows[0])" v-hasPermi="['system:app:add']">复制应用</el-button>
           <!-- <el-button type="primary" plain icon="Setting" :disabled="single" @click="handleQuota(selectedRows[0])"

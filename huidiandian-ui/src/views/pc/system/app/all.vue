@@ -102,7 +102,7 @@
             </template>
           </el-table-column>
           <el-table-column label="所有者" align="center" prop="ownerName" width="140" :show-overflow-tooltip="true" />
-          <el-table-column label="负责人" align="center" prop="managerNames" min-width="160" :show-overflow-tooltip="true" />
+          <el-table-column label="负责人" align="center" prop="managerNames" width="140" :show-overflow-tooltip="true" />
         </el-table>
 
         <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum"
