@@ -635,7 +635,7 @@ onMounted(async () => {
 | `city-select` | `<city-select v-model="form.colName" placeholder="请选择城市" :disabled="isReadOnly" />` | 城市选择组件 |
 | `relate-dept` | `<el-cascader v-model="form.colName" :options="colNameOptions" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择部门" style="width: 100%" />` | 部门关联级联 |
 | `relate-user` | `<RelatedField v-model="form.colName" table-name="tableName" column-name="colName" dialog-type="select" show-type="title" placeholder="请选择用户" :disabled="isReadOnly" />` | 用户关联选择器 |
-| `map` | `<map-select v-model="form.colName" placeholder="请选择位置" :disabled="isReadOnly" />` | 地图选择组件 |
+| `map` | `<map-select v-model="form.colName" :mode="col.options === 'path' ? 'path' : 'picker'" placeholder="请选择位置" :disabled="isReadOnly" />` | 地图选择组件（根据 options 判定：picker 为地点选点展示名称，path 为路线路径规划） |
 | `remark` | `<div class="remark-field" style="border-left: 3px solid #409eff; padding: 6px 0 6px 12px; margin-bottom: 4px;"><p style="margin: 0; color: #606266; font-size: 14px; line-height: 1.6;">{{ form.colName || '暂无说明' }}</p></div>` | 静态说明展示块 |
 
 #### 3.5 数据服务 SQL 开发五步法（优先级低于系统自带 API）

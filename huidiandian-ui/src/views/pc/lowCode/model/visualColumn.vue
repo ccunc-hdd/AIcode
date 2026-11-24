@@ -294,6 +294,15 @@
                                 <el-form-item label="数量限制" v-if="['input-relate', 'upload', 'image-upload'].includes(activeField.componentType)">
                                     <el-input-number v-model="activeField.selectLimit" :min="1" style="width:100%" @change="markChanged(activeField)" />
                                 </el-form-item>
+                                <el-divider content-position="left" v-if="activeField.componentType === 'map'">地图配置</el-divider>
+                                <el-form-item label="地图模式" v-if="activeField.componentType === 'map'">
+                                    <el-radio-group
+                                        :model-value="activeField.options === 'path' ? 'path' : 'picker'"
+                                        @change="(v) => { activeField.options = v; if (v === 'path') { activeField.columnType = 'TEXT'; } else { activeField.columnType = 'VARCHAR(255)'; } markChanged(activeField); }">
+                                        <el-radio-button value="picker">地点选点</el-radio-button>
+                                        <el-radio-button value="path">路线规划</el-radio-button>
+                                    </el-radio-group>
+                                </el-form-item>
                                 <el-divider content-position="left" v-if="FILE_UPLOAD_COMPONENTS.includes(activeField.componentType)">上传配置</el-divider>
                                 <template v-if="FILE_UPLOAD_COMPONENTS.includes(activeField.componentType)">
                                     <el-form-item label="文件大小">

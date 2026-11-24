@@ -11,89 +11,285 @@
     <el-dialog
       v-model="visible"
       :title="dialogTitle"
-      width="980px"
+      width="1060px"
       append-to-body
       class="map-select-dialog"
+      top="6vh"
     >
-      <div class="map-toolbar">
-        <template v-if="mode === 'picker'">
+      <!-- 选点模式 (Picker) -->
+      <div v-if="mode === 'picker'" class="picker-panel">
+        <div class="search-bar">
           <el-input
             v-model="searchKeyword"
-            placeholder="输入地址/POI 进行定位"
+            placeholder="输入地名/POI/详细地址搜索定位"
             clearable
             @keyup.enter="searchPoi"
           >
+            <template #prepend>
+              <el-icon><Search /></el-icon>
+            </template>
             <template #append>
-              <el-button @click="searchPoi">搜索</el-button>
+              <el-button type="primary" @click="searchPoi">搜索</el-button>
             </template>
           </el-input>
           <el-input
             v-if="allowManualCoordinate"
             v-model="manualCoordinate"
-            placeholder="手动输入坐标：lng,lat"
+            placeholder="手动坐标：经度,纬度 (如 120.12,30.28)"
             clearable
+            style="width: 320px;"
             @blur="applyManualCoordinate"
           />
-          <el-input v-model="selectedAddress" placeholder="点击地图后自动回填地址" readonly />
-        </template>
+        </div>
 
-        <template v-else-if="mode === 'path'">
-          <div class="path-toolbar-row">
-            <el-alert
-              type="info"
-              :closable="false"
-              show-icon
-              :title="pathHintText"
-            />
+        <!-- 选点信息卡片 -->
+        <div class="location-info-card" :class="{ active: !!pointValue }">
+          <div class="info-icon">
+            <el-icon :size="20" color="#409EFF"><LocationFilled /></el-icon>
+          </div>
+          <div class="info-body">
+            <div class="info-title">
+              <span class="label">选中位置名称：</span>
+              <span class="name">{{ selectedLocationName || '尚未选点（请在地图上点击或搜索）' }}</span>
+            </div>
+            <div class="info-sub">
+              <span class="addr-label">详细地址：</span>
+              <span class="addr">{{ selectedAddress || '暂无详细地址' }}</span>
+              <span v-if="pointValue" class="coords-badge">
+                坐标：{{ pointValue.lng.toFixed(6) }}, {{ pointValue.lat.toFixed(6) }}
+              </span>
+            </div>
+          </div>
+          <div v-if="pointValue" class="info-actions">
+            <el-button size="small" text type="primary" @click="copyCoordinates">复制坐标</el-button>
+            <el-button size="small" text type="danger" @click="clearPickedPoint">重置</el-button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 路径模式 (Path) -->
+      <div v-else-if="mode === 'path'" class="path-panel">
+        <div class="path-header-row">
+          <el-radio-group v-model="pathSubMode" size="small" @change="onPathSubModeChange">
+            <el-radio-button value="route">路线规划模式 (推荐)</el-radio-button>
+            <el-radio-button value="free">自由折线/围栏模式</el-radio-button>
+          </el-radio-group>
+
+          <template v-if="pathSubMode === 'route'">
+            <div class="route-transport-select">
+              <span class="sub-label">出行方式：</span>
+              <el-radio-group v-model="routeTransport" size="small" @change="recalculateRoute">
+                <el-radio-button value="driving">驾车</el-radio-button>
+                <el-radio-button value="riding">骑行</el-radio-button>
+                <el-radio-button value="walking">步行</el-radio-button>
+              </el-radio-group>
+            </div>
+            <el-button size="small" type="danger" plain @click="clearEntireRoute">清空路线</el-button>
+          </template>
+
+          <template v-else>
             <el-switch
               v-model="isPolygon"
-              active-text="区域模式(多边形)"
-              inactive-text="路径模式(折线)"
+              active-text="多边形围栏"
+              inactive-text="折线路径"
             />
             <el-button
               v-if="enableRoadSnap"
               type="primary"
+              size="small"
               plain
               @click="snapToRoad"
             >
-              路径纠偏
+              路径贴路纠偏
             </el-button>
-            <el-button @click="clearPath">清空路径</el-button>
+            <el-button size="small" type="danger" plain @click="clearPath">清空路径</el-button>
+          </template>
+        </div>
+
+        <!-- 路线规划设置面板 -->
+        <div v-if="pathSubMode === 'route'" class="route-controls-card">
+          <div class="route-points-form">
+            <!-- 起始点 -->
+            <div class="point-input-row start-row">
+              <div class="point-badge start">起</div>
+              <el-input
+                v-model="routeStart.name"
+                placeholder="请输入起点地名搜索或点击右侧选点"
+                clearable
+                @keyup.enter="searchRoutePoint('start')"
+                @clear="clearRoutePoint('start')"
+              >
+                <template #append>
+                  <el-button
+                    :type="activePickSlot === 'start' ? 'primary' : 'default'"
+                    @click="setPickSlot('start')"
+                  >
+                    {{ activePickSlot === 'start' ? '正在地图选点...' : '地图选起点' }}
+                  </el-button>
+                </template>
+              </el-input>
+              <div v-if="routeStart.lng != null" class="coord-tag">
+                {{ routeStart.lng.toFixed(4) }}, {{ routeStart.lat.toFixed(4) }}
+              </div>
+            </div>
+
+            <!-- 途径点列表 -->
+            <div
+              v-for="(waypoint, idx) in routeWaypoints"
+              :key="waypoint.uid"
+              class="point-input-row waypoint-row"
+            >
+              <div class="point-badge waypoint">途{{ idx + 1 }}</div>
+              <el-input
+                v-model="waypoint.name"
+                :placeholder="`请输入途径点 ${idx + 1} 搜索或点击右侧选点`"
+                clearable
+                @keyup.enter="searchRoutePoint('waypoint', idx)"
+                @clear="clearRoutePoint('waypoint', idx)"
+              >
+                <template #append>
+                  <el-button
+                    :type="activePickSlot === `waypoint_${idx}` ? 'primary' : 'default'"
+                    @click="setPickSlot(`waypoint_${idx}`)"
+                  >
+                    {{ activePickSlot === `waypoint_${idx}` ? '正在地图选点...' : '地图选点' }}
+                  </el-button>
+                </template>
+              </el-input>
+              <div v-if="waypoint.lng != null" class="coord-tag">
+                {{ waypoint.lng.toFixed(4) }}, {{ waypoint.lat.toFixed(4) }}
+              </div>
+              <div class="waypoint-actions">
+                <el-button
+                  :disabled="idx === 0"
+                  link
+                  type="primary"
+                  @click="moveWaypoint(idx, -1)"
+                >
+                  ↑
+                </el-button>
+                <el-button
+                  :disabled="idx === routeWaypoints.length - 1"
+                  link
+                  type="primary"
+                  @click="moveWaypoint(idx, 1)"
+                >
+                  ↓
+                </el-button>
+                <el-button
+                  link
+                  type="danger"
+                  @click="removeWaypoint(idx)"
+                >
+                  ✕
+                </el-button>
+              </div>
+            </div>
+
+            <!-- 终点 -->
+            <div class="point-input-row end-row">
+              <div class="point-badge end">终</div>
+              <el-input
+                v-model="routeEnd.name"
+                placeholder="请输入终点地名搜索或点击右侧选点"
+                clearable
+                @keyup.enter="searchRoutePoint('end')"
+                @clear="clearRoutePoint('end')"
+              >
+                <template #append>
+                  <el-button
+                    :type="activePickSlot === 'end' ? 'primary' : 'default'"
+                    @click="setPickSlot('end')"
+                  >
+                    {{ activePickSlot === 'end' ? '正在地图选点...' : '地图选终点' }}
+                  </el-button>
+                </template>
+              </el-input>
+              <div v-if="routeEnd.lng != null" class="coord-tag">
+                {{ routeEnd.lng.toFixed(4) }}, {{ routeEnd.lat.toFixed(4) }}
+              </div>
+            </div>
           </div>
+
+          <div class="route-toolbar-bottom">
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              :disabled="routeWaypoints.length >= 10"
+              @click="addWaypoint"
+            >
+              + 添加途径点
+            </el-button>
+            <div v-if="routeSummary.distanceText" class="route-result-summary">
+              <el-tag type="success" effect="light" size="large">
+                路线规划成功：全程约 <strong>{{ routeSummary.distanceText }}</strong>，耗时约 <strong>{{ routeSummary.durationText }}</strong>
+              </el-tag>
+            </div>
+            <div v-else class="route-hint-text">
+              提示：可直接在地图上依次点击选择起点、终点和途径点，标记点支持随时拖拽微调。
+            </div>
+          </div>
+        </div>
+
+        <!-- 自由折线模式信息 -->
+        <div v-else class="free-path-info">
           <div class="path-points">
+            <span class="path-count-label">已选路径节点 ({{ pathPoints.length }})：</span>
             <el-tag
               v-for="(point, index) in pathPoints"
               :key="`${point.lng}-${point.lat}-${index}`"
               closable
+              size="small"
               @close="removePathPoint(index)"
             >
-              {{ index + 1 }}. {{ point.lng.toFixed(6) }}, {{ point.lat.toFixed(6) }}
+              {{ index + 1 }}. {{ point.lng.toFixed(5) }}, {{ point.lat.toFixed(5) }}
             </el-tag>
+            <span v-if="!pathPoints.length" class="empty-path-hint">
+              在地图上点击绘制节点，支持拖拽移动节点。
+            </span>
           </div>
-        </template>
+        </div>
+      </div>
 
-        <template v-else>
+      <!-- 行政区划模式 (Area) -->
+      <div v-else class="area-panel">
+        <div class="search-bar">
           <el-input
             v-model="searchKeyword"
-            placeholder="输入行政区名称或 adcode"
+            placeholder="输入行政区名称或 adcode (如 北京市 或 110000)"
             clearable
             @keyup.enter="searchDistrict"
           >
             <template #append>
-              <el-button @click="searchDistrict">定位区划</el-button>
+              <el-button type="primary" @click="searchDistrict">定位区划</el-button>
             </template>
           </el-input>
-          <el-input v-model="selectedAddress" readonly placeholder="当前选中行政区信息" />
-        </template>
+          <el-input v-model="selectedAddress" readonly placeholder="当前选中的行政区" style="width: 380px;" />
+        </div>
       </div>
 
-      <div :id="mapContainerId" class="amap-container" :style="{ height: mapHeight }"></div>
+      <!-- 地图展示容器 -->
+      <div class="map-wrapper">
+        <div :id="mapContainerId" class="amap-container" :style="{ height: mapHeight }"></div>
+        <div v-if="activePickSlot && mode === 'path' && pathSubMode === 'route'" class="pick-slot-banner">
+          当前正在选择：<span class="slot-target">{{ getSlotLabel(activePickSlot) }}</span>，请在地图上点击目标位置
+        </div>
+      </div>
 
       <template #footer>
-        <span class="dialog-footer">
-          <el-button @click="visible = false">取消</el-button>
-          <el-button type="primary" @click="confirmSelection">确定</el-button>
-        </span>
+        <div class="dialog-footer">
+          <div class="footer-status-text">
+            <span v-if="mode === 'picker' && pointValue">已选中：{{ selectedLocationName }}</span>
+            <span v-else-if="mode === 'path' && pathSubMode === 'route' && routeSummary.distanceText">
+              路线：{{ routeStart.name || '起点' }} ➔ {{ routeEnd.name || '终点' }} ({{ routeSummary.distanceText }})
+            </span>
+          </div>
+          <div>
+            <el-button @click="visible = false">取消</el-button>
+            <el-button type="primary" @click="confirmSelection">确定</el-button>
+          </div>
+        </div>
       </template>
     </el-dialog>
   </div>
@@ -102,77 +298,45 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Location } from '@element-plus/icons-vue'
-import { lazyAMapApiLoaderInstance } from '@vuemap/vue-amap'
+import { Location, LocationFilled, Search } from '@element-plus/icons-vue'
+import { fetchMapConfig, loadMapSdk } from '@/utils/mapConfig'
 
-/**
- * MapSelect 组件配置项说明（低代码平台可直接映射这些字段）：
- * - modelValue: 当前值
- *   - picker 模式：支持 { lng, lat } 或 "lng,lat"
- *   - path 模式：支持 Array<{ lng, lat }>
- *   - area 模式：支持行政区 adcode（string）
- * - mode: 组件模式
- *   - picker: 坐标拾取器（选点）
- *   - path: 路径/围栏设计器（选路径或区域）
- *   - area: 行政区划选择器（选 adcode）
- * - placeholder: 输入框占位文案
- * - amapKey: 高德地图 Key（不传时自动读取 window.__AMAP_KEY__ / window.AMAP_KEY）
- * - mapHeight: 地图容器高度，例如 "460px"
- * - allowManualCoordinate: picker 模式下是否允许手动输入坐标
- * - valueFormat: picker 模式输出格式
- *   - auto: 跟随传入类型（传入是 string 则输出 string，否则输出 object）
- *   - object: 强制输出 { lng, lat }
- *   - string: 强制输出 "lng,lat"
- * - enableRoadSnap: path 模式下是否启用“路径纠偏”按钮
- * - roadSnapMode: path 模式纠偏类型
- *   - driving: 驾车纠偏
- *   - riding: 骑行纠偏
- */
 const props = defineProps({
-  // v-model 值，格式随 mode 变化（见上方注释）
   modelValue: {
     type: [String, Object, Array],
     default: ''
   },
-  // 组件工作模式：picker | path | area
   mode: {
     type: String,
     default: 'picker' // picker | path | area
   },
-  // 输入框占位符文案
   placeholder: {
     type: String,
     default: '点击按钮选择'
   },
-  // 高德地图 Key，优先级低于传参，高于 window 默认值
   amapKey: {
     type: String,
     default: ''
   },
-  // 地图显示高度（字符串，带单位）
   mapHeight: {
     type: String,
-    default: '460px'
+    default: '480px'
   },
-  // picker 模式：是否允许手动输入坐标
   allowManualCoordinate: {
     type: Boolean,
     default: true
   },
-  // picker 输出格式：auto | object | string
   valueFormat: {
     type: String,
     default: 'auto' // auto | object | string
   },
-  // path 模式：是否显示路径纠偏按钮
   enableRoadSnap: {
     type: Boolean,
     default: true
   },
-  // 路径纠偏模式：driving | riding
   roadSnapMode: {
     type: String,
-    default: 'driving' // driving | riding
+    default: 'driving' // driving | riding | walking
   }
 })
 
@@ -180,47 +344,78 @@ const emit = defineEmits(['update:modelValue', 'change'])
 
 const visible = ref(false)
 const displayText = ref('')
-const selectedAddress = ref('')
 const searchKeyword = ref('')
 const manualCoordinate = ref('')
 
+// 选点模式 (Picker) 状态
 const pointValue = ref(null)
-const pathPoints = ref([])
-const selectedAdcode = ref('')
-const districtOverlays = ref([])
-const markerList = ref([])
+const selectedLocationName = ref('')
+const selectedAddress = ref('')
 const markerRef = ref(null)
+
+// 路径模式 (Path) 状态
+const pathSubMode = ref('route') // 'route' | 'free'
+const routeTransport = ref('driving') // 'driving' | 'riding' | 'walking'
+const activePickSlot = ref('') // 'start' | 'end' | 'waypoint_${idx}'
+const routeStart = ref({ name: '', address: '', lng: null, lat: null })
+const routeEnd = ref({ name: '', address: '', lng: null, lat: null })
+const routeWaypoints = ref([])
+const routeSummary = ref({ distance: 0, duration: 0, distanceText: '', durationText: '' })
+const routeCoordinates = ref([])
+
+// 路径地图图层引用
+const routeMarkerRefs = {
+  start: null,
+  end: null,
+  waypoints: []
+}
+let currentRoutePolyline = null
+
+// 自由路径与围栏状态
+const pathPoints = ref([])
+const isPolygon = ref(false)
 const polylineRef = ref(null)
 const polygonRef = ref(null)
-const isPolygon = ref(false)
+const freeMarkerList = ref([])
 
+// 行政区划模式状态
+const selectedAdcode = ref('')
+const districtOverlays = ref([])
+
+// 地图实例与核心服务
 const mapContainerId = `amap-container-${Math.random().toString(36).slice(2, 10)}`
-
 let map = null
 let geocoder = null
 let placeSearch = null
 let districtSearch = null
-let pathRouter = null
+let drivingService = null
+let ridingService = null
+let walkingService = null
 let clickListener = null
 
 const actionLabel = computed(() => {
-  if (props.mode === 'path') return '地图选路径'
+  if (props.mode === 'path') return '地图选路线'
   if (props.mode === 'area') return '地图选区划'
   return '地图选点'
 })
 
 const dialogTitle = computed(() => {
-  if (props.mode === 'path') return '路径/围栏设计器'
+  if (props.mode === 'path') return '路径与路线设计器'
   if (props.mode === 'area') return '行政区划联动选择'
-  return '坐标拾取器'
+  return '地图选点定位器'
 })
 
-const pathHintText = computed(() => {
-  return isPolygon.value
-    ? '请在地图依次点击绘制区域顶点，支持拖拽和删除节点。'
-    : '请在地图依次点击绘制路径点，支持拖拽和删除节点。'
-})
+const getSlotLabel = (slot) => {
+  if (slot === 'start') return '起始点'
+  if (slot === 'end') return '终点'
+  if (slot.startsWith('waypoint_')) {
+    const idx = Number(slot.replace('waypoint_', ''))
+    return `途径点 ${idx + 1}`
+  }
+  return ''
+}
 
+// 坐标解析辅助
 const parseCoordinateString = (value) => {
   if (!value || typeof value !== 'string') return null
   const segments = value.split(',').map((item) => Number(item.trim()))
@@ -232,29 +427,83 @@ const parsePointValue = (value) => {
   if (!value) return null
   if (typeof value === 'string') return parseCoordinateString(value)
   if (typeof value === 'object' && !Array.isArray(value) && value.lng !== undefined && value.lat !== undefined) {
-    return { lng: Number(value.lng), lat: Number(value.lat) }
+    return { lng: Number(value.lng), lat: Number(value.lat), name: value.name, address: value.address }
   }
   return null
 }
 
+// 数据同步回显
 const syncFromModel = (value) => {
   if (props.mode === 'picker') {
     const point = parsePointValue(value)
     pointValue.value = point
     manualCoordinate.value = point ? `${point.lng},${point.lat}` : ''
-    displayText.value = point ? `${point.lng}, ${point.lat}` : ''
+    if (point && point.name) {
+      selectedLocationName.value = point.name
+      selectedAddress.value = point.address || ''
+      displayText.value = `${point.name} (${point.lng}, ${point.lat})`
+    } else if (point) {
+      displayText.value = `${point.lng}, ${point.lat}`
+    } else {
+      displayText.value = ''
+      selectedLocationName.value = ''
+      selectedAddress.value = ''
+    }
   } else if (props.mode === 'path') {
-    pathPoints.value = Array.isArray(value)
-      ? value
-        .map((item) => ({
-          lng: Number(item?.lng),
-          lat: Number(item?.lat)
+    if (value && typeof value === 'object' && !Array.isArray(value) && (value.start || value.origin)) {
+      pathSubMode.value = 'route'
+      const start = value.start || value.origin || {}
+      const end = value.end || value.destination || {}
+      routeStart.value = {
+        name: start.name || '',
+        address: start.address || '',
+        lng: start.lng != null ? Number(start.lng) : null,
+        lat: start.lat != null ? Number(start.lat) : null
+      }
+      routeEnd.value = {
+        name: end.name || '',
+        address: end.address || '',
+        lng: end.lng != null ? Number(end.lng) : null,
+        lat: end.lat != null ? Number(end.lat) : null
+      }
+      const ways = Array.isArray(value.waypoints) ? value.waypoints : []
+      routeWaypoints.value = ways.map((w, idx) => ({
+        uid: Date.now() + Math.random() + idx,
+        name: w.name || '',
+        address: w.address || '',
+        lng: w.lng != null ? Number(w.lng) : null,
+        lat: w.lat != null ? Number(w.lat) : null
+      }))
+      routeSummary.value.distanceText = value.distanceText || (value.distance ? formatDistance(value.distance) : '')
+      routeSummary.value.durationText = value.durationText || (value.duration ? formatDuration(value.duration) : '')
+      displayText.value = routeStart.value.name && routeEnd.value.name
+        ? `${routeStart.value.name} ➔ ${routeEnd.value.name}${routeSummary.value.distanceText ? ' (' + routeSummary.value.distanceText + ')' : ''}`
+        : '已配置路线'
+    } else if (Array.isArray(value)) {
+      if (value.length >= 2 && value[0]?.type === 'start') {
+        pathSubMode.value = 'route'
+        const start = value[0]
+        const end = value[value.length - 1]
+        routeStart.value = { name: start.name || '', address: start.address || '', lng: start.lng, lat: start.lat }
+        routeEnd.value = { name: end.name || '', address: end.address || '', lng: end.lng, lat: end.lat }
+        routeWaypoints.value = value.slice(1, -1).map((w, idx) => ({
+          uid: Date.now() + Math.random() + idx,
+          name: w.name || '',
+          address: w.address || '',
+          lng: w.lng,
+          lat: w.lat
         }))
-        .filter((item) => !Number.isNaN(item.lng) && !Number.isNaN(item.lat))
-      : []
-    displayText.value = pathPoints.value.length
-      ? `已选 ${pathPoints.value.length} 个路径点`
-      : ''
+        displayText.value = `${routeStart.value.name || '起点'} ➔ ${routeEnd.value.name || '终点'}`
+      } else {
+        pathSubMode.value = 'free'
+        pathPoints.value = value
+          .map((item) => ({ lng: Number(item?.lng), lat: Number(item?.lat) }))
+          .filter((item) => !Number.isNaN(item.lng) && !Number.isNaN(item.lat))
+        displayText.value = pathPoints.value.length ? `已选 ${pathPoints.value.length} 个路径点` : ''
+      }
+    } else {
+      displayText.value = ''
+    }
   } else {
     selectedAdcode.value = value ? String(value) : ''
     displayText.value = selectedAdcode.value
@@ -269,87 +518,64 @@ watch(
   { immediate: true, deep: true }
 )
 
-watch(
-  () => props.mode,
-  () => {
-    if (map && visible.value) prepareMode()
-  }
-)
-
-watch(
-  () => isPolygon.value,
-  () => {
-    if (props.mode === 'path' && map && visible.value) renderPath()
-  }
-)
-
 const openMap = async () => {
-  visible.value = true
-  await nextTick()
-  await initMap()
-}
-
-const loadAmapSdk = async () => {
-  if (window.AMap) return window.AMap
-
-  // 优先复用 Vue-AMap 已初始化的 Loader，避免重复注入 SDK script
-  if (lazyAMapApiLoaderInstance && typeof lazyAMapApiLoaderInstance.then === 'function') {
-    await lazyAMapApiLoaderInstance
-    if (window.AMap) return window.AMap
-  }
-
-  const key = props.amapKey || window.__AMAP_KEY__ || window.AMAP_KEY || ''
-  if (!key) {
-    throw new Error('未配置高德地图 Key，请通过 amapKey 传入或挂载到 window.__AMAP_KEY__')
-  }
-
-  return new Promise((resolve, reject) => {
-    const existingScript = document.querySelector('script[src*="webapi.amap.com/maps"]')
-    if (existingScript) {
-      const onReady = () => {
-        if (window.AMap) {
-          resolve(window.AMap)
-        } else {
-          reject(new Error('高德地图 SDK 加载失败'))
-        }
-      }
-      existingScript.addEventListener('load', onReady, { once: true })
-      existingScript.addEventListener('error', () => reject(new Error('高德地图 SDK 加载失败')), { once: true })
+  try {
+    // 打开地图前，优先拉取系统参数配置中的最新地图配置
+    const cfg = await fetchMapConfig()
+    if (cfg && cfg.activeProvider === 'none') {
+      ElMessage.warning('当前系统已关闭地图服务，如需使用请前往【系统管理 - 参数设置 - 地图配置】开启')
       return
     }
+  } catch (err) {
+    console.warn('[MapSelect] fetchMapConfig warning:', err)
+  }
+  visible.value = true
+  await nextTick()
+  setTimeout(() => {
+    initMap()
+  }, 100)
+}
 
-    const script = document.createElement('script')
-    script.src = `https://webapi.amap.com/maps?v=2.0&key=${key}&plugin=AMap.PlaceSearch,AMap.AutoComplete,AMap.Geocoder,AMap.DistrictSearch,AMap.Driving,AMap.Riding`
-    script.async = true
-    script.onload = () => resolve(window.AMap)
-    script.onerror = () => reject(new Error('高德地图 SDK 加载失败'))
-    document.head.appendChild(script)
-  })
+const loadAmapSdkInstance = async () => {
+  if (window.AMap) return window.AMap
+
+  // 1. 若传了自定义 amapKey 则优先使用，否则完全读取参数配置中的 key
+  if (props.amapKey) {
+    return loadMapSdk('amap')
+  }
+
+  // 2. 复用系统参数配置驱动的 loadMapSdk
+  return loadMapSdk('amap')
 }
 
 const initMap = async () => {
+  const container = document.getElementById(mapContainerId)
+  if (!container) {
+    if (visible.value) {
+      setTimeout(initMap, 150)
+    }
+    return
+  }
   if (map) {
     prepareMode()
     return
   }
   try {
-    const AMap = await loadAmapSdk()
+    const AMap = await loadAmapSdkInstance()
     map = new AMap.Map(mapContainerId, {
-      zoom: 11,
+      zoom: 12,
       center: [116.397428, 39.90923]
     })
-    geocoder = new AMap.Geocoder({})
-    placeSearch = new AMap.PlaceSearch({ map })
-    districtSearch = new AMap.DistrictSearch({
-      extensions: 'all',
-      subdistrict: 1
-    })
-    pathRouter = props.roadSnapMode === 'riding'
-      ? new AMap.Riding({ map })
-      : new AMap.Driving({ map })
+    geocoder = AMap.Geocoder ? new AMap.Geocoder({ extensions: 'all' }) : null
+    placeSearch = AMap.PlaceSearch ? new AMap.PlaceSearch({ map }) : null
+    districtSearch = AMap.DistrictSearch ? new AMap.DistrictSearch({ extensions: 'all', subdistrict: 1 }) : null
+    drivingService = AMap.Driving ? new AMap.Driving({ map, showTraffic: false }) : null
+    ridingService = AMap.Riding ? new AMap.Riding({ map }) : null
+    walkingService = AMap.Walking ? new AMap.Walking({ map }) : null
+
     prepareMode()
   } catch (error) {
-    console.log(error)
+    console.error('[MapSelect] init error:', error)
     ElMessage.error(error.message || '地图初始化失败')
   }
 }
@@ -373,6 +599,9 @@ const prepareMode = () => {
   }
 }
 
+// ==========================================
+// 1. 选点模式 (Picker) 逻辑与位置名称展示
+// ==========================================
 const preparePickerMode = () => {
   restorePointToMap()
   clickListener = (event) => {
@@ -380,25 +609,605 @@ const preparePickerMode = () => {
     const lat = Number(event.lnglat.lat)
     pointValue.value = { lng, lat }
     manualCoordinate.value = `${lng},${lat}`
-    placePointMarker(pointValue.value)
-    reverseGeocode(pointValue.value)
+    updatePickerPoint(pointValue.value)
   }
   map.on('click', clickListener)
+}
+
+const escapeHtml = (str) => {
+  if (!str) return ''
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}
+
+const updateMarkerLabel = (marker, name, address) => {
+  if (!marker || !window.AMap) return
+  const AMap = window.AMap
+  const safeName = escapeHtml(name || '未知位置')
+  const safeAddress = escapeHtml(address || '')
+  const content = `
+    <div class="custom-marker-label">
+      <div class="label-name">${safeName}</div>
+      ${safeAddress && safeAddress !== safeName ? `<div class="label-addr">${safeAddress}</div>` : ''}
+    </div>
+  `
+  marker.setLabel({
+    direction: 'top',
+    offset: new AMap.Pixel(0, -6),
+    content
+  })
+}
+
+const placePointMarker = (point) => {
+  if (!map || !window.AMap || !point) return
+  const AMap = window.AMap
+  if (!markerRef.value) {
+    markerRef.value = new AMap.Marker({
+      position: [point.lng, point.lat],
+      draggable: true
+    })
+    markerRef.value.on('dragend', (event) => {
+      pointValue.value = { lng: Number(event.lnglat.lng), lat: Number(event.lnglat.lat) }
+      manualCoordinate.value = `${pointValue.value.lng},${pointValue.value.lat}`
+      updatePickerPoint(pointValue.value)
+    })
+    map.add(markerRef.value)
+  } else {
+    markerRef.value.setPosition([point.lng, point.lat])
+  }
+  map.setCenter([point.lng, point.lat])
+}
+
+const updatePickerPoint = (point, explicitName, explicitAddress) => {
+  placePointMarker(point)
+  if (explicitName) {
+    selectedLocationName.value = explicitName
+    selectedAddress.value = explicitAddress || explicitName
+    updateMarkerLabel(markerRef.value, explicitName, selectedAddress.value)
+    return
+  }
+  if (!geocoder) return
+  geocoder.getAddress([point.lng, point.lat], (status, result) => {
+    if (status === 'complete' && result?.regeocode) {
+      const reg = result.regeocode
+      const formatted = reg.formattedAddress || `${point.lng},${point.lat}`
+      let name = ''
+      if (reg.pois && reg.pois.length > 0) {
+        name = reg.pois[0].name
+      } else if (reg.aois && reg.aois.length > 0) {
+        name = reg.aois[0].name
+      } else {
+        name = formatted
+      }
+      selectedLocationName.value = name
+      selectedAddress.value = formatted
+      updateMarkerLabel(markerRef.value, name, formatted)
+    } else {
+      selectedLocationName.value = `${point.lng},${point.lat}`
+      selectedAddress.value = `${point.lng},${point.lat}`
+      updateMarkerLabel(markerRef.value, selectedLocationName.value, '')
+    }
+  })
+}
+
+const restorePointToMap = () => {
+  if (!pointValue.value) return
+  updatePickerPoint(pointValue.value, selectedLocationName.value, selectedAddress.value)
+}
+
+const searchPoi = () => {
+  if (!searchKeyword.value || !placeSearch) return
+  placeSearch.search(searchKeyword.value, (status, result) => {
+    if (status !== 'complete' || !result?.poiList?.pois?.length) {
+      ElMessage.warning('未搜索到匹配地点，请尝试输入更详细的关键词')
+      return
+    }
+    const poi = result.poiList.pois[0]
+    const point = { lng: Number(poi.location.lng), lat: Number(poi.location.lat) }
+    pointValue.value = point
+    manualCoordinate.value = `${point.lng},${point.lat}`
+    const name = poi.name || poi.address || ''
+    const addr = poi.address || poi.name || ''
+    updatePickerPoint(point, name, addr)
+  })
+}
+
+const applyManualCoordinate = () => {
+  const point = parseCoordinateString(manualCoordinate.value)
+  if (!point) {
+    if (manualCoordinate.value) ElMessage.warning('坐标格式错误，请输入：经度,纬度')
+    return
+  }
+  pointValue.value = point
+  updatePickerPoint(point)
+}
+
+const copyCoordinates = () => {
+  if (!pointValue.value) return
+  const text = `${pointValue.value.lng},${pointValue.value.lat}`
+  navigator.clipboard.writeText(text).then(() => {
+    ElMessage.success(`坐标已复制到剪贴板：${text}`)
+  })
+}
+
+const clearPickedPoint = () => {
+  pointValue.value = null
+  selectedLocationName.value = ''
+  selectedAddress.value = ''
+  manualCoordinate.value = ''
+  if (markerRef.value && map) {
+    map.remove(markerRef.value)
+    markerRef.value = null
+  }
+}
+
+// ==========================================
+// 2. 路径规划模式 (Path - Route)
+// ==========================================
+const onPathSubModeChange = () => {
+  clearAllPathGraphics()
+  if (pathSubMode.value === 'route') {
+    renderRoutePlanning()
+  } else {
+    renderFreePath()
+  }
 }
 
 const preparePathMode = () => {
-  restorePathToMap()
-  clickListener = (event) => {
-    const point = {
-      lng: Number(event.lnglat.lng),
-      lat: Number(event.lnglat.lat)
+  clearMapEvent()
+  if (pathSubMode.value === 'route') {
+    renderRoutePlanning()
+    clickListener = (event) => {
+      const lng = Number(event.lnglat.lng)
+      const lat = Number(event.lnglat.lat)
+      handleRouteMapClick({ lng, lat })
     }
-    pathPoints.value.push(point)
-    renderPath()
+  } else {
+    renderFreePath()
+    clickListener = (event) => {
+      pathPoints.value.push({ lng: Number(event.lnglat.lng), lat: Number(event.lnglat.lat) })
+      renderFreePath()
+    }
   }
   map.on('click', clickListener)
 }
 
+const setPickSlot = (slot) => {
+  if (activePickSlot.value === slot) {
+    activePickSlot.value = ''
+  } else {
+    activePickSlot.value = slot
+    ElMessage.info(`请在地图上点击选择【${getSlotLabel(slot)}】`)
+  }
+}
+
+const handleRouteMapClick = (point) => {
+  if (activePickSlot.value === 'start') {
+    assignRoutePoint('start', point)
+    activePickSlot.value = ''
+  } else if (activePickSlot.value === 'end') {
+    assignRoutePoint('end', point)
+    activePickSlot.value = ''
+  } else if (activePickSlot.value.startsWith('waypoint_')) {
+    const idx = Number(activePickSlot.value.replace('waypoint_', ''))
+    assignRoutePoint('waypoint', point, idx)
+    activePickSlot.value = ''
+  } else {
+    // 智能顺序填入：无起点填起点 -> 无终点填终点 -> 都已有则新增为途径点
+    if (routeStart.value.lng == null) {
+      assignRoutePoint('start', point)
+    } else if (routeEnd.value.lng == null) {
+      assignRoutePoint('end', point)
+    } else {
+      const nextIdx = routeWaypoints.value.length
+      routeWaypoints.value.push({
+        uid: Date.now() + Math.random(),
+        name: '途径点解析中...',
+        address: '',
+        lng: point.lng,
+        lat: point.lat
+      })
+      assignRoutePoint('waypoint', point, nextIdx)
+    }
+  }
+}
+
+const assignRoutePoint = (type, point, index) => {
+  if (!geocoder) return
+  geocoder.getAddress([point.lng, point.lat], (status, result) => {
+    let name = `${point.lng.toFixed(5)}, ${point.lat.toFixed(5)}`
+    let address = ''
+    if (status === 'complete' && result?.regeocode) {
+      const reg = result.regeocode
+      address = reg.formattedAddress || ''
+      if (reg.pois && reg.pois.length > 0) name = reg.pois[0].name
+      else if (reg.aois && reg.aois.length > 0) name = reg.aois[0].name
+      else name = address || name
+    }
+    if (type === 'start') {
+      routeStart.value = { name, address, lng: point.lng, lat: point.lat }
+    } else if (type === 'end') {
+      routeEnd.value = { name, address, lng: point.lng, lat: point.lat }
+    } else if (type === 'waypoint') {
+      if (routeWaypoints.value[index]) {
+        routeWaypoints.value[index].name = name
+        routeWaypoints.value[index].address = address
+        routeWaypoints.value[index].lng = point.lng
+        routeWaypoints.value[index].lat = point.lat
+      }
+    }
+    renderRoutePlanning()
+  })
+}
+
+const searchRoutePoint = (type, index) => {
+  let kw = ''
+  if (type === 'start') kw = routeStart.value.name
+  else if (type === 'end') kw = routeEnd.value.name
+  else if (type === 'waypoint') kw = routeWaypoints.value[index]?.name
+
+  if (!kw || !placeSearch) return
+  placeSearch.search(kw, (status, result) => {
+    if (status !== 'complete' || !result?.poiList?.pois?.length) {
+      ElMessage.warning('未搜索到该地点')
+      return
+    }
+    const poi = result.poiList.pois[0]
+    const point = { lng: Number(poi.location.lng), lat: Number(poi.location.lat) }
+    const name = poi.name || poi.address
+    const address = poi.address || poi.name
+    if (type === 'start') routeStart.value = { name, address, lng: point.lng, lat: point.lat }
+    else if (type === 'end') routeEnd.value = { name, address, lng: point.lng, lat: point.lat }
+    else if (type === 'waypoint' && routeWaypoints.value[index]) {
+      routeWaypoints.value[index].name = name
+      routeWaypoints.value[index].address = address
+      routeWaypoints.value[index].lng = point.lng
+      routeWaypoints.value[index].lat = point.lat
+    }
+    renderRoutePlanning()
+  })
+}
+
+const clearRoutePoint = (type, index) => {
+  if (type === 'start') routeStart.value = { name: '', address: '', lng: null, lat: null }
+  else if (type === 'end') routeEnd.value = { name: '', address: '', lng: null, lat: null }
+  else if (type === 'waypoint') removeWaypoint(index)
+  renderRoutePlanning()
+}
+
+const addWaypoint = () => {
+  if (routeWaypoints.value.length >= 10) {
+    ElMessage.warning('最多支持添加 10 个途径点')
+    return
+  }
+  const idx = routeWaypoints.value.length
+  routeWaypoints.value.push({
+    uid: Date.now() + Math.random(),
+    name: '',
+    address: '',
+    lng: null,
+    lat: null
+  })
+  setPickSlot(`waypoint_${idx}`)
+}
+
+const removeWaypoint = (index) => {
+  routeWaypoints.value.splice(index, 1)
+  renderRoutePlanning()
+}
+
+const moveWaypoint = (index, delta) => {
+  const target = index + delta
+  if (target < 0 || target >= routeWaypoints.value.length) return
+  const item = routeWaypoints.value.splice(index, 1)[0]
+  routeWaypoints.value.splice(target, 0, item)
+  renderRoutePlanning()
+}
+
+const clearEntireRoute = () => {
+  routeStart.value = { name: '', address: '', lng: null, lat: null }
+  routeEnd.value = { name: '', address: '', lng: null, lat: null }
+  routeWaypoints.value = []
+  routeSummary.value = { distance: 0, duration: 0, distanceText: '', durationText: '' }
+  routeCoordinates.value = []
+  clearAllPathGraphics()
+}
+
+const formatDistance = (meters) => {
+  if (!meters) return '0 米'
+  if (meters < 1000) return `${meters} 米`
+  return `${(meters / 1000).toFixed(1)} 公里`
+}
+
+const formatDuration = (seconds) => {
+  if (!seconds) return '0 分钟'
+  const mins = Math.ceil(seconds / 60)
+  if (mins < 60) return `${mins} 分钟`
+  const hours = Math.floor(mins / 60)
+  const remMins = mins % 60
+  return `${hours} 小时 ${remMins} 分钟`
+}
+
+const clearAllPathGraphics = () => {
+  if (!map) return
+  // 清理规划线路
+  if (drivingService) drivingService.clear()
+  if (ridingService) ridingService.clear()
+  if (walkingService) walkingService.clear()
+  if (currentRoutePolyline) {
+    map.remove(currentRoutePolyline)
+    currentRoutePolyline = null
+  }
+  // 清理规划标注点
+  if (routeMarkerRefs.start) {
+    map.remove(routeMarkerRefs.start)
+    routeMarkerRefs.start = null
+  }
+  if (routeMarkerRefs.end) {
+    map.remove(routeMarkerRefs.end)
+    routeMarkerRefs.end = null
+  }
+  if (routeMarkerRefs.waypoints.length) {
+    map.remove(routeMarkerRefs.waypoints)
+    routeMarkerRefs.waypoints = []
+  }
+  // 清理自由折线
+  if (polylineRef.value) {
+    map.remove(polylineRef.value)
+    polylineRef.value = null
+  }
+  if (polygonRef.value) {
+    map.remove(polygonRef.value)
+    polygonRef.value = null
+  }
+  if (freeMarkerList.value.length) {
+    map.remove(freeMarkerList.value)
+    freeMarkerList.value = []
+  }
+}
+
+const createPinIcon = (text, type) => {
+  return `
+    <div class="route-pin-badge ${type}">
+      <span class="pin-text">${text}</span>
+    </div>
+  `
+}
+
+const renderRoutePlanning = () => {
+  if (!map || !window.AMap) return
+  clearAllPathGraphics()
+  const AMap = window.AMap
+
+  const hasStart = routeStart.value.lng != null && routeStart.value.lat != null
+  const hasEnd = routeEnd.value.lng != null && routeEnd.value.lat != null
+
+  // 1. 渲染起点 Marker
+  if (hasStart) {
+    const startPos = [routeStart.value.lng, routeStart.value.lat]
+    routeMarkerRefs.start = new AMap.Marker({
+      position: startPos,
+      content: createPinIcon('起', 'start'),
+      offset: new AMap.Pixel(-16, -32),
+      draggable: true
+    })
+    updateMarkerLabel(routeMarkerRefs.start, `起点：${routeStart.value.name || '已选点'}`, routeStart.value.address)
+    routeMarkerRefs.start.on('dragend', (e) => {
+      assignRoutePoint('start', { lng: Number(e.lnglat.lng), lat: Number(e.lnglat.lat) })
+    })
+    map.add(routeMarkerRefs.start)
+  }
+
+  // 2. 渲染途经点 Marker
+  routeWaypoints.value.forEach((w, idx) => {
+    if (w.lng != null && w.lat != null) {
+      const pos = [w.lng, w.lat]
+      const marker = new AMap.Marker({
+        position: pos,
+        content: createPinIcon(`途${idx + 1}`, 'waypoint'),
+        offset: new AMap.Pixel(-16, -32),
+        draggable: true
+      })
+      updateMarkerLabel(marker, `途径点 ${idx + 1}：${w.name || '已选点'}`, w.address)
+      marker.on('dragend', (e) => {
+        assignRoutePoint('waypoint', { lng: Number(e.lnglat.lng), lat: Number(e.lnglat.lat) }, idx)
+      })
+      map.add(marker)
+      routeMarkerRefs.waypoints.push(marker)
+    }
+  })
+
+  // 3. 渲染终点 Marker
+  if (hasEnd) {
+    const endPos = [routeEnd.value.lng, routeEnd.value.lat]
+    routeMarkerRefs.end = new AMap.Marker({
+      position: endPos,
+      content: createPinIcon('终', 'end'),
+      offset: new AMap.Pixel(-16, -32),
+      draggable: true
+    })
+    updateMarkerLabel(routeMarkerRefs.end, `终点：${routeEnd.value.name || '已选点'}`, routeEnd.value.address)
+    routeMarkerRefs.end.on('dragend', (e) => {
+      assignRoutePoint('end', { lng: Number(e.lnglat.lng), lat: Number(e.lnglat.lat) })
+    })
+    map.add(routeMarkerRefs.end)
+  }
+
+  // 若起终点齐备，调用服务规划路线
+  if (hasStart && hasEnd) {
+    const origin = new AMap.LngLat(routeStart.value.lng, routeStart.value.lat)
+    const destination = new AMap.LngLat(routeEnd.value.lng, routeEnd.value.lat)
+    const waypoints = routeWaypoints.value
+      .filter((w) => w.lng != null && w.lat != null)
+      .map((w) => new AMap.LngLat(w.lng, w.lat))
+
+    const service = routeTransport.value === 'riding'
+      ? ridingService
+      : routeTransport.value === 'walking'
+        ? walkingService
+        : drivingService
+
+    if (!service) return
+
+    const searchCallback = (status, result) => {
+      if (status === 'complete' && result.routes && result.routes.length) {
+        const route = result.routes[0]
+        const dist = route.distance || 0
+        const dur = route.time || 0
+        routeSummary.value = {
+          distance: dist,
+          duration: dur,
+          distanceText: formatDistance(dist),
+          durationText: formatDuration(dur)
+        }
+
+        // 提取完整路线经纬度坐标
+        const coords = []
+        if (route.steps && route.steps.length) {
+          route.steps.forEach((step) => {
+            if (step.path && step.path.length) {
+              step.path.forEach((pt) => coords.push({ lng: Number(pt.lng), lat: Number(pt.lat) }))
+            }
+          })
+        }
+        routeCoordinates.value = coords
+
+        // 调整视野以容纳所有标记和路线
+        const allMarkers = [routeMarkerRefs.start, ...routeMarkerRefs.waypoints, routeMarkerRefs.end].filter(Boolean)
+        map.setFitView(allMarkers)
+      } else {
+        routeSummary.value = { distance: 0, duration: 0, distanceText: '', durationText: '' }
+        ElMessage.warning('路线规划未找到合适路径，已展示直线参考')
+        // 降级使用直线折线连接
+        const fallbackPath = [
+          [routeStart.value.lng, routeStart.value.lat],
+          ...waypoints.map((p) => [p.getLng(), p.getLat()]),
+          [routeEnd.value.lng, routeEnd.value.lat]
+        ]
+        currentRoutePolyline = new AMap.Polyline({
+          path: fallbackPath,
+          strokeColor: '#409EFF',
+          strokeWeight: 5,
+          strokeOpacity: 0.85,
+          strokeDasharray: [10, 5],
+          strokeStyle: 'dashed'
+        })
+        map.add(currentRoutePolyline)
+        map.setFitView([currentRoutePolyline])
+      }
+    }
+
+    if (routeTransport.value === 'riding' || routeTransport.value === 'walking') {
+      service.search(origin, destination, searchCallback)
+    } else {
+      service.search(origin, destination, { waypoints }, searchCallback)
+    }
+  } else if (hasStart) {
+    map.setCenter([routeStart.value.lng, routeStart.value.lat])
+  } else if (hasEnd) {
+    map.setCenter([routeEnd.value.lng, routeEnd.value.lat])
+  }
+}
+
+const recalculateRoute = () => {
+  renderRoutePlanning()
+}
+
+// ==========================================
+// 3. 自由折线 / 围栏模式 (Path - Free)
+// ==========================================
+const renderFreePath = () => {
+  if (!map || !window.AMap) return
+  clearAllPathGraphics()
+  const AMap = window.AMap
+  if (!pathPoints.value.length) return
+
+  freeMarkerList.value = pathPoints.value.map((point, index) => {
+    const marker = new AMap.Marker({
+      position: [point.lng, point.lat],
+      draggable: true,
+      title: `节点 ${index + 1}`
+    })
+    marker.on('dragend', (event) => {
+      pathPoints.value[index] = {
+        lng: Number(event.lnglat.lng),
+        lat: Number(event.lnglat.lat)
+      }
+      renderFreePath()
+    })
+    return marker
+  })
+  map.add(freeMarkerList.value)
+
+  const path = pathPoints.value.map((point) => [point.lng, point.lat])
+  if (isPolygon.value && path.length >= 3) {
+    polygonRef.value = new AMap.Polygon({
+      path,
+      strokeColor: '#409EFF',
+      strokeWeight: 3,
+      fillColor: '#409EFF',
+      fillOpacity: 0.25
+    })
+    map.add(polygonRef.value)
+    map.setFitView([polygonRef.value, ...freeMarkerList.value])
+  } else if (path.length >= 2) {
+    polylineRef.value = new AMap.Polyline({
+      path,
+      strokeColor: '#67C23A',
+      strokeWeight: 4
+    })
+    map.add(polylineRef.value)
+    map.setFitView([polylineRef.value, ...freeMarkerList.value])
+  } else {
+    map.setCenter(path[0])
+  }
+}
+
+const removePathPoint = (index) => {
+  pathPoints.value.splice(index, 1)
+  renderFreePath()
+}
+
+const clearPath = () => {
+  pathPoints.value = []
+  clearAllPathGraphics()
+}
+
+const snapToRoad = () => {
+  if (!drivingService || pathPoints.value.length < 2) {
+    ElMessage.warning('至少需要两个路径点才能贴路纠偏')
+    return
+  }
+  const AMap = window.AMap
+  const points = pathPoints.value.map((item) => new AMap.LngLat(item.lng, item.lat))
+  const origin = points[0]
+  const destination = points[points.length - 1]
+  const waypoints = points.slice(1, -1)
+
+  drivingService.search(origin, destination, { waypoints }, (status, result) => {
+    if (status !== 'complete' || !result?.routes?.[0]?.steps?.length) {
+      ElMessage.warning('路径贴路纠偏失败')
+      return
+    }
+    const newCoords = []
+    result.routes[0].steps.forEach((step) => {
+      if (step.path) step.path.forEach((pt) => newCoords.push({ lng: Number(pt.lng), lat: Number(pt.lat) }))
+    })
+    if (newCoords.length) {
+      pathPoints.value = newCoords
+      renderFreePath()
+      ElMessage.success('路径纠偏成功')
+    }
+  })
+}
+
+// ==========================================
+// 4. 行政区划模式 (Area)
+// ==========================================
 const prepareAreaMode = () => {
   clearDistrictOverlays()
   restoreAreaToMap()
@@ -413,202 +1222,6 @@ const prepareAreaMode = () => {
     })
   }
   map.on('click', clickListener)
-}
-
-
-const placePointMarker = (point) => {
-  if (!map || !window.AMap || !point) return
-  const AMap = window.AMap
-  if (!markerRef.value) {
-    markerRef.value = new AMap.Marker({
-      position: [point.lng, point.lat],
-      draggable: true
-    })
-    markerRef.value.on('dragend', (event) => {
-      pointValue.value = { lng: Number(event.lnglat.lng), lat: Number(event.lnglat.lat) }
-      manualCoordinate.value = `${pointValue.value.lng},${pointValue.value.lat}`
-      reverseGeocode(pointValue.value)
-    })
-    map.add(markerRef.value)
-  } else {
-    markerRef.value.setPosition([point.lng, point.lat])
-  }
-  map.setCenter([point.lng, point.lat])
-}
-
-const reverseGeocode = (point) => {
-  if (!geocoder || !point) return
-  geocoder.getAddress([point.lng, point.lat], (status, result) => {
-    if (status === 'complete') {
-      selectedAddress.value = result?.regeocode?.formattedAddress || `${point.lng},${point.lat}`
-      displayText.value = `${selectedAddress.value} (${point.lng},${point.lat})`
-    } else {
-      selectedAddress.value = `${point.lng},${point.lat}`
-      displayText.value = selectedAddress.value
-    }
-  })
-}
-
-const restorePointToMap = () => {
-  if (!pointValue.value) return
-  placePointMarker(pointValue.value)
-  reverseGeocode(pointValue.value)
-}
-
-const searchPoi = () => {
-  if (!searchKeyword.value || !placeSearch) return
-  placeSearch.search(searchKeyword.value, (status, result) => {
-    if (status !== 'complete' || !result?.poiList?.pois?.length) {
-      ElMessage.warning('未搜索到匹配地点')
-      return
-    }
-    const poi = result.poiList.pois[0]
-    const point = {
-      lng: Number(poi.location.lng),
-      lat: Number(poi.location.lat)
-    }
-    pointValue.value = point
-    manualCoordinate.value = `${point.lng},${point.lat}`
-    selectedAddress.value = poi.address || poi.name || ''
-    placePointMarker(point)
-    reverseGeocode(point)
-  })
-}
-
-const applyManualCoordinate = () => {
-  const point = parseCoordinateString(manualCoordinate.value)
-  if (!point) {
-    if (manualCoordinate.value) ElMessage.warning('坐标格式错误，请输入 lng,lat')
-    return
-  }
-  pointValue.value = point
-  placePointMarker(point)
-  reverseGeocode(point)
-}
-
-const clearPathOverlays = () => {
-  if (polylineRef.value) {
-    map.remove(polylineRef.value)
-    polylineRef.value = null
-  }
-  if (polygonRef.value) {
-    map.remove(polygonRef.value)
-    polygonRef.value = null
-  }
-  if (markerList.value.length) {
-    map.remove(markerList.value)
-    markerList.value = []
-  }
-}
-
-const renderPath = () => {
-  if (!map || !window.AMap) return
-  clearPathOverlays()
-  const AMap = window.AMap
-  if (!pathPoints.value.length) return
-
-  markerList.value = pathPoints.value.map((point, index) => {
-    const marker = new AMap.Marker({
-      position: [point.lng, point.lat],
-      draggable: true,
-      title: `点 ${index + 1}`
-    })
-    marker.on('dragend', (event) => {
-      pathPoints.value[index] = {
-        lng: Number(event.lnglat.lng),
-        lat: Number(event.lnglat.lat)
-      }
-      renderPath()
-    })
-    return marker
-  })
-  map.add(markerList.value)
-
-  const path = pathPoints.value.map((point) => [point.lng, point.lat])
-  if (isPolygon.value && path.length >= 3) {
-    polygonRef.value = new AMap.Polygon({
-      path,
-      strokeColor: '#409EFF',
-      strokeWeight: 3,
-      fillColor: '#409EFF',
-      fillOpacity: 0.25
-    })
-    map.add(polygonRef.value)
-    map.setFitView([polygonRef.value, ...markerList.value])
-  } else if (path.length >= 2) {
-    polylineRef.value = new AMap.Polyline({
-      path,
-      strokeColor: '#67C23A',
-      strokeWeight: 4
-    })
-    map.add(polylineRef.value)
-    map.setFitView([polylineRef.value, ...markerList.value])
-  } else {
-    map.setCenter(path[0])
-  }
-}
-
-const restorePathToMap = () => {
-  renderPath()
-}
-
-const removePathPoint = (index) => {
-  pathPoints.value.splice(index, 1)
-  renderPath()
-}
-
-const clearPath = () => {
-  pathPoints.value = []
-  clearPathOverlays()
-}
-
-const normalizeRoutePath = (routeResult) => {
-  const route = routeResult?.routes?.[0]
-  if (!route || !route.steps?.length) return null
-  const newPath = []
-  route.steps.forEach((step) => {
-    if (!step.path?.length) return
-    step.path.forEach((point) => {
-      newPath.push({
-        lng: Number(point.lng),
-        lat: Number(point.lat)
-      })
-    })
-  })
-  return newPath.length ? newPath : null
-}
-
-const snapToRoad = () => {
-  if (!pathRouter) return
-  if (pathPoints.value.length < 2) {
-    ElMessage.warning('至少需要两个路径点才能纠偏')
-    return
-  }
-  const AMap = window.AMap
-  const points = pathPoints.value.map((item) => new AMap.LngLat(item.lng, item.lat))
-  const origin = points[0]
-  const destination = points[points.length - 1]
-  const waypoints = points.slice(1, -1)
-  const callback = (status, result) => {
-    if (status !== 'complete') {
-      ElMessage.warning('路径纠偏失败，请尝试调整路径点')
-      return
-    }
-    const normalized = normalizeRoutePath(result)
-    if (!normalized) {
-      ElMessage.warning('未获取到可用路网路径')
-      return
-    }
-    pathPoints.value = normalized
-    renderPath()
-    ElMessage.success('路径纠偏完成')
-  }
-
-  if (props.roadSnapMode === 'riding') {
-    pathRouter.search(origin, destination, callback)
-  } else {
-    pathRouter.search(origin, destination, { waypoints }, callback)
-  }
 }
 
 const clearDistrictOverlays = () => {
@@ -658,32 +1271,82 @@ const searchDistrict = () => {
   drawDistrictBoundary(searchKeyword.value.trim())
 }
 
+// ==========================================
+// 5. 确认提交与输出格式化
+// ==========================================
 const formatPointOutput = (point) => {
   if (!point) return ''
-  if (props.valueFormat === 'object') return { lng: point.lng, lat: point.lat }
+  const baseObj = {
+    lng: point.lng,
+    lat: point.lat,
+    name: selectedLocationName.value || '',
+    address: selectedAddress.value || ''
+  }
+  if (props.valueFormat === 'object') return baseObj
   if (props.valueFormat === 'string') return `${point.lng},${point.lat}`
   if (typeof props.modelValue === 'string') return `${point.lng},${point.lat}`
-  return { lng: point.lng, lat: point.lat }
+  if (typeof props.modelValue === 'object' && !Array.isArray(props.modelValue)) return baseObj
+  return `${point.lng},${point.lat}`
 }
 
 const confirmSelection = () => {
   if (props.mode === 'picker') {
     if (!pointValue.value) {
-      ElMessage.warning('请先选择坐标点')
+      ElMessage.warning('请先在地图上选择目标位置')
       return
     }
-    const value = formatPointOutput(pointValue.value)
-    emit('update:modelValue', value)
-    emit('change', value)
+    const val = formatPointOutput(pointValue.value)
+    displayText.value = `${selectedLocationName.value || '已选位置'} (${pointValue.value.lng}, ${pointValue.value.lat})`
+    emit('update:modelValue', val)
+    emit('change', {
+      value: val,
+      lng: pointValue.value.lng,
+      lat: pointValue.value.lat,
+      name: selectedLocationName.value,
+      address: selectedAddress.value
+    })
   } else if (props.mode === 'path') {
-    if (!pathPoints.value.length) {
-      ElMessage.warning('请先绘制路径/区域')
-      return
+    if (pathSubMode.value === 'route') {
+      if (routeStart.value.lng == null || routeEnd.value.lng == null) {
+        ElMessage.warning('请至少指定路线的起点和终点')
+        return
+      }
+      const routeData = {
+        mode: 'route',
+        transport: routeTransport.value,
+        start: { ...routeStart.value },
+        end: { ...routeEnd.value },
+        waypoints: routeWaypoints.value.map((w) => ({ name: w.name, address: w.address, lng: w.lng, lat: w.lat })),
+        distance: routeSummary.value.distance,
+        duration: routeSummary.value.duration,
+        distanceText: routeSummary.value.distanceText,
+        durationText: routeSummary.value.durationText,
+        polyline: routeCoordinates.value
+      }
+
+      displayText.value = `${routeStart.value.name || '起点'} ➔ ${routeEnd.value.name || '终点'}${routeSummary.value.distanceText ? ' (' + routeSummary.value.distanceText + ')' : ''}`
+
+      // 兼容 Array 类型的传入
+      let emitVal = routeData
+      if (Array.isArray(props.modelValue)) {
+        emitVal = [
+          { type: 'start', ...routeStart.value },
+          ...routeWaypoints.value.map((w) => ({ type: 'waypoint', ...w })),
+          { type: 'end', ...routeEnd.value }
+        ]
+      }
+      emit('update:modelValue', emitVal)
+      emit('change', routeData)
+    } else {
+      if (!pathPoints.value.length) {
+        ElMessage.warning('请先绘制路径节点')
+        return
+      }
+      const val = pathPoints.value.map((item) => ({ lng: item.lng, lat: item.lat }))
+      displayText.value = `已选 ${val.length} 个路径点`
+      emit('update:modelValue', val)
+      emit('change', val)
     }
-    const value = pathPoints.value.map((item) => ({ lng: item.lng, lat: item.lat }))
-    displayText.value = `已选 ${value.length} 个路径点`
-    emit('update:modelValue', value)
-    emit('change', value)
   } else {
     if (!selectedAdcode.value) {
       ElMessage.warning('请先选择行政区')
@@ -697,6 +1360,7 @@ const confirmSelection = () => {
 
 onBeforeUnmount(() => {
   clearMapEvent()
+  clearAllPathGraphics()
   if (map) {
     map.destroy()
     map = null
@@ -709,29 +1373,317 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 
-.map-toolbar {
+.picker-panel,
+.path-panel,
+.area-panel {
   margin-bottom: 12px;
+}
+
+.search-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* 选点信息卡片 */
+.location-info-card {
+  margin-top: 10px;
+  background: #f8f9fa;
+  border: 1px solid #e4e7ed;
+  border-radius: 6px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: all 0.25s ease;
+}
+
+.location-info-card.active {
+  background: #ecf5ff;
+  border-color: #b3d8ff;
+}
+
+.info-icon {
+  flex-shrink: 0;
+}
+
+.info-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.info-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.info-title .name {
+  color: #409EFF;
+}
+
+.info-sub {
+  font-size: 12px;
+  color: #606266;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.coords-badge {
+  background: #e9e9eb;
+  color: #909399;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: monospace;
+}
+
+.location-info-card.active .coords-badge {
+  background: #d9ecff;
+  color: #409EFF;
+}
+
+.info-actions {
   display: flex;
   flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* 路径模式面板 */
+.path-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed #e4e7ed;
+}
+
+.route-transport-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sub-label {
+  font-size: 13px;
+  color: #606266;
+}
+
+.route-controls-card {
+  background: #fdfdfd;
+  border: 1px solid #e4e7ed;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.route-points-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.point-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.point-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.point-badge.start {
+  background-color: #67C23A;
+}
+
+.point-badge.waypoint {
+  background-color: #409EFF;
+  font-size: 11px;
+}
+
+.point-badge.end {
+  background-color: #F56C6C;
+}
+
+.coord-tag {
+  font-size: 11px;
+  font-family: monospace;
+  background: #f4f4f5;
+  color: #909399;
+  padding: 4px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.waypoint-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.route-toolbar-bottom {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
-.path-toolbar-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+.route-hint-text {
+  font-size: 12px;
+  color: #909399;
+}
+
+.free-path-info {
+  background: #f8f9fa;
+  padding: 8px 12px;
+  border-radius: 4px;
+  margin-bottom: 8px;
 }
 
 .path-points {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+}
+
+.path-count-label {
+  font-size: 13px;
+  color: #606266;
+}
+
+.empty-path-hint {
+  font-size: 12px;
+  color: #909399;
+}
+
+/* 地图容器与提示横幅 */
+.map-wrapper {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #dcdfe6;
 }
 
 .amap-container {
   width: 100%;
-  border-radius: 6px;
+}
+
+.pick-slot-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(48, 49, 51, 0.88);
+  color: #fff;
+  padding: 6px 16px;
+  border-radius: 20px;
+  font-size: 13px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  z-index: 999;
+  pointer-events: none;
+}
+
+.slot-target {
+  color: #409EFF;
+  font-weight: bold;
+}
+
+.dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.footer-status-text {
+  font-size: 13px;
+  color: #606266;
+}
+</style>
+
+<!-- 全局覆盖高德地图 Marker Label 与 自定义 Pin 样式 -->
+<style>
+.amap-marker-label {
+  border: none !important;
+  background-color: transparent !important;
+  padding: 0 !important;
+}
+
+.custom-marker-label {
+  background: rgba(255, 255, 255, 0.96);
+  padding: 4px 10px;
+  border-radius: 5px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  border: 1px solid #ebeef5;
+  white-space: nowrap;
+  pointer-events: none;
+  text-align: center;
+}
+
+.custom-marker-label .label-name {
+  font-weight: 600;
+  font-size: 13px;
+  color: #1f2f3d;
+}
+
+.custom-marker-label .label-addr {
+  font-size: 11px;
+  color: #909399;
+  max-width: 220px;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+
+.route-pin-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  border: 2px solid #fff;
+}
+
+.route-pin-badge.start {
+  background-color: #67C23A;
+}
+
+.route-pin-badge.waypoint {
+  background-color: #409EFF;
+}
+
+.route-pin-badge.end {
+  background-color: #F56C6C;
+}
+
+.route-pin-badge .pin-text {
+  transform: rotate(45deg);
+  color: #fff;
+  font-size: 11px;
+  font-weight: bold;
 }
 </style>

@@ -353,6 +353,15 @@
                     button-size="28px" />
                 </template>
               </van-field>
+              <van-field v-if="columnForm.componentType === 'map'" label="地图功能">
+                <template #input>
+                  <van-radio-group v-model="columnForm.options" direction="horizontal" class="radio-group"
+                    @change="(v) => { if (v === 'path') { columnForm.columnType = 'TEXT'; } else { columnForm.columnType = 'VARCHAR(255)'; } }">
+                    <van-radio name="picker">地点选点</van-radio>
+                    <van-radio name="path">路线规划</van-radio>
+                  </van-radio-group>
+                </template>
+              </van-field>
               <van-field label="显示排序">
                 <template #input>
                   <van-stepper v-model="columnForm.sortOrder" :min="0" integer input-width="52px" button-size="28px" />

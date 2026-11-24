@@ -139,6 +139,12 @@
                 <el-form-item label="SQL绑定类型" prop="columnType">
                     <el-input v-model="form.columnType" placeholder="自动关联类型" disabled />
                 </el-form-item>
+                <el-form-item label="地图功能" v-if="form.componentType === 'map'">
+                    <el-radio-group v-model="form.options" @change="handleMapModeChange">
+                        <el-radio value="picker">地点选点（显示位置名称）</el-radio>
+                        <el-radio value="path">路线规划（起始点/途径点/路线）</el-radio>
+                    </el-radio-group>
+                </el-form-item>
                 <el-form-item label="数据源类型" v-if="REMOTE_DATA_COMPONENTS.includes(form.componentType)">
                     <el-radio-group
                         :model-value="resolveOptionType(form)"
@@ -228,7 +234,7 @@
                         <el-option label="快速添加" value="quick_add" />
                     </el-select>
                 </el-form-item>
-                <el-form-item v-if="form.componentType === 'input-relate' || 'relate-user'" label="搜索条件"
+                <el-form-item v-if="['input-relate', 'relate-user'].includes(form.componentType)" label="搜索条件"
                     prop="relateSearch">
                     <el-input v-model="form.relateSearch" type="textarea" :rows="3"
                         placeholder="请输入搜索条件，例如：status=1,type=normal" />
@@ -466,6 +472,14 @@ function handleComponentTypeChange(val) {
     if (dict) {
         form.value.columnType = dict.value;
     }
+    if (val === 'map') {
+        if (!form.value.options || !['picker', 'path'].includes(form.value.options)) {
+            form.value.options = 'picker';
+        }
+        if (form.value.options === 'path') {
+            form.value.columnType = 'TEXT';
+        }
+    }
     if (REMOTE_DATA_COMPONENTS.includes(val)) {
         if (!form.value.optionType) {
             form.value.optionType = 'text';
@@ -476,7 +490,8 @@ function handleComponentTypeChange(val) {
         if (form.value.optionType === 'text') {
             form.value.columnType = 'VARCHAR(255)';
         }
-    } else {
+    } else if (val !== 'map') {
+        form.value.options = undefined;
         form.value.optionType = undefined;
     }
     // 根据组件类型分配默认日期格式
@@ -486,6 +501,16 @@ function handleComponentTypeChange(val) {
         form.value.dateFormat = 'HH:mm:ss';
     } else if (val === 'time-select') {
         form.value.dateFormat = 'YYYY-MM-DD HH:mm:ss';
+    }
+}
+
+/** 地图模式切换 */
+function handleMapModeChange(val) {
+    if (val === 'path') {
+        form.value.columnType = 'TEXT';
+    } else {
+        const dict = lc_component_to_mysql_type.value.find(item => item.label === 'map');
+        form.value.columnType = dict ? dict.value : 'VARCHAR(255)';
     }
 }
 
@@ -578,6 +603,9 @@ function handleUpdate(row) {
     getModelColumn(id).then(response => {
         form.value = response.data;
         form.value.autoWrite = Number(form.value.autoWrite) === 1 ? 1 : 0;
+        if (form.value.componentType === 'map' && !form.value.options) {
+            form.value.options = 'picker';
+        }
         open.value = true;
         title.value = "修改字段名称";
     });

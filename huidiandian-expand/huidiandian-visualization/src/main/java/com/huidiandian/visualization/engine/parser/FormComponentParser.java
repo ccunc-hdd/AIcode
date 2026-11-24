@@ -262,7 +262,11 @@ public class FormComponentParser implements IComponentParser {
                 yield "    <el-cascader v-model=\"formData." + field + "\" :options=\"deptOptions\" :props=\"{ value: 'id', label: 'label', children: 'children', emitPath: false, checkStrictly: true }\" placeholder=\"请选择部门\" style=\"width:100%;\" clearable filterable" + disabledAttr + " />\n";
             }
             case "city", "city-select" -> "    <city-select v-model=\"formData." + field + "\" placeholder=\"请选择城市\"" + disabledAttr + " />\n";
-            case "map" -> "    <map-select v-model=\"formData." + field + "\" placeholder=\"请选择地图坐标\"" + disabledAttr + " />\n";
+            case "map" -> {
+                String mapMode = "path".equalsIgnoreCase(item.getString("options"))
+                        || (props != null && "path".equalsIgnoreCase(props.getString("mode"))) ? "path" : "picker";
+                yield "    <map-select v-model=\"formData." + field + "\" mode=\"" + mapMode + "\" placeholder=\"请选择地图坐标\"" + disabledAttr + " />\n";
+            }
             default -> "    <el-input v-model=\"formData." + field + "\" placeholder=\"" + placeholder + "\"" + disabledAttr + " />\n";
         };
     }

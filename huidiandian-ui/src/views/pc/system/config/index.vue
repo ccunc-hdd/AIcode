@@ -126,6 +126,114 @@
                </el-form-item>
             </el-form>
          </el-tab-pane>
+         <el-tab-pane label="地图配置" name="mapConfig">
+            <div v-loading="mapLoading" style="margin-top: 15px; max-width: 1000px;">
+               <el-alert
+                  title="系统支持接入高德地图、百度地图、天地图、超图（SuperMap）四大平台。可在下方分别配置各平台的接入密钥与服务地址，并单选启用其中一个平台，或选择全部关闭。"
+                  type="info"
+                  :closable="false"
+                  show-icon
+                  style="margin-bottom: 20px;"
+               />
+
+               <el-form ref="mapConfigRef" :model="mapConfigForm" label-width="140px">
+                  <el-card shadow="never" style="margin-bottom: 20px; border-radius: 8px;">
+                     <template #header>
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                           <span style="font-weight: 600; font-size: 15px;">当前启用地图平台</span>
+                           <el-tag :type="mapConfigForm.activeProvider === 'none' ? 'info' : 'success'" effect="dark">
+                              {{ getProviderLabel(mapConfigForm.activeProvider) }}
+                           </el-tag>
+                        </div>
+                     </template>
+                     <el-form-item label="启用选择" prop="activeProvider">
+                        <el-radio-group v-model="mapConfigForm.activeProvider" size="large">
+                           <el-radio-button value="none">全部关闭</el-radio-button>
+                           <el-radio-button value="amap">高德地图</el-radio-button>
+                           <el-radio-button value="baidu">百度地图</el-radio-button>
+                           <el-radio-button value="tianditu">天地图</el-radio-button>
+                           <el-radio-button value="supermap">超图 (SuperMap)</el-radio-button>
+                        </el-radio-group>
+                        <div style="color: #909399; font-size: 13px; margin-top: 8px;">
+                           {{ getProviderDesc(mapConfigForm.activeProvider) }}
+                        </div>
+                     </el-form-item>
+                  </el-card>
+
+                  <!-- 高德地图卡片 -->
+                  <el-card shadow="never" style="margin-bottom: 15px; border-radius: 8px;" :style="mapConfigForm.activeProvider === 'amap' ? 'border-color: #409EFF;' : ''">
+                     <template #header>
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                           <span style="font-weight: 600;">高德地图配置 (AMap)</span>
+                           <el-tag :type="mapConfigForm.activeProvider === 'amap' ? 'success' : 'info'" size="small">
+                              {{ mapConfigForm.activeProvider === 'amap' ? '当前已启用' : '未启用' }}
+                           </el-tag>
+                        </div>
+                     </template>
+                     <el-form-item label="Web端 Key" prop="amap.key">
+                        <el-input v-model="mapConfigForm.amap.key" placeholder="高德开放平台申请的 Web 端 (JS API) Key" clearable style="width: 500px" />
+                     </el-form-item>
+                     <el-form-item label="安全密钥 (Code)" prop="amap.securityJsCode">
+                        <el-input v-model="mapConfigForm.amap.securityJsCode" placeholder="高德 Web 端安全密钥 securityJsCode（若申请时配置了安全密钥必填）" clearable style="width: 500px" />
+                     </el-form-item>
+                  </el-card>
+
+                  <!-- 百度地图卡片 -->
+                  <el-card shadow="never" style="margin-bottom: 15px; border-radius: 8px;" :style="mapConfigForm.activeProvider === 'baidu' ? 'border-color: #409EFF;' : ''">
+                     <template #header>
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                           <span style="font-weight: 600;">百度地图配置 (Baidu Map)</span>
+                           <el-tag :type="mapConfigForm.activeProvider === 'baidu' ? 'success' : 'info'" size="small">
+                              {{ mapConfigForm.activeProvider === 'baidu' ? '当前已启用' : '未启用' }}
+                           </el-tag>
+                        </div>
+                     </template>
+                     <el-form-item label="开发者 AK" prop="baidu.ak">
+                        <el-input v-model="mapConfigForm.baidu.ak" placeholder="百度地图开放平台申请的浏览器端 Access Key (AK)" clearable style="width: 500px" />
+                     </el-form-item>
+                  </el-card>
+
+                  <!-- 天地图卡片 -->
+                  <el-card shadow="never" style="margin-bottom: 15px; border-radius: 8px;" :style="mapConfigForm.activeProvider === 'tianditu' ? 'border-color: #409EFF;' : ''">
+                     <template #header>
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                           <span style="font-weight: 600;">天地图配置 (Tianditu)</span>
+                           <el-tag :type="mapConfigForm.activeProvider === 'tianditu' ? 'success' : 'info'" size="small">
+                              {{ mapConfigForm.activeProvider === 'tianditu' ? '当前已启用' : '未启用' }}
+                           </el-tag>
+                        </div>
+                     </template>
+                     <el-form-item label="服务密钥 (tk)" prop="tianditu.tk">
+                        <el-input v-model="mapConfigForm.tianditu.tk" placeholder="国家地理信息公共服务平台 (天地图) 浏览器端 token 密钥" clearable style="width: 500px" />
+                     </el-form-item>
+                  </el-card>
+
+                  <!-- 超图 (SuperMap) 卡片 -->
+                  <el-card shadow="never" style="margin-bottom: 20px; border-radius: 8px;" :style="mapConfigForm.activeProvider === 'supermap' ? 'border-color: #409EFF;' : ''">
+                     <template #header>
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                           <span style="font-weight: 600;">超图配置 (SuperMap)</span>
+                           <el-tag :type="mapConfigForm.activeProvider === 'supermap' ? 'success' : 'info'" size="small">
+                              {{ mapConfigForm.activeProvider === 'supermap' ? '当前已启用' : '未启用' }}
+                           </el-tag>
+                        </div>
+                     </template>
+                     <el-form-item label="服务地址 (URL)" prop="supermap.serverUrl">
+                        <el-input v-model="mapConfigForm.supermap.serverUrl" placeholder="SuperMap iServer REST 地图服务地址，如 http://localhost:8090/iserver/services/map-world/rest/maps/World" clearable style="width: 500px" />
+                     </el-form-item>
+                     <el-form-item label="访问密钥 (Token)" prop="supermap.token">
+                        <el-input v-model="mapConfigForm.supermap.token" placeholder="可选，如开启了安全认证请填写访问 Token" clearable style="width: 500px" />
+                     </el-form-item>
+                  </el-card>
+
+                  <el-form-item>
+                     <el-button type="primary" :loading="mapSaving" @click="saveMapConfig">保存地图配置</el-button>
+                     <el-button @click="loadMapConfig">重新加载</el-button>
+                     <el-button type="info" plain @click="openMapPreview">测试/预览地图</el-button>
+                  </el-form-item>
+               </el-form>
+            </div>
+         </el-tab-pane>
       </el-tabs>
 
       <!-- 添加或修改参数配置对话框 -->
@@ -156,12 +264,43 @@
             </div>
          </template>
       </el-dialog>
+
+      <!-- 地图预览测试弹窗 -->
+      <el-dialog title="地图服务预览测试" v-model="previewVisible" width="750px" append-to-body destroy-on-close @opened="handlePreviewOpened">
+         <div v-if="mapConfigForm.activeProvider === 'none'" style="text-align: center; padding: 40px 0; color: #909399;">
+            <el-icon size="48" color="#909399"><CircleClose /></el-icon>
+            <div style="margin-top: 15px; font-size: 16px;">当前系统已设置为【全部关闭】，地图服务已停用</div>
+         </div>
+         <div v-else>
+            <div style="margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;">
+               <span>当前预览平台：<el-tag type="success">{{ getProviderLabel(mapConfigForm.activeProvider) }}</el-tag></span>
+               <span style="font-size: 12px; color: #909399;">若地图未能成功渲染，请检查对应平台的密钥与地址配置</span>
+            </div>
+            <div id="config-map-preview-container" style="width: 100%; height: 420px; border: 1px solid #dcdfe6; border-radius: 6px; position: relative;">
+               <div v-if="previewLoading" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.7); z-index: 10;">
+                  <span>地图加载中...</span>
+               </div>
+            </div>
+         </div>
+         <template #footer>
+            <div class="dialog-footer">
+               <el-button @click="previewVisible = false">关 闭</el-button>
+            </div>
+         </template>
+      </el-dialog>
    </div>
 </template>
 
 <script setup name="Config">
 import { listConfig, getConfig, delConfig, addConfig, updateConfig, refreshCache, getConfigKey, updateConfigByKey } from "@/api/system/config"
 import { useTableRowSelection } from "@/utils/tableRowSelection"
+import {
+  MAP_CONFIG_KEY,
+  DEFAULT_MAP_CONFIG,
+  MAP_PROVIDERS,
+  loadMapSdk,
+  syncGlobalMapConfig
+} from "@/utils/mapConfig"
 
 const { rowSelectionTableRef, handleTableRowClick } = useTableRowSelection()
 const { proxy } = getCurrentInstance()
@@ -415,7 +554,176 @@ function saveSmsConfig() {
   })
 }
 
+// 地图配置相关
+const mapLoading = ref(false)
+const mapSaving = ref(false)
+const previewVisible = ref(false)
+const previewLoading = ref(false)
+const mapConfigForm = ref({
+  activeProvider: 'amap',
+  amap: {
+    key: DEFAULT_MAP_CONFIG.amap.key,
+    securityJsCode: DEFAULT_MAP_CONFIG.amap.securityJsCode
+  },
+  baidu: {
+    ak: ''
+  },
+  tianditu: {
+    tk: ''
+  },
+  supermap: {
+    serverUrl: '',
+    token: ''
+  }
+})
+
+function getProviderLabel(val) {
+  const item = MAP_PROVIDERS.find(p => p.value === val)
+  return item ? item.label : (val === 'none' ? '全部关闭' : val)
+}
+
+function getProviderDesc(val) {
+  const item = MAP_PROVIDERS.find(p => p.value === val)
+  return item ? item.desc : ''
+}
+
+/** 加载地图配置 */
+function loadMapConfig() {
+  mapLoading.value = true
+  getConfigKey(MAP_CONFIG_KEY).then(res => {
+    const raw = res.msg || ''
+    if (!raw) return
+    try {
+      const parsed = JSON.parse(raw)
+      mapConfigForm.value = {
+        activeProvider: parsed.activeProvider || 'none',
+        amap: {
+          key: parsed.amap?.key || DEFAULT_MAP_CONFIG.amap.key,
+          securityJsCode: parsed.amap?.securityJsCode || DEFAULT_MAP_CONFIG.amap.securityJsCode
+        },
+        baidu: {
+          ak: parsed.baidu?.ak || ''
+        },
+        tianditu: {
+          tk: parsed.tianditu?.tk || ''
+        },
+        supermap: {
+          serverUrl: parsed.supermap?.serverUrl || '',
+          token: parsed.supermap?.token || ''
+        }
+      }
+      syncGlobalMapConfig(mapConfigForm.value)
+    } catch (e) {
+      proxy.$modal.msgError('地图配置格式解析异常，请检查 sys.map.config')
+    }
+  }).finally(() => {
+    mapLoading.value = false
+  })
+}
+
+/** 保存地图配置 */
+function saveMapConfig() {
+  const payload = {
+    activeProvider: mapConfigForm.value.activeProvider || 'none',
+    amap: {
+      key: (mapConfigForm.value.amap?.key || '').trim(),
+      securityJsCode: (mapConfigForm.value.amap?.securityJsCode || '').trim()
+    },
+    baidu: {
+      ak: (mapConfigForm.value.baidu?.ak || '').trim()
+    },
+    tianditu: {
+      tk: (mapConfigForm.value.tianditu?.tk || '').trim()
+    },
+    supermap: {
+      serverUrl: (mapConfigForm.value.supermap?.serverUrl || '').trim(),
+      token: (mapConfigForm.value.supermap?.token || '').trim()
+    }
+  }
+
+  // 基础校验
+  if (payload.activeProvider === 'amap' && !payload.amap.key) {
+    return proxy.$modal.msgWarning('启用高德地图时，必须填写 Web 端 Key')
+  }
+  if (payload.activeProvider === 'baidu' && !payload.baidu.ak) {
+    return proxy.$modal.msgWarning('启用百度地图时，必须填写开发者 AK')
+  }
+  if (payload.activeProvider === 'tianditu' && !payload.tianditu.tk) {
+    return proxy.$modal.msgWarning('启用天地图时，必须填写服务密钥 tk')
+  }
+  if (payload.activeProvider === 'supermap' && !payload.supermap.serverUrl) {
+    return proxy.$modal.msgWarning('启用超图时，必须填写服务地址 URL')
+  }
+
+  mapSaving.value = true
+  updateConfigByKey({
+    configKey: MAP_CONFIG_KEY,
+    configValue: JSON.stringify(payload)
+  }).then(() => {
+    proxy.$modal.msgSuccess('地图配置保存成功')
+    syncGlobalMapConfig(payload)
+  }).finally(() => {
+    mapSaving.value = false
+  })
+}
+
+function openMapPreview() {
+  previewVisible.value = true
+}
+
+let previewMapInstance = null
+function handlePreviewOpened() {
+  if (mapConfigForm.value.activeProvider === 'none') {
+    return
+  }
+  const container = document.getElementById('config-map-preview-container')
+  if (!container) return
+  container.innerHTML = ''
+  previewLoading.value = true
+
+  // 同步当前表单参数以供 loadMapSdk 读取
+  syncGlobalMapConfig(mapConfigForm.value)
+
+  loadMapSdk(mapConfigForm.value.activeProvider).then(sdk => {
+    previewLoading.value = false
+    try {
+      if (mapConfigForm.value.activeProvider === 'amap') {
+        previewMapInstance = new sdk.Map('config-map-preview-container', {
+          zoom: 11,
+          center: [116.397428, 39.90923]
+        })
+      } else if (mapConfigForm.value.activeProvider === 'baidu') {
+        const BMapClass = window.BMapGL || window.BMap
+        previewMapInstance = new BMapClass.Map('config-map-preview-container')
+        const pt = new BMapClass.Point(116.404, 39.915)
+        previewMapInstance.centerAndZoom(pt, 12)
+        previewMapInstance.enableScrollWheelZoom(true)
+      } else if (mapConfigForm.value.activeProvider === 'tianditu') {
+        previewMapInstance = new sdk.Map('config-map-preview-container')
+        previewMapInstance.centerAndZoom(new sdk.LngLat(116.40769, 39.89945), 12)
+      } else if (mapConfigForm.value.activeProvider === 'supermap') {
+        const L = sdk.L
+        const SuperMap = sdk.SuperMap
+        if (L && SuperMap) {
+          previewMapInstance = L.map('config-map-preview-container', {
+            center: [39.9, 116.4],
+            maxZoom: 18,
+            zoom: 11
+          })
+          new SuperMap.TiledMapLayer(sdk.serverUrl).addTo(previewMapInstance)
+        }
+      }
+    } catch (err) {
+      proxy.$modal.msgError('地图实例渲染失败: ' + err.message)
+    }
+  }).catch(err => {
+    previewLoading.value = false
+    proxy.$modal.msgError(err.message || '地图 SDK 加载失败')
+  })
+}
+
 getList()
 loadTabConfig()
 loadSmsConfig()
+loadMapConfig()
 </script>

@@ -72,14 +72,37 @@ if (Test-PortBusy -Port 3000) {
     Write-Host '[启动] 编译服务                (3000)' -ForegroundColor Green
 }
 
+function Get-JavaCommand {
+    if ($env:JAVA_HOME_17 -and (Test-Path (Join-Path $env:JAVA_HOME_17 'bin\java.exe'))) {
+        return (Join-Path $env:JAVA_HOME_17 'bin\java.exe')
+    }
+    $candidateDirs = @(
+        'C:\Program Files\Microsoft\jdk-17*',
+        'C:\Program Files\Eclipse Adoptium\jdk-17*',
+        'C:\Program Files\Java\jdk-17*',
+        'C:\Program Files\BellSoft\*-17*',
+        'C:\Program Files\Zulu\*-17*',
+        'C:\Program Files\Amazon Corretto\jdk17*'
+    )
+    foreach ($pat in $candidateDirs) {
+        $matches = Get-ChildItem -Path $pat -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+        foreach ($m in $matches) {
+            $exe = Join-Path $m.FullName 'bin\java.exe'
+            if (Test-Path $exe) { return $exe }
+        }
+    }
+    return 'java'
+}
+
 # ---------- 2. 后端主服务 (8080) ----------
 if (Test-PortBusy -Port 8080) {
     Write-Host '[跳过] 后端服务已在运行        (8080)' -ForegroundColor Yellow
 } elseif (-not (Test-Path $backendJar)) {
     Write-Host '[错误] 未找到后端产物，请先执行: mvn -DskipTests clean package' -ForegroundColor Red
 } else {
-    Start-Process -FilePath 'java' -ArgumentList '-Dfile.encoding=UTF-8', '-jar', $backendJar -WorkingDirectory $root
-    Write-Host '[启动] 后端服务                (8080)' -ForegroundColor Green
+    $javaExe = Get-JavaCommand
+    Start-Process -FilePath $javaExe -ArgumentList '-Dfile.encoding=UTF-8', '-jar', $backendJar -WorkingDirectory $root
+    Write-Host "[启动] 后端服务                (8080) 使用: $javaExe" -ForegroundColor Green
 }
 
 # ---------- 3. 前端 dev server (81) ----------
@@ -107,7 +130,7 @@ Write-Host ('  前端服务 81   : ' + $(if ($uiOk) { '就绪' } else { '未就�
 Write-Host '-----------------------------------------' -ForegroundColor Cyan
 Write-Host ''
 Write-Host ('  访问地址 : ' + $siteUrl) -ForegroundColor Green
-Write-Host  '  登录账号 : admin / 3333333e'
+Write-Host  '  登录账号 : admin / admin123'
 Write-Host ''
 Write-Host '  提示: 各服务在独立窗口运行，关闭窗口即停止该服务。'
 Write-Host ''

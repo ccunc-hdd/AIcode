@@ -1103,7 +1103,394 @@
         </div>
       </template>
 
-      <!-- ================= 19. 卡片容器 (cards) ================= -->
+      <!-- ================= 19. 数据列表 (datalist) ================= -->
+      <template v-else-if="item.displayType === 'datalist'">
+        <div class="prop-sub-section">
+          <div class="section-title">数据列表与数据服务绑定</div>
+
+          <el-form-item label="数据来源模式">
+            <el-radio-group v-model="ensureProps().dataSourceMode" size="small">
+              <el-radio-button label="service">动态数据服务</el-radio-button>
+              <el-radio-button label="mock">静态演示数据</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+
+          <div v-if="(ensureProps().dataSourceMode || 'service') === 'service'" class="ds-binding-card">
+            <div class="ds-status-bar">
+              <div class="ds-status-left">
+                <span class="ds-card-title">绑定数据接口:</span>
+                <el-tag v-if="ensureProps().serviceCode" type="success" size="small" effect="dark">已绑定</el-tag>
+                <el-tag v-else type="info" size="small" effect="plain">未绑定</el-tag>
+              </div>
+              <div class="ds-status-actions">
+                <el-button type="primary" size="small" :icon="Search" @click="openDsSelectDialog">
+                  {{ ensureProps().serviceCode ? '更换服务' : '选择服务' }}
+                </el-button>
+                <el-button
+                  v-if="ensureProps().serviceCode"
+                  type="danger"
+                  link
+                  size="small"
+                  @click="unbindDataService"
+                >
+                  解绑
+                </el-button>
+              </div>
+            </div>
+
+            <div v-if="ensureProps().serviceCode" class="ds-active-card">
+              <div class="ds-active-name-row">
+                <el-icon class="ds-active-icon"><Connection /></el-icon>
+                <span class="ds-active-name" :title="getServiceDisplayName(ensureProps().serviceCode)">
+                  {{ getServiceDisplayName(ensureProps().serviceCode) }}
+                </span>
+              </div>
+              <div class="ds-active-code-row">
+                <span class="ds-active-code">{{ ensureProps().serviceCode }}</span>
+                <span class="ds-active-badge">SQL 数据服务</span>
+              </div>
+            </div>
+
+            <el-form-item label="快捷切换服务" style="margin-top: 10px; margin-bottom: 8px;">
+              <el-select
+                v-model="ensureProps().serviceCode"
+                placeholder="可通过弹窗选择或下拉快速切换"
+                filterable
+                clearable
+                style="width: 100%;"
+                @change="handleDataServiceChange"
+              >
+                <el-option
+                  v-for="ds in dataServiceOptions"
+                  :key="ds.code"
+                  :label="ds.name + ' (' + ds.code + ')'"
+                  :value="ds.code"
+                >
+                  <div class="ds-opt-row">
+                    <span class="ds-opt-name">{{ ds.name }}</span>
+                    <span class="ds-opt-code">[{{ ds.code }}]</span>
+                  </div>
+                </el-option>
+              </el-select>
+            </el-form-item>
+
+            <div class="options-manager-card">
+              <div class="opt-header">
+                <span class="opt-title">查询体参数 ({{ ensureQueryBodyList().length }})</span>
+                <el-button type="primary" link size="small" @click="addQueryBodyEntry">
+                  <el-icon><Plus /></el-icon> 新增参数
+                </el-button>
+              </div>
+              <div class="field-tip" style="margin-bottom: 6px;">
+                以键值对配置 POST 请求体，例如 pageNum / pageSize / status。
+              </div>
+              <div v-if="!ensureQueryBodyList().length" class="field-tip" style="margin-bottom: 6px;">
+                暂无参数，点击「新增参数」添加。
+              </div>
+              <div class="opt-list">
+                <div
+                  v-for="(row, idx) in ensureQueryBodyList()"
+                  :key="'qb-' + idx"
+                  class="opt-row col-config-row"
+                >
+                  <el-input
+                    v-model="row.key"
+                    placeholder="参数名"
+                    size="small"
+                    class="opt-input-value"
+                    @input="syncQueryBodyParams"
+                  />
+                  <el-input
+                    v-model="row.value"
+                    placeholder="参数值"
+                    size="small"
+                    class="opt-input-label"
+                    @input="syncQueryBodyParams"
+                  />
+                  <el-button link type="danger" size="small" @click="removeQueryBodyEntry(idx)">
+                    <el-icon><Delete /></el-icon>
+                  </el-button>
+                </div>
+              </div>
+            </div>
+
+            <div class="ds-test-action-bar">
+              <el-button
+                size="small"
+                type="success"
+                plain
+                :loading="dsTesting"
+                :disabled="!ensureProps().serviceCode"
+                @click="testDataListServiceExecution"
+              >
+                <el-icon><Connection /></el-icon> 测试接口取数
+              </el-button>
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                :disabled="!detectedFields.length"
+                @click="applyDetectedFieldsToDataList"
+              >
+                一键填充列/详情字段
+              </el-button>
+            </div>
+
+            <div v-if="dsTestResult" class="ds-preview-box">
+              <div class="ds-preview-header">
+                <span class="preview-title">接口数据预览 (共 {{ dsTestResult.length }} 条)</span>
+                <el-button link type="primary" size="small" @click="dsTestResult = null">收起</el-button>
+              </div>
+              <div v-if="detectedFields.length" class="ds-preview-fields">
+                <span class="fields-label">检测到列 (点击填入标题字段):</span>
+                <el-tag
+                  v-for="col in detectedFields"
+                  :key="col"
+                  size="small"
+                  effect="plain"
+                  class="field-tag"
+                  style="cursor: pointer;"
+                  @click="ensureProps().titleField = col"
+                >{{ col }}</el-tag>
+              </div>
+              <pre class="ds-json-view">{{ JSON.stringify(dsTestResult.slice(0, 3), null, 2) }}</pre>
+            </div>
+          </div>
+
+          <el-form-item label="数据样式">
+            <el-select v-model="ensureProps().listStyle" style="width: 100%;">
+              <el-option label="表格" value="table" />
+              <el-option label="卡片" value="card" />
+              <el-option label="折叠面板" value="collapse" />
+              <el-option label="图文" value="imageText" />
+              <el-option label="日历" value="calendar" />
+              <el-option label="甘特图" value="gantt" />
+              <el-option label="画廊" value="gallery" />
+              <el-option label="地图" value="map" />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="列表标题">
+            <el-input v-model="ensureProps().title" placeholder="数据列表标题" clearable />
+          </el-form-item>
+
+          <el-form-item label="区域高度 (px)">
+            <el-slider v-model="ensureProps().height" :min="240" :max="720" :step="20" show-input />
+          </el-form-item>
+
+          <div class="grid-2col">
+            <el-form-item label="标题字段">
+              <el-input v-model="ensureProps().titleField" placeholder="title" clearable />
+            </el-form-item>
+            <el-form-item label="副标题字段">
+              <el-input v-model="ensureProps().subtitleField" placeholder="subtitle" clearable />
+            </el-form-item>
+          </div>
+
+          <template v-if="['imageText', 'gallery', 'card'].includes(ensureProps().listStyle || 'table')">
+            <div class="grid-2col">
+              <el-form-item label="图片字段">
+                <el-input v-model="ensureProps().imageField" placeholder="image" clearable />
+              </el-form-item>
+              <el-form-item v-if="ensureProps().listStyle === 'imageText'" label="正文字段">
+                <el-input v-model="ensureProps().contentField" placeholder="content" clearable />
+              </el-form-item>
+            </div>
+          </template>
+
+          <template v-if="ensureProps().listStyle === 'collapse'">
+            <el-form-item label="分组字段">
+              <el-input v-model="ensureProps().groupField" placeholder="留空则按标题首字分组" clearable />
+            </el-form-item>
+          </template>
+
+          <template v-if="ensureProps().listStyle === 'calendar'">
+            <el-form-item label="日期字段">
+              <el-input v-model="ensureProps().dateField" placeholder="date" clearable />
+            </el-form-item>
+          </template>
+
+          <template v-if="ensureProps().listStyle === 'gantt'">
+            <div class="grid-2col">
+              <el-form-item label="任务名字段">
+                <el-input v-model="ensureProps().taskNameField" placeholder="taskName" clearable />
+              </el-form-item>
+              <el-form-item label="进度字段">
+                <el-input v-model="ensureProps().progressField" placeholder="progress" clearable />
+              </el-form-item>
+              <el-form-item label="开始日期">
+                <el-input v-model="ensureProps().startDateField" placeholder="startDate" clearable />
+              </el-form-item>
+              <el-form-item label="结束日期">
+                <el-input v-model="ensureProps().endDateField" placeholder="endDate" clearable />
+              </el-form-item>
+            </div>
+          </template>
+
+          <template v-if="ensureProps().listStyle === 'map'">
+            <div class="grid-2col">
+              <el-form-item label="经度字段">
+                <el-input v-model="ensureProps().lngField" placeholder="lng" clearable />
+              </el-form-item>
+              <el-form-item label="纬度字段">
+                <el-input v-model="ensureProps().latField" placeholder="lat" clearable />
+              </el-form-item>
+              <el-form-item label="图标类型字段">
+                <el-input v-model="ensureProps().iconField" placeholder="icon" clearable />
+              </el-form-item>
+            </div>
+            <el-form-item label="图标映射 JSON">
+              <el-input
+                :model-value="iconMapJson"
+                type="textarea"
+                :rows="3"
+                placeholder='{"事故":"/icons/accident.png","巡检":"/icons/inspect.png"}'
+                @update:model-value="onIconMapJsonInput"
+              />
+            </el-form-item>
+          </template>
+
+          <!-- 列表列字段自定义（增删改、排序、改名） -->
+          <div class="options-manager-card">
+            <div class="opt-header">
+              <span class="opt-title">列表列字段 ({{ (ensureProps().columns || []).length }})</span>
+              <div class="opt-header-actions">
+                <el-button
+                  type="success"
+                  link
+                  size="small"
+                  :disabled="!detectedFields.length"
+                  @click="applyDetectedFieldsToDataList"
+                >
+                  从接口填充
+                </el-button>
+                <el-button type="primary" link size="small" @click="addDataListColumn">
+                  <el-icon><Plus /></el-icon> 新增列
+                </el-button>
+              </div>
+            </div>
+            <div v-if="detectedFields.length" class="ds-preview-fields" style="margin-bottom: 8px;">
+              <span class="fields-label">快捷追加检测列:</span>
+              <el-tag
+                v-for="col in detectedFields"
+                :key="'add-col-' + col"
+                size="small"
+                effect="plain"
+                class="field-tag"
+                style="cursor: pointer;"
+                @click="appendDetectedColumn(col)"
+              >+ {{ col }}</el-tag>
+            </div>
+            <div v-if="!(ensureProps().columns || []).length" class="field-tip" style="margin-bottom: 6px;">
+              暂无列配置。可点「从接口填充」或「新增列」；表格/卡片会按此处列展示。
+            </div>
+            <div class="opt-list">
+              <div
+                v-for="(col, idx) in ensureProps().columns || []"
+                :key="'dl-col-' + idx"
+                class="opt-row col-config-row"
+              >
+                <el-input
+                  v-model="col.field"
+                  placeholder="字段名 field"
+                  size="small"
+                  class="opt-input-value"
+                />
+                <el-input
+                  v-model="col.label"
+                  placeholder="显示名 label"
+                  size="small"
+                  class="opt-input-label"
+                />
+                <el-input
+                  v-model="col.width"
+                  placeholder="宽"
+                  size="small"
+                  class="opt-input-width"
+                />
+                <el-button
+                  link
+                  size="small"
+                  :disabled="idx === 0"
+                  @click="moveDataListColumn(idx, -1)"
+                >
+                  <el-icon><ArrowUp /></el-icon>
+                </el-button>
+                <el-button
+                  link
+                  size="small"
+                  :disabled="idx >= (ensureProps().columns || []).length - 1"
+                  @click="moveDataListColumn(idx, 1)"
+                >
+                  <el-icon><ArrowDown /></el-icon>
+                </el-button>
+                <el-button link type="danger" size="small" @click="removeDataListColumn(idx)">
+                  <el-icon><Delete /></el-icon>
+                </el-button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 详情字段同样可增删改 -->
+          <div class="options-manager-card" style="margin-top: 10px;">
+            <div class="opt-header">
+              <span class="opt-title">详情展示字段 ({{ (ensureProps().detailFields || []).length }})</span>
+              <div class="opt-header-actions">
+                <el-button type="primary" link size="small" @click="syncDetailFieldsFromColumns">
+                  同步自列表列
+                </el-button>
+                <el-button type="primary" link size="small" @click="addDataListDetailField">
+                  <el-icon><Plus /></el-icon> 新增
+                </el-button>
+              </div>
+            </div>
+            <div v-if="!(ensureProps().detailFields || []).length" class="field-tip" style="margin-bottom: 6px;">
+              未配置时详情抽屉展示当前行全部字段。
+            </div>
+            <div class="opt-list">
+              <div
+                v-for="(col, idx) in ensureProps().detailFields || []"
+                :key="'dl-detail-' + idx"
+                class="opt-row col-config-row"
+              >
+                <el-input
+                  v-model="col.field"
+                  placeholder="字段名 field"
+                  size="small"
+                  class="opt-input-value"
+                />
+                <el-input
+                  v-model="col.label"
+                  placeholder="显示名 label"
+                  size="small"
+                  class="opt-input-label"
+                />
+                <el-button
+                  link
+                  size="small"
+                  :disabled="idx === 0"
+                  @click="moveDataListDetailField(idx, -1)"
+                >
+                  <el-icon><ArrowUp /></el-icon>
+                </el-button>
+                <el-button
+                  link
+                  size="small"
+                  :disabled="idx >= (ensureProps().detailFields || []).length - 1"
+                  @click="moveDataListDetailField(idx, 1)"
+                >
+                  <el-icon><ArrowDown /></el-icon>
+                </el-button>
+                <el-button link type="danger" size="small" @click="removeDataListDetailField(idx)">
+                  <el-icon><Delete /></el-icon>
+                </el-button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- ================= 20. 卡片容器 (cards) ================= -->
       <template v-else-if="item.displayType === 'cards'">
         <div class="prop-sub-section">
           <div class="section-title">卡片容器专有配置</div>
@@ -1199,7 +1586,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import {
   Plus,
   Delete,
@@ -1332,6 +1719,225 @@ async function testDataServiceExecution() {
   } finally {
     dsTesting.value = false
   }
+}
+
+const iconMapJson = computed(() => {
+  const map = ensureProps().iconMap
+  if (!map || typeof map !== 'object') return ''
+  try {
+    return JSON.stringify(map, null, 2)
+  } catch (_) {
+    return ''
+  }
+})
+
+function onIconMapJsonInput(val: string) {
+  const p = ensureProps()
+  if (!val || !String(val).trim()) {
+    p.iconMap = {}
+    return
+  }
+  try {
+    const parsed = JSON.parse(String(val))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      p.iconMap = parsed
+    }
+  } catch (_) {
+    // 输入过程中允许暂时非法 JSON，失焦后再纠正由用户完成
+  }
+}
+
+function coerceQueryBodyValue(raw: string) {
+  const s = String(raw ?? '').trim()
+  if (s === '') return ''
+  if (s === 'true') return true
+  if (s === 'false') return false
+  if (s === 'null') return null
+  if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s)
+  return raw
+}
+
+function ensureQueryBodyList(): Array<{ key: string; value: string }> {
+  const p = ensureProps()
+  if (!Array.isArray(p.queryBodyList)) {
+    const params = (p.params && typeof p.params === 'object' && !Array.isArray(p.params)) ? p.params : {}
+    p.queryBodyList = Object.keys(params).map((k) => ({
+      key: k,
+      value: params[k] === null || params[k] === undefined ? '' : String(params[k])
+    }))
+  }
+  return p.queryBodyList
+}
+
+function syncQueryBodyParams() {
+  const p = ensureProps()
+  const list = ensureQueryBodyList()
+  const obj: Record<string, any> = {}
+  list.forEach((row) => {
+    const key = String(row?.key || '').trim()
+    if (!key) return
+    obj[key] = coerceQueryBodyValue(row?.value)
+  })
+  p.params = obj
+}
+
+function addQueryBodyEntry() {
+  ensureQueryBodyList().push({ key: '', value: '' })
+  syncQueryBodyParams()
+}
+
+function removeQueryBodyEntry(idx: number) {
+  const list = ensureQueryBodyList()
+  if (idx < 0 || idx >= list.length) return
+  list.splice(idx, 1)
+  syncQueryBodyParams()
+}
+
+async function testDataListServiceExecution() {
+  const code = props.item.props?.serviceCode
+  if (!code) {
+    ElMessage.warning('请先选择数据服务')
+    return
+  }
+  syncQueryBodyParams()
+  const body = (ensureProps().params && typeof ensureProps().params === 'object')
+    ? ensureProps().params
+    : {}
+  dsTesting.value = true
+  dsTestResult.value = null
+  detectedFields.value = []
+  try {
+    const res: any = await executeDataService(code, 'POST', body)
+    const raw = res.data || res.rows || (Array.isArray(res) ? res : [])
+    const data = Array.isArray(raw)
+      ? raw
+      : (Array.isArray(raw?.records) ? raw.records
+        : (Array.isArray(raw?.list) ? raw.list
+          : (Array.isArray(raw?.rows) ? raw.rows : [])))
+    if (Array.isArray(data)) {
+      dsTestResult.value = data
+      if (data.length > 0) {
+        detectedFields.value = Object.keys(data[0])
+      }
+      ElMessage.success(`接口请求成功，返回 ${data.length} 条数据`)
+    } else {
+      ElMessage.info('接口执行完成，未返回列表型数据')
+    }
+  } catch (e: any) {
+    ElMessage.error('测试数据服务失败: ' + (e?.message || '网络异常'))
+  } finally {
+    dsTesting.value = false
+  }
+}
+
+function applyDetectedFieldsToDataList() {
+  if (!detectedFields.value.length) {
+    ElMessage.warning('请先测试接口以检测字段')
+    return
+  }
+  const p = ensureProps()
+  const existingCols = Array.isArray(p.columns) ? p.columns : []
+  const labelMap = new Map(
+    existingCols
+      .filter((c: any) => c && c.field)
+      .map((c: any) => [String(c.field), c.label || c.field])
+  )
+  p.columns = detectedFields.value.map((f) => ({
+    field: f,
+    label: labelMap.get(f) || f,
+    width: existingCols.find((c: any) => c?.field === f)?.width || ''
+  }))
+  if (!Array.isArray(p.detailFields) || !p.detailFields.length) {
+    p.detailFields = p.columns.map((c: any) => ({ field: c.field, label: c.label }))
+  }
+  const prefer = (cands: string[], fallback: string) => {
+    const hit = cands.find((c) => detectedFields.value.includes(c))
+    return hit || fallback
+  }
+  if (!p.titleField) p.titleField = prefer(['title', 'name', 'taskName', 'label'], detectedFields.value[0])
+  if (!p.dateField) p.dateField = prefer(['date', 'createTime', 'create_time', 'eventDate'], 'date')
+  if (!p.lngField) p.lngField = prefer(['lng', 'longitude', 'lon'], 'lng')
+  if (!p.latField) p.latField = prefer(['lat', 'latitude'], 'lat')
+  if (!p.startDateField) p.startDateField = prefer(['startDate', 'start_date', 'beginDate'], 'startDate')
+  if (!p.endDateField) p.endDateField = prefer(['endDate', 'end_date', 'finishDate'], 'endDate')
+  ElMessage.success('已根据检测列填充列表列（已保留原有显示名）')
+}
+
+function ensureDataListColumns(): any[] {
+  const p = ensureProps()
+  if (!Array.isArray(p.columns)) {
+    p.columns = []
+  }
+  return p.columns
+}
+
+function ensureDataListDetailFields(): any[] {
+  const p = ensureProps()
+  if (!Array.isArray(p.detailFields)) {
+    p.detailFields = []
+  }
+  return p.detailFields
+}
+
+function addDataListColumn() {
+  ensureDataListColumns().push({ field: '', label: '', width: '' })
+}
+
+function appendDetectedColumn(field: string) {
+  if (!field) return
+  const cols = ensureDataListColumns()
+  if (cols.some((c: any) => c?.field === field)) {
+    ElMessage.info(`列「${field}」已存在`)
+    return
+  }
+  cols.push({ field, label: field, width: '' })
+}
+
+function removeDataListColumn(idx: number) {
+  const cols = ensureDataListColumns()
+  if (idx < 0 || idx >= cols.length) return
+  cols.splice(idx, 1)
+}
+
+function moveDataListColumn(idx: number, delta: number) {
+  const cols = ensureDataListColumns()
+  const target = idx + delta
+  if (target < 0 || target >= cols.length) return
+  const tmp = cols[idx]
+  cols[idx] = cols[target]
+  cols[target] = tmp
+}
+
+function addDataListDetailField() {
+  ensureDataListDetailFields().push({ field: '', label: '' })
+}
+
+function removeDataListDetailField(idx: number) {
+  const list = ensureDataListDetailFields()
+  if (idx < 0 || idx >= list.length) return
+  list.splice(idx, 1)
+}
+
+function moveDataListDetailField(idx: number, delta: number) {
+  const list = ensureDataListDetailFields()
+  const target = idx + delta
+  if (target < 0 || target >= list.length) return
+  const tmp = list[idx]
+  list[idx] = list[target]
+  list[target] = tmp
+}
+
+function syncDetailFieldsFromColumns() {
+  const cols = ensureDataListColumns()
+  if (!cols.length) {
+    ElMessage.warning('请先配置列表列字段')
+    return
+  }
+  const p = ensureProps()
+  p.detailFields = cols
+    .filter((c: any) => c && c.field)
+    .map((c: any) => ({ field: c.field, label: c.label || c.field }))
+  ElMessage.success('已将列表列同步到详情字段')
 }
 
 onMounted(() => {
@@ -1578,6 +2184,11 @@ function removeTabItem(idx: number) {
   align-items: center;
   margin-bottom: 8px;
 }
+.opt-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .opt-title {
   font-size: 12px;
   font-weight: 600;
@@ -1592,6 +2203,10 @@ function removeTabItem(idx: number) {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.col-config-row .opt-input-width {
+  width: 64px;
+  flex: 0 0 64px;
 }
 .opt-input-label {
   flex: 1.2;
@@ -1645,6 +2260,12 @@ function removeTabItem(idx: number) {
   background: #ecfdf5;
   padding: 2px 6px;
   border-radius: 4px;
+}
+.field-tip {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.4;
 }
 .ds-preview-box {
   background: #ffffff;

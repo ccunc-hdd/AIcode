@@ -20,15 +20,28 @@
     <!-- 激活时的悬浮操作栏 -->
     <ComponentActions v-if="isSelected && !store.previewMode" :id="item.i || item.id" />
 
-    <!-- 激活时的右下角拖拽拉伸收缩手柄 (非全宽组件生效) -->
+    <!-- 激活时右下角手柄：同时调宽度(栅格)与高度(行高) -->
     <div
       v-if="isSelected && !store.previewMode && !isFullWidth"
-      class="resize-handle"
-      title="按住向左/向右拖拽调整组件栅格占比"
-      @mousedown.stop.prevent="handleResizeStart"
+      class="resize-handle resize-handle--corner"
+      title="拖拽：左右调栅格宽度，上下调组件高度"
+      @mousedown.stop.prevent="(e) => handleResizeStart(e, 'both')"
     >
       <div class="resize-handle-icon" />
-      <div v-if="isResizing" class="resize-badge">
+      <div v-if="isResizing && resizeMode === 'both'" class="resize-badge">
+        {{ resizeTooltip }}
+      </div>
+    </div>
+
+    <!-- 激活时底边手柄：仅上下拉伸高度（全宽组件也可用） -->
+    <div
+      v-if="isSelected && !store.previewMode"
+      class="resize-handle resize-handle--bottom"
+      title="上下拖拽调整组件高度"
+      @mousedown.stop.prevent="(e) => handleResizeStart(e, 'vertical')"
+    >
+      <div class="resize-handle-bar" />
+      <div v-if="isResizing && resizeMode === 'vertical'" class="resize-badge resize-badge--bottom">
         {{ resizeTooltip }}
       </div>
     </div>
@@ -409,6 +422,11 @@
       <DesignerChartRenderer :item="item" />
     </template>
 
+    <!-- 数据列表（多样式 + 数据服务） -->
+    <template v-else-if="item.displayType === 'datalist'">
+      <DesignerDataListRenderer :item="item" />
+    </template>
+
     <!-- 兜底通用控件 -->
     <template v-else>
       <el-form-item :label="item.nameDisplay">
@@ -428,6 +446,7 @@ import TabsContainer from './containers/TabsContainer.vue'
 import CardsContainer from './containers/CardsContainer.vue'
 import CollapseContainer from './containers/CollapseContainer.vue'
 import DesignerChartRenderer from './DesignerChartRenderer.vue'
+import DesignerDataListRenderer from './DesignerDataListRenderer.vue'
 import {
   Upload,
   Search,
@@ -499,32 +518,68 @@ const isContainer = computed(() => ['canvas', 'tabs', 'cards', 'collapse'].inclu
 const fullWidthTypes = ['alert', 'divider', 'canvas', 'collapse', 'tabs']
 const isFullWidth = computed(() => fullWidthTypes.includes(props.item?.displayType))
 
+/** 设计态行高单位（px），与 item.h 相乘得到组件最小高度 */
+const ROW_HEIGHT_PX = 40
+const MIN_H = 2
+const MAX_H = 40
+
 const isResizing = ref(false)
+const resizeMode = ref<'both' | 'vertical' | 'horizontal'>('both')
 const resizeTooltip = ref('')
 
-function handleResizeStart(e: MouseEvent) {
-  if (isFullWidth.value || store.previewMode) return
-  isResizing.value = true
-  const startX = e.clientX
-  const startSpan = Number(props.item?.span ?? props.item?.w) || 12
+function syncInnerHeightFromRows(rows: number) {
+  // 图表 / 数据列表等用 props.height 控制内部区域时，同步预览高度
+  if (!props.item.props || typeof props.item.props !== 'object') return
+  const dt = (props.item.displayType || '').toLowerCase()
+  if (['barchart', 'linechart', 'piechart', 'datalist'].includes(dt)) {
+    props.item.props.height = Math.max(120, rows * ROW_HEIGHT_PX)
+  }
+}
 
-  // 向上查找到 .canvas-flow-grid 获取总宽度
+function handleResizeStart(e: MouseEvent, mode: 'both' | 'vertical' | 'horizontal' = 'both') {
+  if (store.previewMode) return
+  if (mode !== 'vertical' && isFullWidth.value) return
+
+  isResizing.value = true
+  resizeMode.value = mode
+  const startX = e.clientX
+  const startY = e.clientY
+  const startSpan = Number(props.item?.span ?? props.item?.w) || 12
+  const startH = Math.max(MIN_H, Number(props.item?.h) || 4)
+
   const gridEl = (e.currentTarget as HTMLElement)?.closest('.canvas-flow-grid') as HTMLElement
   const containerWidth = gridEl ? gridEl.clientWidth : 1100
   const colWidth = containerWidth / 24
 
-  document.body.style.cursor = 'ew-resize'
+  document.body.style.cursor = mode === 'vertical' ? 'ns-resize' : (mode === 'horizontal' ? 'ew-resize' : 'nwse-resize')
   document.body.style.userSelect = 'none'
 
   const onMouseMove = (moveEvent: MouseEvent) => {
-    const deltaX = moveEvent.clientX - startX
-    const deltaSpan = Math.round(deltaX / colWidth)
-    const newSpan = Math.min(24, Math.max(4, startSpan + deltaSpan))
-    if (newSpan !== props.item.span) {
-      props.item.span = newSpan
-      props.item.w = newSpan
+    const tips: string[] = []
+
+    if (mode === 'both' || mode === 'horizontal') {
+      const deltaX = moveEvent.clientX - startX
+      const deltaSpan = Math.round(deltaX / colWidth)
+      const newSpan = Math.min(24, Math.max(4, startSpan + deltaSpan))
+      if (newSpan !== props.item.span) {
+        props.item.span = newSpan
+        props.item.w = newSpan
+      }
+      tips.push(`${newSpan}/24 宽`)
     }
-    resizeTooltip.value = `${newSpan} / 24 栅格 (${Math.round((newSpan / 24) * 100)}%)`
+
+    if (mode === 'both' || mode === 'vertical') {
+      const deltaY = moveEvent.clientY - startY
+      const deltaH = Math.round(deltaY / ROW_HEIGHT_PX)
+      const newH = Math.min(MAX_H, Math.max(MIN_H, startH + deltaH))
+      if (newH !== props.item.h) {
+        props.item.h = newH
+        syncInnerHeightFromRows(newH)
+      }
+      tips.push(`${newH} 行高 (${newH * ROW_HEIGHT_PX}px)`)
+    }
+
+    resizeTooltip.value = tips.join(' · ')
   }
 
   const onMouseUp = () => {
@@ -639,12 +694,19 @@ function getMatrixCardStyle(item: ComponentItem) {
 }
 
 const wrapperStyle = computed(() => {
+  let rawH = Number(props.item?.h)
+  if (!rawH || isNaN(rawH) || rawH < MIN_H) {
+    rawH = 4
+  }
+  const safeH = Math.min(MAX_H, Math.max(MIN_H, Math.round(rawH)))
+  const minHeight = `${safeH * ROW_HEIGHT_PX}px`
+
   if (isFullWidth.value) {
     return {
       width: 'calc(100% - 8px)',
       flex: '0 0 calc(100% - 8px)',
       alignSelf: 'flex-start',
-      minHeight: '40px'
+      minHeight
     }
   }
   let raw = Number(props.item?.span ?? props.item?.w)
@@ -657,7 +719,7 @@ const wrapperStyle = computed(() => {
     width: `calc(${spanPercent}% - 8px)`,
     flex: `0 0 calc(${spanPercent}% - 8px)`,
     alignSelf: 'flex-start',
-    minHeight: '40px'
+    minHeight
   }
 })
 
@@ -928,33 +990,57 @@ function getTabChildren(tabName: string) {
   display: flex;
   gap: 8px;
 }
-/* 右下角拖拽拉伸收缩手柄 */
+/* 拖拽拉伸手柄 */
 .resize-handle {
   position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 16px;
-  height: 16px;
-  cursor: ew-resize;
+  z-index: 60;
   background-color: #3b82f6;
-  border-radius: 4px 0 4px 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 60;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
 .resize-handle:hover,
 .resize-handle:active {
   background-color: #1d4ed8;
+}
+.resize-handle--corner {
+  right: -2px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  border-radius: 4px 0 4px 0;
+}
+.resize-handle--corner:hover,
+.resize-handle--corner:active {
   transform: scale(1.15);
+}
+.resize-handle--bottom {
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+  width: 36px;
+  height: 10px;
+  cursor: ns-resize;
+  border-radius: 6px;
+}
+.resize-handle--bottom:hover,
+.resize-handle--bottom:active {
+  transform: translateX(-50%) scale(1.08);
 }
 .resize-handle-icon {
   width: 6px;
   height: 6px;
   border-right: 2px solid #ffffff;
   border-bottom: 2px solid #ffffff;
+}
+.resize-handle-bar {
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+  background: #ffffff;
 }
 .resize-badge {
   position: absolute;
@@ -970,5 +1056,10 @@ function getTabChildren(tabName: string) {
   pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   z-index: 70;
+}
+.resize-badge--bottom {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
 }
 </style>

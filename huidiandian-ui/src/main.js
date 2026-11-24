@@ -8,7 +8,7 @@ import * as ElementPlusAll from 'element-plus'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import locale from 'element-plus/es/locale/lang/zh-cn'
-import VueAMap, { initAMapApiLoader } from '@vuemap/vue-amap'
+import VueAMap from '@vuemap/vue-amap'
 import '@vuemap/vue-amap/dist/style.css'
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
@@ -112,12 +112,6 @@ import DictData from '@/components/DictData'
 
 const app = createApp(App)
 
-// 初始化 Vue-AMap（可供业务页面直接使用 <el-amap /> 系列组件）
-initAMapApiLoader({
-  key: '811e59b6adbe2cfa9b3af00c2063b3fe',
-  securityJsCode: '2cf8a89abd391bd4d9640f89eaf14919',
-  plugins: ['AMap.PlaceSearch', 'AMap.AutoComplete', 'AMap.Geocoder', 'AMap.DistrictSearch', 'AMap.Driving', 'AMap.Riding']
-})
 
 // 全局方法挂载
 app.config.globalProperties.useDict = useDict
@@ -135,6 +129,7 @@ import LcForm from '@/components/lowCode/LcForm.vue'
 import LcList from '@/components/lowCode/LcList.vue'
 import LcRelateFormList from '@/components/lowCode/LcRelateFormList.vue'
 import LcChart from '@/components/lowCode/LcChart.vue'
+import LcDataList from '@/components/lowCode/LcDataList.vue'
 import LcStats from '@/components/lowCode/LcStats.vue'
 import LcButton from '@/components/lowCode/LcButton.vue'
 import LcButtonLink from '@/components/lowCode/LcButtonLink.vue'
@@ -165,6 +160,7 @@ app.component('LcForm', LcForm)
 app.component('LcList', LcList)
 app.component('LcRelateFormList', LcRelateFormList)
 app.component('LcChart', LcChart)
+app.component('LcDataList', LcDataList)
 app.component('LcStats', LcStats)
 app.component('LcButton', LcButton)
 app.component('LcButtonLink', LcButtonLink)
@@ -236,10 +232,10 @@ window.axios = request
 window.Cookies = Cookies
 window.NProgress = NProgress
 window.VueUse = VueUse
-// 高德地图全局配置（MapSelect 等组件会自动读取）
-window.__AMAP_KEY__ = '811e59b6adbe2cfa9b3af00c2063b3fe'
-window.__AMAP_SECURITY_JS_CODE__ = '2cf8a89abd391bd4d9640f89eaf14919'
-window._AMapSecurityConfig = { securityJsCode: window.__AMAP_SECURITY_JS_CODE__ }
+// 高德地图全局配置（运行时从系统参数配置动态拉取并注入）
+window.__AMAP_KEY__ = ''
+window.__AMAP_SECURITY_JS_CODE__ = ''
+window._AMapSecurityConfig = {}
 window.__HC_FULLCALENDAR__ = FullCalendar
 window.__HC_FULLCALENDAR_PLUGINS__ = {
   dayGridPlugin,
@@ -291,6 +287,7 @@ window.LcForm = LcForm
 window.LcList = LcList
 window.LcRelateFormList = LcRelateFormList
 window.LcChart = LcChart
+window.LcDataList = LcDataList
 window.LcStats = LcStats
 window.LcButton = LcButton
 window.LcButtonLink = LcButtonLink
@@ -331,6 +328,10 @@ const loadDeferredGlobals = async () => {
     const x6Mod = await import('@antv/x6')
     window.__HC_X6__ = x6Mod
     window.X6 = x6Mod
+
+    // 异步同步系统多地图平台配置
+    const { fetchMapConfig } = await import('@/utils/mapConfig')
+    fetchMapConfig().catch(() => {})
   } catch (e) {
     console.warn('[main] deferred globals load failed:', e)
   }

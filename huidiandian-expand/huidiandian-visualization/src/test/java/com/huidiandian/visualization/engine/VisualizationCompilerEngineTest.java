@@ -7,6 +7,7 @@ import com.huidiandian.visualization.domain.entity.SysVisualizationTemplate;
 import com.huidiandian.visualization.domain.vo.ModelFieldVO;
 import com.huidiandian.visualization.engine.parser.ChartComponentParser;
 import com.huidiandian.visualization.engine.parser.ContainerComponentParser;
+import com.huidiandian.visualization.engine.parser.DataListComponentParser;
 import com.huidiandian.visualization.engine.parser.FormComponentParser;
 import com.huidiandian.visualization.engine.parser.IComponentParser;
 import com.huidiandian.visualization.engine.parser.WidgetComponentParser;
@@ -36,11 +37,13 @@ public class VisualizationCompilerEngineTest {
         ContainerComponentParser containerParser = new ContainerComponentParser(parsers);
         ChartComponentParser chartParser = new ChartComponentParser();
         WidgetComponentParser widgetParser = new WidgetComponentParser();
+        DataListComponentParser dataListParser = new DataListComponentParser();
 
         parsers.add(formParser);
         parsers.add(containerParser);
         parsers.add(chartParser);
         parsers.add(widgetParser);
+        parsers.add(dataListParser);
 
         IModelMetadataAdapter metadataAdapter = new IModelMetadataAdapter() {
             @Override
@@ -120,5 +123,54 @@ public class VisualizationCompilerEngineTest {
         Assertions.assertTrue(sfcCode.contains("<script setup lang=\"ts\">"));
         Assertions.assertTrue(sfcCode.contains("formData.username = '';"));
         Assertions.assertTrue(sfcCode.contains("formData.gender = '';"));
+    }
+
+    @Test
+    @DisplayName("测试数据列表组件编译为 lc-data-list")
+    public void testCompileDataListComponent() {
+        SysVisualizationTemplate template = new SysVisualizationTemplate();
+        template.setName("事件地图列表");
+        template.setModuleId("1001");
+
+        JSONObject config = new JSONObject();
+        JSONArray html = new JSONArray();
+
+        JSONObject listComp = new JSONObject();
+        listComp.put("displayType", "datalist");
+        listComp.put("i", "dl_map_1");
+        listComp.put("nameDisplay", "事件列表");
+        listComp.put("span", 24);
+        JSONObject props = new JSONObject();
+        props.put("serviceCode", "event_list_svc");
+        props.put("listStyle", "map");
+        props.put("title", "事件地图");
+        props.put("lngField", "lng");
+        props.put("latField", "lat");
+        props.put("iconField", "icon");
+        props.put("params", JSONObject.of("pageNum", 1, "pageSize", 50, "status", "1"));
+        props.put("iconMap", JSONObject.of("事故", "/icons/a.png", "巡检", "/icons/b.png"));
+        props.put("detailFields", JSONArray.of(
+                JSONObject.of("field", "title", "label", "标题"),
+                JSONObject.of("field", "status", "label", "状态")
+        ));
+        listComp.put("props", props);
+        html.add(listComp);
+
+        config.put("html", html);
+        config.put("form", new JSONObject());
+        template.setConfigs(config.toJSONString());
+
+        String sfcCode = compilerEngine.compileToVueSfc(template);
+        Assertions.assertNotNull(sfcCode);
+        Assertions.assertTrue(sfcCode.contains("<lc-data-list"));
+        Assertions.assertTrue(sfcCode.contains("service-code=\"event_list_svc\""));
+        Assertions.assertTrue(sfcCode.contains("list-style=\"map\""));
+        Assertions.assertTrue(sfcCode.contains("lng-field=\"lng\""));
+        Assertions.assertTrue(sfcCode.contains("lat-field=\"lat\""));
+        Assertions.assertTrue(sfcCode.contains(":params=\"dataListParams_dl_map_1\""));
+        Assertions.assertTrue(sfcCode.contains("const dataListParams_dl_map_1 = ref("));
+        Assertions.assertTrue(sfcCode.contains(":icon-map=\"dataListIconMap_dl_map_1\""));
+        Assertions.assertTrue(sfcCode.contains("const dataListIconMap_dl_map_1 = ref("));
+        Assertions.assertTrue(sfcCode.contains("const dataListDetailFields_dl_map_1 = ref("));
     }
 }

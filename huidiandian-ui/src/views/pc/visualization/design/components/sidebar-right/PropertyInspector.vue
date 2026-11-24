@@ -255,7 +255,8 @@ const COMP_LABEL_MAP: Record<string, string> = {
   buttons: '操作按钮组',
   barchart: '柱状图',
   linechart: '折线图',
-  piechart: '饼图'
+  piechart: '饼图',
+  datalist: '数据列表'
 }
 
 function getComponentLabel(type?: string): string {

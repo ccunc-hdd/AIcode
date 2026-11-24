@@ -108,7 +108,7 @@
               <file-upload v-else-if="col.componentType === 'upload-file' || col.componentType === 'file' || col.componentType === 'upload'" v-model="api.form[col.columnName]" :action="api.getUploadAction()" />
               <city-select v-else-if="col.componentType === 'city-select'" v-model="api.form[col.columnName]" :placeholder="'请选择' + col.columnComment" />
               <el-cascader v-else-if="col.componentType === 'relate-dept' || col.componentType === 'dept'" v-model="api.form[col.columnName]" :options="api.fieldOptions[col.columnName] || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" :placeholder="'请选择' + col.columnComment" style="width: 100%" clearable />
-              <map-select v-else-if="col.componentType === 'map'" v-model="api.form[col.columnName]" :placeholder="'请选择' + col.columnComment" />
+              <map-select v-else-if="col.componentType === 'map'" v-model="api.form[col.columnName]" :mode="col.options === 'path' ? 'path' : 'picker'" :placeholder="'请选择' + col.columnComment" />
               <el-input v-else v-model="api.form[col.columnName]" :placeholder="'请输入' + col.columnComment" />
             </template>
           </el-form-item>

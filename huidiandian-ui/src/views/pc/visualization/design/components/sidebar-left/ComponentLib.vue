@@ -70,11 +70,12 @@ import {
   Histogram,
   TrendCharts,
   PieChart,
+  List,
   Operation
 } from '@element-plus/icons-vue'
 
 const store = useVisualizationDesignerStore()
-const activeCategories = ref(['layout', 'input', 'select', 'upload', 'business', 'widget', 'charts'])
+const activeCategories = ref(['layout', 'input', 'select', 'upload', 'business', 'widget', 'charts', 'datalist'])
 
 interface ComponentVisualMeta {
   icon: any
@@ -139,7 +140,10 @@ const COMPONENT_VISUAL_MAP: Record<string, ComponentVisualMeta> = {
   // 7. 图表组件
   barchart: { icon: Histogram, color: '#3b82f6', bg: '#eff6ff' },
   linechart: { icon: TrendCharts, color: '#8b5cf6', bg: '#f5f3ff' },
-  piechart: { icon: PieChart, color: '#f43f5e', bg: '#fff1f2' }
+  piechart: { icon: PieChart, color: '#f43f5e', bg: '#fff1f2' },
+
+  // 8. 数据列表
+  datalist: { icon: List, color: '#0ea5e9', bg: '#f0f9ff' }
 }
 
 function getVisualMeta(displayType?: string): ComponentVisualMeta {

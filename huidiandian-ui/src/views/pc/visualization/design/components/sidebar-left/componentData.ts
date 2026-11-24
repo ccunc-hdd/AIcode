@@ -366,5 +366,42 @@ export const defaultComponentCategories: ComponentCategory[] = [
         props: { title: '类别占比' }
       }
     ]
+  },
+  {
+    title: '数据列表',
+    name: 'datalist',
+    list: [
+      {
+        nameDisplay: '数据列表',
+        displayType: 'datalist',
+        w: 24,
+        h: 10,
+        span: 24,
+        formCol: false,
+        props: {
+          title: '数据列表',
+          listStyle: 'table',
+          dataSourceMode: 'service',
+          height: 360,
+          params: {},
+          queryBodyList: [],
+          titleField: 'title',
+          subtitleField: 'subtitle',
+          imageField: 'image',
+          contentField: 'content',
+          dateField: 'date',
+          taskNameField: 'taskName',
+          startDateField: 'startDate',
+          endDateField: 'endDate',
+          progressField: 'progress',
+          lngField: 'lng',
+          latField: 'lat',
+          iconField: 'icon',
+          iconMap: {},
+          columns: [],
+          detailFields: []
+        }
+      }
+    ]
   }
 ]

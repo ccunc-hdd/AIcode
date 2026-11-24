@@ -2160,7 +2160,10 @@ function renderFormFieldControl(prefix, col) {
     if (ct === 'relate-dept' || ct === 'dept') {
       return `<el-cascader v-model="${formBind}" :options="${opts} || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${comment}" style="width: 100%" clearable />`;
     }
-    if (ct === 'map') return `<map-select v-model="${formBind}" placeholder="请选择${comment}" />`;
+    if (ct === 'map') {
+      const mode = (col && col.options === 'path') ? 'path' : 'picker';
+      return `<map-select v-model="${formBind}" mode="${mode}" placeholder="请选择${comment}" />`;
+    }
     return `<el-input v-model="${formBind}" placeholder="请输入${comment}" />`;
   })();
 

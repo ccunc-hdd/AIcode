@@ -116,8 +116,11 @@ export const EL_COMPONENTS_STRATEGY = {
               <el-cascader v-else ${prop} :options="${col.columnName}Options" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${col.columnComment}" style="width: 100%" />`,
   "relate-user": (col, prop, value, tableName) => `
               <RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" dialog-type="select" show-type="title" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`,
-  "map": (col, prop, value) => `
-              <map-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`,
+  "map": (col, prop, value) => {
+    const mode = col.options === 'path' ? 'path' : 'picker';
+    return `
+              <map-select ${prop} mode="${mode}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
+  },
   "remark": (col, prop, value) => `
               <div class="remark-field" style="border-left: 3px solid #409eff; padding: 6px 0 6px 12px; margin-bottom: 4px;">
                 <p style="margin: 0; color: #606266; font-size: 14px; line-height: 1.6;">{{ ${value} || '暂无说明' }}</p>
