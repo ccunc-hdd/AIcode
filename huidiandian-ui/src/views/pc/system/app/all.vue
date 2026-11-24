@@ -56,8 +56,8 @@
           <el-button type="primary" plain icon="Plus" @click="handleAdd" v-hasPermi="['system:app:add']">添加</el-button>
           <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate" v-hasPermi="['system:app:edit']">修改</el-button>
           <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete" v-hasPermi="['system:app:remove']">删除</el-button>
-          <el-button type="primary" plain icon="Position" :disabled="single || selectedRows[0]?.status !== '1'"
-            @click="handleEnter(selectedRows[0])" v-hasPermi="['system:app:enter']">进入应用</el-button>
+          <!-- <el-button type="primary" plain icon="Position" :disabled="single || selectedRows[0]?.status !== '1'"
+            @click="handleEnter(selectedRows[0])" v-hasPermi="['system:app:enter']">进入应用</el-button> -->
           <el-button type="primary" plain icon="Platform" :disabled="single"
             @click="handleDevelop(selectedRows[0])" v-hasPermi="['system:app:enter']">应用开发</el-button>
           <el-button type="primary" plain icon="CopyDocument" :disabled="single || selectedRows[0]?.status !== '1'"
