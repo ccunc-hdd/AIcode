@@ -427,6 +427,11 @@
       <DesignerDataListRenderer :item="item" />
     </template>
 
+    <!-- 图谱与图分析类 (AntV G6 / L7 / S2) -->
+    <template v-else-if="['orgtree', 'datalineage', 'relationgraph', 'sankey', 'fishbone', 'radialtree', 'clustergraph', 'pipeline', 'flylinemap', 'heatmap', 'pivotsheet'].includes(item.displayType)">
+      <DesignerGraphRenderer :item="item" />
+    </template>
+
     <!-- 兜底通用控件 -->
     <template v-else>
       <el-form-item :label="item.nameDisplay">
@@ -447,6 +452,7 @@ import CardsContainer from './containers/CardsContainer.vue'
 import CollapseContainer from './containers/CollapseContainer.vue'
 import DesignerChartRenderer from './DesignerChartRenderer.vue'
 import DesignerDataListRenderer from './DesignerDataListRenderer.vue'
+import DesignerGraphRenderer from './DesignerGraphRenderer.vue'
 import {
   Upload,
   Search,
@@ -531,7 +537,7 @@ function syncInnerHeightFromRows(rows: number) {
   // 图表 / 数据列表等用 props.height 控制内部区域时，同步预览高度
   if (!props.item.props || typeof props.item.props !== 'object') return
   const dt = (props.item.displayType || '').toLowerCase()
-  if (['barchart', 'linechart', 'piechart', 'datalist'].includes(dt)) {
+  if (['barchart', 'linechart', 'piechart', 'datalist', 'orgtree', 'datalineage', 'relationgraph', 'sankey', 'fishbone', 'radialtree', 'clustergraph', 'pipeline', 'flylinemap', 'heatmap', 'pivotsheet'].includes(dt)) {
     props.item.props.height = Math.max(120, rows * ROW_HEIGHT_PX)
   }
 }

@@ -71,11 +71,18 @@ import {
   TrendCharts,
   PieChart,
   List,
-  Operation
+  Operation,
+  Share,
+  Connection,
+  Aim,
+  Coordinate,
+  Promotion,
+  Sunny,
+  DataAnalysis
 } from '@element-plus/icons-vue'
 
 const store = useVisualizationDesignerStore()
-const activeCategories = ref(['layout', 'input', 'select', 'upload', 'business', 'widget', 'charts', 'datalist'])
+const activeCategories = ref(['layout', 'input', 'select', 'upload', 'business', 'widget', 'charts', 'graphs', 'datalist'])
 
 interface ComponentVisualMeta {
   icon: any
@@ -141,6 +148,19 @@ const COMPONENT_VISUAL_MAP: Record<string, ComponentVisualMeta> = {
   barchart: { icon: Histogram, color: '#3b82f6', bg: '#eff6ff' },
   linechart: { icon: TrendCharts, color: '#8b5cf6', bg: '#f5f3ff' },
   piechart: { icon: PieChart, color: '#f43f5e', bg: '#fff1f2' },
+
+  // 7.5 图谱与图分析 (AntV 全矩阵组件)
+  orgtree: { icon: Share, color: '#10b981', bg: '#ecfdf5' },
+  datalineage: { icon: Connection, color: '#6366f1', bg: '#eef2ff' },
+  relationgraph: { icon: Rank, color: '#ec4899', bg: '#fdf2f8' },
+  sankey: { icon: Guide, color: '#f59e0b', bg: '#fffbeb' },
+  fishbone: { icon: Aim, color: '#ea580c', bg: '#fff7ed' },
+  radialtree: { icon: Coordinate, color: '#8b5cf6', bg: '#f5f3ff' },
+  clustergraph: { icon: OfficeBuilding, color: '#0284c7', bg: '#f0f9ff' },
+  pipeline: { icon: Finished, color: '#0d9488', bg: '#f0fdfa' },
+  flylinemap: { icon: Promotion, color: '#2563eb', bg: '#eff6ff' },
+  heatmap: { icon: Sunny, color: '#ef4444', bg: '#fef2f2' },
+  pivotsheet: { icon: DataAnalysis, color: '#4f46e5', bg: '#eef2ff' },
 
   // 8. 数据列表
   datalist: { icon: List, color: '#0ea5e9', bg: '#f0f9ff' }
@@ -221,7 +241,7 @@ function handleClickAdd(item: Partial<ComponentItem>, categoryName?: string) {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 8px;
+  padding: 7px 9px;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 8px;

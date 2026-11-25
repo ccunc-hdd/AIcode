@@ -160,14 +160,18 @@
                      </el-form-item>
                   </el-card>
 
+                  <!-- 全部关闭提示卡片 -->
+                  <el-card v-show="mapConfigForm.activeProvider === 'none'" shadow="never" style="margin-bottom: 20px; border-radius: 8px; text-align: center; padding: 24px 0; color: #909399;">
+                     <el-icon size="40" color="#909399"><CircleClose /></el-icon>
+                     <div style="margin-top: 10px; font-size: 14px;">当前已选择【全部关闭】，保存后系统将停用所有地图展示与选点组件</div>
+                  </el-card>
+
                   <!-- 高德地图卡片 -->
-                  <el-card shadow="never" style="margin-bottom: 15px; border-radius: 8px;" :style="mapConfigForm.activeProvider === 'amap' ? 'border-color: #409EFF;' : ''">
+                  <el-card v-show="mapConfigForm.activeProvider === 'amap'" shadow="never" style="margin-bottom: 20px; border-radius: 8px; border-color: #409EFF;">
                      <template #header>
                         <div style="display: flex; align-items: center; justify-content: space-between;">
                            <span style="font-weight: 600;">高德地图配置 (AMap)</span>
-                           <el-tag :type="mapConfigForm.activeProvider === 'amap' ? 'success' : 'info'" size="small">
-                              {{ mapConfigForm.activeProvider === 'amap' ? '当前已启用' : '未启用' }}
-                           </el-tag>
+                           <el-tag type="success" size="small">当前已启用</el-tag>
                         </div>
                      </template>
                      <el-form-item label="Web端 Key" prop="amap.key">
@@ -179,13 +183,11 @@
                   </el-card>
 
                   <!-- 百度地图卡片 -->
-                  <el-card shadow="never" style="margin-bottom: 15px; border-radius: 8px;" :style="mapConfigForm.activeProvider === 'baidu' ? 'border-color: #409EFF;' : ''">
+                  <el-card v-show="mapConfigForm.activeProvider === 'baidu'" shadow="never" style="margin-bottom: 20px; border-radius: 8px; border-color: #409EFF;">
                      <template #header>
                         <div style="display: flex; align-items: center; justify-content: space-between;">
                            <span style="font-weight: 600;">百度地图配置 (Baidu Map)</span>
-                           <el-tag :type="mapConfigForm.activeProvider === 'baidu' ? 'success' : 'info'" size="small">
-                              {{ mapConfigForm.activeProvider === 'baidu' ? '当前已启用' : '未启用' }}
-                           </el-tag>
+                           <el-tag type="success" size="small">当前已启用</el-tag>
                         </div>
                      </template>
                      <el-form-item label="开发者 AK" prop="baidu.ak">
@@ -194,13 +196,11 @@
                   </el-card>
 
                   <!-- 天地图卡片 -->
-                  <el-card shadow="never" style="margin-bottom: 15px; border-radius: 8px;" :style="mapConfigForm.activeProvider === 'tianditu' ? 'border-color: #409EFF;' : ''">
+                  <el-card v-show="mapConfigForm.activeProvider === 'tianditu'" shadow="never" style="margin-bottom: 20px; border-radius: 8px; border-color: #409EFF;">
                      <template #header>
                         <div style="display: flex; align-items: center; justify-content: space-between;">
                            <span style="font-weight: 600;">天地图配置 (Tianditu)</span>
-                           <el-tag :type="mapConfigForm.activeProvider === 'tianditu' ? 'success' : 'info'" size="small">
-                              {{ mapConfigForm.activeProvider === 'tianditu' ? '当前已启用' : '未启用' }}
-                           </el-tag>
+                           <el-tag type="success" size="small">当前已启用</el-tag>
                         </div>
                      </template>
                      <el-form-item label="服务密钥 (tk)" prop="tianditu.tk">
@@ -209,13 +209,11 @@
                   </el-card>
 
                   <!-- 超图 (SuperMap) 卡片 -->
-                  <el-card shadow="never" style="margin-bottom: 20px; border-radius: 8px;" :style="mapConfigForm.activeProvider === 'supermap' ? 'border-color: #409EFF;' : ''">
+                  <el-card v-show="mapConfigForm.activeProvider === 'supermap'" shadow="never" style="margin-bottom: 20px; border-radius: 8px; border-color: #409EFF;">
                      <template #header>
                         <div style="display: flex; align-items: center; justify-content: space-between;">
                            <span style="font-weight: 600;">超图配置 (SuperMap)</span>
-                           <el-tag :type="mapConfigForm.activeProvider === 'supermap' ? 'success' : 'info'" size="small">
-                              {{ mapConfigForm.activeProvider === 'supermap' ? '当前已启用' : '未启用' }}
-                           </el-tag>
+                           <el-tag type="success" size="small">当前已启用</el-tag>
                         </div>
                      </template>
                      <el-form-item label="服务地址 (URL)" prop="supermap.serverUrl">
@@ -266,7 +264,7 @@
       </el-dialog>
 
       <!-- 地图预览测试弹窗 -->
-      <el-dialog title="地图服务预览测试" v-model="previewVisible" width="750px" append-to-body destroy-on-close @opened="handlePreviewOpened">
+      <el-dialog title="地图服务预览测试" v-model="previewVisible" width="750px" append-to-body destroy-on-close @opened="handlePreviewOpened" @closed="handlePreviewClosed">
          <div v-if="mapConfigForm.activeProvider === 'none'" style="text-align: center; padding: 40px 0; color: #909399;">
             <el-icon size="48" color="#909399"><CircleClose /></el-icon>
             <div style="margin-top: 15px; font-size: 16px;">当前系统已设置为【全部关闭】，地图服务已停用</div>
@@ -276,7 +274,8 @@
                <span>当前预览平台：<el-tag type="success">{{ getProviderLabel(mapConfigForm.activeProvider) }}</el-tag></span>
                <span style="font-size: 12px; color: #909399;">若地图未能成功渲染，请检查对应平台的密钥与地址配置</span>
             </div>
-            <div id="config-map-preview-container" style="width: 100%; height: 420px; border: 1px solid #dcdfe6; border-radius: 6px; position: relative;">
+            <div style="width: 100%; height: 420px; border: 1px solid #dcdfe6; border-radius: 6px; position: relative; overflow: hidden;">
+               <div id="config-map-preview-container" style="width: 100%; height: 100%;"></div>
                <div v-if="previewLoading" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.7); z-index: 10;">
                   <span>地图加载中...</span>
                </div>
@@ -284,7 +283,7 @@
          </div>
          <template #footer>
             <div class="dialog-footer">
-               <el-button @click="previewVisible = false">关 闭</el-button>
+               <el-button @click="closeMapPreview">关 闭</el-button>
             </div>
          </template>
       </el-dialog>
@@ -671,14 +670,41 @@ function openMapPreview() {
   previewVisible.value = true
 }
 
+function closeMapPreview() {
+  previewVisible.value = false
+}
+
 let previewMapInstance = null
+
+function destroyPreviewMap() {
+  if (previewMapInstance) {
+    try {
+      if (typeof previewMapInstance.destroy === 'function') {
+        previewMapInstance.destroy()
+      } else if (typeof previewMapInstance.remove === 'function') {
+        previewMapInstance.remove()
+      }
+    } catch (e) {
+      console.warn('[MapConfig] 销毁预览地图失败', e)
+    }
+    previewMapInstance = null
+  }
+  const container = document.getElementById('config-map-preview-container')
+  if (container) {
+    container.innerHTML = ''
+  }
+}
+
+function handlePreviewClosed() {
+  destroyPreviewMap()
+  previewLoading.value = false
+}
+
 function handlePreviewOpened() {
   if (mapConfigForm.value.activeProvider === 'none') {
     return
   }
-  const container = document.getElementById('config-map-preview-container')
-  if (!container) return
-  container.innerHTML = ''
+  destroyPreviewMap()
   previewLoading.value = true
 
   // 同步当前表单参数以供 loadMapSdk 读取
@@ -687,6 +713,10 @@ function handlePreviewOpened() {
   loadMapSdk(mapConfigForm.value.activeProvider).then(sdk => {
     previewLoading.value = false
     try {
+      const container = document.getElementById('config-map-preview-container')
+      if (!container || !previewVisible.value) {
+        return
+      }
       if (mapConfigForm.value.activeProvider === 'amap') {
         previewMapInstance = new sdk.Map('config-map-preview-container', {
           zoom: 11,

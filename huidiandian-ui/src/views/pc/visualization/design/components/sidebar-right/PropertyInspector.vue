@@ -256,6 +256,17 @@ const COMP_LABEL_MAP: Record<string, string> = {
   barchart: '柱状图',
   linechart: '折线图',
   piechart: '饼图',
+  orgtree: '组织架构树',
+  datalineage: '数据血缘图',
+  relationgraph: '关联网络图',
+  sankey: '桑基流向图',
+  fishbone: '因果鱼骨图',
+  radialtree: '实体径向图',
+  clustergraph: '股权聚类图',
+  pipeline: '推进流水线',
+  flylinemap: '干线飞线图',
+  heatmap: '空间热力图',
+  pivotsheet: '多维透视表',
   datalist: '数据列表'
 }
 

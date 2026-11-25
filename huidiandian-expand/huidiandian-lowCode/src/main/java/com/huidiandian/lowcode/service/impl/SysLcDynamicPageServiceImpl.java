@@ -788,15 +788,29 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     /**
      * 刷新引用索引，索引异常不影响页面主流程。
+     * 解耦事务：在事务提交后(afterCommit)执行，避免与页面主保存事务竞争锁产生死锁回滚。
      */
     private void refreshImpact(String pageCode) {
         if (StringUtils.isEmpty(pageCode)) {
             return;
         }
-        try {
-            impactService.refreshByRef("page", pageCode);
-        } catch (Exception e) {
-            log.warn("刷新页面[{}]引用索引失败：{}", pageCode, e.getMessage());
+        Runnable task = () -> {
+            try {
+                impactService.refreshByRef("page", pageCode);
+            } catch (Exception e) {
+                log.warn("刷新页面[{}]引用索引失败：{}", pageCode, e.getMessage());
+            }
+        };
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
         }
     }
 

@@ -171,14 +171,16 @@
                   <slot :row="row" :columns="api.listColumns">
                     <div class="card-content-click-area" @click="api.handleCardClick(row)" @dblclick.stop="canOperate && api.shouldShowRowButton('edit', row) && api.handleEdit(row)">
                       <div class="card-header-title">
-                        {{ api.listColumns.length > 0 ? (api.isOptionsField(api.listColumns[0]) ? api.getLabel(api.fieldOptions[api.listColumns[0].columnName], row[api.listColumns[0].columnName]) : (row[api.listColumns[0].columnName] !== null ? row[api.listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
+                        <lc-map-cell v-if="api.listColumns.length > 0 && !api.isOptionsField(api.listColumns[0])" :value="row[api.listColumns[0].columnName]" :fallback="'记录 ID: ' + row.id" />
+                        <span v-else-if="api.listColumns.length > 0 && api.isOptionsField(api.listColumns[0])">{{ api.getLabel(api.fieldOptions[api.listColumns[0].columnName], row[api.listColumns[0].columnName]) }}</span>
+                        <span v-else>{{ '记录 ID: ' + row.id }}</span>
                       </div>
                       <div class="card-fields">
                         <div v-for="col in api.listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line">
                           <span class="card-field-label">{{ col.columnComment }}: </span>
                           <span class="card-field-value">
                             <span v-if="api.isOptionsField(col)">{{ api.getLabel(api.fieldOptions[col.columnName], row[col.columnName]) }}</span>
-                            <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
+                            <lc-map-cell v-else :value="row[col.columnName]" />
                           </span>
                         </div>
                       </div>

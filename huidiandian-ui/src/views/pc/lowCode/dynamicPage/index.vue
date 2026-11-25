@@ -841,9 +841,7 @@ function handleRegenerateFormPage() {
         // 拿不到分类（未配置工作台 / 接口异常）时返回空数组，不影响页面生成
         const categoryGroups = await fetchWorkbenchCategoryGroups(modelId).catch(() => []);
 
-        const tasks = [];
-
-        // 2. 遍历选中的终端类型
+        // 2. 遍历选中的终端类型（顺序串行保存，避免并发发起导致后端事务死锁）
         for (const terminal of genForm.terminals) {
             // 获取该终端下已有的页面
             const pageRes = await listPageSource({ modelId: modelId, terminalType: terminal });
@@ -869,9 +867,9 @@ function handleRegenerateFormPage() {
                     existingForm.pageName = pageName;
                     existingForm.pageCode = 'form';
                     existingForm.pageFunctionType = null;
-                    tasks.push(savePageSource(existingForm));
+                    await savePageSource(existingForm);
                 } else {
-                    tasks.push(savePageSource({
+                    await savePageSource({
                         pageName: pageName,
                         pageCode: "form",
                         modelId: table.id,
@@ -881,7 +879,7 @@ function handleRegenerateFormPage() {
                         terminalType: terminal,
                         status: "0",
                         vueSource: vueFormSource
-                    }));
+                    });
                 }
             }
 
@@ -894,9 +892,9 @@ function handleRegenerateFormPage() {
                     existingWorkbench.vueSource = vueWorkbenchSource;
                     existingWorkbench.pageName = pageName;
                     existingWorkbench.pageFunctionType = pageFunctionType;
-                    tasks.push(savePageSource(existingWorkbench));
+                    await savePageSource(existingWorkbench);
                 } else {
-                    tasks.push(savePageSource({
+                    await savePageSource({
                         pageName: pageName,
                         pageCode: "workbench",
                         modelId: table.id,
@@ -906,7 +904,7 @@ function handleRegenerateFormPage() {
                         terminalType: terminal,
                         status: "0",
                         vueSource: vueWorkbenchSource
-                    }));
+                    });
                 }
             }
 
@@ -922,9 +920,9 @@ function handleRegenerateFormPage() {
                 if (existingList) {
                     existingList.vueSource = vueListSource;
                     existingList.pageName = pageName;
-                    tasks.push(savePageSource(existingList));
+                    await savePageSource(existingList);
                 } else {
-                    tasks.push(savePageSource({
+                    await savePageSource({
                         pageName: pageName,
                         pageCode: "list",
                         modelId: table.id,
@@ -933,7 +931,7 @@ function handleRegenerateFormPage() {
                         terminalType: terminal,
                         status: "0",
                         vueSource: vueListSource
-                    }));
+                    });
                 }
             }
         }
@@ -941,10 +939,10 @@ function handleRegenerateFormPage() {
         // 2.5 游客端：按所选终端生成游客端列表页与表单页（含数据服务 SQL 落库）；用户端暂不生成页面
         if (genForm.scopes.includes('visitor')) {
             const visitorTasks = await handleGenerateVisitorPages(table, columns, genForm.terminals);
-            visitorTasks.forEach(t => tasks.push(t));
+            for (const task of visitorTasks) {
+                await task;
+            }
         }
-
-        return Promise.all(tasks);
     }).then(() => {
         proxy.$modal.alertSuccess("页面源码已重新生成。请分别对 list / form 执行编译发布后才会在运行页生效");
         getList();

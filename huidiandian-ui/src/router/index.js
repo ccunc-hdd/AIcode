@@ -41,6 +41,11 @@ const baseConstantRoutes = [
     ]
   },
   {
+    path: '/system/graph-demo',
+    component: () => import('@/views/pc/system/graphDemo/index.vue'),
+    hidden: true
+  },
+  {
     path: '/login',
     component: () => isMobile() ? import('@/views/mobile/login.vue') : import('@/views/pc/login'),
     hidden: true

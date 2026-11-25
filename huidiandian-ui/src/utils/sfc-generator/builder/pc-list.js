@@ -125,7 +125,9 @@ ${advancedQueryItemsHtml}
       ? `              <div @click="handleView(scope.row)" style="cursor: pointer;">
                 <RelatedField v-model="scope.row.${firstCol.columnName}" table-name="${table.tableName}" column-name="${firstCol.columnName}" dialog-type="${dialogType}" show-type="title" :disabled="true" />
               </div>`
-      : `              <el-button link type="primary" @click="handleView(scope.row)">{{ scope.row.${firstCol.columnName} }}</el-button>`;
+      : (firstCol.componentType === 'map'
+        ? `              <lc-map-cell :value="scope.row.${firstCol.columnName}" />`
+        : `              <el-button link type="primary" @click="handleView(scope.row)">{{ scope.row.${firstCol.columnName} }}</el-button>`);
 
     tableColumnsHtml += `          <el-table-column label="${firstCol.columnComment}" align="left" class-name="list-title-col" prop="${firstCol.columnName}">
             <template #default="scope">
@@ -162,6 +164,9 @@ ${firstColHtml}
         const dType = col.relateType || 'select';
         widthAttr = ' width="160"';
         innerHtml = `              <RelatedField v-model="scope.row.${col.columnName}" table-name="${table.tableName}" column-name="${col.columnName}" dialog-type="${dType}" show-type="title" :disabled="true" />`;
+      } else if (col.componentType === 'map') {
+        widthAttr = ' min-width="220"';
+        innerHtml = `              <lc-map-cell :value="scope.row.${col.columnName}" />`;
       } else {
         tableColumnsHtml += `          <el-table-column label="${col.columnComment}" align="center" prop="${col.columnName}" width="${LIST_COLUMN_WIDTH}" :show-overflow-tooltip="true" />\n`;
         continue;

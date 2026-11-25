@@ -368,6 +368,134 @@ export const defaultComponentCategories: ComponentCategory[] = [
     ]
   },
   {
+    title: '图谱与图分析',
+    name: 'graphs',
+    list: [
+      {
+        nameDisplay: '组织架构树',
+        displayType: 'orgtree',
+        w: 24,
+        h: 12,
+        span: 24,
+        props: {
+          title: '组织架构与层级分解图',
+          direction: 'TB',
+          height: 480
+        }
+      },
+      {
+        nameDisplay: '数据血缘追溯',
+        displayType: 'datalineage',
+        w: 24,
+        h: 12,
+        span: 24,
+        props: {
+          title: '低代码元数据与数据血缘影响面追溯',
+          height: 480
+        }
+      },
+      {
+        nameDisplay: '关系网络图',
+        displayType: 'relationgraph',
+        w: 24,
+        h: 12,
+        span: 24,
+        props: {
+          title: '实体关联网络与穿透分析',
+          height: 480
+        }
+      },
+      {
+        nameDisplay: '桑基流向图',
+        displayType: 'sankey',
+        w: 24,
+        h: 12,
+        span: 24,
+        props: {
+          title: '业务流向与资金转化桑基图',
+          height: 480
+        }
+      },
+      {
+        nameDisplay: '因果鱼骨图',
+        displayType: 'fishbone',
+        w: 24,
+        h: 12,
+        span: 24,
+        props: {
+          title: '质量管理与根因追溯鱼骨图',
+          height: 480
+        }
+      },
+      {
+        nameDisplay: '实体径向图',
+        displayType: 'radialtree',
+        w: 24,
+        h: 12,
+        span: 24,
+        props: {
+          title: '360° 核心资产与客户画像同心圆图',
+          height: 520
+        }
+      },
+      {
+        nameDisplay: '股权聚类图',
+        displayType: 'clustergraph',
+        w: 24,
+        h: 12,
+        span: 24,
+        props: {
+          title: '集团股权穿透与实体聚类图谱',
+          height: 500
+        }
+      },
+      {
+        nameDisplay: '推进流水线',
+        displayType: 'pipeline',
+        w: 24,
+        h: 10,
+        span: 24,
+        props: {
+          title: '业务流转与交付流水线状态图',
+          height: 420
+        }
+      },
+      {
+        nameDisplay: '干线飞线图',
+        displayType: 'flylinemap',
+        w: 24,
+        h: 12,
+        span: 24,
+        props: {
+          title: '全国物流供应链干线飞线图',
+          height: 500
+        }
+      },
+      {
+        nameDisplay: '空间热力图',
+        displayType: 'heatmap',
+        w: 24,
+        h: 12,
+        span: 24,
+        props: {
+          title: '城市空间订单与业务热力密度图',
+          height: 500
+        }
+      },
+      {
+        nameDisplay: '多维透视表',
+        displayType: 'pivotsheet',
+        w: 24,
+        h: 11,
+        span: 24,
+        props: {
+          title: '多维业务交叉分析指标透视表',
+          height: 460
+        }
+      }
+    ]
+  },
+  {
     title: '数据列表',
     name: 'datalist',
     list: [

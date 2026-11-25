@@ -89,6 +89,8 @@ import AiRecommendDialog from '@/components/AiRecommendDialog'
 import CitySelect from '@/components/lowCode/CitySelect'
 // 地图选择组件
 import MapSelect from '@/components/lowCode/MapSelect'
+// 地图单元格/展示解析组件
+import LcMapCell from '@/components/lowCode/LcMapCell.vue'
 // 关联字段组件
 import RelatedField from '@/components/RelatedField/index.vue'
 import AutoWrite from '@/components/AutoWrite/index.vue'
@@ -109,6 +111,20 @@ import HeaderSearch from '@/components/HeaderSearch'
 import ThemePicker from '@/components/ThemePicker'
 // 字典数据
 import DictData from '@/components/DictData'
+
+// AntV 全矩阵可视化组件 (G6 / L7 / S2)
+import LcGraph from '@/components/lowCode/LcGraph.vue'
+import LcOrgTree from '@/components/lowCode/LcOrgTree.vue'
+import LcDataLineage from '@/components/lowCode/LcDataLineage.vue'
+import LcRelationGraph from '@/components/lowCode/LcRelationGraph.vue'
+import LcSankey from '@/components/lowCode/LcSankey.vue'
+import LcFishbone from '@/components/lowCode/LcFishbone.vue'
+import LcRadialTree from '@/components/lowCode/LcRadialTree.vue'
+import LcClusterGraph from '@/components/lowCode/LcClusterGraph.vue'
+import LcPipelineGraph from '@/components/lowCode/LcPipelineGraph.vue'
+import LcL7Flyline from '@/components/lowCode/LcL7Flyline.vue'
+import LcL7Heatmap from '@/components/lowCode/LcL7Heatmap.vue'
+import LcS2PivotSheet from '@/components/lowCode/LcS2PivotSheet.vue'
 
 const app = createApp(App)
 
@@ -154,6 +170,7 @@ app.component('Editor', Editor)
 app.component('AiRecommendDialog', AiRecommendDialog)
 app.component('CitySelect', CitySelect)
 app.component('MapSelect', MapSelect)
+app.component('LcMapCell', LcMapCell)
 app.component('FullCalendar', FullCalendar)
 app.component('DynamicRenderer', DynamicRenderer)
 app.component('LcForm', LcForm)
@@ -161,6 +178,18 @@ app.component('LcList', LcList)
 app.component('LcRelateFormList', LcRelateFormList)
 app.component('LcChart', LcChart)
 app.component('LcDataList', LcDataList)
+app.component('LcGraph', LcGraph)
+app.component('LcOrgTree', LcOrgTree)
+app.component('LcDataLineage', LcDataLineage)
+app.component('LcRelationGraph', LcRelationGraph)
+app.component('LcSankey', LcSankey)
+app.component('LcFishbone', LcFishbone)
+app.component('LcRadialTree', LcRadialTree)
+app.component('LcClusterGraph', LcClusterGraph)
+app.component('LcPipelineGraph', LcPipelineGraph)
+app.component('LcL7Flyline', LcL7Flyline)
+app.component('LcL7Heatmap', LcL7Heatmap)
+app.component('LcS2PivotSheet', LcS2PivotSheet)
 app.component('LcStats', LcStats)
 app.component('LcButton', LcButton)
 app.component('LcButtonLink', LcButtonLink)
@@ -266,6 +295,7 @@ window.Editor = Editor
 window.AiRecommendDialog = AiRecommendDialog
 window.CitySelect = CitySelect
 window.MapSelect = MapSelect
+window.LcMapCell = LcMapCell
 window.FullCalendar = FullCalendar
 window.FullCalendarPlugins = window.__HC_FULLCALENDAR_PLUGINS__
 window.gantt = gantt
@@ -288,6 +318,18 @@ window.LcList = LcList
 window.LcRelateFormList = LcRelateFormList
 window.LcChart = LcChart
 window.LcDataList = LcDataList
+window.LcGraph = LcGraph
+window.LcOrgTree = LcOrgTree
+window.LcDataLineage = LcDataLineage
+window.LcRelationGraph = LcRelationGraph
+window.LcSankey = LcSankey
+window.LcFishbone = LcFishbone
+window.LcRadialTree = LcRadialTree
+window.LcClusterGraph = LcClusterGraph
+window.LcPipelineGraph = LcPipelineGraph
+window.LcL7Flyline = LcL7Flyline
+window.LcL7Heatmap = LcL7Heatmap
+window.LcS2PivotSheet = LcS2PivotSheet
 window.LcStats = LcStats
 window.LcButton = LcButton
 window.LcButtonLink = LcButtonLink

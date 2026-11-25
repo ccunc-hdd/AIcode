@@ -1103,6 +1103,145 @@
         </div>
       </template>
 
+      <!-- ================= 18.5 图谱与图分析 (AntV 全矩阵组件) ================= -->
+      <template v-else-if="['orgtree', 'datalineage', 'relationgraph', 'sankey', 'fishbone', 'radialtree', 'clustergraph', 'pipeline', 'flylinemap', 'heatmap', 'pivotsheet'].includes(item.displayType)">
+        <div class="prop-sub-section">
+          <div class="section-title">图谱外观与布局配置</div>
+
+          <el-form-item label="图谱标题">
+            <el-input v-model="ensureProps().title" placeholder="请输入图谱卡片标题" clearable />
+          </el-form-item>
+
+          <el-form-item label="副标题/说明">
+            <el-input v-model="ensureProps().subTitle" placeholder="可选副标题描述" clearable />
+          </el-form-item>
+
+          <el-form-item label="画布高度 (px)">
+            <el-slider
+              v-model="ensureProps().height"
+              :min="240"
+              :max="800"
+              :step="20"
+              show-input
+            />
+          </el-form-item>
+
+          <el-form-item v-if="item.displayType === 'orgtree'" label="排版方向">
+            <el-radio-group v-model="ensureProps().direction" size="small">
+              <el-radio-button value="TB">从上到下 (TB)</el-radio-button>
+              <el-radio-button value="LR">从左到右 (LR)</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+
+          <el-form-item label="数据模式">
+            <el-radio-group v-model="ensureProps().dataSourceMode" size="small">
+              <el-radio-button value="mock">静态演示图谱</el-radio-button>
+              <el-radio-button value="service">动态数据服务</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+
+          <!-- 绑定数据服务 -->
+          <div v-if="(ensureProps().dataSourceMode || 'mock') === 'service'" class="ds-binding-card">
+            <div class="ds-status-bar">
+              <div class="ds-status-left">
+                <span class="ds-card-title">绑定数据接口:</span>
+                <el-tag v-if="ensureProps().serviceCode" type="success" size="small" effect="dark">已绑定</el-tag>
+                <el-tag v-else type="info" size="small" effect="plain">未绑定</el-tag>
+              </div>
+              <div class="ds-status-actions">
+                <el-button type="primary" size="small" :icon="Search" @click="openDsSelectDialog">
+                  {{ ensureProps().serviceCode ? '更换服务' : '选择服务' }}
+                </el-button>
+                <el-button v-if="ensureProps().serviceCode" type="danger" link size="small" @click="unbindDataService">
+                  解绑
+                </el-button>
+              </div>
+            </div>
+            <div v-if="ensureProps().serviceCode" class="ds-active-card">
+              <div class="ds-active-name-row">
+                <el-icon class="ds-active-icon"><Connection /></el-icon>
+                <span class="ds-active-name">{{ getServiceDisplayName(ensureProps().serviceCode) }}</span>
+              </div>
+              <div class="ds-active-code-row">
+                <span class="ds-active-code">{{ ensureProps().serviceCode }}</span>
+                <span class="ds-active-badge">SQL 数据服务</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 对应数据格式规范与协议 (JSON 契约) -->
+          <div v-if="currentGraphContract" class="data-contract-card">
+            <div class="contract-card-header">
+              <div class="contract-title-left">
+                <span class="contract-title">数据格式规范 (JSON 契约)</span>
+                <el-tag size="small" type="primary" effect="plain">{{ currentGraphContract.category }}</el-tag>
+              </div>
+              <el-button
+                type="primary"
+                link
+                size="small"
+                :icon="DocumentCopy"
+                @click="copyContractSampleJson"
+              >
+                复制示例 JSON
+              </el-button>
+            </div>
+
+            <div class="contract-shape-row">
+              <span class="shape-label">数据结构：</span>
+              <span class="shape-desc">{{ currentGraphContract.shape }}</span>
+            </div>
+
+            <div class="contract-sql-tip">
+              <el-icon color="#E6A23C"><InfoFilled /></el-icon>
+              <span>{{ currentGraphContract.sqlTip }}</span>
+            </div>
+
+            <!-- 核心字段规范表格 -->
+            <div class="contract-fields-wrap">
+              <div class="fields-table-header">字段协议说明：</div>
+              <el-table
+                :data="currentGraphContract.fields"
+                size="small"
+                border
+                stripe
+                style="width: 100%; margin-top: 6px;"
+              >
+                <el-table-column prop="name" label="字段名称" min-width="95">
+                  <template #default="{ row }">
+                    <span class="contract-field-code">{{ row.name }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="type" label="类型" width="68">
+                  <template #default="{ row }">
+                    <el-tag size="small" type="info" effect="plain" class="type-tag">{{ row.type }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="required" label="必填" width="46" align="center">
+                  <template #default="{ row }">
+                    <span :class="row.required ? 'req-tag' : 'opt-tag'">{{ row.required ? '是' : '否' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="desc" label="业务说明" min-width="110">
+                  <template #default="{ row }">
+                    <span class="contract-desc-text">{{ row.desc }}</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+
+            <!-- 标准示例数据预览 -->
+            <el-collapse class="contract-sample-collapse" style="margin-top: 10px;">
+              <el-collapse-item title="查看标准示例数据格式 (JSON)">
+                <div class="contract-json-box">
+                  <pre><code>{{ JSON.stringify(currentGraphContract.sample, null, 2) }}</code></pre>
+                </div>
+              </el-collapse-item>
+            </el-collapse>
+          </div>
+        </div>
+      </template>
+
       <!-- ================= 19. 数据列表 (datalist) ================= -->
       <template v-else-if="item.displayType === 'datalist'">
         <div class="prop-sub-section">
@@ -1599,7 +1738,8 @@ import {
   CircleCheck,
   RefreshRight,
   Edit,
-  Link
+  Link,
+  DocumentCopy
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listDataService, executeDataService } from '@/api/lowCode/dataService'
@@ -1608,6 +1748,7 @@ import { useVisualizationDesignerStore } from '../../../stores/visualizationDesi
 import type { ComponentItem } from '../../../types/designer'
 import DataServiceSelectDialog from '../components/DataServiceSelectDialog.vue'
 import DynamicOptionsConfigCard from '../components/DynamicOptionsConfigCard.vue'
+import { GRAPH_DATA_CONTRACTS } from '../../../config/graphDataContracts'
 
 const props = defineProps<{
   item: ComponentItem
@@ -1670,6 +1811,43 @@ function getServiceDisplayName(code: string): string {
   if (p.serviceName) return p.serviceName
   const match = dataServiceOptions.value.find((d: any) => d.code === code)
   return match ? match.name : code
+}
+
+// 当前选中的可视化图谱组件对应的数据格式契约规范
+const currentGraphContract = computed(() => {
+  const type = (props.item.displayType || '').toLowerCase()
+  return GRAPH_DATA_CONTRACTS[type] || null
+})
+
+// 复制标准示例 JSON 数据
+function copyContractSampleJson() {
+  if (!currentGraphContract.value?.sample) return
+  const str = JSON.stringify(currentGraphContract.value.sample, null, 2)
+  if (navigator?.clipboard?.writeText) {
+    navigator.clipboard.writeText(str).then(() => {
+      ElMessage.success('已复制示例数据格式 (JSON) 到剪贴板')
+    }).catch(() => {
+      copyFallback(str)
+    })
+  } else {
+    copyFallback(str)
+  }
+}
+
+function copyFallback(str: string) {
+  const ta = document.createElement('textarea')
+  ta.value = str
+  ta.style.position = 'fixed'
+  ta.style.opacity = '0'
+  document.body.appendChild(ta)
+  ta.select()
+  try {
+    document.execCommand('copy')
+    ElMessage.success('已复制示例数据格式 (JSON) 到剪贴板')
+  } catch (err) {
+    ElMessage.error('复制失败，请手动展开复制')
+  }
+  document.body.removeChild(ta)
 }
 
 async function fetchDataServiceOptions() {
@@ -2562,5 +2740,135 @@ function removeTabItem(idx: number) {
   padding: 1px 4px;
   border-radius: 3px;
   font-family: monospace;
+}
+
+/* ================= 可视化组件数据契约规范卡片样式 ================= */
+.data-contract-card {
+  margin-top: 14px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+.contract-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.contract-title-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.contract-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+}
+.contract-shape-row {
+  display: flex;
+  align-items: baseline;
+  font-size: 12px;
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+.shape-label {
+  font-weight: 600;
+  color: #475569;
+  flex-shrink: 0;
+}
+.shape-desc {
+  color: #0284c7;
+  font-family: monospace;
+  background: #e0f2fe;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.contract-sql-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  background: #fffbeb;
+  border: 1px solid #fef3c7;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: #92400e;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+.contract-fields-wrap {
+  margin-bottom: 8px;
+}
+.fields-table-header {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 4px;
+}
+.contract-field-code {
+  font-family: monospace;
+  font-weight: 600;
+  color: #2563eb;
+  background: #eff6ff;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+.contract-desc-text {
+  font-size: 11px;
+  color: #334155;
+  line-height: 1.4;
+  word-break: break-all;
+}
+.type-tag {
+  font-family: monospace;
+  font-size: 11px;
+}
+.req-tag {
+  color: #ef4444;
+  font-weight: 600;
+  font-size: 11px;
+}
+.opt-tag {
+  color: #94a3b8;
+  font-size: 11px;
+}
+.contract-sample-collapse {
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.contract-sample-collapse :deep(.el-collapse-item__header) {
+  padding-left: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #475569;
+  height: 36px;
+  line-height: 36px;
+  background: #f8fafc;
+}
+.contract-sample-collapse :deep(.el-collapse-item__content) {
+  padding: 0;
+}
+.contract-json-box {
+  background: #0f172a;
+  padding: 10px;
+  max-height: 240px;
+  overflow: auto;
+}
+.contract-json-box pre {
+  margin: 0;
+}
+.contract-json-box code {
+  color: #38bdf8;
+  font-family: monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre;
 }
 </style>

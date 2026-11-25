@@ -9,7 +9,7 @@
       <div
         class="sidebar-left"
         :class="{ 'is-collapsed': isLeftCollapsed }"
-        :style="{ width: isLeftCollapsed ? '0px' : '260px' }"
+        :style="{ width: isLeftCollapsed ? '0px' : '300px' }"
       >
         <div class="collapse-toggle-btn left-toggle" @click="isLeftCollapsed = !isLeftCollapsed">
           <el-icon><component :is="isLeftCollapsed ? ArrowRight : ArrowLeft" /></el-icon>

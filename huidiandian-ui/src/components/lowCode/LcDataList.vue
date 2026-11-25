@@ -19,9 +19,13 @@
           :key="col.field"
           :prop="col.field"
           :label="col.label"
-          :min-width="col.width || 120"
+          :min-width="col.width || 130"
           show-overflow-tooltip
-        />
+        >
+          <template #default="{ row }">
+            <lc-map-cell :value="fieldVal(row, col.field)" />
+          </template>
+        </el-table-column>
         <el-table-column v-if="!resolvedColumns.length" label="数据" min-width="200">
           <template #default="{ row }">{{ summarizeRow(row) }}</template>
         </el-table-column>
@@ -43,12 +47,14 @@
       <el-row :gutter="16" class="card-grid">
         <el-col v-for="(row, idx) in rows" :key="rowKey(row, idx)" :xs="24" :sm="12" :md="8" :lg="6">
           <el-card shadow="hover" class="data-card" @click="openDetail(row)">
-            <div class="data-card__title">{{ fieldVal(row, titleField) || `记录 ${idx + 1}` }}</div>
-            <div v-if="subtitleField" class="data-card__sub">{{ fieldVal(row, subtitleField) }}</div>
+            <div class="data-card__title">{{ formatMapText(fieldVal(row, titleField)) || `记录 ${idx + 1}` }}</div>
+            <div v-if="subtitleField" class="data-card__sub">{{ formatMapText(fieldVal(row, subtitleField)) }}</div>
             <div class="data-card__fields">
               <div v-for="col in cardExtraFields" :key="col.field" class="data-card__line">
                 <span class="lbl">{{ col.label }}：</span>
-                <span class="val">{{ fieldVal(row, col.field) }}</span>
+                <span class="val">
+                  <lc-map-cell :value="fieldVal(row, col.field)" />
+                </span>
               </div>
             </div>
           </el-card>
@@ -72,8 +78,8 @@
             class="collapse-row"
             @click="openDetail(row)"
           >
-            <span class="collapse-row__title">{{ fieldVal(row, titleField) || summarizeRow(row) }}</span>
-            <span v-if="subtitleField" class="collapse-row__sub">{{ fieldVal(row, subtitleField) }}</span>
+            <span class="collapse-row__title">{{ formatMapText(fieldVal(row, titleField)) || summarizeRow(row) }}</span>
+            <span v-if="subtitleField" class="collapse-row__sub">{{ formatMapText(fieldVal(row, subtitleField)) }}</span>
           </div>
         </el-collapse-item>
       </el-collapse>
@@ -208,7 +214,7 @@
           :key="item.field"
           :label="item.label"
         >
-          {{ formatDetailValue(detailRow[item.field]) }}
+          <lc-map-cell :value="fieldVal(detailRow, item.field)" />
         </el-descriptions-item>
       </el-descriptions>
     </el-drawer>
@@ -219,6 +225,8 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { lazyAMapApiLoaderInstance } from '@vuemap/vue-amap'
 import request from '@/utils/request'
+import { formatMapDisplayText } from '@/utils/mapFormatter'
+import LcMapCell from './LcMapCell.vue'
 
 const props = defineProps({
   customClass: { type: String, default: '' },
@@ -379,7 +387,11 @@ function rowKey(row, idx) {
 function summarizeRow(row) {
   if (!row) return ''
   const keys = Object.keys(row).slice(0, 3)
-  return keys.map((k) => `${k}:${row[k]}`).join(' · ')
+  return keys.map((k) => `${k}:${formatMapDisplayText(row[k])}`).join(' · ')
+}
+
+function formatMapText(val) {
+  return formatMapDisplayText(val)
 }
 
 function resolveImage(row) {

@@ -3,8 +3,10 @@ package com.huidiandian.lowcode.service.impl;
 import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.util.LcQueryOpSupport;
 
+import com.alibaba.fastjson2.JSON;
 import java.math.BigDecimal;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -381,6 +383,22 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             LcQueryOpSupport.putCompareOpParams(columnName, data, safeData);
         }
         return safeData;
+    }
+
+    /**
+     * 对入库字段进行类型安全清洗：将 Map 或复杂对象集合自动转换为 JSON 字符串，防止 MyBatis 缺少 TypeHandler 报错
+     */
+    private void sanitizeSafeDataForSql(Map<String, Object> safeData) {
+        if (safeData == null || safeData.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, Object> entry : safeData.entrySet()) {
+            Object v = entry.getValue();
+            if (v instanceof Map || (v instanceof Collection && !((Collection<?>) v).isEmpty()
+                    && ((Collection<?>) v).iterator().next() instanceof Map)) {
+                entry.setValue(JSON.toJSONString(v));
+            }
+        }
     }
 
     @Override
@@ -793,6 +811,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         Long generatedId = IdUtils.getSnowflakeId();
         safeData.put("id", generatedId);
 
+        sanitizeSafeDataForSql(safeData);
         int rows = sysLcDataMapper.insertData(table.getTableName(), safeData);
 
         if (rows > 0) {
@@ -887,6 +906,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             }
         }
 
+        sanitizeSafeDataForSql(safeData);
         int rows = sysLcDataMapper.updateData(table.getTableName(), id, safeData);
 
         // 自动扫描并绑定附件
@@ -969,6 +989,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         }
         safeData.put("update_time", DateUtils.getTime());
 
+        sanitizeSafeDataForSql(safeData);
         triggerBeforeUpdate(tableName, id, data);
         int rows = sysLcDataMapper.updateData(tableName, id, safeData);
         if (rows > 0) {
@@ -1081,11 +1102,19 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                 }
             }
 
-            // 3. 数组转字符串 (如 cascader, checkbox-group, transfer)
-            if (val instanceof List) {
-                val = ((List<?>) val).stream()
-                        .map(Object::toString)
-                        .collect(Collectors.joining(","));
+            // 3. 复杂集合/对象转为字符串或 JSON (如 cascader, checkbox-group, map 路线对象, 自定义对象等)
+            if (val instanceof Map) {
+                val = JSON.toJSONString(val);
+                transformed.put(name, val);
+            } else if (val instanceof List) {
+                List<?> list = (List<?>) val;
+                if (!list.isEmpty() && list.get(0) instanceof Map) {
+                    val = JSON.toJSONString(list);
+                } else {
+                    val = list.stream()
+                            .map(Object::toString)
+                            .collect(Collectors.joining(","));
+                }
                 transformed.put(name, val);
             }
 
