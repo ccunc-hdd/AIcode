@@ -1706,6 +1706,263 @@
         </div>
       </template>
 
+
+
+      <!-- ================= 增补. 自定义循环体 (custom) ================= -->
+      <template v-else-if="item.displayType === 'custom'">
+        <div class="prop-sub-section">
+          <div class="section-title">自定义循环体专有配置</div>
+
+          <el-form-item label="数据源模式">
+            <el-radio-group v-model="ensureProps().dataSourceMode" size="small">
+              <el-radio-button label="mock">静态演示数据</el-radio-button>
+              <el-radio-button label="service">低代码数据服务</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+
+          <!-- 数据服务选择模式 -->
+          <template v-if="ensureProps().dataSourceMode === 'service'">
+            <el-form-item label="绑定数据服务 (SysLcDataService)">
+              <div style="display: flex; gap: 8px;">
+                <el-input v-model="ensureProps().serviceCode" placeholder="请输入或选择数据服务编码" clearable style="flex: 1;" />
+                <el-button type="primary" @click="openDataServiceSelector">选择</el-button>
+              </div>
+            </el-form-item>
+          </template>
+
+          <!-- 容器排版参数 -->
+          <div class="grid-2col">
+            <el-form-item label="网格排列列数">
+              <el-select v-model="ensureProps().columns" style="width: 100%;">
+                <el-option label="1 列 (单列纵向列表)" :value="1" />
+                <el-option label="2 列 (双列卡片流)" :value="2" />
+                <el-option label="3 列 (三列矩阵流)" :value="3" />
+                <el-option label="4 列 (四列大屏卡片)" :value="4" />
+                <el-option label="6 列 (六列紧凑展示)" :value="6" />
+              </el-select>
+            </el-form-item>
+
+            <el-form-item label="卡片间距 (px)">
+              <el-input-number v-model="ensureProps().gap" :min="0" :max="40" :step="4" style="width: 100%;" />
+            </el-form-item>
+          </div>
+
+          <!-- 循环体变量快捷药丸 -->
+          <el-form-item label="快捷插入字段变量 (点击插入)">
+            <div class="loop-var-pills">
+              <el-tag
+                v-for="v in ['{{ item.title }}', '{{ item.status }}', '{{ item.description }}', '{{ item.author }}', '{{ item.date }}', '{{ index + 1 }}']"
+                :key="v"
+                class="var-pill-tag"
+                type="primary"
+                effect="light"
+                @click="appendVariableToTemplate(v)"
+              >
+                + {{ v }}
+              </el-tag>
+            </div>
+          </el-form-item>
+
+          <!-- 手写循环体 HTML 模板 -->
+          <el-form-item label="手写循环体 HTML 模板">
+            <template #label>
+              <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                <span>手写循环体 HTML 模板</span>
+                <el-button link type="primary" size="small" @click="resetCustomTemplate">还原示例</el-button>
+              </div>
+            </template>
+            <el-input
+              v-model="ensureProps().loopTemplate"
+              type="textarea"
+              :rows="8"
+              placeholder="在此手写单个循环项的 HTML 代码，支持内联样式与 {{ item.字段名 }} 插值"
+              class="code-textarea"
+            />
+          </el-form-item>
+
+          <!-- 静态 Mock 数据源 (JSON 数组) -->
+          <template v-if="ensureProps().dataSourceMode !== 'service'">
+            <el-form-item label="静态演示数据 (JSON 数组)">
+              <template #label>
+                <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                  <span>静态演示数据 (JSON 数组)</span>
+                  <el-button link type="primary" size="small" @click="formatMockJson">格式化</el-button>
+                </div>
+              </template>
+              <el-input
+                v-model="ensureProps().mockDataJson"
+                type="textarea"
+                :rows="6"
+                placeholder="请输入标准 JSON 数组，如 [ { title: '...' } ]"
+                class="code-textarea"
+              />
+            </el-form-item>
+          </template>
+        </div>
+      </template>
+      <!-- ================= 增补. 走马灯轮播 (carousel) ================= -->
+      <template v-else-if="item.displayType === 'carousel'">
+        <div class="prop-sub-section">
+          <div class="section-title">走马灯轮播专有配置</div>
+
+          <el-form-item label="幻灯片高度 (px)">
+            <el-input-number v-model="ensureProps().height" :min="100" :max="800" :step="20" style="width: 100%;" />
+          </el-form-item>
+
+          <el-form-item label="自动切换间隔 (ms)">
+            <el-input-number v-model="ensureProps().interval" :min="1000" :max="20000" :step="500" style="width: 100%;" />
+          </el-form-item>
+
+          <el-form-item label="自动轮播切换">
+            <el-switch v-model="ensureProps().autoplay" active-text="开启" inactive-text="关闭" />
+          </el-form-item>
+        </div>
+      </template>
+
+      <!-- ================= 增补. 步骤条 (steps) ================= -->
+      <template v-else-if="item.displayType === 'steps'">
+        <div class="prop-sub-section">
+          <div class="section-title">步骤条专有配置</div>
+
+          <el-form-item label="当前激活步骤序号">
+            <el-input-number v-model="ensureProps().active" :min="0" :max="10" style="width: 100%;" />
+          </el-form-item>
+
+          <el-form-item label="完成状态标识 (finish-status)">
+            <el-select v-model="ensureProps().finishStatus" placeholder="请选择" style="width: 100%;">
+              <el-option label="成功 (success)" value="success" />
+              <el-option label="处理中 (process)" value="process" />
+              <el-option label="警告 (warning)" value="warning" />
+              <el-option label="错误 (error)" value="error" />
+            </el-select>
+          </el-form-item>
+        </div>
+      </template>
+
+      <!-- ================= 增补. 时间线 (timeline) ================= -->
+      <template v-else-if="item.displayType === 'timeline'">
+        <div class="prop-sub-section">
+          <div class="section-title">时间线专有配置</div>
+
+          <el-form-item label="时间倒序排列 (reverse)">
+            <el-switch v-model="ensureProps().reverse" active-text="倒序" inactive-text="正序" />
+          </el-form-item>
+        </div>
+      </template>
+
+      <!-- ================= 增补. 进度条 (progress) ================= -->
+      <template v-else-if="item.displayType === 'progress'">
+        <div class="prop-sub-section">
+          <div class="section-title">进度条专有配置</div>
+
+          <el-form-item label="当前进度百分比 (%)">
+            <el-slider v-model="item.defaultValue" :min="0" :max="100" show-input />
+          </el-form-item>
+
+          <el-form-item label="进度条线宽 (px)">
+            <el-input-number v-model="ensureProps().strokeWidth" :min="4" :max="32" style="width: 100%;" />
+          </el-form-item>
+
+          <el-form-item label="进度状态主题">
+            <el-select v-model="ensureProps().status" placeholder="默认状态" clearable style="width: 100%;">
+              <el-option label="默认主要色 (primary)" value="primary" />
+              <el-option label="成功 (success)" value="success" />
+              <el-option label="警告 (warning)" value="warning" />
+              <el-option label="异常 (exception)" value="exception" />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="显示百分比数值文本">
+            <el-switch v-model="ensureProps().showText" active-text="显示" inactive-text="隐藏" />
+          </el-form-item>
+        </div>
+      </template>
+
+      <!-- ================= 增补. 内嵌网页 (iframe) ================= -->
+      <template v-else-if="item.displayType === 'iframe'">
+        <div class="prop-sub-section">
+          <div class="section-title">Iframe 网页专有配置</div>
+
+          <el-form-item label="目标嵌入网址 (URL)">
+            <el-input v-model="ensureProps().src" placeholder="https://..." clearable />
+          </el-form-item>
+
+          <el-form-item label="容器展示高度 (px)">
+            <el-input-number v-model="ensureProps().height" :min="120" :max="1200" :step="20" style="width: 100%;" />
+          </el-form-item>
+        </div>
+      </template>
+
+      <!-- ================= 增补. 自动编号 (autonumber) ================= -->
+      <template v-else-if="['autonumber', 'autoNumber'].includes(item.displayType)">
+        <div class="prop-sub-section">
+          <div class="section-title">自动单据编号专有配置</div>
+
+          <el-form-item label="编号前缀 (prefix)">
+            <el-input v-model="ensureProps().prefix" placeholder="如 ORD, SN, TICKET" />
+          </el-form-item>
+
+          <el-form-item label="日期规则 (datePattern)">
+            <el-select v-model="ensureProps().datePattern" style="width: 100%;">
+              <el-option label="YYYYMMDD (年月日如 20261125)" value="YYYYMMDD" />
+              <el-option label="YYYYMM (年月如 202611)" value="YYYYMM" />
+              <el-option label="不包含日期" value="" />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="流水号自增位数 (digits)">
+            <el-input-number v-model="ensureProps().digits" :min="3" :max="8" style="width: 100%;" />
+          </el-form-item>
+        </div>
+      </template>
+
+      <!-- ================= 增补. 公式计算 (formula) ================= -->
+      <template v-else-if="item.displayType === 'formula'">
+        <div class="prop-sub-section">
+          <div class="section-title">动态公式计算专有配置</div>
+
+          <el-form-item label="计算表达式 (支持字段四则运算)">
+            <el-input
+              v-model="ensureProps().expression"
+              type="textarea"
+              :rows="3"
+              placeholder="例如: 单价 * 数量 * (1 - 折扣/100)"
+            />
+          </el-form-item>
+        </div>
+      </template>
+
+      <!-- ================= 增补. 二维码/条码 (qrcode) ================= -->
+      <template v-else-if="item.displayType === 'qrcode'">
+        <div class="prop-sub-section">
+          <div class="section-title">条码/二维码专有配置</div>
+
+          <el-form-item label="生成码类型">
+            <el-radio-group v-model="ensureProps().codeType" size="small">
+              <el-radio-button label="qrcode">二维码</el-radio-button>
+              <el-radio-button label="barcode">一维条形码</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+
+          <el-form-item label="默认编码内容/绑定值">
+            <el-input v-model="ensureProps().value" placeholder="输入用于生成编码的文本或编号" clearable />
+          </el-form-item>
+        </div>
+      </template>
+
+      <!-- ================= 增补. 导航菜单 (menu) ================= -->
+      <template v-else-if="item.displayType === 'menu'">
+        <div class="prop-sub-section">
+          <div class="section-title">导航菜单专有配置</div>
+
+          <el-form-item label="菜单排布模式">
+            <el-radio-group v-model="ensureProps().mode" size="small">
+              <el-radio-button label="horizontal">水平横向</el-radio-button>
+              <el-radio-button label="vertical">垂直竖向</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+        </div>
+      </template>
       <!-- 兜底提示：当前控件暂无更多专有属性 -->
       <template v-else>
         <div class="empty-specific-tip">
@@ -2323,6 +2580,41 @@ function removeTabItem(idx: number) {
     props.item.tabs.splice(idx, 1)
   }
 }
+
+function openDataServiceSelector() {
+  dsSelectDialogRef.value?.open()
+}
+
+function appendVariableToTemplate(varText: string) {
+  const p = ensureProps()
+  p.loopTemplate = (p.loopTemplate || '') + varText
+}
+
+function resetCustomTemplate() {
+  const p = ensureProps()
+  p.loopTemplate = `<div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+    <span style="font-weight:600; color:#1e293b; font-size:14px;">{{ item.title }}</span>
+    <span style="background:#eff6ff; color:#2563eb; font-size:11px; padding:2px 8px; border-radius:12px; font-weight:500;">{{ item.status }}</span>
+  </div>
+  <p style="color:#64748b; font-size:12px; margin:4px 0 10px 0; line-height:1.5;">{{ item.description }}</p>
+  <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between; border-top:1px dashed #f1f5f9; padding-top:8px;">
+    <span>👤 负责人: {{ item.author }}</span>
+    <span>📅 {{ item.date }}</span>
+  </div>
+</div>`
+}
+
+function formatMockJson() {
+  const p = ensureProps()
+  if (!p.mockDataJson) return
+  try {
+    const obj = JSON.parse(p.mockDataJson)
+    p.mockDataJson = JSON.stringify(obj, null, 2)
+  } catch (e) {
+    // 忽略格式化错误
+  }
+}
 </script>
 
 <style scoped>
@@ -2870,5 +3162,28 @@ function removeTabItem(idx: number) {
   font-size: 11px;
   line-height: 1.4;
   white-space: pre;
+}
+
+.loop-var-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.var-pill-tag {
+  cursor: pointer;
+  user-select: none;
+  font-family: monospace;
+  font-size: 11px;
+}
+.var-pill-tag:hover {
+  opacity: 0.8;
+  transform: translateY(-1px);
+}
+.code-textarea :deep(textarea) {
+  font-family: Monaco, Menlo, Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  background: #f8fafc;
+  color: #0f172a;
 }
 </style>

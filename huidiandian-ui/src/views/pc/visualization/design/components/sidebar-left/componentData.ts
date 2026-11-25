@@ -104,6 +104,43 @@ export const defaultComponentCategories: ComponentCategory[] = [
         h: 3,
         span: 24,
         defaultValue: '这是一段业务说明提示文字'
+      },
+      {
+        nameDisplay: '文本链接',
+        displayType: 'link',
+        w: 12,
+        h: 3,
+        span: 12,
+        defaultValue: '点击跳转查看详情',
+        props: { text: '点击跳转查看详情', href: 'https://', target: '_blank', underline: true, type: 'primary' }
+      },
+      {
+        nameDisplay: '关键词标签',
+        displayType: 'keywords',
+        w: 12,
+        h: 4,
+        span: 12,
+        defaultValue: ['研发', '重点', '协同'],
+        props: { placeholder: '输入标签后回车', tagType: 'primary', effect: 'light' }
+      },
+      {
+        nameDisplay: '图形验证码',
+        displayType: 'captcha',
+        w: 12,
+        h: 4,
+        span: 12,
+        placeholder: '请输入4位验证码',
+        props: { codeLength: 4 }
+      },
+      {
+        nameDisplay: '自动编号',
+        displayType: 'autonumber',
+        w: 12,
+        h: 4,
+        span: 12,
+        readonly: 1,
+        placeholder: '系统按规则自动生成',
+        props: { prefix: 'ORD', datePattern: 'YYYYMMDD', digits: 4 }
       }
     ]
   },
@@ -217,6 +254,15 @@ export const defaultComponentCategories: ComponentCategory[] = [
         h: 4,
         span: 12,
         placeholder: '请选择固定时间点'
+      },
+      {
+        nameDisplay: '进度条',
+        displayType: 'progress',
+        w: 12,
+        h: 4,
+        span: 12,
+        defaultValue: 68,
+        props: { type: 'line', strokeWidth: 14, status: 'primary', showText: true }
       }
     ]
   },
@@ -232,11 +278,35 @@ export const defaultComponentCategories: ComponentCategory[] = [
         span: 12
       },
       {
+        nameDisplay: '多附件上传',
+        displayType: 'files',
+        w: 12,
+        h: 5,
+        span: 12,
+        props: { limit: 5 }
+      },
+      {
         nameDisplay: '图片上传',
         displayType: 'image-upload',
         w: 12,
         h: 5,
         span: 12
+      },
+      {
+        nameDisplay: '多图片上传',
+        displayType: 'imgs',
+        w: 12,
+        h: 5,
+        span: 12,
+        props: { limit: 9 }
+      },
+      {
+        nameDisplay: '电子签名',
+        displayType: 'sign',
+        w: 12,
+        h: 5,
+        span: 12,
+        props: { penColor: '#000000', lineWidth: 2 }
       },
       {
         nameDisplay: '音频',
@@ -297,6 +367,48 @@ export const defaultComponentCategories: ComponentCategory[] = [
         h: 4,
         span: 12,
         placeholder: '点击在地图上选点'
+      },
+      {
+        nameDisplay: '公式计算',
+        displayType: 'formula',
+        w: 12,
+        h: 4,
+        span: 12,
+        readonly: 1,
+        placeholder: '公式计算结果',
+        props: { expression: '单价 * 数量 * (1 - 折扣/100)' }
+      },
+      {
+        nameDisplay: '二维码/条码',
+        displayType: 'qrcode',
+        w: 12,
+        h: 5,
+        span: 12,
+        props: { codeType: 'qrcode', value: 'SYS-SN-20261125', width: 120 }
+      },
+      {
+        nameDisplay: '树形控件',
+        displayType: 'tree',
+        w: 12,
+        h: 6,
+        span: 12,
+        props: { showCheckbox: false, defaultExpandAll: true }
+      },
+      {
+        nameDisplay: '导航菜单',
+        displayType: 'menu',
+        w: 24,
+        h: 4,
+        span: 24,
+        props: {
+          mode: 'horizontal',
+          menuItems: [
+            { label: '综合大屏', index: '1' },
+            { label: '业务大厅', index: '2' },
+            { label: '审批中心', index: '3' },
+            { label: '统计报表', index: '4' }
+          ]
+        }
       }
     ]
   },
@@ -304,6 +416,56 @@ export const defaultComponentCategories: ComponentCategory[] = [
     title: '展示与辅助',
     name: 'widget',
     list: [
+      {
+        nameDisplay: '自定义循环体',
+        displayType: 'custom',
+        w: 24,
+        h: 9,
+        span: 24,
+        formCol: false,
+        props: {
+          title: '自定义动态循环流',
+          dataSourceMode: 'mock',
+          serviceCode: '',
+          columns: 3,
+          gap: 12,
+          loopTemplate: `<div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+    <span style="font-weight:600; color:#1e293b; font-size:14px;">{{ item.title }}</span>
+    <span style="background:#eff6ff; color:#2563eb; font-size:11px; padding:2px 8px; border-radius:12px; font-weight:500;">{{ item.status }}</span>
+  </div>
+  <p style="color:#64748b; font-size:12px; margin:4px 0 10px 0; line-height:1.5;">{{ item.description }}</p>
+  <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between; border-top:1px dashed #f1f5f9; padding-top:8px;">
+    <span>👤 负责人: {{ item.author }}</span>
+    <span>📅 {{ item.date }}</span>
+  </div>
+</div>`,
+          mockDataJson: `[
+  {
+    "title": "数字化运营协同平台",
+    "status": "进行中",
+    "description": "全要素态势感知与跨部门智能协同大屏",
+    "author": "张项目经理",
+    "date": "2026-11-20"
+  },
+  {
+    "title": "供应链全干线跟踪",
+    "status": "已办结",
+    "description": "全国仓储干线流转与配送实时调度看板",
+    "author": "李供应链总监",
+    "date": "2026-11-22"
+  },
+  {
+    "title": "全生命周期质量溯源",
+    "status": "待审核",
+    "description": "批次工序根因鱼骨图与质检合格率监控",
+    "author": "王质量工程师",
+    "date": "2026-11-25"
+  }
+]`
+        }
+      },
+
       {
         nameDisplay: '操作按钮组',
         displayType: 'buttons',
@@ -334,6 +496,140 @@ export const defaultComponentCategories: ComponentCategory[] = [
         h: 4,
         span: 6,
         props: { title: '访问总量', value: 9988 }
+      },
+      {
+        nameDisplay: '走马灯轮播',
+        displayType: 'carousel',
+        w: 12,
+        h: 7,
+        span: 12,
+        props: { height: 180, interval: 3500, autoplay: true }
+      },
+      {
+        nameDisplay: '图片展板',
+        displayType: 'img2',
+        w: 6,
+        h: 5,
+        span: 6,
+        props: {
+          src: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=500&auto=format&fit=crop&q=60',
+          fit: 'cover',
+          alt: '可视化展示图'
+        }
+      },
+      {
+        nameDisplay: '步骤条',
+        displayType: 'steps',
+        w: 24,
+        h: 3,
+        span: 24,
+        props: {
+          active: 1,
+          finishStatus: 'success',
+          steps: [
+            { title: '填写申请', desc: '业务数据登记' },
+            { title: '部门审核', desc: '业务主管初审' },
+            { title: '领导签批', desc: '分管领导会签' },
+            { title: '办结归档', desc: '流程完结存档' }
+          ]
+        }
+      },
+      {
+        nameDisplay: '时间线',
+        displayType: 'timeline',
+        w: 8,
+        h: 6,
+        span: 8,
+        props: {
+          activities: [
+            { timestamp: '10:00', content: '创建工单申请', type: 'primary' },
+            { timestamp: '11:30', content: '主管审核通过', type: 'success' },
+            { timestamp: '14:20', content: '执行人处理中', type: 'warning' }
+          ]
+        }
+      },
+      {
+        nameDisplay: '面包屑导航',
+        displayType: 'breadcrumb',
+        w: 24,
+        h: 2,
+        span: 24,
+        props: {
+          separator: '/',
+          items: ['首页', '运营看板', '实时态势']
+        }
+      },
+      {
+        nameDisplay: '徽标标记',
+        displayType: 'badge',
+        w: 6,
+        h: 3,
+        span: 6,
+        props: { value: 12, max: 99, type: 'danger', isDot: false }
+      },
+      {
+        nameDisplay: '搜索框',
+        displayType: 'searchInput',
+        w: 12,
+        h: 3,
+        span: 12,
+        props: { placeholder: '全站综合检索...', buttonText: '搜索' }
+      },
+      {
+        nameDisplay: 'Iframe网页',
+        displayType: 'iframe',
+        w: 24,
+        h: 8,
+        span: 24,
+        props: { src: 'https://cn.bing.com', height: 260 }
+      },
+      {
+        nameDisplay: '模态弹窗',
+        displayType: 'dialog',
+        w: 6,
+        h: 3,
+        span: 6,
+        props: { buttonText: '弹出详情模态框', title: '详情查看窗口', width: '50%' }
+      },
+      {
+        nameDisplay: '电话呼叫',
+        displayType: 'phone',
+        w: 6,
+        h: 3,
+        span: 6,
+        props: { phoneNumber: '400-888-9999', text: '拨打服务热线' }
+      },
+      {
+        nameDisplay: '快捷短信',
+        displayType: 'sms',
+        w: 6,
+        h: 3,
+        span: 6,
+        props: { text: '发送通知短信' }
+      },
+      {
+        nameDisplay: '门户顶部导航',
+        displayType: 'theader',
+        w: 24,
+        h: 3,
+        span: 24,
+        props: { logoText: '数字化业务协同运营门户' }
+      },
+      {
+        nameDisplay: '门户页脚',
+        displayType: 'tfooter',
+        w: 24,
+        h: 3,
+        span: 24,
+        props: { copyright: '© 2026 数字化运营协同平台 版权所有' }
+      },
+      {
+        nameDisplay: '内嵌登录框',
+        displayType: 'loginAndRegister',
+        w: 8,
+        h: 7,
+        span: 8,
+        props: { title: '用户身份验证登录' }
       }
     ]
   },
@@ -364,6 +660,71 @@ export const defaultComponentCategories: ComponentCategory[] = [
         h: 8,
         span: 12,
         props: { title: '类别占比' }
+      },
+      {
+        nameDisplay: '雷达评估图',
+        displayType: 'radarchart',
+        w: 12,
+        h: 8,
+        span: 12,
+        props: { title: '多维综合能力评估' }
+      },
+      {
+        nameDisplay: '分布散点图',
+        displayType: 'scatterchart',
+        w: 12,
+        h: 8,
+        span: 12,
+        props: { title: '样本相关性分布' }
+      }
+    ]
+  },
+  {
+    title: '流程与规则',
+    name: 'flow',
+    list: [
+      {
+        nameDisplay: '工作流进度',
+        displayType: 'audit',
+        w: 24,
+        h: 4,
+        span: 24,
+        props: {
+          currentStep: 2,
+          steps: ['提交申请', '部门审批', '财务复核', '办结归档']
+        }
+      },
+      {
+        nameDisplay: '审核待办列表',
+        displayType: 'task',
+        w: 24,
+        h: 6,
+        span: 24,
+        props: { title: '我的待办审批任务' }
+      },
+      {
+        nameDisplay: '业务规则',
+        displayType: 'rule',
+        w: 12,
+        h: 4,
+        span: 12,
+        props: { ruleName: '表单校验与联动规则' }
+      },
+      {
+        nameDisplay: '空间资源网格',
+        displayType: 'spaceResource',
+        w: 24,
+        h: 8,
+        span: 24,
+        props: { title: '空间网格资源占用视图' }
+      },
+      {
+        nameDisplay: '时间资源排程',
+        displayType: 'timeResource',
+        w: 24,
+        h: 8,
+        span: 24,
+        props: { title: '日程排期时间甘特图' }
       }
     ]
   },

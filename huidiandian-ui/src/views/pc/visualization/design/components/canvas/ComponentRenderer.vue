@@ -362,6 +362,406 @@
       </el-form-item>
     </template>
 
+
+
+    <!-- 自定义循环体组件 (手写循环体 + 动态数据流) -->
+    <template v-else-if="item.displayType === 'custom'">
+      <div class="designer-custom-loop-card">
+        <div class="custom-loop-top-bar">
+          <div class="loop-title-wrap">
+            <el-icon class="title-icon"><DataBoard /></el-icon>
+            <span class="loop-title-text">{{ item.props?.title || item.nameDisplay || '自定义循环流' }}</span>
+            <el-tag size="small" type="info" effect="plain">{{ item.props?.columns || 3 }} 列排布</el-tag>
+          </div>
+          <div class="loop-status-wrap">
+            <el-tag v-if="item.props?.dataSourceMode === 'service' && item.props?.serviceCode" size="small" type="success" effect="plain">
+              <el-icon><Connection /></el-icon>
+              <span>数据服务: {{ item.props.serviceCode }}</span>
+            </el-tag>
+            <el-tag v-else size="small" type="warning" effect="plain">
+              <span>Mock 数据: {{ getCustomLoopData(item).length }} 条</span>
+            </el-tag>
+          </div>
+        </div>
+
+        <!-- 循环网格渲染区 -->
+        <div
+          v-if="getCustomLoopData(item).length > 0 && item.props?.loopTemplate"
+          class="custom-loop-grid-body"
+          :style="{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(' + (item.props?.columns || 3) + ', 1fr)',
+            gap: (item.props?.gap || 12) + 'px'
+          }"
+        >
+          <div
+            v-for="(row, rIdx) in getCustomLoopData(item)"
+            :key="rIdx"
+            class="custom-loop-cell"
+            v-html="renderCustomLoopHtml(item.props?.loopTemplate, row, rIdx)"
+          />
+        </div>
+
+        <!-- 空态或模板缺省引导 -->
+        <div v-else class="custom-loop-empty-tip">
+          <el-icon :size="24" color="#94a3b8"><EditPen /></el-icon>
+          <p>请在右侧属性面板手写循环体 HTML 模板并配置数据源</p>
+        </div>
+      </div>
+    </template>
+    <!-- 关键词标签 -->
+    <template v-else-if="item.displayType === 'keywords'">
+      <el-form-item :label="item.nameDisplay" :required="item.required === 1">
+        <div class="mock-keywords-wrap">
+          <el-tag
+            v-for="(tag, tIdx) in (Array.isArray(item.defaultValue) ? item.defaultValue : ['研发', '重点', '协同'])"
+            :key="tIdx"
+            size="small"
+            :type="item.props?.tagType || 'primary'"
+            style="margin-right: 6px; margin-bottom: 4px;"
+          >
+            {{ tag }}
+          </el-tag>
+          <el-button size="small" class="button-new-tag">+ 新增标签</el-button>
+        </div>
+      </el-form-item>
+    </template>
+
+    <!-- 图形验证码 -->
+    <template v-else-if="item.displayType === 'captcha'">
+      <el-form-item :label="item.nameDisplay" :required="item.required === 1">
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <el-input :placeholder="item.placeholder || '请输入验证码'" readonly style="flex: 1;" />
+          <div class="mock-captcha-box" title="点击刷新验证码">
+            <span class="captcha-char">7</span>
+            <span class="captcha-char">B</span>
+            <span class="captcha-char">K</span>
+            <span class="captcha-char">9</span>
+          </div>
+        </div>
+      </el-form-item>
+    </template>
+
+    <!-- 进度条 -->
+    <template v-else-if="item.displayType === 'progress'">
+      <el-form-item :label="item.nameDisplay">
+        <div style="width: 100%; padding: 6px 0;">
+          <el-progress
+            :percentage="item.defaultValue || 68"
+            :stroke-width="item.props?.strokeWidth || 14"
+            :status="item.props?.status === 'primary' ? '' : (item.props?.status || '')"
+            :show-text="item.props?.showText !== false"
+          />
+        </div>
+      </el-form-item>
+    </template>
+
+    <!-- 动态公式计算 -->
+    <template v-else-if="item.displayType === 'formula'">
+      <el-form-item :label="item.nameDisplay">
+        <el-input :model-value="item.props?.expression || '公式计算结果'" readonly>
+          <template #prepend><el-icon><Cpu /></el-icon> 动态公式</template>
+        </el-input>
+      </el-form-item>
+    </template>
+
+    <!-- 条码 / 二维码 -->
+    <template v-else-if="item.displayType === 'qrcode'">
+      <div class="mock-qrcode-card">
+        <div class="qrcode-title">{{ item.nameDisplay }}</div>
+        <div class="qrcode-body">
+          <div v-if="item.props?.codeType === 'barcode'" class="mock-barcode-svg">
+            <div class="barcode-lines"></div>
+            <div class="barcode-text">{{ item.props?.value || 'SYS-SN-20261125' }}</div>
+          </div>
+          <div v-else class="mock-qrcode-matrix">
+            <div class="qr-pattern">
+              <div class="qr-eye tl"></div>
+              <div class="qr-eye tr"></div>
+              <div class="qr-eye bl"></div>
+              <div class="qr-dots"></div>
+            </div>
+            <div class="qrcode-text">{{ item.props?.value || 'SYS-SN-20261125' }}</div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 导航菜单 -->
+    <template v-else-if="item.displayType === 'menu'">
+      <div class="designer-menu-card">
+        <el-menu :mode="item.props?.mode || 'horizontal'" default-active="1" class="designer-el-menu">
+          <el-menu-item
+            v-for="m in (item.props?.menuItems || [{ label: '综合大屏', index: '1' }, { label: '业务大厅', index: '2' }, { label: '审批中心', index: '3' }, { label: '统计报表', index: '4' }])"
+            :key="m.index"
+            :index="m.index"
+          >
+            {{ m.label }}
+          </el-menu-item>
+        </el-menu>
+      </div>
+    </template>
+
+    <!-- 走马灯轮播 -->
+    <template v-else-if="item.displayType === 'carousel'">
+      <div class="designer-carousel-card">
+        <el-carousel :height="(item.props?.height || 180) + 'px'" :interval="item.props?.interval || 3500">
+          <el-carousel-item v-for="cIdx in 3" :key="cIdx">
+            <div class="mock-carousel-slide" :class="'slide-' + cIdx">
+              <div class="slide-content">
+                <h4>可视化运营焦点图 0{{ cIdx }}</h4>
+                <p>实时态势感知与全要素协同看板展示</p>
+              </div>
+            </div>
+          </el-carousel-item>
+        </el-carousel>
+      </div>
+    </template>
+
+    <!-- 图片展板 -->
+    <template v-else-if="item.displayType === 'img2'">
+      <div class="designer-image-card" :style="{ height: '100%' }">
+        <img
+          :src="item.props?.src || 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=500&auto=format&fit=crop&q=60'"
+          :style="{ objectFit: item.props?.fit || 'cover', width: '100%', height: '100%', minHeight: '120px', borderRadius: '6px' }"
+          :alt="item.props?.alt || '图片展示'"
+        />
+      </div>
+    </template>
+
+    <!-- 步骤条 -->
+    <template v-else-if="item.displayType === 'steps'">
+      <div class="designer-steps-card">
+        <el-steps :active="item.props?.active || 1" :finish-status="item.props?.finishStatus || 'success'" simple>
+          <el-step
+            v-for="(st, sIdx) in (item.props?.steps || [{ title: '填写申请' }, { title: '部门审核' }, { title: '办结归档' }])"
+            :key="sIdx"
+            :title="st.title"
+            :description="st.desc"
+          />
+        </el-steps>
+      </div>
+    </template>
+
+    <!-- 时间线 -->
+    <template v-else-if="item.displayType === 'timeline'">
+      <div class="designer-timeline-card">
+        <div class="timeline-header">{{ item.nameDisplay }}</div>
+        <el-timeline :reverse="item.props?.reverse">
+          <el-timeline-item
+            v-for="(act, aIdx) in (item.props?.activities || [{ timestamp: '10:00', content: '创建工单申请', type: 'primary' }, { timestamp: '11:30', content: '主管审核通过', type: 'success' }])"
+            :key="aIdx"
+            :timestamp="act.timestamp"
+            :type="act.type || 'primary'"
+            size="large"
+          >
+            {{ act.content }}
+          </el-timeline-item>
+        </el-timeline>
+      </div>
+    </template>
+
+    <!-- 面包屑导航 -->
+    <template v-else-if="item.displayType === 'breadcrumb'">
+      <div class="designer-breadcrumb-bar">
+        <el-breadcrumb :separator="item.props?.separator || '/'">
+          <el-breadcrumb-item v-for="(b, bIdx) in (item.props?.items || ['首页', '运营看板', '实时态势'])" :key="bIdx">
+            {{ b }}
+          </el-breadcrumb-item>
+        </el-breadcrumb>
+      </div>
+    </template>
+
+    <!-- 徽标标记 -->
+    <template v-else-if="item.displayType === 'badge'">
+      <div class="designer-badge-card">
+        <el-badge :value="item.props?.value || 12" :max="item.props?.max || 99" :type="item.props?.type || 'danger'" :is-dot="item.props?.isDot">
+          <el-button type="primary" plain>{{ item.props?.text || item.nameDisplay }}</el-button>
+        </el-badge>
+      </div>
+    </template>
+
+    <!-- 搜索框 -->
+    <template v-else-if="item.displayType === 'searchInput'">
+      <div class="designer-search-input-wrap">
+        <el-input :placeholder="item.props?.placeholder || '全站综合检索...'" class="search-input-mock">
+          <template #append>
+            <el-button type="primary"><el-icon><Search /></el-icon> {{ item.props?.buttonText || '搜索' }}</el-button>
+          </template>
+        </el-input>
+      </div>
+    </template>
+
+    <!-- Iframe 网页 -->
+    <template v-else-if="item.displayType === 'iframe'">
+      <div class="designer-iframe-wrapper">
+        <div class="iframe-bar">
+          <el-icon><Monitor /></el-icon>
+          <span class="iframe-url">{{ item.props?.src || 'https://external-report.local' }}</span>
+        </div>
+        <div class="mock-iframe-body" :style="{ height: (item.props?.height || 220) + 'px' }">
+          <el-icon :size="36" color="#94a3b8"><Platform /></el-icon>
+          <p>外部系统网页内嵌预览：{{ item.props?.src || '暂无外部链接' }}</p>
+        </div>
+      </div>
+    </template>
+
+    <!-- 模态弹窗触发卡片 -->
+    <template v-else-if="item.displayType === 'dialog'">
+      <div class="designer-dialog-trigger-card">
+        <el-button type="primary" plain>
+          <el-icon><ChatSquare /></el-icon>
+          {{ item.props?.buttonText || '弹出详情模态框' }}
+        </el-button>
+        <span class="dialog-mock-hint">[{{ item.props?.title || '弹窗容器' }}]</span>
+      </div>
+    </template>
+
+    <!-- 电话呼叫与快捷短信 -->
+    <template v-else-if="item.displayType === 'phone'">
+      <div class="designer-quick-action-card">
+        <el-button type="success" plain round>
+          <el-icon><Phone /></el-icon>
+          {{ item.props?.text || '拨打服务热线' }} ({{ item.props?.phoneNumber || '400-888-9999' }})
+        </el-button>
+      </div>
+    </template>
+    <template v-else-if="item.displayType === 'sms'">
+      <div class="designer-quick-action-card">
+        <el-button type="warning" plain round>
+          <el-icon><Message /></el-icon>
+          {{ item.props?.text || '发送通知短信' }}
+        </el-button>
+      </div>
+    </template>
+
+    <!-- 门户公共顶部与页脚 -->
+    <template v-else-if="item.displayType === 'theader'">
+      <div class="designer-portal-header">
+        <div class="portal-brand">
+          <el-icon :size="20"><Platform /></el-icon>
+          <span class="brand-text">{{ item.props?.logoText || '数字化协同运营门户' }}</span>
+        </div>
+        <div class="portal-nav-items">
+          <span class="nav-item active">首页</span>
+          <span class="nav-item">办事大厅</span>
+          <span class="nav-item">政策动态</span>
+          <span class="nav-item">帮助中心</span>
+        </div>
+        <div class="portal-user-slot">
+          <el-avatar :size="28" icon="UserFilled" />
+          <span>用户中心</span>
+        </div>
+      </div>
+    </template>
+    <template v-else-if="item.displayType === 'tfooter'">
+      <div class="designer-portal-footer">
+        <div class="footer-links">
+          <span>关于我们</span> | <span>服务条款</span> | <span>隐私政策</span> | <span>联系客服</span>
+        </div>
+        <div class="footer-copy">
+          {{ item.props?.copyright || '© 2026 数字化运营协同平台 版权所有' }}
+        </div>
+      </div>
+    </template>
+
+    <!-- 内嵌登录注册卡 -->
+    <template v-else-if="item.displayType === 'loginAndRegister'">
+      <div class="designer-login-card">
+        <div class="login-card-title">{{ item.props?.title || '用户登录' }}</div>
+        <div class="login-card-form">
+          <el-input placeholder="请输入账号 / 手机号" readonly style="margin-bottom: 8px;" />
+          <el-input placeholder="请输入登录密码" type="password" readonly style="margin-bottom: 12px;" />
+          <el-button type="primary" style="width: 100%;">立 即 登 录</el-button>
+        </div>
+      </div>
+    </template>
+
+    <!-- 工作流进度 -->
+    <template v-else-if="item.displayType === 'audit'">
+      <div class="designer-audit-card">
+        <div class="audit-header">
+          <span class="audit-title">审批流转进展</span>
+          <el-tag size="small" type="warning" effect="plain">审批中</el-tag>
+        </div>
+        <div class="audit-steps">
+          <div class="step-node done"><span class="dot">✓</span> 提交申请</div>
+          <div class="step-line active"></div>
+          <div class="step-node active"><span class="dot">2</span> 部门主管审核</div>
+          <div class="step-line"></div>
+          <div class="step-node pending"><span class="dot">3</span> 分管领导签发</div>
+          <div class="step-line"></div>
+          <div class="step-node pending"><span class="dot">4</span> 办结归档</div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 审核待办列表 -->
+    <template v-else-if="item.displayType === 'task'">
+      <div class="designer-task-card">
+        <div class="task-header">
+          <div class="task-title-wrap"><el-icon><Finished /></el-icon> <span>{{ item.props?.title || '待办审批任务' }}</span></div>
+          <el-tag size="small" type="danger" round>3 条待办</el-tag>
+        </div>
+        <div class="task-mock-list">
+          <div class="task-item">
+            <div class="task-main"><span class="task-badge">紧急</span> [采购审批] IT设备采购申请</div>
+            <div class="task-time">10分钟前</div>
+          </div>
+          <div class="task-item">
+            <div class="task-main"><span class="task-badge normal">一般</span> [请假申请] 年假5天审批</div>
+            <div class="task-time">1小时前</div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 业务规则卡 -->
+    <template v-else-if="item.displayType === 'rule'">
+      <div class="designer-rule-card">
+        <div class="rule-header"><el-icon><Check /></el-icon> {{ item.nameDisplay }}</div>
+        <div class="rule-content">
+          <code>{{ item.props?.ruleName || '表单校验与联动规则: 校验通过' }}</code>
+        </div>
+      </div>
+    </template>
+
+    <!-- 空间资源网格 -->
+    <template v-else-if="item.displayType === 'spaceResource'">
+      <div class="designer-resource-card">
+        <div class="resource-header">
+          <span>{{ item.props?.title || '空间网格资源占用视图' }}</span>
+          <div class="legend-tags">
+            <span class="tag-occupied">已占用 (8)</span>
+            <span class="tag-free">空闲 (16)</span>
+          </div>
+        </div>
+        <div class="space-grid-demo">
+          <div v-for="n in 12" :key="n" class="space-cell" :class="{ occupied: n % 3 === 0 }">
+            工位 A-{{ n }}
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 时间资源排程 -->
+    <template v-else-if="item.displayType === 'timeResource'">
+      <div class="designer-resource-card">
+        <div class="resource-header">
+          <span>{{ item.props?.title || '日程排期时间甘特图' }}</span>
+          <el-tag size="small" type="info">今日排程</el-tag>
+        </div>
+        <div class="time-schedule-demo">
+          <div class="time-axis">
+            <span>09:00</span><span>11:00</span><span>13:00</span><span>15:00</span><span>17:00</span>
+          </div>
+          <div class="time-track">
+            <div class="time-block block-1">项目周例会 (9:30-11:00)</div>
+            <div class="time-block block-2">客户方案评审 (14:00-16:00)</div>
+          </div>
+        </div>
+      </div>
+    </template>
     <!-- 展示与辅助类 -->
     <template v-else-if="item.displayType === 'buttons'">
       <div
@@ -418,7 +818,7 @@
     </template>
 
     <!-- 图表类 (支持绑定数据服务动态实时呈现，或优雅演示数据) -->
-    <template v-else-if="['barchart', 'linechart', 'piechart'].includes(item.displayType)">
+    <template v-else-if="['barchart', 'linechart', 'piechart', 'radarchart', 'radar', 'scatterchart', 'scatter'].includes(item.displayType)">
       <DesignerChartRenderer :item="item" />
     </template>
 
@@ -454,16 +854,40 @@ import DesignerChartRenderer from './DesignerChartRenderer.vue'
 import DesignerDataListRenderer from './DesignerDataListRenderer.vue'
 import DesignerGraphRenderer from './DesignerGraphRenderer.vue'
 import {
-  Upload,
-  Search,
-  PieChart,
-  Plus,
-  User,
-  OfficeBuilding,
+  Box,
+  Calendar,
+  ChatSquare,
+  Check,
+  Compass,
+  Cpu,
+  EditPen,
+  Film,
+  Finished,
+  Fold,
+  FolderOpened,
+  FullScreen,
+  Headset,
+  Key,
   Location,
+  Lock,
+  MagicStick,
   MapLocation,
-  VideoPlay,
-  Headset
+  Message,
+  Monitor,
+  Odometer,
+  OfficeBuilding,
+  Phone,
+  PictureRounded,
+  PieChart,
+  Platform,
+  Plus,
+  Search,
+  Stamp,
+  Ticket,
+  Upload,
+  User,
+  UserFilled,
+  VideoPlay
 } from '@element-plus/icons-vue'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import { deptTreeSelect } from '@/api/system/user'
@@ -740,6 +1164,51 @@ function getTabChildren(tabName: string) {
   if (!props.item.tabs) return []
   const target = props.item.tabs.find(t => t.name === tabName)
   return target?.children || []
+}
+
+// 自定义循环体数据与微模板安全渲染
+function getCustomLoopData(compItem: ComponentItem): any[] {
+  if (compItem.props?.dataSourceMode === 'service' && compItem.props?.serviceCode) {
+    // 若后续挂接动态数据服务，可取已注入的数据缓存；未绑定时降级使用 Mock 数据
+  }
+  const raw = compItem.props?.mockDataJson
+  if (!raw) return []
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return Array.isArray(parsed) ? parsed : [parsed]
+  } catch (e) {
+    return [
+      { title: '示例数据一', status: '进行中', description: '这是第一条循环示例内容', author: '管理员', date: '2026-11-20' },
+      { title: '示例数据二', status: '已完成', description: '这是第二条循环示例内容', author: '审核员', date: '2026-11-22' }
+    ]
+  }
+}
+
+function renderCustomLoopHtml(templateStr?: string, row?: any, index: number = 0): string {
+  if (!templateStr) return ''
+  const safeRow = row || {}
+  
+  // 1. 替换 {{ index + 1 }} 与 {{ index }}
+  let res = templateStr.replace(/\{\{\s*index\s*\+\s*1\s*\}\}/g, String(index + 1))
+  res = res.replace(/\{\{\s*index\s*\}\}/g, String(index))
+  
+  // 2. 替换 {{ item.field }} 以及带有默认值的表达式
+  res = res.replace(/\{\{\s*item\.([a-zA-Z0-9_]+)(?:\s*\|\|\s*['"]([^'"]*)['"])?\s*\}\}/g, (match, field, defaultVal) => {
+    const val = safeRow[field]
+    if (val !== undefined && val !== null && val !== '') {
+      return String(val)
+    }
+    return defaultVal !== undefined ? defaultVal : ''
+  })
+  
+  // 3. 兼容替换 {0}, {1} 索引占位符
+  res = res.replace(/\{(\d+)\}/g, (match, idx) => {
+    const keys = Object.keys(safeRow)
+    const val = safeRow[keys[Number(idx)]]
+    return val !== undefined ? String(val) : match
+  })
+
+  return res
 }
 </script>
 
@@ -1067,5 +1536,372 @@ function getTabChildren(tabName: string) {
   right: auto;
   left: 50%;
   transform: translateX(-50%);
+}
+
+/* 增补可视化组件专属样式 */
+.mock-keywords-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.mock-captcha-box {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+  user-select: none;
+  font-family: monospace;
+  font-weight: bold;
+  letter-spacing: 4px;
+  color: #1e293b;
+}
+.mock-qrcode-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 10px;
+  text-align: center;
+}
+.qrcode-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 8px;
+}
+.mock-qrcode-matrix {
+  display: inline-block;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  padding: 8px;
+  border-radius: 4px;
+}
+.qr-pattern {
+  width: 70px;
+  height: 70px;
+  background: #334155;
+  margin: 0 auto;
+  border-radius: 2px;
+}
+.qrcode-text {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 4px;
+}
+.mock-barcode-svg {
+  display: inline-block;
+}
+.barcode-lines {
+  height: 40px;
+  width: 140px;
+  background: repeating-linear-gradient(90deg, #1e293b, #1e293b 2px, transparent 2px, transparent 4px, #1e293b 4px, #1e293b 7px, transparent 7px, transparent 9px);
+  margin: 0 auto;
+}
+.barcode-text {
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #475569;
+  margin-top: 4px;
+}
+.designer-menu-card {
+  background: #ffffff;
+  border-radius: 6px;
+}
+.designer-carousel-card {
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+.mock-carousel-slide {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  text-align: center;
+}
+.slide-1 { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+.slide-2 { background: linear-gradient(135deg, #10b981, #059669); }
+.slide-3 { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
+.slide-content h4 { margin: 0 0 6px 0; font-size: 16px; font-weight: bold; }
+.slide-content p { margin: 0; font-size: 12px; opacity: 0.9; }
+.designer-steps-card, .designer-timeline-card, .designer-breadcrumb-bar, .designer-dialog-trigger-card, .designer-quick-action-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 10px 14px;
+}
+.timeline-header {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 12px;
+}
+.designer-badge-card {
+  padding: 8px 0;
+}
+.designer-iframe-wrapper {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.iframe-bar {
+  background: #f8fafc;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #64748b;
+  border-bottom: 1px solid #e2e8f0;
+}
+.mock-iframe-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 13px;
+}
+.dialog-mock-hint {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-left: 8px;
+}
+.designer-portal-header {
+  background: #1e293b;
+  color: #f8fafc;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 18px;
+  border-radius: 6px;
+}
+.portal-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: bold;
+}
+.portal-nav-items {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+}
+.portal-nav-items .nav-item {
+  cursor: pointer;
+  opacity: 0.8;
+}
+.portal-nav-items .nav-item.active {
+  opacity: 1;
+  color: #38bdf8;
+  font-weight: bold;
+}
+.portal-user-slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.designer-portal-footer {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: #64748b;
+}
+.footer-links {
+  margin-bottom: 6px;
+}
+.designer-login-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+.login-card-title {
+  font-size: 15px;
+  font-weight: bold;
+  color: #1e293b;
+  margin-bottom: 12px;
+  text-align: center;
+}
+.designer-audit-card, .designer-task-card, .designer-rule-card, .designer-resource-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+.audit-header, .task-header, .resource-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: bold;
+}
+.audit-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.step-node {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.step-node .dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+}
+.step-node.done .dot { background: #10b981; color: #fff; }
+.step-node.active .dot { background: #3b82f6; color: #fff; }
+.step-node.pending .dot { background: #e2e8f0; color: #94a3b8; }
+.step-line {
+  flex: 1;
+  height: 2px;
+  background: #e2e8f0;
+}
+.step-line.active { background: #3b82f6; }
+.task-mock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.task-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: #f8fafc;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.task-badge {
+  background: #fee2e2;
+  color: #ef4444;
+  padding: 1px 4px;
+  border-radius: 2px;
+  margin-right: 4px;
+  font-size: 10px;
+}
+.task-badge.normal {
+  background: #e0f2fe;
+  color: #0284c7;
+}
+.task-time {
+  color: #94a3b8;
+}
+.space-grid-demo {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.space-cell {
+  background: #ecfdf5;
+  border: 1px dashed #10b981;
+  color: #065f46;
+  padding: 8px;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 11px;
+}
+.space-cell.occupied {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+.time-schedule-demo {
+  background: #f8fafc;
+  border-radius: 4px;
+  padding: 10px;
+}
+.time-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+.time-track {
+  position: relative;
+  height: 48px;
+  background: #f1f5f9;
+  border-radius: 4px;
+}
+.time-block {
+  position: absolute;
+  top: 6px;
+  height: 36px;
+  line-height: 36px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: #ffffff;
+}
+.block-1 { left: 10%; width: 35%; background: #3b82f6; }
+.block-2 { left: 55%; width: 40%; background: #10b981; }
+
+.designer-custom-loop-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+.custom-loop-top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed #f1f5f9;
+}
+.loop-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.loop-title-wrap .title-icon {
+  color: #0284c7;
+}
+.loop-title-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+}
+.loop-status-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.custom-loop-grid-body {
+  width: 100%;
+}
+.custom-loop-cell {
+  overflow: hidden;
+}
+.custom-loop-empty-tip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 0;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  color: #94a3b8;
+  font-size: 12px;
+  gap: 6px;
 }
 </style>

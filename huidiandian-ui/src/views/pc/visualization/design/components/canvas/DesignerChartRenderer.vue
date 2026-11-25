@@ -53,10 +53,12 @@ const demoChartRef = ref<HTMLDivElement | null>(null)
 let demoChartInstance: echarts.ECharts | null = null
 const refreshKey = ref(0)
 
-const chartType = computed<'bar' | 'line' | 'pie'>(() => {
+const chartType = computed<'bar' | 'line' | 'pie' | 'radar' | 'scatter'>(() => {
   const t = (props.item.displayType || '').toLowerCase()
   if (t === 'linechart') return 'line'
   if (t === 'piechart') return 'pie'
+  if (t === 'radarchart' || t === 'radar') return 'radar'
+  if (t === 'scatterchart' || t === 'scatter') return 'scatter'
   return 'bar'
 })
 
@@ -145,6 +147,86 @@ function renderDemoChart() {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
               { offset: 0, color: 'rgba(59, 130, 246, 0.35)' },
               { offset: 1, color: 'rgba(59, 130, 246, 0.02)' }
+            ])
+          }
+        }
+      ]
+    }
+  } else if (t === 'radar') {
+    option = {
+      tooltip: { trigger: 'item' },
+      legend: {
+        show: props.item.props?.legendPosition !== 'none',
+        bottom: '2%',
+        left: 'center'
+      },
+      radar: {
+        indicator: [
+          { name: '研发效能', max: 100 },
+          { name: '交付质量', max: 100 },
+          { name: '合规安全', max: 100 },
+          { name: '代码规范', max: 100 },
+          { name: '业务敏捷', max: 100 },
+          { name: '满意度', max: 100 }
+        ],
+        splitArea: {
+          areaStyle: {
+            color: ['rgba(59, 130, 246, 0.05)', 'rgba(59, 130, 246, 0.02)']
+          }
+        }
+      },
+      series: [
+        {
+          name: props.item.props?.title || '综合评估',
+          type: 'radar',
+          data: [
+            {
+              value: [85, 90, 78, 95, 88, 92],
+              name: '目标期望值',
+              itemStyle: { color: '#3b82f6' },
+              areaStyle: { color: 'rgba(59, 130, 246, 0.25)' }
+            },
+            {
+              value: [70, 82, 85, 80, 75, 86],
+              name: '实际评估值',
+              itemStyle: { color: '#10b981' },
+              areaStyle: { color: 'rgba(16, 185, 129, 0.2)' }
+            }
+          ]
+        }
+      ]
+    }
+  } else if (t === 'scatter') {
+    option = {
+      tooltip: {
+        trigger: 'item',
+        formatter: (params: any) => `样本: X=${params.value[0]}, Y=${params.value[1]}`
+      },
+      grid: { left: '4%', right: '5%', bottom: '8%', top: '15%', containLabel: true },
+      xAxis: {
+        type: 'value',
+        name: '自变量',
+        splitLine: { lineStyle: { type: 'dashed', color: '#f1f5f9' } }
+      },
+      yAxis: {
+        type: 'value',
+        name: '指标因变量',
+        splitLine: { lineStyle: { type: 'dashed', color: '#f1f5f9' } }
+      },
+      series: [
+        {
+          name: props.item.props?.title || '分布样本',
+          type: 'scatter',
+          symbolSize: (data: any) => (data[2] ? data[2] : 14),
+          data: [
+            [10.0, 8.04, 18], [8.07, 6.95, 14], [13.0, 7.58, 22], [9.05, 8.81, 16],
+            [11.0, 8.33, 20], [14.0, 9.96, 26], [6.03, 7.24, 12], [4.04, 4.26, 10],
+            [12.0, 10.84, 24], [7.08, 4.82, 14], [5.02, 5.68, 12]
+          ],
+          itemStyle: {
+            color: new echarts.graphic.RadialGradient(0.4, 0.3, 1, [
+              { offset: 0, color: 'rgba(244, 63, 94, 0.85)' },
+              { offset: 1, color: 'rgba(236, 72, 153, 0.4)' }
             ])
           }
         }
