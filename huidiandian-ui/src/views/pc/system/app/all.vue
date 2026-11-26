@@ -62,6 +62,10 @@
             @click="handleDevelop(selectedRows[0])" v-hasPermi="['system:app:enter']">应用开发</el-button>
           <el-button type="primary" plain icon="CopyDocument" :disabled="single || selectedRows[0]?.status !== '1'"
             @click="handleCopy(selectedRows[0])" v-hasPermi="['system:app:add']">复制应用</el-button>
+          <el-button type="warning" plain icon="Download" :disabled="single || selectedRows[0]?.status !== '1'"
+            @click="handleExportApp(selectedRows[0])" v-hasPermi="['system:app:export', 'system:app:list', 'system:app:all']">应用导出</el-button>
+          <el-button type="info" plain icon="Upload"
+            @click="handleImportApp" v-hasPermi="['system:app:import', 'system:app:add']">应用导入</el-button>
           <el-dropdown trigger="click" @command="handleMoreCommand">
             <el-button type="primary" plain :disabled="single">
               更多操作<el-icon class="el-icon--right"><arrow-down /></el-icon>
@@ -221,12 +225,46 @@
       :model-users="managerPickerUsers"
       @confirm="submitChangeManager"
     />
+
+    <!-- 应用导入对话框 -->
+    <el-dialog title="应用导入" v-model="openImport" width="500px" append-to-body @closed="resetImport">
+      <el-alert
+        title="上传应用压缩包（.zip）。系统将根据压缩包名称创建新应用系统，导入数据库，并用压缩包内的前端文件夹覆盖对应系统的前端文件夹。"
+        type="info"
+        :closable="false"
+        style="margin-bottom: 20px;"
+      />
+      <el-upload
+        ref="uploadRef"
+        :limit="1"
+        accept=".zip"
+        :disabled="importSubmitting"
+        :auto-upload="false"
+        :on-change="handleFileChange"
+        :on-remove="handleFileRemove"
+        drag
+      >
+        <el-icon class="el-icon--upload"><upload-filled /></el-icon>
+        <div class="el-upload__text">将应用压缩包拖到此处，或<em>点击上传</em></div>
+        <template #tip>
+          <div class="el-upload__tip text-center">
+            <span>仅允许导入 .zip 格式的应用压缩包</span>
+          </div>
+        </template>
+      </el-upload>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button type="primary" :loading="importSubmitting" @click="submitImport">开始导入</el-button>
+          <el-button :disabled="importSubmitting" @click="openImport = false">取 消</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup name="AppAll">
-import { ArrowDown } from "@element-plus/icons-vue";
-import { listAllApp, getApp, delApp, addApp, copyApp, updateApp, changeAppOwner, changeAppManager, getAppDevUrl } from "@/api/system/app";
+import { ArrowDown, UploadFilled } from "@element-plus/icons-vue";
+import { listAllApp, getApp, delApp, addApp, copyApp, updateApp, changeAppOwner, changeAppManager, getAppDevUrl, importApp } from "@/api/system/app";
 import { getQuota, updateQuota } from "@/api/system/quota";
 import { deptTreeSelect } from "@/api/system/user";
 import request from "@/utils/request";
@@ -243,6 +281,10 @@ const open = ref(false);
 const openCopy = ref(false);
 const openQuota = ref(false);
 const openSlave = ref(false);
+const openImport = ref(false);
+const importSubmitting = ref(false);
+const uploadRef = ref(null);
+const importFile = ref(null);
 const ownerPickerOpen = ref(false);
 const managerPickerOpen = ref(false);
 const ownerPickerUsers = ref([]);
@@ -508,6 +550,61 @@ function submitCopy() {
     }).finally(() => {
       copySubmitting.value = false;
     });
+  });
+}
+
+/** 应用导出操作 */
+function handleExportApp(row) {
+  const app = row || selectedRows.value[0];
+  if (!app) return;
+  proxy.$modal.confirm('是否确认导出应用 "' + app.appName + '" 的数据库和前端文件夹？').then(() => {
+    proxy.download('/system/app/export/' + app.appId, {}, (app.appName || app.appKey) + '.zip');
+  }).catch(() => {});
+}
+
+/** 应用导入操作 */
+function handleImportApp() {
+  openImport.value = true;
+  importFile.value = null;
+  if (uploadRef.value) {
+    uploadRef.value.clearFiles();
+  }
+}
+
+function handleFileChange(file) {
+  importFile.value = file.raw;
+}
+
+function handleFileRemove() {
+  importFile.value = null;
+}
+
+function resetImport() {
+  importFile.value = null;
+  importSubmitting.value = false;
+  if (uploadRef.value) {
+    uploadRef.value.clearFiles();
+  }
+}
+
+function submitImport() {
+  if (!importFile.value) {
+    proxy.$modal.msgError("请先选择要导入的 .zip 应用压缩包");
+    return;
+  }
+  const formData = new FormData();
+  formData.append("file", importFile.value);
+  importSubmitting.value = true;
+  proxy.$modal.loading("正在导入应用（创建系统、恢复数据库及部署前端资源），请稍候...");
+  importApp(formData).then(res => {
+    proxy.$modal.closeLoading();
+    importSubmitting.value = false;
+    openImport.value = false;
+    proxy.$modal.msgSuccess(res.msg || "应用导入成功");
+    getList();
+  }).catch(() => {
+    proxy.$modal.closeLoading();
+    importSubmitting.value = false;
   });
 }
 

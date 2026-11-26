@@ -1,6 +1,8 @@
 package com.huidiandian.system.service;
 
 import java.util.List;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.multipart.MultipartFile;
 import com.huidiandian.system.domain.SysApp;
 
 /**
@@ -145,4 +147,22 @@ public interface ISysAppService {
      * @return 应用信息集合
      */
     public List<SysApp> selectActiveAppList();
+
+    /**
+     * 导出应用（包含数据库 SQL 脚本与前端文件夹打包为 ZIP）
+     *
+     * @param appId    应用ID
+     * @param response HTTP响应对象
+     * @throws Exception 异常
+     */
+    public void exportSysApp(Long appId, HttpServletResponse response) throws Exception;
+
+    /**
+     * 导入应用（根据 ZIP 文件创建应用系统、恢复数据库并覆盖前端文件夹）
+     *
+     * @param file 上传的 ZIP 压缩包
+     * @return 新创建的应用实体
+     * @throws Exception 异常
+     */
+    public SysApp importSysApp(MultipartFile file) throws Exception;
 }

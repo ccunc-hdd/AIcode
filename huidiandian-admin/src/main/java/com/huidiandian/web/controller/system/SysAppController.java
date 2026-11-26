@@ -16,6 +16,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
@@ -204,5 +207,36 @@ public class SysAppController extends BaseController {
     @DeleteMapping("/{appIds}")
     public AjaxResult remove(@PathVariable Long[] appIds) {
         return toAjax(sysAppService.deleteSysAppByAppIds(appIds));
+    }
+
+    /**
+     * 应用导出（将数据库与对应前端文件夹打包为压缩包下载）
+     */
+    @PreAuthorize("@ss.hasAnyPermi('system:app:export,system:app:list,system:app:all')")
+    @Log(title = "微应用管理", businessType = BusinessType.EXPORT)
+    @GetMapping("/export/{appId}")
+    public void exportApp(@PathVariable("appId") Long appId, HttpServletResponse response) throws Exception {
+        sysAppService.exportSysApp(appId, response);
+    }
+
+    /**
+     * 支持 POST 导出以适应通用下载组件
+     */
+    @PreAuthorize("@ss.hasAnyPermi('system:app:export,system:app:list,system:app:all')")
+    @Log(title = "微应用管理", businessType = BusinessType.EXPORT)
+    @PostMapping("/export/{appId}")
+    public void exportAppPost(@PathVariable("appId") Long appId, HttpServletResponse response) throws Exception {
+        sysAppService.exportSysApp(appId, response);
+    }
+
+    /**
+     * 应用导入（上传压缩包创建系统、导入数据库并覆盖前端文件夹）
+     */
+    @PreAuthorize("@ss.hasAnyPermi('system:app:import,system:app:add')")
+    @Log(title = "微应用管理", businessType = BusinessType.IMPORT)
+    @PostMapping("/import")
+    public AjaxResult importApp(@RequestParam("file") MultipartFile file) throws Exception {
+        SysApp newApp = sysAppService.importSysApp(file);
+        return AjaxResult.success("应用导入成功", newApp);
     }
 }

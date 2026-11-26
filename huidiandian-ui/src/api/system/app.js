@@ -107,3 +107,22 @@ export function delApp(appId) {
     method: 'delete'
   })
 }
+
+// 导出应用（下载包含数据库与前端文件夹的压缩包）
+export function exportApp(appId) {
+  return request({
+    url: '/system/app/export/' + appId,
+    method: 'get',
+    responseType: 'blob'
+  })
+}
+
+// 导入应用（上传应用压缩包）
+export function importApp(data) {
+  return request({
+    url: '/system/app/import',
+    method: 'post',
+    data: data,
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}

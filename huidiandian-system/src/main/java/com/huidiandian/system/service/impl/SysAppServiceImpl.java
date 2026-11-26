@@ -1,14 +1,28 @@
 package com.huidiandian.system.service.impl;
 
 import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.security.SecureRandom;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -17,6 +31,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -144,6 +167,12 @@ public class SysAppServiceImpl implements ISysAppService {
 
     @Value("${huidiandian.initSqlPath:classpath:sql/init.sql}")
     private String initSqlPath;
+
+    @Value("${huidiandian.mysqlHost:localhost}")
+    private String confMysqlHost;
+
+    @Value("${huidiandian.mysqlPort:3306}")
+    private String confMysqlPort;
 
     @Autowired(required = false)
     private RocketMQTemplate rocketMQTemplate;
@@ -1160,5 +1189,1037 @@ public class SysAppServiceImpl implements ISysAppService {
                 log.error("更新应用 [{}] 状态为异常失败", appKey, inner);
             }
         }
+    }
+
+    @Override
+    public void exportSysApp(Long appId, HttpServletResponse response) throws Exception {
+        if (appId == null) {
+            throw new ServiceException("应用ID不能为空");
+        }
+        SysApp app = selectSysAppByAppId(appId);
+        if (app == null) {
+            throw new ServiceException("应用不存在");
+        }
+        if (!"1".equals(app.getStatus())) {
+            throw new ServiceException("仅正常状态的应用可以导出");
+        }
+        Long currentUserId = SecurityUtils.getUserId();
+        if (!SecurityUtils.isAdmin(currentUserId) && !currentUserId.equals(app.getOwnerId())) {
+            throw new ServiceException("无权导出该应用");
+        }
+
+        String appName = app.getAppName();
+        String safeFileName = StringUtils.isEmpty(appName) ? app.getAppKey() : appName.replaceAll("[\\\\/:*?\"<>|]", "_");
+        String encodedFileName = URLEncoder.encode(safeFileName + ".zip", StandardCharsets.UTF_8.name()).replaceAll("\\+", "%20");
+        response.setContentType("application/zip;charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + encodedFileName + "\"; filename*=utf-8''" + encodedFileName);
+        response.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
+
+        try (ZipOutputStream zos = new ZipOutputStream(response.getOutputStream(), StandardCharsets.UTF_8)) {
+            // 1. 写入 manifest.json
+            JSONObject manifest = new JSONObject();
+            manifest.put("appId", app.getAppId());
+            manifest.put("appKey", app.getAppKey());
+            manifest.put("appName", app.getAppName());
+            manifest.put("industryField", app.getIndustryField());
+            manifest.put("exportTime", DateUtils.getTime());
+            zos.putNextEntry(new ZipEntry("app_manifest.json"));
+            zos.write(manifest.toJSONString().getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+
+            // 2. 导出数据库为 {appKey}.sql
+            zos.putNextEntry(new ZipEntry(app.getAppKey() + ".sql"));
+            exportDatabaseSql(app.getAppKey(), app.getAppName(), zos);
+            zos.closeEntry();
+
+            // 3. 导出前端文件夹
+            exportAppFrontendFiles(app.getAppKey(), zos);
+
+            zos.finish();
+            zos.flush();
+        }
+    }
+
+    private void exportDatabaseSql(String appKey, String appName, OutputStream out) throws Exception {
+        String dbName = "db_" + appKey;
+        String baseUrl = getBaseUrl(masterDbUrl);
+        String targetDbUrl = baseUrl + dbName + "?useUnicode=true&characterEncoding=UTF-8&allowMultiQueries=true";
+
+        BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8));
+        writer.write("-- -------------------------------------------------------------\n");
+        writer.write("-- 慧点点智能开发平台 应用数据库导出\n");
+        writer.write("-- 应用名称: " + appName + "\n");
+        writer.write("-- 应用标识: " + appKey + "\n");
+        writer.write("-- 数据库名: " + dbName + "\n");
+        writer.write("-- 导出时间: " + DateUtils.getTime() + "\n");
+        writer.write("-- -------------------------------------------------------------\n\n");
+        writer.write("SET NAMES utf8mb4;\n");
+        writer.write("SET FOREIGN_KEY_CHECKS = 0;\n");
+        writer.write("SET UNIQUE_CHECKS = 0;\n\n");
+        writer.flush();
+
+        try (Connection conn = DriverManager.getConnection(targetDbUrl, masterDbUsername, masterDbPassword)) {
+            // 1. 导出表结构和数据
+            List<String> tableNames = new ArrayList<>();
+            try (Statement stmt = conn.createStatement();
+                 ResultSet rs = stmt.executeQuery("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")) {
+                while (rs.next()) {
+                    tableNames.add(rs.getString(1));
+                }
+            }
+
+            for (String tableName : tableNames) {
+                writer.write("-- ----------------------------\n");
+                writer.write("-- Table structure for `" + tableName + "`\n");
+                writer.write("-- ----------------------------\n");
+                writer.write("DROP TABLE IF EXISTS `" + tableName + "`;\n");
+
+                try (Statement stmt = conn.createStatement();
+                     ResultSet rs = stmt.executeQuery("SHOW CREATE TABLE `" + tableName + "`")) {
+                    if (rs.next()) {
+                        String createTable = rs.getString(2);
+                        writer.write(createTable + ";\n\n");
+                    }
+                }
+
+                // 导出表数据
+                writer.write("-- ----------------------------\n");
+                writer.write("-- Records of `" + tableName + "`\n");
+                writer.write("-- ----------------------------\n");
+                writer.flush();
+
+                exportTableData(conn, tableName, writer);
+                writer.write("\n");
+                writer.flush();
+            }
+
+            // 2. 导出视图
+            List<String> viewNames = new ArrayList<>();
+            try (Statement stmt = conn.createStatement();
+                 ResultSet rs = stmt.executeQuery("SHOW FULL TABLES WHERE Table_type = 'VIEW'")) {
+                while (rs.next()) {
+                    viewNames.add(rs.getString(1));
+                }
+            }
+            for (String viewName : viewNames) {
+                writer.write("-- ----------------------------\n");
+                writer.write("-- View structure for `" + viewName + "`\n");
+                writer.write("-- ----------------------------\n");
+                writer.write("DROP VIEW IF EXISTS `" + viewName + "`;\n");
+                try (Statement stmt = conn.createStatement();
+                     ResultSet rs = stmt.executeQuery("SHOW CREATE VIEW `" + viewName + "`")) {
+                    if (rs.next()) {
+                        String createView = rs.getString(2);
+                        writer.write(createView + ";\n\n");
+                    }
+                }
+                writer.flush();
+            }
+
+            // 3. 导出触发器
+            try (Statement stmt = conn.createStatement();
+                 ResultSet rs = stmt.executeQuery("SHOW TRIGGERS")) {
+                while (rs.next()) {
+                    String triggerName = rs.getString("Trigger");
+                    try (Statement trigStmt = conn.createStatement();
+                         ResultSet trigRs = trigStmt.executeQuery("SHOW CREATE TRIGGER `" + triggerName + "`")) {
+                        if (trigRs.next()) {
+                            String createTrig = trigRs.getString("SQL Original Statement");
+                            writer.write("-- ----------------------------\n");
+                            writer.write("-- Trigger structure for `" + triggerName + "`\n");
+                            writer.write("-- ----------------------------\n");
+                            writer.write(createTrig + ";\n\n");
+                        }
+                    }
+                }
+                writer.flush();
+            }
+        }
+
+        writer.write("SET FOREIGN_KEY_CHECKS = 1;\n");
+        writer.write("SET UNIQUE_CHECKS = 1;\n");
+        writer.flush();
+    }
+
+    private void exportTableData(Connection conn, String tableName, BufferedWriter writer) throws Exception {
+        String selectSql = "SELECT * FROM `" + tableName + "`";
+        try (Statement stmt = conn.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
+             ResultSet rs = stmt.executeQuery(selectSql)) {
+            ResultSetMetaData meta = rs.getMetaData();
+            int colCount = meta.getColumnCount();
+            if (colCount == 0) {
+                return;
+            }
+
+            StringBuilder colHeader = new StringBuilder();
+            colHeader.append("INSERT INTO `").append(tableName).append("` (");
+            for (int i = 1; i <= colCount; i++) {
+                if (i > 1) {
+                    colHeader.append(", ");
+                }
+                colHeader.append("`").append(meta.getColumnName(i)).append("`");
+            }
+            colHeader.append(") VALUES \n");
+
+            int batchSize = 100;
+            int count = 0;
+            boolean hasData = false;
+            StringBuilder batchSql = new StringBuilder();
+
+            while (rs.next()) {
+                hasData = true;
+                if (count % batchSize == 0) {
+                    if (count > 0) {
+                        batchSql.append(";\n");
+                        writer.write(batchSql.toString());
+                        batchSql.setLength(0);
+                    }
+                    batchSql.append(colHeader);
+                } else {
+                    batchSql.append(",\n");
+                }
+
+                batchSql.append("(");
+                for (int i = 1; i <= colCount; i++) {
+                    if (i > 1) {
+                        batchSql.append(", ");
+                    }
+                    Object val = rs.getObject(i);
+                    if (val == null) {
+                        batchSql.append("NULL");
+                    } else if (val instanceof Number) {
+                        batchSql.append(val);
+                    } else if (val instanceof Boolean) {
+                        batchSql.append((Boolean) val ? 1 : 0);
+                    } else if (val instanceof byte[]) {
+                        byte[] bytes = (byte[]) val;
+                        batchSql.append("0x");
+                        for (byte b : bytes) {
+                            batchSql.append(String.format("%02x", b));
+                        }
+                    } else {
+                        String strVal = rs.getString(i);
+                        batchSql.append("'").append(escapeSql(strVal)).append("'");
+                    }
+                }
+                batchSql.append(")");
+                count++;
+            }
+
+            if (hasData) {
+                batchSql.append(";\n");
+                writer.write(batchSql.toString());
+            }
+        }
+    }
+
+    private String escapeSql(String val) {
+        if (val == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(val.length() + 16);
+        for (int i = 0; i < val.length(); i++) {
+            char c = val.charAt(i);
+            switch (c) {
+                case 0:
+                    sb.append("\\0");
+                    break;
+                case '\n':
+                    sb.append("\\n");
+                    break;
+                case '\r':
+                    sb.append("\\r");
+                    break;
+                case '\\':
+                    sb.append("\\\\");
+                    break;
+                case '\'':
+                    sb.append("\\'");
+                    break;
+                case '\u001a':
+                    sb.append("\\Z");
+                    break;
+                default:
+                    sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private void exportAppFrontendFiles(String appKey, ZipOutputStream zos) throws IOException {
+        File projectRoot = resolveProjectRoot();
+        // 1. 产物目录: huidiandian-ui/public/modules/{appKey}
+        File modulesDir = new File(projectRoot, "huidiandian-ui/public/modules/" + appKey);
+        if (modulesDir.exists() && modulesDir.isDirectory()) {
+            addDirectoryToZip(modulesDir, "frontend/modules/" + appKey, zos);
+        }
+        // 2. 工作区目录: lowcode-build-service/workspace/{appKey}
+        File workspaceDir = new File(projectRoot, "lowcode-build-service/workspace/" + appKey);
+        if (workspaceDir.exists() && workspaceDir.isDirectory()) {
+            addDirectoryToZip(workspaceDir, "frontend/workspace/" + appKey, zos);
+        }
+        // 3. PC 本地源码: huidiandian-ui/src/views/pc/dynamic/_local/{appKey}
+        File pcLocalDir = new File(projectRoot, "huidiandian-ui/src/views/pc/dynamic/_local/" + appKey);
+        if (pcLocalDir.exists() && pcLocalDir.isDirectory()) {
+            addDirectoryToZip(pcLocalDir, "frontend/pc_local/" + appKey, zos);
+        }
+        // 4. 移动端本地源码: huidiandian-ui/src/views/mobile/dynamic/_local/{appKey}
+        File mobileLocalDir = new File(projectRoot, "huidiandian-ui/src/views/mobile/dynamic/_local/" + appKey);
+        if (mobileLocalDir.exists() && mobileLocalDir.isDirectory()) {
+            addDirectoryToZip(mobileLocalDir, "frontend/mobile_local/" + appKey, zos);
+        }
+    }
+
+    private void addDirectoryToZip(File dir, String baseEntryPath, ZipOutputStream zos) throws IOException {
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File file : files) {
+            String entryPath = baseEntryPath + "/" + file.getName();
+            if (file.isDirectory()) {
+                zos.putNextEntry(new ZipEntry(entryPath + "/"));
+                zos.closeEntry();
+                addDirectoryToZip(file, entryPath, zos);
+            } else {
+                zos.putNextEntry(new ZipEntry(entryPath));
+                Files.copy(file.toPath(), zos);
+                zos.closeEntry();
+            }
+        }
+    }
+
+    private File resolveProjectRoot() {
+        File userDir = new File(System.getProperty("user.dir"));
+        if (new File(userDir, "huidiandian-ui").exists()) {
+            return userDir;
+        }
+        if (userDir.getParentFile() != null && new File(userDir.getParentFile(), "huidiandian-ui").exists()) {
+            return userDir.getParentFile();
+        }
+        return userDir;
+    }
+
+    @Override
+    public SysApp importSysApp(MultipartFile file) throws Exception {
+        if (file == null || file.isEmpty()) {
+            throw new ServiceException("上传的文件不能为空");
+        }
+        String originalFilename = file.getOriginalFilename();
+        if (StringUtils.isEmpty(originalFilename) || !originalFilename.toLowerCase().endsWith(".zip")) {
+            throw new ServiceException("仅支持上传 .zip 格式的应用压缩包");
+        }
+
+        // 1. 从文件名解析应用名称（去除扩展名）
+        String baseName = originalFilename;
+        int lastSeparator = Math.max(baseName.lastIndexOf('/'), baseName.lastIndexOf('\\'));
+        if (lastSeparator >= 0) {
+            baseName = baseName.substring(lastSeparator + 1);
+        }
+        if (baseName.toLowerCase().endsWith(".zip")) {
+            baseName = baseName.substring(0, baseName.length() - 4);
+        }
+        String appName = baseName.trim();
+        if (StringUtils.isEmpty(appName)) {
+            appName = "导入系统_" + DateUtils.dateTimeNow();
+        }
+
+        // 2. 解压到临时目录
+        File tempDir = Files.createTempDirectory("huidiandian_app_import_").toFile();
+        try {
+            unzip(file, tempDir);
+
+            // 3. 解析 manifest（如果存在）与查找 SQL 文件
+            String sourceAppKey = null;
+            File manifestFile = new File(tempDir, "app_manifest.json");
+            if (manifestFile.exists()) {
+                try {
+                    String manifestContent = Files.readString(manifestFile.toPath(), StandardCharsets.UTF_8);
+                    JSONObject json = JSONObject.parseObject(manifestContent);
+                    sourceAppKey = json.getString("appKey");
+                    if (json.containsKey("appName") && StringUtils.isNotEmpty(json.getString("appName"))
+                            && ("app".equalsIgnoreCase(appName) || "archive".equalsIgnoreCase(appName))) {
+                        appName = json.getString("appName");
+                    }
+                } catch (Exception ex) {
+                    log.warn("读取 app_manifest.json 异常: {}", ex.getMessage());
+                }
+            }
+
+            List<File> sqlFiles = findFilesByExtension(tempDir, ".sql");
+            if (sqlFiles.isEmpty()) {
+                throw new ServiceException("导入失败：压缩包内未找到数据库 SQL 文件");
+            }
+            File sqlFile = sqlFiles.get(0);
+            for (File f : sqlFiles) {
+                if (sourceAppKey != null && f.getName().contains(sourceAppKey)) {
+                    sqlFile = f;
+                    break;
+                }
+                if (f.length() > sqlFile.length()) {
+                    sqlFile = f;
+                }
+            }
+
+            if (StringUtils.isEmpty(sourceAppKey)) {
+                sourceAppKey = inferSourceAppKey(sqlFile, tempDir);
+            }
+
+            // 4. 安全审计与 SQL 预清洗（前置防御：如含高危指令直接阻断，不创建应用及数据库）
+            String targetAppKey = generateUniqueAppKey();
+            String sanitizedSql = auditAndPrepareImportSql(sqlFile, sourceAppKey, targetAppKey);
+
+            // 5. 创建新应用记录与配额
+            SysApp targetApp = new SysApp();
+            targetApp.setAppId(Snowflake.getInstance().nextId());
+            targetApp.setAppKey(targetAppKey);
+            targetApp.setAppName(appName);
+            targetApp.setDbUsername(masterDbUsername);
+            targetApp.setDbPassword(masterDbPassword);
+            targetApp.setDbUrl(getBaseUrl(masterDbUrl) + "db_" + targetAppKey
+                    + "?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true");
+            targetApp.setOwnerId(SecurityUtils.getUserId());
+            targetApp.setCreateTime(DateUtils.getNowDate());
+            targetApp.setStatus("0");
+
+            SysAppQuota quota = new SysAppQuota();
+            quota.setQuotaId(Snowflake.getInstance().nextId());
+            quota.setAppId(targetApp.getAppId());
+            quota.setMaxTables(50);
+            quota.setMaxRowsPerTable(10000);
+            quota.setMaxUsers(100);
+            quota.setCreateBy(SecurityUtils.getUsername());
+            quota.setCreateTime(DateUtils.getNowDate());
+
+            try {
+                sysAppMapper.insertSysApp(targetApp);
+                sysAppQuotaMapper.insertSysAppQuota(quota);
+                cacheAppQuota(targetAppKey, quota, 0);
+
+                // 6. 创建隔离物理数据库并执行经安全审计的 SQL 脚本
+                importDatabase(targetAppKey, sanitizedSql);
+
+                // 7. 覆盖对应系统的前端文件夹
+                importFrontendFiles(targetAppKey, sourceAppKey, tempDir);
+
+                // 8. 挂载数据源并在库中做路径调整与租户初始化
+                appDatabaseService.loadAppDatasource(targetApp);
+                DynamicDataSourceContextHolder.push(targetAppKey);
+                try {
+                    if (StringUtils.isNotEmpty(sourceAppKey)) {
+                        jdbcTemplate.update(
+                                "UPDATE sys_lc_page_version SET module_path = REPLACE(module_path, ?, ?) WHERE module_path LIKE ?",
+                                "/modules/" + sourceAppKey + "/",
+                                "/modules/" + targetAppKey + "/",
+                                "%/modules/" + sourceAppKey + "/%");
+                        if (currentDatabaseTableExists("sys_lc_page_registry")) {
+                            jdbcTemplate.update(
+                                    "UPDATE sys_lc_page_registry SET route_path = REPLACE(route_path, ?, ?) WHERE route_path LIKE ?",
+                                    "/app/" + sourceAppKey + "/",
+                                    "/app/" + targetAppKey + "/",
+                                    "%/app/" + sourceAppKey + "/%");
+                        }
+                    }
+                    configService.updateConfigValueByKey("sys.index.title", targetApp.getAppName(), targetApp.getRemark());
+                    SysUser currentOwner = sysUserMapper.selectUserById(targetApp.getOwnerId());
+                    syncCopiedAppOwner(currentOwner, targetAppKey);
+                } catch (Exception ex) {
+                    log.warn("导入后初始化子应用配置异常: {}", ex.getMessage());
+                } finally {
+                    DynamicDataSourceContextHolder.poll();
+                }
+
+                // 9. 状态流转为正常(1)
+                targetApp.setStatus("1");
+                sysAppMapper.updateSysApp(targetApp);
+                resetAppCache();
+                log.info("应用 [{}] ({}) 导入成功！", appName, targetAppKey);
+
+                return targetApp;
+            } catch (Exception e) {
+                log.error("应用导入执行失败，启动安全回滚清理: {}", e.getMessage(), e);
+                rollbackImport(targetAppKey, targetApp.getAppId(), quota.getQuotaId());
+                throw e;
+            }
+        } finally {
+            deleteDirectoryQuietly(tempDir);
+        }
+    }
+
+    /**
+     * 应用导入失败时的安全回滚与资源清理
+     */
+    private void rollbackImport(String targetAppKey, Long appId, Long quotaId) {
+        try {
+            if (appId != null) {
+                sysAppMapper.deleteSysAppByAppId(appId);
+            }
+            if (quotaId != null) {
+                sysAppQuotaMapper.deleteSysAppQuotaByQuotaId(quotaId);
+            }
+            // 物理删除新建的子数据库
+            if (StringUtils.isNotEmpty(targetAppKey)) {
+                String targetDbName = "db_" + targetAppKey;
+                String baseUrl = getBaseUrl(masterDbUrl);
+                try (Connection serverConn = DriverManager.getConnection(baseUrl, masterDbUsername, masterDbPassword);
+                     Statement stmt = serverConn.createStatement()) {
+                    stmt.executeUpdate("DROP DATABASE IF EXISTS `" + targetDbName + "`");
+                    log.info("导入回滚：物理数据库 {} 已安全销毁", targetDbName);
+                } catch (Exception ex) {
+                    log.warn("导入回滚删除数据库失败: {}", ex.getMessage());
+                }
+                // 清理可能已写入的前端文件夹
+                File projectRoot = resolveProjectRoot();
+                deleteDirectoryQuietly(new File(projectRoot, "huidiandian-ui/public/modules/" + targetAppKey));
+                deleteDirectoryQuietly(new File(projectRoot, "lowcode-build-service/workspace/" + targetAppKey));
+            }
+            resetAppCache();
+        } catch (Exception ex) {
+            log.error("导入回滚清理异常: {}", ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * 对导入的 SQL 脚本进行安全限制审计与合法性校验
+     *
+     * @param sqlFile      SQL文件
+     * @param sourceAppKey 旧应用标识
+     * @param targetAppKey 新分配的目标应用标识
+     * @return 经过安全脱敏、标识替换后的可执行 SQL 文本
+     */
+    private String auditAndPrepareImportSql(File sqlFile, String sourceAppKey, String targetAppKey) throws Exception {
+        if (sqlFile == null || !sqlFile.exists()) {
+            throw new ServiceException("应用导入失败：未找到数据库 SQL 文件");
+        }
+        // 单个 SQL 文件最大限制 150MB，防 Zip 炸弹 DoS
+        long maxSqlFileSize = 150L * 1024 * 1024;
+        if (sqlFile.length() > maxSqlFileSize) {
+            throw new ServiceException("应用导入安全拦截：SQL 文件大小 (" + (sqlFile.length() / 1024 / 1024) + "MB) 超出系统安全限制 (150MB)");
+        }
+
+        String rawSql = Files.readString(sqlFile.toPath(), StandardCharsets.UTF_8);
+        if (StringUtils.isEmpty(rawSql.trim())) {
+            throw new ServiceException("应用导入失败：SQL 文件内容为空");
+        }
+
+        // 1. 替换旧应用标识为目标应用标识
+        String targetDbName = "db_" + targetAppKey;
+        if (StringUtils.isNotEmpty(sourceAppKey)) {
+            rawSql = rawSql.replace("`db_" + sourceAppKey + "`", "`" + targetDbName + "`");
+            rawSql = rawSql.replace("db_" + sourceAppKey + ".", targetDbName + ".");
+            rawSql = rawSql.replace("/app/" + sourceAppKey + "/", "/app/" + targetAppKey + "/");
+            rawSql = rawSql.replace("/modules/" + sourceAppKey + "/", "/modules/" + targetAppKey + "/");
+        }
+
+        // 2. 全局高危指令黑名单检测
+        checkGlobalSqlBlacklist(rawSql, targetAppKey);
+
+        // 3. 逐条语句白名单与语法结构审计
+        List<String> statements = splitSqlStatements(rawSql);
+        for (int i = 0; i < statements.size(); i++) {
+            String stmt = statements.get(i).trim();
+            if (StringUtils.isEmpty(stmt)) {
+                continue;
+            }
+            auditSingleStatement(stmt, i + 1, targetAppKey);
+        }
+
+        log.info("SQL 脚本安全审计通过，共校验 {} 条有效语句，目标应用数据库: {}", statements.size(), targetDbName);
+        return rawSql;
+    }
+
+    /**
+     * 全局高危指令黑名单检测
+     */
+    private void checkGlobalSqlBlacklist(String sql, String targetAppKey) {
+        String targetDbName = "db_" + targetAppKey;
+
+        // 1. 文件读写高危拦截（防 WebShell 导出与敏感文件泄露）
+        if (Pattern.compile("(?is)\\bINTO\\s+(OUTFILE|DUMPFILE)\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到文件写出高危指令 (INTO OUTFILE/DUMPFILE)，已拒绝执行！");
+        }
+        if (Pattern.compile("(?is)\\bLOAD_FILE\\s*\\(").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到读取服务器文件指令 (LOAD_FILE)，已拒绝执行！");
+        }
+        if (Pattern.compile("(?is)\\bLOAD\\s+DATA\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到载入外部文件指令 (LOAD DATA)，已拒绝执行！");
+        }
+
+        // 2. 动态加载与提权拦截（防 UDF 注入与任意代码执行）
+        if (Pattern.compile("(?is)\\bSONAME\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到动态加载 UDF 提权指令 (SONAME)，已拒绝执行！");
+        }
+        if (Pattern.compile("(?is)\\b(INSTALL|UNINSTALL)\\s+PLUGIN\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到插件管理指令 (PLUGIN)，已拒绝执行！");
+        }
+        if (Pattern.compile("(?is)\\bCREATE\\s+(OR\\s+REPLACE\\s+)?(AGGREGATE\\s+)?FUNCTION\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：禁止在导入脚本中创建自定义/外部函数 (CREATE FUNCTION)！");
+        }
+        if (Pattern.compile("(?is)\\bCREATE\\s+PROCEDURE\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：禁止在导入脚本中创建存储过程 (CREATE PROCEDURE)！");
+        }
+
+        // 3. 用户与权限控制拦截（防创建数据库后门账号与提权）
+        if (Pattern.compile("(?is)\\b(GRANT|REVOKE)\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到权限变更指令 (GRANT/REVOKE)，已拒绝执行！");
+        }
+        if (Pattern.compile("(?is)\\b(CREATE|DROP|ALTER)\\s+USER\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到用户管理指令 (USER DDL)，已拒绝执行！");
+        }
+        if (Pattern.compile("(?is)\\bSET\\s+PASSWORD\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到密码修改指令 (SET PASSWORD)，已拒绝执行！");
+        }
+        if (Pattern.compile("(?is)\\bFLUSH\\s+PRIVILEGES\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到权限刷新指令 (FLUSH PRIVILEGES)，已拒绝执行！");
+        }
+
+        // 4. 数据库级生命周期破坏拦截
+        if (Pattern.compile("(?is)\\bDROP\\s+DATABASE\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：禁止在导入脚本中执行删除数据库指令 (DROP DATABASE)！");
+        }
+        if (Pattern.compile("(?is)\\bALTER\\s+DATABASE\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：禁止在导入脚本中修改数据库定义 (ALTER DATABASE)！");
+        }
+        if (Pattern.compile("(?is)\\bCREATE\\s+DATABASE\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：禁止在导入脚本中自行创建数据库 (CREATE DATABASE)！");
+        }
+
+        // 5. 服务器管理与进程拦截
+        if (Pattern.compile("(?is)\\bSHUTDOWN\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到服务器关机指令 (SHUTDOWN)，已拒绝执行！");
+        }
+        if (Pattern.compile("(?is)\\bKILL\\s+(CONNECTION|QUERY|\\d+)\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到进程杀死指令 (KILL)，已拒绝执行！");
+        }
+        if (Pattern.compile("(?is)\\bRESET\\s+(MASTER|SLAVE|REPLICA|QUERY)\\b").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：检测到日志/复制重置指令 (RESET)，已拒绝执行！");
+        }
+
+        // 6. 跨库边界隔离拦截（严禁访问系统库、主库以及非本微应用的其它租户库）
+        if (Pattern.compile("(?is)\\b`?(mysql|information_schema|performance_schema|sys|base-ry|base_pro)`?\\s*\\.").matcher(sql).find()) {
+            throw new ServiceException("应用导入安全拦截：禁止在脚本中跨库引用系统库或主应用库！");
+        }
+
+        Matcher otherDbMatcher = Pattern.compile("(?is)\\b`?(db_[a-zA-Z0-9_]+)`?\\s*\\.").matcher(sql);
+        while (otherDbMatcher.find()) {
+            String dbName = otherDbMatcher.group(1);
+            if (!dbName.equalsIgnoreCase(targetDbName)) {
+                throw new ServiceException("应用导入安全拦截：禁止跨库引用其它微应用数据库 (" + dbName + ")！");
+            }
+        }
+    }
+
+    /**
+     * 逐条语句白名单与语法结构审计
+     */
+    private void auditSingleStatement(String stmt, int index, String targetAppKey) {
+        String clean = extractEffectiveSql(stmt);
+        if (clean.isEmpty()) {
+            return;
+        }
+
+        String upper = clean.toUpperCase();
+        // 允许的标准 DDL/DML 与配置语句白名单前缀
+        boolean allowed = upper.startsWith("CREATE TABLE")
+                || upper.startsWith("CREATE TEMPORARY TABLE")
+                || upper.startsWith("ALTER TABLE")
+                || upper.startsWith("DROP TABLE")
+                || upper.startsWith("INSERT INTO")
+                || upper.startsWith("INSERT IGNORE INTO")
+                || upper.startsWith("INSERT ")
+                || upper.startsWith("REPLACE INTO")
+                || upper.startsWith("REPLACE ")
+                || upper.startsWith("UPDATE ")
+                || upper.startsWith("DELETE FROM")
+                || upper.startsWith("DELETE ")
+                || upper.startsWith("CREATE INDEX")
+                || upper.startsWith("DROP INDEX")
+                || upper.startsWith("CREATE VIEW")
+                || upper.startsWith("CREATE OR REPLACE VIEW")
+                || (upper.startsWith("CREATE ") && upper.contains(" VIEW "))
+                || upper.startsWith("DROP VIEW")
+                || (upper.startsWith("CREATE ") && upper.contains(" TRIGGER "))
+                || upper.startsWith("DROP TRIGGER")
+                || upper.startsWith("LOCK TABLES")
+                || upper.startsWith("UNLOCK TABLES")
+                || upper.startsWith("SET ")
+                || upper.startsWith("USE ");
+
+        if (!allowed) {
+            String sample = clean.length() > 60 ? clean.substring(0, 60) + "..." : clean;
+            log.warn("应用导入安全拦截：第 {} 条语句不符合合法操作白名单: [{}]", index, sample);
+            throw new ServiceException("应用导入安全拦截：第 " + index + " 条语句包含未允许的操作类型 [" + sample + "]，已拒绝执行！");
+        }
+
+        // 针对 SET 语句的专项防护：仅允许会话级安全变量设置，禁止修改全局参数
+        if (upper.startsWith("SET ")) {
+            if (upper.contains("GLOBAL ") || upper.contains("@@GLOBAL.") || upper.contains("@@GLOBAL ")) {
+                throw new ServiceException("应用导入安全拦截：禁止通过 SET GLOBAL 修改全局系统变量！");
+            }
+        }
+
+        // 针对 USE 语句的专项防护：仅允许切换至当前 targetApp 库
+        if (upper.startsWith("USE ")) {
+            String targetDbName = "db_" + targetAppKey;
+            String cleanDb = clean.substring(4).replaceAll("[`;]", "").trim();
+            if (!cleanDb.equalsIgnoreCase(targetDbName)) {
+                throw new ServiceException("应用导入安全拦截：禁止切换至非当前应用的数据库环境 (USE " + cleanDb + ")！");
+            }
+        }
+    }
+
+    /**
+     * 剥离单行与多行注释，提取核心可执行 SQL
+     */
+    private String extractEffectiveSql(String stmt) {
+        if (StringUtils.isEmpty(stmt)) {
+            return "";
+        }
+        // 移除多行注释 /* ... */
+        String s = stmt.replaceAll("/\\*.*?\\*/", " ");
+        // 移除单行注释 -- 和 #
+        s = s.replaceAll("(?m)^\\s*--.*$", " ");
+        s = s.replaceAll("(?m)^\\s*#.*$", " ");
+        return s.trim();
+    }
+
+    /**
+     * 稳健的 SQL 分句器：正确识别单双引号字符串、反引号与注释，避免因字面量内部的分号产生误拆
+     */
+    private List<String> splitSqlStatements(String sql) {
+        List<String> list = new ArrayList<>();
+        if (StringUtils.isEmpty(sql)) {
+            return list;
+        }
+        StringBuilder sb = new StringBuilder();
+        boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
+        boolean inBacktick = false;
+        boolean inLineComment = false;
+        boolean inBlockComment = false;
+        int len = sql.length();
+
+        for (int i = 0; i < len; i++) {
+            char c = sql.charAt(i);
+            char next = (i + 1 < len) ? sql.charAt(i + 1) : '\0';
+
+            // 处理注释状态
+            if (inLineComment) {
+                if (c == '\n' || c == '\r') {
+                    inLineComment = false;
+                }
+                sb.append(c);
+                continue;
+            }
+            if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false;
+                    sb.append("*/");
+                    i++;
+                    continue;
+                }
+                sb.append(c);
+                continue;
+            }
+
+            // 处理引号及转义
+            if (inSingleQuote) {
+                sb.append(c);
+                if (c == '\\' && i + 1 < len) {
+                    sb.append(next);
+                    i++;
+                } else if (c == '\'') {
+                    inSingleQuote = false;
+                }
+                continue;
+            }
+            if (inDoubleQuote) {
+                sb.append(c);
+                if (c == '\\' && i + 1 < len) {
+                    sb.append(next);
+                    i++;
+                } else if (c == '"') {
+                    inDoubleQuote = false;
+                }
+                continue;
+            }
+            if (inBacktick) {
+                sb.append(c);
+                if (c == '`') {
+                    inBacktick = false;
+                }
+                continue;
+            }
+
+            // 识别进入注释
+            if (c == '-' && next == '-') {
+                inLineComment = true;
+                sb.append("--");
+                i++;
+                continue;
+            }
+            if (c == '#') {
+                inLineComment = true;
+                sb.append(c);
+                continue;
+            }
+            if (c == '/' && next == '*') {
+                inBlockComment = true;
+                sb.append("/*");
+                i++;
+                continue;
+            }
+
+            // 识别进入引号
+            if (c == '\'') {
+                inSingleQuote = true;
+                sb.append(c);
+                continue;
+            }
+            if (c == '"') {
+                inDoubleQuote = true;
+                sb.append(c);
+                continue;
+            }
+            if (c == '`') {
+                inBacktick = true;
+                sb.append(c);
+                continue;
+            }
+
+            // 分号作为语句结束符
+            if (c == ';') {
+                String stmt = sb.toString().trim();
+                if (!stmt.isEmpty()) {
+                    list.add(stmt);
+                }
+                sb.setLength(0);
+                continue;
+            }
+
+            sb.append(c);
+        }
+
+        String remaining = sb.toString().trim();
+        if (!remaining.isEmpty()) {
+            list.add(remaining);
+        }
+        return list;
+    }
+
+    private void importDatabase(String targetAppKey, String sanitizedSql) throws Exception {
+        String targetDbName = "db_" + targetAppKey;
+        String baseUrl = getBaseUrl(masterDbUrl);
+
+        // 1. 创建物理数据库
+        try (Connection serverConn = DriverManager.getConnection(baseUrl, masterDbUsername, masterDbPassword);
+             Statement stmt = serverConn.createStatement()) {
+            stmt.executeUpdate("CREATE DATABASE IF NOT EXISTS `" + targetDbName
+                    + "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;");
+            log.info("物理数据库 {} 创建成功！", targetDbName);
+        }
+
+        // 2. 执行已安全审计的 SQL 脚本
+        String targetDbUrl = baseUrl + targetDbName
+                + "?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true";
+        try (Connection targetConn = DriverManager.getConnection(targetDbUrl, masterDbUsername, masterDbPassword)) {
+            try (Statement stmt = targetConn.createStatement()) {
+                stmt.execute(sanitizedSql);
+            } catch (Exception ex) {
+                log.warn("原生批量执行导入 SQL 失败 ([{}]), 降级切入 Spring ScriptUtils 逐行执行...", ex.getMessage());
+                ByteArrayInputStream bais = new ByteArrayInputStream(sanitizedSql.getBytes(StandardCharsets.UTF_8));
+                ScriptUtils.executeSqlScript(targetConn, new InputStreamResource(bais));
+            }
+        }
+        log.info("数据库 {} 数据恢复完成！", targetDbName);
+    }
+
+    private void importFrontendFiles(String targetAppKey, String sourceAppKey, File tempDir) throws IOException {
+        File projectRoot = resolveProjectRoot();
+
+        // 1. 对应系统的前端产物文件夹：huidiandian-ui/public/modules/{targetAppKey}
+        File targetModulesDir = new File(projectRoot, "huidiandian-ui/public/modules/" + targetAppKey);
+        if (targetModulesDir.exists()) {
+            deleteDirectoryQuietly(targetModulesDir);
+        }
+        targetModulesDir.mkdirs();
+
+        // 寻找压缩包内的 modules 目录
+        File srcModulesDir = null;
+        if (sourceAppKey != null && new File(tempDir, "frontend/modules/" + sourceAppKey).exists()) {
+            srcModulesDir = new File(tempDir, "frontend/modules/" + sourceAppKey);
+        } else if (new File(tempDir, "frontend/modules").exists()) {
+            File[] subs = new File(tempDir, "frontend/modules").listFiles(File::isDirectory);
+            if (subs != null && subs.length > 0) {
+                srcModulesDir = subs[0];
+            } else {
+                srcModulesDir = new File(tempDir, "frontend/modules");
+            }
+        } else if (new File(tempDir, "frontend").exists()) {
+            srcModulesDir = new File(tempDir, "frontend");
+        } else {
+            File[] candidates = tempDir.listFiles(f -> f.isDirectory() && !f.getName().startsWith("."));
+            if (candidates != null && candidates.length > 0) {
+                srcModulesDir = candidates[0];
+            }
+        }
+
+        if (srcModulesDir != null && srcModulesDir.exists() && srcModulesDir.isDirectory()) {
+            copyDirectory(srcModulesDir, targetModulesDir);
+            log.info("已成功用压缩包内的前端文件夹覆盖目标系统前端文件夹: {}", targetModulesDir.getAbsolutePath());
+        }
+
+        // 2. 如果存在 workspace、pc_local、mobile_local，也对应覆盖
+        File srcWorkspace = sourceAppKey != null && new File(tempDir, "frontend/workspace/" + sourceAppKey).exists()
+                ? new File(tempDir, "frontend/workspace/" + sourceAppKey)
+                : new File(tempDir, "frontend/workspace");
+        if (srcWorkspace.exists() && srcWorkspace.isDirectory()) {
+            File targetWs = new File(projectRoot, "lowcode-build-service/workspace/" + targetAppKey);
+            deleteDirectoryQuietly(targetWs);
+            targetWs.mkdirs();
+            copyDirectory(srcWorkspace, targetWs);
+        }
+
+        File srcPcLocal = sourceAppKey != null && new File(tempDir, "frontend/pc_local/" + sourceAppKey).exists()
+                ? new File(tempDir, "frontend/pc_local/" + sourceAppKey)
+                : new File(tempDir, "frontend/pc_local");
+        if (srcPcLocal.exists() && srcPcLocal.isDirectory()) {
+            File targetPcLocal = new File(projectRoot, "huidiandian-ui/src/views/pc/dynamic/_local/" + targetAppKey);
+            deleteDirectoryQuietly(targetPcLocal);
+            targetPcLocal.mkdirs();
+            copyDirectory(srcPcLocal, targetPcLocal);
+        }
+
+        File srcMobileLocal = sourceAppKey != null && new File(tempDir, "frontend/mobile_local/" + sourceAppKey).exists()
+                ? new File(tempDir, "frontend/mobile_local/" + sourceAppKey)
+                : new File(tempDir, "frontend/mobile_local");
+        if (srcMobileLocal.exists() && srcMobileLocal.isDirectory()) {
+            File targetMobileLocal = new File(projectRoot, "huidiandian-ui/src/views/mobile/dynamic/_local/" + targetAppKey);
+            deleteDirectoryQuietly(targetMobileLocal);
+            targetMobileLocal.mkdirs();
+            copyDirectory(srcMobileLocal, targetMobileLocal);
+        }
+    }
+
+    private void unzip(MultipartFile file, File destDir) throws IOException {
+        byte[] buffer = new byte[8192];
+        try (ZipInputStream zis = new ZipInputStream(file.getInputStream(), StandardCharsets.UTF_8)) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                File newFile = new File(destDir, entry.getName());
+                String destDirPath = destDir.getCanonicalPath();
+                String newFilePath = newFile.getCanonicalPath();
+                if (!newFilePath.startsWith(destDirPath + File.separator) && !newFilePath.equals(destDirPath)) {
+                    throw new IOException("Zip entry 路径不合法: " + entry.getName());
+                }
+
+                if (entry.isDirectory()) {
+                    newFile.mkdirs();
+                } else {
+                    File parent = newFile.getParentFile();
+                    if (parent != null && !parent.exists()) {
+                        parent.mkdirs();
+                    }
+                    try (FileOutputStream fos = new FileOutputStream(newFile)) {
+                        int len;
+                        while ((len = zis.read(buffer)) > 0) {
+                            fos.write(buffer, 0, len);
+                        }
+                    }
+                }
+                zis.closeEntry();
+            }
+        }
+    }
+
+    private List<File> findFilesByExtension(File dir, String extension) {
+        List<File> result = new ArrayList<>();
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return result;
+        }
+        for (File f : files) {
+            if (f.isDirectory()) {
+                result.addAll(findFilesByExtension(f, extension));
+            } else if (f.getName().toLowerCase().endsWith(extension.toLowerCase())) {
+                result.add(f);
+            }
+        }
+        return result;
+    }
+
+    private String inferSourceAppKey(File sqlFile, File tempDir) {
+        String name = sqlFile.getName();
+        if (name.endsWith(".sql")) {
+            name = name.substring(0, name.length() - 4);
+        }
+        if (name.startsWith("db_")) {
+            name = name.substring(3);
+        }
+        if (name.matches("^[a-z0-9]{6}$")) {
+            return name;
+        }
+
+        try {
+            String content = Files.readString(sqlFile.toPath(), StandardCharsets.UTF_8);
+            Pattern pattern = Pattern.compile("/(?:modules|app)/([a-z0-9]{6})/");
+            Matcher matcher = pattern.matcher(content);
+            if (matcher.find()) {
+                return matcher.group(1);
+            }
+            Pattern dbPattern = Pattern.compile("`?db_([a-z0-9]{6})`?");
+            Matcher dbMatcher = dbPattern.matcher(content);
+            if (dbMatcher.find()) {
+                return dbMatcher.group(1);
+            }
+        } catch (Exception ignored) {
+        }
+
+        File modulesDir = new File(tempDir, "frontend/modules");
+        if (modulesDir.exists() && modulesDir.isDirectory()) {
+            File[] subs = modulesDir.listFiles(File::isDirectory);
+            if (subs != null && subs.length > 0 && subs[0].getName().matches("^[a-z0-9]{6}$")) {
+                return subs[0].getName();
+            }
+        }
+        return null;
+    }
+
+    private void copyDirectory(File source, File target) throws IOException {
+        if (!source.exists()) {
+            return;
+        }
+        if (source.isDirectory()) {
+            if (!target.exists()) {
+                target.mkdirs();
+            }
+            String[] children = source.list();
+            if (children != null) {
+                for (String child : children) {
+                    copyDirectory(new File(source, child), new File(target, child));
+                }
+            }
+        } else {
+            File parent = target.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+            Files.copy(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private void deleteDirectoryQuietly(File dir) {
+        if (dir == null || !dir.exists()) {
+            return;
+        }
+        if (dir.isDirectory()) {
+            File[] files = dir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    deleteDirectoryQuietly(f);
+                }
+            }
+        }
+        dir.delete();
     }
 }
