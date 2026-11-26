@@ -118,6 +118,13 @@ export async function fetchMapConfig(forceRefresh = false) {
  * @param {'amap' | 'baidu' | 'tianditu' | 'supermap'} [provider] 可选，不传时加载当前激活的平台
  */
 export async function loadMapSdk(provider) {
+  if (!hasLoaded) {
+    try {
+      await fetchMapConfig()
+    } catch (e) {
+      console.warn('[MapConfig] 自动加载地图配置异常:', e)
+    }
+  }
   const targetProvider = provider || getActiveProvider()
   if (targetProvider === 'none') {
     throw new Error('当前系统已关闭地图服务')
@@ -130,15 +137,19 @@ export async function loadMapSdk(provider) {
   const p = new Promise((resolve, reject) => {
     try {
       if (targetProvider === 'amap') {
-        if (window.AMap) return resolve(window.AMap)
         const cfg = currentConfig.amap || {}
         const key = cfg.key || window.__AMAP_KEY__
-        if (!key) return reject(new Error('未配置高德地图 API Key'))
-        if (cfg.securityJsCode || window.__AMAP_SECURITY_JS_CODE__) {
+        const securityJsCode = cfg.securityJsCode || window.__AMAP_SECURITY_JS_CODE__
+
+        // 必须在 AMap SDK 脚本载入之前设置全局安全密钥配置
+        if (securityJsCode) {
           window._AMapSecurityConfig = {
-            securityJsCode: cfg.securityJsCode || window.__AMAP_SECURITY_JS_CODE__
+            securityJsCode: securityJsCode
           }
         }
+
+        if (window.AMap) return resolve(window.AMap)
+        if (!key) return reject(new Error('未配置高德地图 API Key'))
         const existing = document.querySelector('script[src*="webapi.amap.com/maps"]')
         if (existing) {
           if (existing.src.includes(`key=${key}`) && window.AMap) {

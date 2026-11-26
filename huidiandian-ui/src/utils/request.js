@@ -70,7 +70,9 @@ service.interceptors.request.use(config => {
     config.params = {}
     config.url = url
   }
-  if (!isRepeatSubmit && (config.method === 'post' || config.method === 'put')) {
+  // 数据服务只读查询或显式声明 repeatSubmit: false 的请求，不进行防重复提交拦截
+  const isDataService = config.url && (config.url.includes('/api/lc/data-service/') || config.url.includes('/dataService/'))
+  if (!isRepeatSubmit && !isDataService && (config.method === 'post' || config.method === 'put')) {
     const requestObj = {
       url: config.url,
       data: typeof config.data === 'object' ? JSON.stringify(config.data) : config.data,

@@ -677,90 +677,9 @@
       </div>
     </template>
 
-    <!-- 工作流进度 -->
-    <template v-else-if="item.displayType === 'audit'">
-      <div class="designer-audit-card">
-        <div class="audit-header">
-          <span class="audit-title">审批流转进展</span>
-          <el-tag size="small" type="warning" effect="plain">审批中</el-tag>
-        </div>
-        <div class="audit-steps">
-          <div class="step-node done"><span class="dot">✓</span> 提交申请</div>
-          <div class="step-line active"></div>
-          <div class="step-node active"><span class="dot">2</span> 部门主管审核</div>
-          <div class="step-line"></div>
-          <div class="step-node pending"><span class="dot">3</span> 分管领导签发</div>
-          <div class="step-line"></div>
-          <div class="step-node pending"><span class="dot">4</span> 办结归档</div>
-        </div>
-      </div>
-    </template>
-
-    <!-- 审核待办列表 -->
-    <template v-else-if="item.displayType === 'task'">
-      <div class="designer-task-card">
-        <div class="task-header">
-          <div class="task-title-wrap"><el-icon><Finished /></el-icon> <span>{{ item.props?.title || '待办审批任务' }}</span></div>
-          <el-tag size="small" type="danger" round>3 条待办</el-tag>
-        </div>
-        <div class="task-mock-list">
-          <div class="task-item">
-            <div class="task-main"><span class="task-badge">紧急</span> [采购审批] IT设备采购申请</div>
-            <div class="task-time">10分钟前</div>
-          </div>
-          <div class="task-item">
-            <div class="task-main"><span class="task-badge normal">一般</span> [请假申请] 年假5天审批</div>
-            <div class="task-time">1小时前</div>
-          </div>
-        </div>
-      </div>
-    </template>
-
-    <!-- 业务规则卡 -->
-    <template v-else-if="item.displayType === 'rule'">
-      <div class="designer-rule-card">
-        <div class="rule-header"><el-icon><Check /></el-icon> {{ item.nameDisplay }}</div>
-        <div class="rule-content">
-          <code>{{ item.props?.ruleName || '表单校验与联动规则: 校验通过' }}</code>
-        </div>
-      </div>
-    </template>
-
-    <!-- 空间资源网格 -->
-    <template v-else-if="item.displayType === 'spaceResource'">
-      <div class="designer-resource-card">
-        <div class="resource-header">
-          <span>{{ item.props?.title || '空间网格资源占用视图' }}</span>
-          <div class="legend-tags">
-            <span class="tag-occupied">已占用 (8)</span>
-            <span class="tag-free">空闲 (16)</span>
-          </div>
-        </div>
-        <div class="space-grid-demo">
-          <div v-for="n in 12" :key="n" class="space-cell" :class="{ occupied: n % 3 === 0 }">
-            工位 A-{{ n }}
-          </div>
-        </div>
-      </div>
-    </template>
-
-    <!-- 时间资源排程 -->
-    <template v-else-if="item.displayType === 'timeResource'">
-      <div class="designer-resource-card">
-        <div class="resource-header">
-          <span>{{ item.props?.title || '日程排期时间甘特图' }}</span>
-          <el-tag size="small" type="info">今日排程</el-tag>
-        </div>
-        <div class="time-schedule-demo">
-          <div class="time-axis">
-            <span>09:00</span><span>11:00</span><span>13:00</span><span>15:00</span><span>17:00</span>
-          </div>
-          <div class="time-track">
-            <div class="time-block block-1">项目周例会 (9:30-11:00)</div>
-            <div class="time-block block-2">客户方案评审 (14:00-16:00)</div>
-          </div>
-        </div>
-      </div>
+    <!-- 流程与规则组件（工作流进度、待办任务、业务规则、空间网格、时间排程）支持动态数据服务 -->
+    <template v-else-if="['audit', 'task', 'rule', 'spaceResource', 'timeResource'].includes(item.displayType)">
+      <DesignerFlowRenderer :item="item" />
     </template>
     <!-- 展示与辅助类 -->
     <template v-else-if="item.displayType === 'buttons'">
@@ -853,6 +772,7 @@ import CollapseContainer from './containers/CollapseContainer.vue'
 import DesignerChartRenderer from './DesignerChartRenderer.vue'
 import DesignerDataListRenderer from './DesignerDataListRenderer.vue'
 import DesignerGraphRenderer from './DesignerGraphRenderer.vue'
+import DesignerFlowRenderer from './DesignerFlowRenderer.vue'
 import {
   Box,
   Calendar,

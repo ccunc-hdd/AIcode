@@ -19,7 +19,8 @@ public class WidgetComponentParser implements IComponentParser {
 
     private static final List<String> WIDGET_TYPES = Arrays.asList(
             "button", "buttons", "divider", "alert", "steps", "timeline",
-            "matrix", "badge", "breadcrumb", "image", "carousel", "explain"
+            "matrix", "badge", "breadcrumb", "image", "carousel", "explain",
+            "audit", "task", "rule", "spaceresource", "timeresource"
     );
 
     @Override
@@ -318,10 +319,24 @@ public class WidgetComponentParser implements IComponentParser {
                 sb.append("    </el-statistic>\n");
                 sb.append("  </div>\n");
             }
+            case "audit", "task", "rule", "spaceresource", "timeresource" -> {
+                String serviceCode = props != null ? props.getString("serviceCode") : "";
+                String title = props != null && props.getString("title") != null ? props.getString("title") : (nameDisplay != null ? nameDisplay : "流程与规则视图");
+                sb.append("  <div class=\"flow-widget-box\" style=\"background:#fff;border-radius:8px;padding:12px;border:1px solid #e2e8f0;box-sizing:border-box;\">\n");
+                sb.append("    <designer-flow-renderer :item=\"").append(escapeAttr(item.toJSONString())).append("\" />\n");
+                sb.append("  </div>\n");
+            }
             default -> sb.append("  <div class=\"widget-generic\">").append(nameDisplay != null ? nameDisplay : "").append("</div>\n");
         }
 
         sb.append("</el-col>\n");
         return sb.toString();
+    }
+
+    private String escapeAttr(String val) {
+        if (val == null) {
+            return "";
+        }
+        return val.replace("\"", "&quot;");
     }
 }

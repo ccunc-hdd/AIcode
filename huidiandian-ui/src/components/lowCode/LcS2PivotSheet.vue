@@ -118,15 +118,47 @@ const fetchDataService = async () => {
   loading.value = true
   try {
     const res = await request({
-      url: `/lowcode/dataService/execute/${props.serviceCode}`,
+      url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
-      data: props.params
+      data: props.params || {}
     })
-    const payload = res?.data || res?.rows || res
-    if (payload && payload.data) {
+    let payload = res?.data || res?.rows || res
+    if (typeof payload === 'string') {
+      try { payload = JSON.parse(payload) } catch (_) {}
+    }
+    if (payload && payload.data && payload.fields) {
       remoteData.value = payload
       if (s2Instance) {
         s2Instance.setDataCfg(payload)
+        s2Instance.render(true)
+      }
+    } else if (Array.isArray(payload) && payload.length > 0) {
+      // 兼容直接返回明细记录数组的普通 SQL 数据服务
+      const firstRow = payload[0]
+      const stringKeys = []
+      const numberKeys = []
+      Object.keys(firstRow).forEach((k) => {
+        const val = firstRow[k]
+        if (typeof val === 'number' || (!isNaN(Number(val)) && val !== '' && val !== null && !['id', 'code'].includes(k))) {
+          numberKeys.push(k)
+        } else {
+          stringKeys.push(k)
+        }
+      })
+      const rows = stringKeys.slice(0, 2)
+      const columns = stringKeys.slice(2, 3)
+      const values = numberKeys.length > 0 ? numberKeys : [Object.keys(firstRow)[0]]
+      const autoDataCfg = {
+        fields: {
+          rows: rows.length > 0 ? rows : [stringKeys[0] || 'id'],
+          columns: columns,
+          values: values
+        },
+        data: payload
+      }
+      remoteData.value = autoDataCfg
+      if (s2Instance) {
+        s2Instance.setDataCfg(autoDataCfg)
         s2Instance.render(true)
       }
     }

@@ -247,13 +247,29 @@ const fetchDataService = async () => {
   loading.value = true
   try {
     const res = await request({
-      url: `/lowcode/dataService/execute/${props.serviceCode}`,
+      url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
-      data: props.params
+      data: props.params || {}
     })
-    const payload = res?.data || res?.rows || res
+    let payload = res?.data || res?.rows || res
+    if (typeof payload === 'string') {
+      try { payload = JSON.parse(payload) } catch (_) {}
+    }
     if (payload && (payload.problem || payload.causes)) {
       remoteData.value = payload
+    } else if (Array.isArray(payload)) {
+      const problem = payload[0]?.problem || '核心质量与事故致因分析'
+      const catMap = new Map()
+      payload.forEach((row) => {
+        const cat = row.category || row.type || row.bone || '其他'
+        const item = row.cause_item || row.item || row.title || row.name || ''
+        if (!catMap.has(cat)) catMap.set(cat, [])
+        if (item) catMap.get(cat).push(item)
+      })
+      remoteData.value = {
+        problem,
+        causes: Array.from(catMap.entries()).map(([category, items]) => ({ category, items }))
+      }
     }
   } catch (err) {
     console.warn('[LcFishbone] fetch failed:', err)

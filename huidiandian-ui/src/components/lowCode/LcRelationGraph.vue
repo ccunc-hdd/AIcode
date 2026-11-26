@@ -12,7 +12,10 @@
     >
       <template #toolbar-extra>
         <div class="relation-badge-extra">
-          <el-tag size="small" type="primary" effect="plain">力导向实体关联网络</el-tag>
+          <el-radio-group v-model="layoutMode" size="small">
+            <el-radio-button value="dagre">分层结构</el-radio-button>
+            <el-radio-button value="force">环形网络</el-radio-button>
+          </el-radio-group>
         </div>
       </template>
     </lc-graph>
@@ -53,10 +56,12 @@ const emit = defineEmits(['node:click', 'edge:click'])
 const graphWrapperRef = ref(null)
 const loading = ref(false)
 const remoteData = ref(null)
+const layoutMode = ref('dagre')
 
 const activeData = computed(() => {
-  if (props.serviceCode && remoteData.value) {
-    return remoteData.value
+  if (props.serviceCode) {
+    // 绑定数据服务时，仅在请求成功后渲染真实数据，杜绝默认演示数据中旧节点导致 G6 diff 抛出 Node not found
+    return remoteData.value || { nodes: [], edges: [] }
   }
   return props.data || defaultSampleData
 })
@@ -73,15 +78,24 @@ const computedGraphData = computed(() => {
   const raw = activeData.value
   if (!raw || !raw.nodes) return { nodes: [], edges: [] }
 
-  const nodes = (raw.nodes || []).map((n) => {
+  const total = (raw.nodes || []).length || 1
+  const validNodeIds = new Set(raw.nodes.map(n => String(n.id)))
+
+  const nodes = (raw.nodes || []).map((n, idx) => {
     const typeConf = TYPE_COLORS[n.type] || TYPE_COLORS.default
     const nodeColor = n.color || typeConf.bg
     const nodeBorder = n.border || typeConf.border
     const nodeSize = n.size || 38
+    // 分散环形初始坐标，避免力导向第 0 帧节点集中在原点导致缩放比例失真
+    const angle = (idx / total) * 2 * Math.PI
+    const initX = 300 + Math.cos(angle) * 150
+    const initY = 220 + Math.sin(angle) * 130
 
     return {
       id: String(n.id),
       data: n,
+      x: initX,
+      y: initY,
       style: {
         type: 'circle',
         size: nodeSize,
@@ -97,29 +111,32 @@ const computedGraphData = computed(() => {
     }
   })
 
-  const edges = (raw.edges || []).map((e, idx) => {
-    return {
-      id: `e-${e.source}-${e.target}-${idx}`,
-      source: String(e.source),
-      target: String(e.target),
-      data: e,
-      style: {
-        type: 'line',
-        lineWidth: Math.max(1, Math.min(6, (e.weight || 1) * 1.5)),
-        stroke: '#94a3b8',
-        strokeOpacity: 0.7,
-        endArrow: true,
-        labelText: e.label || '',
-        labelFontSize: 10,
-        labelFill: '#64748b',
-        labelBackground: true,
-        labelBackgroundFill: '#ffffff',
-        labelBackgroundOpacity: 0.9,
-        labelBackgroundRadius: 4,
-        labelPadding: [2, 4]
+  // 严格过滤掉 source 或 target 不在合法节点集合内的残缺边，避免 G6 报 Node not found for id
+  const edges = (raw.edges || [])
+    .filter(e => validNodeIds.has(String(e.source)) && validNodeIds.has(String(e.target)))
+    .map((e, idx) => {
+      return {
+        id: `e-${e.source}-${e.target}-${idx}`,
+        source: String(e.source),
+        target: String(e.target),
+        data: e,
+        style: {
+          type: 'line',
+          lineWidth: Math.max(1, Math.min(6, (e.weight || 1) * 1.5)),
+          stroke: '#94a3b8',
+          strokeOpacity: 0.7,
+          endArrow: true,
+          labelText: e.label || '',
+          labelFontSize: 10,
+          labelFill: '#64748b',
+          labelBackground: true,
+          labelBackgroundFill: '#ffffff',
+          labelBackgroundOpacity: 0.9,
+          labelBackgroundRadius: 4,
+          labelPadding: [2, 4]
+        }
       }
-    }
-  })
+    })
 
   return { nodes, edges }
 })
@@ -127,12 +144,16 @@ const computedGraphData = computed(() => {
 const graphOptions = computed(() => ({
   autoFit: 'view',
   padding: [30, 30, 30, 30],
-  layout: {
-    type: 'force',
-    linkDistance: 130,
-    nodeStrength: -280,
-    edgeStrength: 0.2,
-    damping: 0.9
+  layout: layoutMode.value === 'dagre' ? {
+    type: 'antv-dagre',
+    rankdir: 'LR',
+    nodesep: 45,
+    ranksep: 90
+  } : {
+    type: 'circular',
+    radius: 120,
+    startAngle: 0,
+    endAngle: 2 * Math.PI
   },
   behaviors: [
     'drag-canvas',
@@ -156,13 +177,42 @@ const fetchDataService = async () => {
   loading.value = true
   try {
     const res = await request({
-      url: `/lowcode/dataService/execute/${props.serviceCode}`,
+      url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
-      data: props.params
+      headers: { repeatSubmit: false },
+      data: props.params || {}
     })
-    const payload = res?.data || res?.rows || res
+    let payload = res?.data || res?.rows || res
+    if (typeof payload === 'string') {
+      try { payload = JSON.parse(payload) } catch (_) {}
+    }
     if (payload && payload.nodes) {
       remoteData.value = payload
+    } else if (Array.isArray(payload)) {
+      const nodeMap = new Map()
+      const edges = []
+      payload.forEach((row, idx) => {
+        const s = String(row.source || row.from || row.from_id || '')
+        const t = String(row.target || row.to || row.to_id || '')
+        const sLabel = String(row.source_name || row.from_name || s)
+        const tLabel = String(row.target_name || row.to_name || t)
+        if (s && !nodeMap.has(s)) {
+          nodeMap.set(s, { id: s, label: sLabel, type: row.source_type || 'entity' })
+        }
+        if (t && !nodeMap.has(t)) {
+          nodeMap.set(t, { id: t, label: tLabel, type: row.target_type || 'entity' })
+        }
+        if (s && t) {
+          edges.push({
+            source: s,
+            target: t,
+            label: row.label || row.relation || row.rel_name || ''
+          })
+        }
+      })
+      if (nodeMap.size > 0) {
+        remoteData.value = { nodes: Array.from(nodeMap.values()), edges }
+      }
     }
   } catch (err) {
     console.warn('[LcRelationGraph] fetch failed:', err)
@@ -180,24 +230,20 @@ onMounted(() => {
   }
 })
 
-// 默认演示数据：企业法人、股东与核心知识产权关联网络
+// 默认演示数据：企业法人、控股股东与关键业务实体关联网络
 const defaultSampleData = {
   nodes: [
-    { id: 'c1', label: '未来数字科技公司', type: 'company', size: 52 },
-    { id: 'p1', label: '张总 (法定代表人)', type: 'person', size: 42 },
-    { id: 'p2', label: '李董事 (大股东)', type: 'person', size: 38 },
-    { id: 'p3', label: '王监事 (技术高管)', type: 'person', size: 36 },
-    { id: 'c2', label: '智链区块链创新公司', type: 'company', size: 40 },
-    { id: 'a1', label: '低代码引擎核心专利', type: 'asset', size: 36 },
-    { id: 'a2', label: '工业物联网软件著作权', type: 'asset', size: 34 }
+    { id: 'c1', label: '惠点点集团', type: 'company', size: 48 },
+    { id: 'p1', label: '张总 (董事长)', type: 'person', size: 40 },
+    { id: 'p2', label: '李总 (CTO)', type: 'person', size: 38 },
+    { id: 'c2', label: '智造工业机器人', type: 'company', size: 38 },
+    { id: 'c3', label: 'AI与数字技术实验室', type: 'company', size: 38 }
   ],
   edges: [
-    { source: 'p1', target: 'c1', label: '法人/实际控制', weight: 3 },
-    { source: 'p2', target: 'c1', label: '持股 42%', weight: 2.5 },
-    { source: 'p3', target: 'c1', label: '持股 18%', weight: 1.5 },
-    { source: 'c1', target: 'c2', label: '控股子企业 65%', weight: 2 },
-    { source: 'c1', target: 'a1', label: '专利持有者', weight: 1 },
-    { source: 'c2', target: 'a2', label: '软著持有者', weight: 1 }
+    { source: 'p1', target: 'c1', label: '法人代表', weight: 2 },
+    { source: 'c1', target: 'c2', label: '全资控股', weight: 2 },
+    { source: 'c1', target: 'c3', label: '实际控制', weight: 2 },
+    { source: 'p2', target: 'c3', label: '首席科学家', weight: 1.5 }
   ]
 }
 </script>

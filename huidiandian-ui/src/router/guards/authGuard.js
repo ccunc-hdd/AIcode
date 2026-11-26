@@ -6,7 +6,7 @@ import { getLoginAppId, toBoundAppPath } from '@/utils/appSession'
 import useSettingsStore from '@/store/modules/settings'
 import useUserStore from '@/store/modules/user'
 
-const WHITE_LIST = ['/login', '/register', '/register/**', '/lowCode/preview/viewer', '/system/library/preview', '/lowCode/file/preview/**']
+const WHITE_LIST = ['/login', '/register', '/register/**', '/lowCode/preview/viewer', '/system/library/preview', '/lowCode/file/preview/**', '/visualization/preview']
 
 function isWhiteList(path) {
   if (WHITE_LIST.some(p => isPathMatch(p, path))) return true

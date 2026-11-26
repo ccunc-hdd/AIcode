@@ -36,10 +36,11 @@
     </div>
 
     <!-- 图渲染画布容器 -->
-    <div ref="containerRef" class="lc-graph-container" v-loading="loading">
+    <div class="lc-graph-container" v-loading="loading">
       <div v-if="!loading && isEmpty" class="empty-placeholder">
         <el-empty description="暂无图谱数据" :image-size="100" />
       </div>
+      <div v-show="!isEmpty" ref="containerRef" class="graph-canvas-host"></div>
     </div>
   </div>
 </template>
@@ -112,14 +113,28 @@ const isEmpty = computed(() => {
 /** 初始化图实例 */
 async function initGraph() {
   if (!containerRef.value) return
-  if (graphInstance.value) {
-    graphInstance.value.destroy()
-    graphInstance.value = null
-  }
 
   const container = containerRef.value
-  const width = container.clientWidth || 800
-  const height = container.clientHeight || 500
+
+  if (graphInstance.value) {
+    try {
+      graphInstance.value.destroy()
+    } catch (_) {}
+    graphInstance.value = null
+  }
+  // 清理容器内部残留画布，防止同一 DOM 复用时 G6 报 getTransformInstance 异常
+  try {
+    container.innerHTML = ''
+  } catch (_) {}
+
+  // 确保容器获得有效尺寸，若宽度尚未布局则延后一帧
+  let width = container.clientWidth
+  let height = container.clientHeight
+  if (width <= 0 || height <= 0) {
+    await nextTick()
+    width = container.clientWidth || 800
+    height = container.clientHeight || 500
+  }
 
   // 默认合并基础配置
   const defaultOptions = {
@@ -154,11 +169,14 @@ async function initGraph() {
     if (props.data && !isEmpty.value) {
       graph.setData(props.data)
       await graph.render()
+      try {
+        await graph.fitView({ padding: 35 })
+      } catch (_) {}
     }
 
     emit('ready', graph)
   } catch (error) {
-    console.error('[LcGraph] 初始化失败:', error)
+    console.warn('[LcGraph] 渲染安全捕获:', error)
   }
 }
 
@@ -173,9 +191,35 @@ watch(
     if (newData && !isEmpty.value) {
       graphInstance.value.setData(newData)
       await graphInstance.value.render()
+      try {
+        await graphInstance.value.fitView({ padding: 35 })
+      } catch (_) {}
     } else {
       graphInstance.value.clear()
     }
+  },
+  { deep: true }
+)
+
+/** 监听配置（特别是布局 layout）变化动态更新 */
+watch(
+  () => props.options,
+  async (newOpts) => {
+    if (!graphInstance.value) {
+      await initGraph()
+      return
+    }
+    if (newOpts?.layout) {
+      try {
+        await graphInstance.value.setLayout(newOpts.layout)
+        await graphInstance.value.render()
+        try {
+          await graphInstance.value.fitView({ padding: 35 })
+        } catch (_) {}
+        return
+      } catch (_) {}
+    }
+    await initGraph()
   },
   { deep: true }
 )
@@ -260,7 +304,9 @@ onBeforeUnmount(() => {
     resizeObserver = null
   }
   if (graphInstance.value) {
-    graphInstance.value.destroy()
+    try {
+      graphInstance.value.destroy()
+    } catch (_) {}
     graphInstance.value = null
   }
 })
@@ -334,5 +380,11 @@ defineExpose({
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+}
+
+.graph-canvas-host {
+  width: 100%;
+  height: 100%;
+  position: relative;
 }
 </style>

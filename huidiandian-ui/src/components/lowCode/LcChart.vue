@@ -1,12 +1,12 @@
 <template>
   <div class="lc-chart-container" :class="customClass" :style="customStyle" v-loading="loading">
     <div v-if="chartTitle" class="lc-chart-title">{{ chartTitle }}</div>
-    <div ref="chartRef" class="lc-chart-dom" :style="{ height: height }"></div>
+    <div ref="chartRef" class="lc-chart-dom" :style="chartDomStyle"></div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import request from '@/utils/request'
 import * as echarts from 'echarts'
 
@@ -58,6 +58,13 @@ const props = defineProps({
 
 const loading = ref(false)
 const chartRef = ref(null)
+
+const chartDomStyle = computed(() => {
+  if (props.height === '100%') {
+    return { width: '100%', height: '100%', flex: '1', minHeight: '240px' }
+  }
+  return { width: '100%', height: props.height || '320px' }
+})
 let chartInstance = null
 
 // 深层合并两个对象（辅助函数，用来合并 option）
@@ -82,6 +89,7 @@ const fetchData = async () => {
     const res = await request({
       url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
+      headers: { repeatSubmit: false },
       data: props.params
     })
     if (res.code === 200 && Array.isArray(res.data)) {
@@ -117,6 +125,11 @@ const renderChart = (data) => {
   const option = generateOption(data)
   const finalOption = deepMerge(option, props.chartOptions)
   chartInstance.setOption(finalOption, true)
+  nextTick(() => {
+    if (chartInstance) {
+      chartInstance.resize()
+    }
+  })
 }
 
 // 核心自适应 ECharts 配置项生成算法
@@ -174,6 +187,74 @@ const generateOption = (data) => {
     }
   }
 
+  // 1.2 雷达图结构自适应生成
+  if (props.chartType === 'radar') {
+    const isVerticalIndicators = dimensionKeys.length > 0 && valueKeys.length <= 2
+    if (isVerticalIndicators) {
+      const indicators = data.map(item => {
+        const name = item[dimKey] || '指标'
+        const val = Number(item[valueKeys[0]]) || 0
+        const max = Number(item.max) || Math.max(100, Math.ceil(val * 1.25))
+        return { name, max }
+      })
+      const values = data.map(item => Number(item[valueKeys[0]]) || 0)
+      return {
+        tooltip: { trigger: 'item' },
+        legend: { bottom: '2%', orient: 'horizontal' },
+        radar: {
+          indicator: indicators,
+          center: ['50%', '50%'],
+          radius: '56%',
+          splitNumber: 4,
+          splitArea: { areaStyle: { color: ['#f8fafc', '#ffffff'] } }
+        },
+        series: [{
+          type: 'radar',
+          name: props.chartTitle || '综合评估',
+          data: [{ value: values, name: props.chartTitle || '评估值' }],
+          areaStyle: { opacity: 0.25 }
+        }]
+      }
+    } else {
+      const indicators = valueKeys.map(k => ({
+        name: props.labelsMap[k] || k,
+        max: 100
+      }))
+      const seriesData = data.map(item => ({
+        name: dimKey ? item[dimKey] : '样本',
+        value: valueKeys.map(k => Number(item[k]) || 0)
+      }))
+      return {
+        tooltip: { trigger: 'item' },
+        legend: { bottom: '2%', orient: 'horizontal' },
+        radar: { indicator: indicators, center: ['50%', '50%'], radius: '56%' },
+        series: [{ type: 'radar', data: seriesData, areaStyle: { opacity: 0.2 } }]
+      }
+    }
+  }
+
+  // 1.3 散点图结构自适应生成
+  if (props.chartType === 'scatter') {
+    const xKey = valueKeys[0] || Object.keys(firstRow)[0]
+    const yKey = valueKeys[1] || valueKeys[0]
+    const scatterData = data.map(item => [Number(item[xKey]) || 0, Number(item[yKey]) || 0])
+    return {
+      tooltip: {
+        trigger: 'item',
+        formatter: (params) => `${props.labelsMap[xKey] || xKey}: ${params.value[0]}<br/>${props.labelsMap[yKey] || yKey}: ${params.value[1]}`
+      },
+      grid: { left: '4%', right: '5%', top: '15%', bottom: '10%', containLabel: true },
+      xAxis: { type: 'value', name: props.labelsMap[xKey] || xKey, splitLine: { lineStyle: { type: 'dashed' } } },
+      yAxis: { type: 'value', name: props.labelsMap[yKey] || yKey, splitLine: { lineStyle: { type: 'dashed' } } },
+      series: [{
+        type: 'scatter',
+        symbolSize: 12,
+        itemStyle: { color: '#3b82f6', opacity: 0.8 },
+        data: scatterData
+      }]
+    }
+  }
+
   // 2. 折线图/柱状图结构自适应生成
   const xData = data.map((item, index) => dimKey ? item[dimKey] : `第 ${index + 1} 项`)
   
@@ -197,7 +278,7 @@ const generateOption = (data) => {
   return {
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     legend: { data: legendData, top: '2%' },
-    grid: { left: '3%', right: '4%', bottom: '5%', containLabel: true },
+    grid: { left: '4%', right: '4%', top: '15%', bottom: '10%', containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: props.chartType === 'bar',
@@ -242,23 +323,29 @@ watch(() => [props.serviceCode, props.chartType], () => {
 <style scoped>
 .lc-chart-container {
   width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
   background: var(--el-bg-color-overlay);
   border: 1px solid var(--el-border-color-light);
   border-radius: 12px;
-  padding: 20px;
+  padding: 14px 16px;
   box-sizing: border-box;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
 }
 .lc-chart-title {
+  flex-shrink: 0;
   font-size: 15px;
   font-weight: 600;
   color: var(--el-text-color-primary);
-  margin-bottom: 16px;
+  margin-bottom: 10px;
   padding-left: 8px;
   border-left: 4px solid var(--el-color-primary);
 }
 .lc-chart-dom {
   width: 100%;
+  flex: 1;
+  min-height: 220px;
 }
 </style>
 

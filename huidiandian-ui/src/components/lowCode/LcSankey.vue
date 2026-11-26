@@ -184,13 +184,36 @@ const fetchDataService = async () => {
   loading.value = true
   try {
     const res = await request({
-      url: `/lowcode/dataService/execute/${props.serviceCode}`,
+      url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
-      data: props.params
+      data: props.params || {}
     })
-    const payload = res?.data || res?.rows || res
-    if (payload && (payload.nodes || Array.isArray(payload))) {
-      remoteData.value = Array.isArray(payload) ? { nodes: payload, links: [] } : payload
+    let payload = res?.data || res?.rows || res
+    if (typeof payload === 'string') {
+      try { payload = JSON.parse(payload) } catch (_) {}
+    }
+    if (payload && payload.nodes && payload.links) {
+      remoteData.value = payload
+    } else if (Array.isArray(payload)) {
+      const hasFlow = payload.some(item => ('source' in item || 'from' in item) && ('target' in item || 'to' in item))
+      if (hasFlow) {
+        const nodeSet = new Set()
+        const links = []
+        payload.forEach((item) => {
+          const s = String(item.source || item.from || item.source_name || '')
+          const t = String(item.target || item.to || item.target_name || '')
+          const v = Number(item.value || item.amount || item.count || 1)
+          if (s && t) {
+            nodeSet.add(s)
+            nodeSet.add(t)
+            links.push({ source: s, target: t, value: v })
+          }
+        })
+        const nodes = Array.from(nodeSet).map(id => ({ id, name: id }))
+        remoteData.value = { nodes, links }
+      } else {
+        remoteData.value = { nodes: payload, links: [] }
+      }
     }
   } catch (err) {
     console.warn('[LcSankey] fetch failed:', err)

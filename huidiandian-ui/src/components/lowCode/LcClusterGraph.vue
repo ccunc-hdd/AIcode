@@ -195,13 +195,46 @@ const fetchDataService = async () => {
   loading.value = true
   try {
     const res = await request({
-      url: `/lowcode/dataService/execute/${props.serviceCode}`,
+      url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
-      data: props.params
+      data: props.params || {}
     })
-    const payload = res?.data || res?.rows || res
+    let payload = res?.data || res?.rows || res
+    if (typeof payload === 'string') {
+      try { payload = JSON.parse(payload) } catch (_) {}
+    }
     if (payload && payload.nodes) {
       remoteData.value = payload
+    } else if (Array.isArray(payload)) {
+      const nodeMap = new Map()
+      const edges = []
+      payload.forEach((row, idx) => {
+        const id = String(row.id || row.code || `node_${idx}`)
+        const label = row.label || row.name || row.title || id
+        const cluster = row.cluster || row.type || row.group || 'head'
+        const isCore = row.isCore ?? (idx === 0)
+        if (!nodeMap.has(id)) {
+          nodeMap.set(id, { id, label, cluster, isCore })
+        }
+        const s = row.source || row.parent_id || row.parentId
+        const t = row.target
+        if (s && t) {
+          edges.push({
+            source: String(s),
+            target: String(t),
+            label: row.edge_label || row.relation || (row.percent ? `持股 ${row.percent}%` : ''),
+            percent: row.percent
+          })
+        } else if (s && String(s) !== '0' && String(s) !== id) {
+          edges.push({
+            source: String(s),
+            target: id,
+            label: row.edge_label || (row.percent ? `持股 ${row.percent}%` : '控股'),
+            percent: row.percent
+          })
+        }
+      })
+      remoteData.value = { nodes: Array.from(nodeMap.values()), edges }
     }
   } catch (err) {
     console.warn('[LcClusterGraph] fetch failed:', err)

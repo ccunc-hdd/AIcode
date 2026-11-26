@@ -110,6 +110,7 @@ async function fetchServiceData() {
     const res = await request({
       url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
+      headers: { repeatSubmit: false },
       data: props.params || {}
     })
     if (res.code === 200 && res.data) {
@@ -135,10 +136,10 @@ const filteredGraphData = computed(() => {
     // 扁平关系表自动提取 nodes 和 edges
     const nodeMap = new Map()
     source.forEach(row => {
-      const sId = String(row.source_id || row.sourceId || row.from_id || '')
+      const sId = String(row.source_id || row.sourceId || row.from_id || row.source || '')
       const sName = String(row.source_name || row.sourceName || row.from_name || sId)
       const sType = String(row.source_type || row.sourceType || 'table')
-      const tId = String(row.target_id || row.targetId || row.to_id || '')
+      const tId = String(row.target_id || row.targetId || row.to_id || row.target || '')
       const tName = String(row.target_name || row.targetName || row.to_name || tId)
       const tType = String(row.target_type || row.targetType || 'model')
       const rel = String(row.relation_label || row.relationLabel || row.label || '')
@@ -158,6 +159,8 @@ const filteredGraphData = computed(() => {
     rawNodes = source.nodes || []
     rawEdges = source.edges || []
   }
+
+  const validNodeIds = new Set(rawNodes.map(n => String(n.id)))
 
   const nodes = rawNodes.map((n) => {
     const type = n.type || 'model'
@@ -183,18 +186,21 @@ const filteredGraphData = computed(() => {
     }
   })
 
-  const edges = rawEdges.map((e) => ({
-    source: String(e.source),
-    target: String(e.target),
-    style: {
-      stroke: '#bfbfbf',
-      lineWidth: 1.5,
-      endArrow: true,
-      labelText: e.label || '',
-      labelFontSize: 10,
-      labelFill: '#8c8c8c'
-    }
-  }))
+  // 严格过滤掉 source 或 target 不在合法节点集合内的残缺边，避免 G6 报 Node not found for id
+  const edges = rawEdges
+    .filter(e => validNodeIds.has(String(e.source)) && validNodeIds.has(String(e.target)))
+    .map((e) => ({
+      source: String(e.source),
+      target: String(e.target),
+      style: {
+        stroke: '#bfbfbf',
+        lineWidth: 1.5,
+        endArrow: true,
+        labelText: e.label || '',
+        labelFontSize: 10,
+        labelFill: '#8c8c8c'
+      }
+    }))
 
   return { nodes, edges }
 })

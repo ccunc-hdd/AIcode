@@ -147,13 +147,32 @@ const fetchDataService = async () => {
   loading.value = true
   try {
     const res = await request({
-      url: `/lowcode/dataService/execute/${props.serviceCode}`,
+      url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
-      data: props.params
+      data: props.params || {}
     })
-    const payload = res?.data || res?.rows || res
-    if (payload && (payload.id || payload.name)) {
+    let payload = res?.data || res?.rows || res
+    if (typeof payload === 'string') {
+      try { payload = JSON.parse(payload) } catch (_) {}
+    }
+    if (payload && (payload.id || payload.name) && !Array.isArray(payload)) {
       remoteData.value = payload
+    } else if (Array.isArray(payload) && payload.length > 0) {
+      // 检查平铺列表：是否有 parent_id 或 category
+      const rootId = 'root'
+      const rootNode = { id: rootId, name: payload[0]?.root_name || '核心实体全景画像', children: [] }
+      const dimMap = new Map()
+      payload.forEach((row, idx) => {
+        const id = String(row.id || `node_${idx}`)
+        const name = row.name || row.label || row.title || id
+        const dim = row.category || row.dim || row.type || '关联维度'
+        if (!dimMap.has(dim)) {
+          dimMap.set(dim, { id: `dim_${dim}`, name: dim, children: [] })
+        }
+        dimMap.get(dim).children.push({ id, name })
+      })
+      rootNode.children = Array.from(dimMap.values())
+      remoteData.value = rootNode
     }
   } catch (err) {
     console.warn('[LcRadialTree] fetch failed:', err)

@@ -165,13 +165,21 @@ const fetchDataService = async () => {
   loading.value = true
   try {
     const res = await request({
-      url: `/lowcode/dataService/execute/${props.serviceCode}`,
+      url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
-      data: props.params
+      data: props.params || {}
     })
-    const payload = res?.data || res?.rows || res
+    let payload = res?.data || res?.rows || res
+    if (typeof payload === 'string') {
+      try { payload = JSON.parse(payload) } catch (_) {}
+    }
     if (Array.isArray(payload)) {
       remoteData.value = payload
+    } else if (payload && typeof payload === 'object') {
+      const arr = payload.steps || payload.records || payload.list || payload.data
+      if (Array.isArray(arr)) {
+        remoteData.value = arr
+      }
     }
   } catch (err) {
     console.warn('[LcPipelineGraph] fetch failed:', err)

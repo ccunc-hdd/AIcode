@@ -375,8 +375,19 @@ const detailDisplayFields = computed(() => {
 function fieldVal(row, field) {
   if (!row || !field) return ''
   if (row[field] !== undefined && row[field] !== null) return row[field]
-  const snake = field.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase())
+  // 驼峰转蛇形
+  const snake = String(field).replace(/[A-Z]/g, (m) => '_' + m.toLowerCase())
   if (row[snake] !== undefined && row[snake] !== null) return row[snake]
+  // 蛇形转驼峰
+  const camel = String(field).replace(/_([a-z])/g, (_, m) => m.toUpperCase())
+  if (row[camel] !== undefined && row[camel] !== null) return row[camel]
+  // 忽略下划线及大小写容错
+  const cleanField = String(field).toLowerCase().replace(/_/g, '')
+  for (const k of Object.keys(row)) {
+    if (k.toLowerCase().replace(/_/g, '') === cleanField) {
+      if (row[k] !== undefined && row[k] !== null) return row[k]
+    }
+  }
   return ''
 }
 
@@ -492,6 +503,7 @@ async function fetchData() {
     const res = await request({
       url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
+      headers: { repeatSubmit: false },
       data: props.params || {}
     })
     if (res.code === 200) {

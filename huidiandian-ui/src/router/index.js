@@ -162,6 +162,13 @@ const baseConstantRoutes = [
     meta: { title: '可视化页面设计器' }
   },
   {
+    path: '/visualization/preview',
+    component: () => import('@/views/pc/visualization/preview/AllComponentsPreview.vue'),
+    hidden: true,
+    name: 'AllComponentsVisualizationPreview',
+    meta: { title: '全景可视化组件矩阵效果预览', isGuest: true }
+  },
+  {
     path: '/modules/visualization/design.html',
     component: () => import('@/views/pc/visualization/design/index.vue'),
     hidden: true,

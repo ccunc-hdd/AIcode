@@ -194,13 +194,49 @@ const fetchDataService = async () => {
   loading.value = true
   try {
     const res = await request({
-      url: `/lowcode/dataService/execute/${props.serviceCode}`,
+      url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
-      data: props.params
+      data: props.params || {}
     })
-    const payload = res?.data || res?.rows || res
+    let payload = res?.data || res?.rows || res
+    if (typeof payload === 'string') {
+      try { payload = JSON.parse(payload) } catch (_) {}
+    }
     if (payload && (payload.lines || payload.points)) {
       remoteData.value = payload
+      if (scene) {
+        renderLayers()
+      }
+    } else if (Array.isArray(payload) && payload.length > 0) {
+      // 兼容扁平路线 SQL 记录列表
+      const points = []
+      const lines = []
+      const pointMap = new Map()
+      payload.forEach((row) => {
+        const fName = row.from_name || row.fromName || '起点'
+        const tName = row.to_name || row.toName || '终点'
+        const fLng = Number(row.from_lng || row.fromLng)
+        const fLat = Number(row.from_lat || row.fromLat)
+        const tLng = Number(row.to_lng || row.toLng)
+        const tLat = Number(row.to_lat || row.toLat)
+        const val = Number(row.value || row.count || 50)
+        if (fLng && fLat && tLng && tLat) {
+          if (!pointMap.has(fName)) {
+            pointMap.set(fName, { name: fName, lng: fLng, lat: fLat })
+          }
+          if (!pointMap.has(tName)) {
+            pointMap.set(tName, { name: tName, lng: tLng, lat: tLat })
+          }
+          lines.push({
+            fromName: fName,
+            toName: tName,
+            from: [fLng, fLat],
+            to: [tLng, tLat],
+            value: val
+          })
+        }
+      })
+      remoteData.value = { points: Array.from(pointMap.values()), lines }
       if (scene) {
         renderLayers()
       }

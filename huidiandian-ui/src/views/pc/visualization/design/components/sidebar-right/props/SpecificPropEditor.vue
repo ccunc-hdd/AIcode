@@ -926,8 +926,8 @@
         </div>
       </template>
 
-      <!-- ================= 18. 图表统计 (barchart, linechart, piechart) ================= -->
-      <template v-else-if="['barchart', 'linechart', 'piechart'].includes(item.displayType)">
+      <!-- ================= 18. 图表统计 (barchart, linechart, piechart, radarchart, scatterchart) ================= -->
+      <template v-else-if="['barchart', 'linechart', 'piechart', 'radarchart', 'radar', 'scatterchart', 'scatter'].includes(item.displayType)">
         <div class="prop-sub-section">
           <div class="section-title">图表与数据服务绑定配置</div>
 
@@ -1238,6 +1238,115 @@
                 </div>
               </el-collapse-item>
             </el-collapse>
+          </div>
+        </div>
+      </template>
+
+      <!-- ================= 18.8 流程与规则组件 (audit, task, rule, spaceResource, timeResource) ================= -->
+      <template v-else-if="['audit', 'task', 'rule', 'spaceResource', 'timeResource'].includes(item.displayType)">
+        <div class="prop-sub-section">
+          <div class="section-title">流程与规则配置</div>
+
+          <el-form-item label="组件标题">
+            <el-input v-model="ensureProps().title" placeholder="请输入卡片标题" clearable />
+          </el-form-item>
+
+          <el-form-item label="副标题/说明">
+            <el-input v-model="ensureProps().subTitle" placeholder="可选副标题说明" clearable />
+          </el-form-item>
+
+          <el-form-item v-if="['task', 'spaceResource', 'timeResource'].includes(item.displayType)" label="卡片高度 (px)">
+            <el-slider
+              v-model="ensureProps().height"
+              :min="150"
+              :max="600"
+              :step="10"
+              show-input
+            />
+          </el-form-item>
+
+          <el-form-item v-if="item.displayType === 'audit'" label="当前流转步骤">
+            <el-input-number v-model="ensureProps().currentStep" :min="1" :max="10" size="small" />
+          </el-form-item>
+
+          <el-form-item v-if="item.displayType === 'rule'" label="规则名称">
+            <el-input v-model="ensureProps().ruleName" placeholder="如：表单数据白名单规则" clearable />
+          </el-form-item>
+
+          <!-- 数据模式切换 -->
+          <el-form-item label="数据来源模式">
+            <el-radio-group v-model="ensureProps().dataSourceMode" size="small">
+              <el-radio-button label="service">动态数据服务</el-radio-button>
+              <el-radio-button label="mock">静态演示数据</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+
+          <!-- 绑定数据服务选择框 -->
+          <div v-if="(ensureProps().dataSourceMode || 'service') === 'service'" class="ds-binding-card">
+            <div class="ds-status-bar">
+              <div class="ds-status-left">
+                <span class="ds-card-title">绑定数据接口:</span>
+                <el-tag v-if="ensureProps().serviceCode" type="success" size="small" effect="dark">已绑定</el-tag>
+                <el-tag v-else type="info" size="small" effect="plain">未绑定</el-tag>
+              </div>
+              <div class="ds-status-actions">
+                <el-button type="primary" size="small" :icon="Search" @click="openDsSelectDialog">
+                  {{ ensureProps().serviceCode ? '更换服务' : '选择服务' }}
+                </el-button>
+                <el-button v-if="ensureProps().serviceCode" type="danger" link size="small" @click="unbindDataService">
+                  解绑
+                </el-button>
+              </div>
+            </div>
+
+            <div v-if="ensureProps().serviceCode" class="ds-active-card">
+              <div class="ds-active-name-row">
+                <el-icon class="ds-active-icon"><Connection /></el-icon>
+                <span class="ds-active-name" :title="getServiceDisplayName(ensureProps().serviceCode)">
+                  {{ getServiceDisplayName(ensureProps().serviceCode) }}
+                </span>
+              </div>
+              <div class="ds-active-code-row">
+                <span class="ds-active-code">{{ ensureProps().serviceCode }}</span>
+                <span class="ds-active-badge">SQL 数据服务</span>
+              </div>
+            </div>
+
+            <el-form-item label="选择服务接口" class="ds-select-form-item">
+              <el-select
+                v-model="ensureProps().serviceCode"
+                placeholder="请选择或输入数据服务编码"
+                filterable
+                clearable
+                style="width: 100%"
+                @change="handleDataServiceChange"
+              >
+                <el-option
+                  v-for="ds in dataServiceOptions"
+                  :key="ds.code"
+                  :label="`${ds.name} (${ds.code})`"
+                  :value="ds.code"
+                >
+                  <div class="ds-opt-item">
+                    <span class="ds-opt-name">{{ ds.name }}</span>
+                    <span class="ds-opt-code">{{ ds.code }}</span>
+                  </div>
+                </el-option>
+              </el-select>
+            </el-form-item>
+
+            <div class="ds-action-btn-row">
+              <el-button
+                type="success"
+                size="small"
+                plain
+                :icon="Check"
+                :disabled="!ensureProps().serviceCode"
+                @click="testDataServiceExecution"
+              >
+                测试数据服务执行
+              </el-button>
+            </div>
           </div>
         </div>
       </template>

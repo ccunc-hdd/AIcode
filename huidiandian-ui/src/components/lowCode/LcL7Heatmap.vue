@@ -131,13 +131,20 @@ const fetchDataService = async () => {
   loading.value = true
   try {
     const res = await request({
-      url: `/lowcode/dataService/execute/${props.serviceCode}`,
+      url: `/api/lc/data-service/${props.serviceCode}`,
       method: 'post',
-      data: props.params
+      data: props.params || {}
     })
-    const payload = res?.data || res?.rows || res
+    let payload = res?.data || res?.rows || res
+    if (typeof payload === 'string') {
+      try { payload = JSON.parse(payload) } catch (_) {}
+    }
     if (Array.isArray(payload)) {
-      remoteData.value = payload
+      remoteData.value = payload.map((row) => ({
+        lng: Number(row.lng ?? row.longitude ?? 0),
+        lat: Number(row.lat ?? row.latitude ?? 0),
+        count: Number(row.count ?? row.value ?? row.val ?? 1)
+      }))
       if (scene) {
         renderLayers()
       }

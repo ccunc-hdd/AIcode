@@ -18,7 +18,7 @@ import java.util.List;
 public class ChartComponentParser implements IComponentParser {
 
     private static final List<String> CHART_TYPES = Arrays.asList(
-            "echarts", "barchart", "linechart", "piechart", "gaugechart", "radarchart"
+            "echarts", "barchart", "linechart", "piechart", "gaugechart", "radarchart", "radar", "scatterchart", "scatter"
     );
 
     @Override
@@ -59,6 +59,10 @@ public class ChartComponentParser implements IComponentParser {
             chartType = "line";
         } else if ("piechart".equals(displayType)) {
             chartType = "pie";
+        } else if ("radarchart".equals(displayType) || "radar".equals(displayType)) {
+            chartType = "radar";
+        } else if ("scatterchart".equals(displayType) || "scatter".equals(displayType)) {
+            chartType = "scatter";
         }
 
         StringBuilder sb = new StringBuilder();
