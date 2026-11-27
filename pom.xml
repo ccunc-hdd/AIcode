@@ -14,8 +14,6 @@
 
     <properties>
         <huidiandian.version>1.0.0</huidiandian.version>
-        <!-- 报送子系统（bxjg-report 独立仓库）版本，与平台分开演进（联调期走 SNAPSHOT，构建时自动拉取私服最新） -->
-        <bxjg-report.version>1.0.0-SNAPSHOT</bxjg-report.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <java.version>17</java.version>
@@ -249,13 +247,6 @@
                 <version>${huidiandian.version}</version>
             </dependency>
 
-            <!-- 报送子系统模块（独立仓库 bxjg-report，从 nexus 拉取，版本用 bxjg-report.version 管理）-->
-            <dependency>
-                <groupId>com.huidiandian</groupId>
-                <artifactId>huidiandian-bxjg-report</artifactId>
-                <version>${bxjg-report.version}</version>
-            </dependency>
-
             <!--积木报表-->
             <dependency>
                 <groupId>org.jeecgframework.jimureport</groupId>
@@ -340,7 +331,7 @@
             </releases>
         </repository>
 
-        <!-- 公司 Nexus 私服（存放 bxjg-report 等私有构件；只读账号 maven-guest 见仓库根 maven-settings.xml，安装见 mvn-setup.ps1/.sh） -->
+        <!-- 公司 Nexus 私服（存放私有构件；只读账号 maven-guest 见仓库根 maven-settings.xml，安装见 mvn-setup.ps1/.sh） -->
         <repository>
             <id>hdd-nexus</id>
             <name>huidiandian nexus public</name>
@@ -350,7 +341,7 @@
             </releases>
             <snapshots>
                 <enabled>true</enabled>
-                <!-- 联调期：每次构建都检查私服 SNAPSHOT 是否有更新（如 bxjg-report） -->
+                <!-- 每次构建都检查私服 SNAPSHOT 是否有更新 -->
                 <updatePolicy>always</updatePolicy>
             </snapshots>
         </repository>

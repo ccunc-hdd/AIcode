@@ -114,12 +114,6 @@
             <artifactId>huidiandian-visualization</artifactId>
         </dependency>
 
-        <!-- 保险机构报送报表模块 -->
-        <dependency>
-            <groupId>com.huidiandian</groupId>
-            <artifactId>huidiandian-bxjg-report</artifactId>
-        </dependency>
-
         <!-- 系统模块-->
         <dependency>
             <groupId>com.huidiandian</groupId>

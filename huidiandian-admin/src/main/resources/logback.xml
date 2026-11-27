@@ -57,39 +57,6 @@
         </filter>
     </appender>
 	
-	<!-- 报送子系统（com.huidiandian.report）独立日志：与平台 sys-info/sys-error 隔离，便于按子系统排查 -->
-	<appender name="bxjg_report_info" class="ch.qos.logback.core.rolling.RollingFileAppender">
-	    <file>${log.path}/bxjg-report-info.log</file>
-		<rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-			<fileNamePattern>${log.path}/bxjg-report-info.%d{yyyy-MM-dd}.log</fileNamePattern>
-			<maxHistory>60</maxHistory>
-		</rollingPolicy>
-		<encoder>
-			<pattern>${log.pattern}</pattern>
-		</encoder>
-		<filter class="ch.qos.logback.classic.filter.LevelFilter">
-            <level>INFO</level>
-            <onMatch>ACCEPT</onMatch>
-            <onMismatch>DENY</onMismatch>
-        </filter>
-	</appender>
-	
-	<appender name="bxjg_report_error" class="ch.qos.logback.core.rolling.RollingFileAppender">
-	    <file>${log.path}/bxjg-report-error.log</file>
-		<rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-			<fileNamePattern>${log.path}/bxjg-report-error.%d{yyyy-MM-dd}.log</fileNamePattern>
-			<maxHistory>60</maxHistory>
-		</rollingPolicy>
-		<encoder>
-			<pattern>${log.pattern}</pattern>
-		</encoder>
-		<filter class="ch.qos.logback.classic.filter.LevelFilter">
-            <level>ERROR</level>
-            <onMatch>ACCEPT</onMatch>
-            <onMismatch>DENY</onMismatch>
-        </filter>
-	</appender>
-	
 	<!-- 用户访问日志输出  -->
     <appender name="sys-user" class="ch.qos.logback.core.rolling.RollingFileAppender">
 		<file>${log.path}/sys-user.log</file>
@@ -124,10 +91,4 @@
         <appender-ref ref="sys-user"/>
     </logger>
 	
-	<!--报送子系统（com.huidiandian.report）独立日志：不进 sys-info/sys-error，便于单独排查-->
-    <logger name="com.huidiandian.report" level="info" additivity="false">
-        <appender-ref ref="bxjg_report_info" />
-        <appender-ref ref="bxjg_report_error" />
-        <appender-ref ref="console" />
-    </logger>
 </configuration> 
