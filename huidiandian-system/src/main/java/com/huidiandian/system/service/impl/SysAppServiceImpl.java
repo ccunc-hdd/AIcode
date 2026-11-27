@@ -1733,80 +1733,182 @@ public class SysAppServiceImpl implements ISysAppService {
      */
     private void checkGlobalSqlBlacklist(String sql, String targetAppKey) {
         String targetDbName = "db_" + targetAppKey;
+        // 剥离字符串字面量与注释，避免业务数据值（如配置名 sys.index.skinName、驱动类名 com.mysql.jdbc.Driver）被误拦截
+        String structuralSql = stripLiteralsAndComments(sql);
 
         // 1. 文件读写高危拦截（防 WebShell 导出与敏感文件泄露）
-        if (Pattern.compile("(?is)\\bINTO\\s+(OUTFILE|DUMPFILE)\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bINTO\\s+(OUTFILE|DUMPFILE)\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到文件写出高危指令 (INTO OUTFILE/DUMPFILE)，已拒绝执行！");
         }
-        if (Pattern.compile("(?is)\\bLOAD_FILE\\s*\\(").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bLOAD_FILE\\s*\\(").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到读取服务器文件指令 (LOAD_FILE)，已拒绝执行！");
         }
-        if (Pattern.compile("(?is)\\bLOAD\\s+DATA\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bLOAD\\s+DATA\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到载入外部文件指令 (LOAD DATA)，已拒绝执行！");
         }
 
         // 2. 动态加载与提权拦截（防 UDF 注入与任意代码执行）
-        if (Pattern.compile("(?is)\\bSONAME\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bSONAME\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到动态加载 UDF 提权指令 (SONAME)，已拒绝执行！");
         }
-        if (Pattern.compile("(?is)\\b(INSTALL|UNINSTALL)\\s+PLUGIN\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\b(INSTALL|UNINSTALL)\\s+PLUGIN\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到插件管理指令 (PLUGIN)，已拒绝执行！");
         }
-        if (Pattern.compile("(?is)\\bCREATE\\s+(OR\\s+REPLACE\\s+)?(AGGREGATE\\s+)?FUNCTION\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bCREATE\\s+(OR\\s+REPLACE\\s+)?(AGGREGATE\\s+)?FUNCTION\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：禁止在导入脚本中创建自定义/外部函数 (CREATE FUNCTION)！");
         }
-        if (Pattern.compile("(?is)\\bCREATE\\s+PROCEDURE\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bCREATE\\s+PROCEDURE\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：禁止在导入脚本中创建存储过程 (CREATE PROCEDURE)！");
         }
 
         // 3. 用户与权限控制拦截（防创建数据库后门账号与提权）
-        if (Pattern.compile("(?is)\\b(GRANT|REVOKE)\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\b(GRANT|REVOKE)\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到权限变更指令 (GRANT/REVOKE)，已拒绝执行！");
         }
-        if (Pattern.compile("(?is)\\b(CREATE|DROP|ALTER)\\s+USER\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\b(CREATE|DROP|ALTER)\\s+USER\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到用户管理指令 (USER DDL)，已拒绝执行！");
         }
-        if (Pattern.compile("(?is)\\bSET\\s+PASSWORD\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bSET\\s+PASSWORD\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到密码修改指令 (SET PASSWORD)，已拒绝执行！");
         }
-        if (Pattern.compile("(?is)\\bFLUSH\\s+PRIVILEGES\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bFLUSH\\s+PRIVILEGES\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到权限刷新指令 (FLUSH PRIVILEGES)，已拒绝执行！");
         }
 
         // 4. 数据库级生命周期破坏拦截
-        if (Pattern.compile("(?is)\\bDROP\\s+DATABASE\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bDROP\\s+DATABASE\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：禁止在导入脚本中执行删除数据库指令 (DROP DATABASE)！");
         }
-        if (Pattern.compile("(?is)\\bALTER\\s+DATABASE\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bALTER\\s+DATABASE\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：禁止在导入脚本中修改数据库定义 (ALTER DATABASE)！");
         }
-        if (Pattern.compile("(?is)\\bCREATE\\s+DATABASE\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bCREATE\\s+DATABASE\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：禁止在导入脚本中自行创建数据库 (CREATE DATABASE)！");
         }
 
         // 5. 服务器管理与进程拦截
-        if (Pattern.compile("(?is)\\bSHUTDOWN\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bSHUTDOWN\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到服务器关机指令 (SHUTDOWN)，已拒绝执行！");
         }
-        if (Pattern.compile("(?is)\\bKILL\\s+(CONNECTION|QUERY|\\d+)\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bKILL\\s+(CONNECTION|QUERY|\\d+)\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到进程杀死指令 (KILL)，已拒绝执行！");
         }
-        if (Pattern.compile("(?is)\\bRESET\\s+(MASTER|SLAVE|REPLICA|QUERY)\\b").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\bRESET\\s+(MASTER|SLAVE|REPLICA|QUERY)\\b").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：检测到日志/复制重置指令 (RESET)，已拒绝执行！");
         }
 
         // 6. 跨库边界隔离拦截（严禁访问系统库、主库以及非本微应用的其它租户库）
-        if (Pattern.compile("(?is)\\b`?(mysql|information_schema|performance_schema|sys|base-ry|base_pro)`?\\s*\\.").matcher(sql).find()) {
+        if (Pattern.compile("(?is)\\b`?(mysql|information_schema|performance_schema|sys|base-ry|base_pro)`?\\s*\\.").matcher(structuralSql).find()) {
             throw new ServiceException("应用导入安全拦截：禁止在脚本中跨库引用系统库或主应用库！");
         }
 
-        Matcher otherDbMatcher = Pattern.compile("(?is)\\b`?(db_[a-zA-Z0-9_]+)`?\\s*\\.").matcher(sql);
+        Matcher otherDbMatcher = Pattern.compile("(?is)\\b`?(db_[a-zA-Z0-9_]+)`?\\s*\\.").matcher(structuralSql);
         while (otherDbMatcher.find()) {
             String dbName = otherDbMatcher.group(1);
             if (!dbName.equalsIgnoreCase(targetDbName)) {
                 throw new ServiceException("应用导入安全拦截：禁止跨库引用其它微应用数据库 (" + dbName + ")！");
             }
         }
+    }
+
+    /**
+     * 剥离 SQL 脚本中的字符串字面量与注释，保留纯 SQL 语法结构与库/表/列标识符
+     * 用于安全审计，防止字符串字面量中的普通业务数据（如配置项名称 sys.index.skinName、驱动类名 com.mysql.jdbc.Driver）被误拦截
+     */
+    private String stripLiteralsAndComments(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(sql.length() / 2);
+        boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
+        boolean inLineComment = false;
+        boolean inBlockComment = false;
+        int len = sql.length();
+
+        for (int i = 0; i < len; i++) {
+            char c = sql.charAt(i);
+            char next = (i + 1 < len) ? sql.charAt(i + 1) : '\0';
+
+            // 处理单行注释
+            if (inLineComment) {
+                if (c == '\n' || c == '\r') {
+                    inLineComment = false;
+                    sb.append(c);
+                }
+                continue;
+            }
+
+            // 处理多行注释
+            if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false;
+                    i++;
+                    sb.append(' ');
+                }
+                continue;
+            }
+
+            // 处理单引号字符串
+            if (inSingleQuote) {
+                if (c == '\\' && i + 1 < len) {
+                    i++; // 跳过转义字符
+                } else if (c == '\'') {
+                    if (next == '\'') {
+                        i++; // 转义单引号 ''
+                    } else {
+                        inSingleQuote = false;
+                        sb.append("''"); // 替换为空字面量
+                    }
+                }
+                continue;
+            }
+
+            // 处理双引号字符串
+            if (inDoubleQuote) {
+                if (c == '\\' && i + 1 < len) {
+                    i++;
+                } else if (c == '"') {
+                    if (next == '"') {
+                        i++; // 转义双引号 ""
+                    } else {
+                        inDoubleQuote = false;
+                        sb.append("\"\"");
+                    }
+                }
+                continue;
+            }
+
+            // 识别进入单行注释
+            if ((c == '-' && next == '-') || c == '#') {
+                inLineComment = true;
+                if (c == '-') {
+                    i++;
+                }
+                continue;
+            }
+
+            // 识别进入多行注释
+            if (c == '/' && next == '*') {
+                inBlockComment = true;
+                i++;
+                continue;
+            }
+
+            // 识别进入字符串
+            if (c == '\'') {
+                inSingleQuote = true;
+                continue;
+            }
+            if (c == '"') {
+                inDoubleQuote = true;
+                continue;
+            }
+
+            // 其它所有字符（关键字、反引号标识符、操作符等）保留
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     /**
