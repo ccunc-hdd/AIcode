@@ -63,7 +63,7 @@ const chartType = computed<'bar' | 'line' | 'pie' | 'radar' | 'scatter'>(() => {
 })
 
 const serviceCode = computed(() => {
-  return props.item.props?.serviceCode || ''
+  return props.item.props?.serviceCode || props.item.dataConfig?.url || (props.item as any).serviceCode || ''
 })
 
 const hasService = computed(() => {

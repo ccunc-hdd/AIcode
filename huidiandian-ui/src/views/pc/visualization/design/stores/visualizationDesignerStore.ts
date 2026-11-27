@@ -84,6 +84,51 @@ function normalizeLayoutItem(item: any, existingIds = new Set<string>()): Compon
   item.i = uid
   item.id = uid
 
+  // 确保 props 存在
+  if (!item.props || typeof item.props !== 'object') {
+    item.props = {}
+  }
+
+  // 兼容老格式或 dataConfig 映射（确保进入设计器时能正确读取到已配置的数据服务接口）
+  if (item.dataConfig && typeof item.dataConfig === 'object') {
+    if (!item.props.serviceCode && item.dataConfig.url) {
+      item.props.serviceCode = item.dataConfig.url
+    }
+    if (!item.props.dataSourceMode) {
+      item.props.dataSourceMode = item.dataConfig.type === 'mock' ? 'mock' : 'service'
+    }
+    if (item.dataConfig.categoryField && !item.props.categoryField) {
+      item.props.categoryField = item.dataConfig.categoryField
+    }
+    if (item.dataConfig.valueField && !item.props.valueField) {
+      item.props.valueField = item.dataConfig.valueField
+    }
+    if (item.dataConfig.series && !item.props.series) {
+      item.props.series = item.dataConfig.series
+    }
+    if (item.dataConfig.xField && !item.props.xField) {
+      item.props.xField = item.dataConfig.xField
+    }
+    if (item.dataConfig.yField && !item.props.yField) {
+      item.props.yField = item.dataConfig.yField
+    }
+    if (item.dataConfig.viewMode && !item.props.listStyle) {
+      item.props.listStyle = item.dataConfig.viewMode
+    }
+  }
+
+  // 兼容根节点上的 title/nameDisplay 映射到 props
+  if (item.title && !item.props.title) {
+    item.props.title = item.title
+  } else if (!item.props.title && item.nameDisplay) {
+    item.props.title = item.nameDisplay
+  }
+
+  // 若组件已配置 serviceCode 则确保数据源模式为 service
+  if (item.props.serviceCode && !item.props.dataSourceMode) {
+    item.props.dataSourceMode = 'service'
+  }
+
   // 纠正 w 和 span，全宽组件强制 24 栅格，其余组件 4-24 栅格
   const fullWidthTypes = ['alert', 'divider', 'canvas', 'collapse', 'tabs']
   if (fullWidthTypes.includes(item.displayType)) {

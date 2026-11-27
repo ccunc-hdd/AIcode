@@ -2493,6 +2493,17 @@ function ensureProps(): Record<string, any> {
   if (!props.item.props) {
     props.item.props = {}
   }
+  // 兜底兼容：若组件顶层存在 dataConfig 或直接挂在 item 上的 serviceCode，同步注入到 props 中
+  if (!props.item.props.serviceCode) {
+    if (props.item.dataConfig?.url) {
+      props.item.props.serviceCode = props.item.dataConfig.url
+    } else if ((props.item as any).serviceCode) {
+      props.item.props.serviceCode = (props.item as any).serviceCode
+    }
+  }
+  if (props.item.props.serviceCode && !props.item.props.dataSourceMode) {
+    props.item.props.dataSourceMode = 'service'
+  }
   return props.item.props
 }
 
