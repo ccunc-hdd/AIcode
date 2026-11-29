@@ -72,12 +72,14 @@ public class DataListComponentParser implements IComponentParser {
         String latField = defaultStr(props.getString("latField"), "lat");
         String iconField = defaultStr(props.getString("iconField"), "icon");
 
+        String refVar = "dataListRef_" + listId;
         String columnsVar = "dataListColumns_" + listId;
         String detailVar = "dataListDetailFields_" + listId;
         String iconMapVar = "dataListIconMap_" + listId;
         String paramsVar = "dataListParams_" + listId;
 
         if (jsCode != null) {
+            jsCode.append("const ").append(refVar).append(" = ref();\n");
             jsCode.append("const ").append(columnsVar).append(" = ref(")
                     .append(toJsLiteral(props.get("columns"), false)).append(");\n");
             jsCode.append("const ").append(detailVar).append(" = ref(")
@@ -96,6 +98,7 @@ public class DataListComponentParser implements IComponentParser {
         sb.append("<el-col :span=\"").append(span).append("\" class=\"col-").append(w)
                 .append("\" style=\"margin-bottom: 16px;\">\n");
         sb.append("  <lc-data-list\n");
+        sb.append("    ref=\"").append(refVar).append("\"\n");
         if (StringUtils.isNotEmpty(serviceCode)) {
             sb.append("    service-code=\"").append(escapeAttr(serviceCode.trim())).append("\"\n");
         }
@@ -123,6 +126,21 @@ public class DataListComponentParser implements IComponentParser {
         sb.append("    :columns=\"").append(columnsVar).append("\"\n");
         sb.append("    :detail-fields=\"").append(detailVar).append("\"\n");
         sb.append("    :icon-map=\"").append(iconMapVar).append("\"\n");
+        boolean showActions = props.getBooleanValue("showActions", false);
+        if (showActions) {
+            sb.append("    :show-actions=\"true\"\n");
+            String editRoute = props.getString("editRoute");
+            if (StringUtils.isNotEmpty(editRoute)) {
+                sb.append("    edit-route=\"").append(escapeAttr(editRoute)).append("\"\n");
+            }
+            String targetTable = props.getString("tableName");
+            if (StringUtils.isEmpty(targetTable) && config != null) {
+                targetTable = config.getString("tableName");
+            }
+            if (StringUtils.isNotEmpty(targetTable)) {
+                sb.append("    table-name=\"").append(escapeAttr(targetTable)).append("\"\n");
+            }
+        }
         sb.append("  />\n");
         sb.append("</el-col>\n");
         return sb.toString();

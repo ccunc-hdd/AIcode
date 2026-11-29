@@ -36,6 +36,9 @@
       :icon-map="item.props?.iconMap || {}"
       :detail-fields="item.props?.detailFields || []"
       :columns="item.props?.columns || []"
+      :show-actions="Boolean(item.props?.showActions)"
+      :edit-route="item.props?.editRoute || ''"
+      :table-name="item.props?.tableName || ''"
       :mock-data="mockData"
       :custom-style="{ border: 'none', boxShadow: 'none', padding: '0', background: 'transparent' }"
     />
@@ -85,7 +88,10 @@ const renderKey = computed(() =>
     JSON.stringify(queryParams.value || {}),
     JSON.stringify(props.item.props?.columns || []),
     JSON.stringify(props.item.props?.detailFields || []),
-    JSON.stringify(props.item.props?.iconMap || {})
+    JSON.stringify(props.item.props?.iconMap || {}),
+    Boolean(props.item.props?.showActions),
+    props.item.props?.editRoute || '',
+    props.item.props?.tableName || ''
   ].join('|')
 )
 

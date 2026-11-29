@@ -23,7 +23,19 @@
           show-overflow-tooltip
         >
           <template #default="{ row }">
-            <lc-map-cell :value="fieldVal(row, col.field)" />
+            <template v-if="col.field === 'star_level' || col.type === 'rate'">
+              <el-rate :model-value="Number(fieldVal(row, col.field) || 5)" disabled />
+            </template>
+            <template v-else>
+              <lc-map-cell :value="fieldVal(row, col.field)" />
+            </template>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="showActions" label="操作" width="170" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click.stop="handleEditRecord(row)">编辑</el-button>
+            <el-button link type="info" size="small" @click.stop="handleViewRecord(row)">查看</el-button>
+            <el-button link type="danger" size="small" @click.stop="handleDeleteRecord(row)">删除</el-button>
           </template>
         </el-table-column>
         <el-table-column v-if="!resolvedColumns.length" label="数据" min-width="200">
@@ -223,10 +235,15 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { lazyAMapApiLoaderInstance } from '@vuemap/vue-amap'
 import request from '@/utils/request'
 import { formatMapDisplayText } from '@/utils/mapFormatter'
 import LcMapCell from './LcMapCell.vue'
+
+const router = useRouter()
+const emit = defineEmits(['edit', 'delete', 'row-click'])
 
 const props = defineProps({
   customClass: { type: String, default: '' },
@@ -254,7 +271,13 @@ const props = defineProps({
   columns: { type: Array, default: () => [] },
   pageSize: { type: Number, default: 10 },
   /** 设计态未绑服务时的演示数据 */
-  mockData: { type: Array, default: () => [] }
+  mockData: { type: Array, default: () => [] },
+  /** 是否显示操作列（增删改查交互） */
+  showActions: { type: Boolean, default: false },
+  /** 编辑跳转路由 */
+  editRoute: { type: String, default: '' },
+  /** 对应物理表名 */
+  tableName: { type: String, default: '' }
 })
 
 const loading = ref(false)
@@ -633,7 +656,46 @@ onMounted(() => { fetchData() })
 
 onUnmounted(() => { destroyMap() })
 
-defineExpose({ refresh: fetchData, openDetail })
+function handleEditRecord(row) {
+  emit('edit', row)
+  if (props.editRoute) {
+    router.push({ path: props.editRoute, query: { id: row.id } })
+  }
+}
+
+function handleViewRecord(row) {
+  emit('view', row)
+  if (props.editRoute) {
+    router.push({ path: props.editRoute, query: { id: row.id, mode: 'view' } })
+  } else {
+    openDetail(row)
+  }
+}
+
+async function handleDeleteRecord(row) {
+  try {
+    await ElMessageBox.confirm('确定要删除该条评审记录吗？此操作不可恢复。', '删除确认', {
+      confirmButtonText: '确定删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    const targetTable = props.tableName || 'lc_test'
+    const res = await request({ url: `/lowCode/data/${targetTable}/${row.id}`, method: 'delete' })
+    if (res && (res.code === 200 || res.code === 0)) {
+      ElMessage.success('记录删除成功')
+      emit('delete', row)
+      fetchData()
+    } else {
+      ElMessage.error(res?.msg || '删除失败')
+    }
+  } catch (e) {
+    if (e !== 'cancel') {
+      console.error('删除异常:', e)
+    }
+  }
+}
+
+defineExpose({ refresh: fetchData, openDetail, handleEditRecord, handleDeleteRecord })
 </script>
 
 <style scoped>

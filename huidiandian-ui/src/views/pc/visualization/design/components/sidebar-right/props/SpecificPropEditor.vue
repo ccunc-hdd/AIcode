@@ -1599,6 +1599,50 @@
           </template>
 
           <!-- 列表列字段自定义（增删改、排序、改名） -->
+          <div v-if="(ensureProps().listStyle || 'table') === 'table'" class="options-manager-card" style="margin-bottom: 12px;">
+            <div class="opt-header">
+              <span class="opt-title">表格操作列配置</span>
+              <el-switch
+                v-model="ensureProps().showActions"
+                active-text="开启操作列"
+                size="small"
+              />
+            </div>
+            <div v-if="ensureProps().showActions" style="margin-top: 10px;">
+              <el-form-item label="编辑/查看跳转路由">
+                <el-input
+                  v-model="ensureProps().editRoute"
+                  placeholder="如 /dynamic/lc_test/v_star_form"
+                  clearable
+                />
+              </el-form-item>
+              <el-form-item label="关联业务表名">
+                <el-select
+                  v-model="ensureProps().tableName"
+                  filterable
+                  allow-create
+                  default-first-option
+                  placeholder="选择或输入物理表名（用于删除接口）"
+                  style="width: 100%;"
+                >
+                  <el-option
+                    v-for="m in modelTableOptions"
+                    :key="m.tableName"
+                    :label="m.tableComment ? `${m.tableComment} (${m.tableName})` : m.tableName"
+                    :value="m.tableName"
+                  />
+                </el-select>
+              </el-form-item>
+              <div class="field-tip">
+                开启后表格右侧显示固定操作列：<br/>
+                · <b>编辑</b>：跳转至 <code>{editRoute}?id={row.id}</code><br/>
+                · <b>查看</b>：跳转至 <code>{editRoute}?id={row.id}&mode=view</code><br/>
+                · <b>删除</b>：弹窗确认后调用 <code>DELETE /lowCode/data/{tableName}/{id}</code> 局部刷新。
+              </div>
+            </div>
+          </div>
+
+          <!-- 列表列字段自定义（增删改、排序、改名） -->
           <div class="options-manager-card">
             <div class="opt-header">
               <span class="opt-title">列表列字段 ({{ (ensureProps().columns || []).length }})</span>

@@ -104,16 +104,33 @@ public class VisualizationCompilerEngine {
                 .append("  </div>\n")
                 .append("</template>\n\n")
                 .append("<script setup lang=\"ts\">\n")
-                .append("import { ref, reactive, onMounted } from 'vue';\n")
-                .append("import { useRouter } from 'vue-router';\n")
+                .append("import { ref, reactive, onMounted, nextTick } from 'vue';\n")
+                .append("import { useRouter, useRoute } from 'vue-router';\n")
                 .append("import { ElMessage, ElMessageBox } from 'element-plus';\n")
                 .append("import request from '@/utils/request';\n\n")
                 .append("const router = useRouter();\n")
+                .append("const route = useRoute();\n")
                 .append("const elFormRef = ref();\n")
                 .append("const formData = reactive({});\n")
                 .append(jsBuilder)
                 .append("\n")
-                .append("onMounted(() => {\n");
+                .append("onMounted(async () => {\n");
+
+        String tableName = formConf.getString("tableName");
+        if (StringUtils.isNotEmpty(tableName)) {
+            sfc.append("  // 若路由携带 id 参数，则加载该条记录详情实现数据回显 (查/改)\n")
+               .append("  const queryId = route.query.id || route.params.id;\n")
+               .append("  if (queryId) {\n")
+               .append("    try {\n")
+               .append("      const res = await request({ url: `/lowCode/data/").append(tableName).append("/${queryId}`, method: 'get' });\n")
+               .append("      if (res && (res.code === 200 || res.code === 0) && res.data) {\n")
+               .append("        Object.assign(formData, res.data);\n")
+               .append("      }\n")
+               .append("    } catch (e) {\n")
+               .append("      console.error('加载记录详情失败:', e);\n")
+               .append("    }\n")
+               .append("  }\n");
+        }
 
         String onloadJs = formConf.getString("onloadJs");
         if (StringUtils.isNotEmpty(onloadJs)) {

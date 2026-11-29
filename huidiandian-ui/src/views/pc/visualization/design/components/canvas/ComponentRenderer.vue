@@ -868,6 +868,17 @@ const isContainer = computed(() => ['canvas', 'tabs', 'cards', 'collapse'].inclu
 const fullWidthTypes = ['alert', 'divider', 'canvas', 'collapse', 'tabs']
 const isFullWidth = computed(() => fullWidthTypes.includes(props.item?.displayType))
 
+const autoHeightTypes = [
+  'alert', 'divider', 'button', 'buttons', 'breadcrumb', 'badge',
+  'input', 'string', 'link', 'select', 'radio', 'checkbox', 'switch',
+  'rate', 'slider', 'color-picker', 'date-picker', 'time-picker',
+  'input-number', 'cascader', 'matrix', 'keywords', 'autonumber'
+]
+const isAutoHeight = computed(() => {
+  const dt = (props.item?.displayType || '').toLowerCase()
+  return autoHeightTypes.includes(dt)
+})
+
 /** 设计态行高单位（px），与 item.h 相乘得到组件最小高度 */
 const ROW_HEIGHT_PX = 40
 const MIN_H = 2
@@ -924,6 +935,7 @@ function handleResizeStart(e: MouseEvent, mode: 'both' | 'vertical' | 'horizonta
       const newH = Math.min(MAX_H, Math.max(MIN_H, startH + deltaH))
       if (newH !== props.item.h) {
         props.item.h = newH
+        props.item.isCustomHeight = true
         syncInnerHeightFromRows(newH)
       }
       tips.push(`${newH} 行高 (${newH * ROW_HEIGHT_PX}px)`)
@@ -1044,12 +1056,19 @@ function getMatrixCardStyle(item: ComponentItem) {
 }
 
 const wrapperStyle = computed(() => {
-  let rawH = Number(props.item?.h)
-  if (!rawH || isNaN(rawH) || rawH < MIN_H) {
-    rawH = 4
+  let minHeight: string
+  const hasCustomH = Boolean(props.item?.isCustomHeight)
+  if (isAutoHeight.value && !hasCustomH) {
+    // 自适应高度控件默认按内容自适应紧凑显示，彻底消除异常大空白
+    minHeight = 'auto'
+  } else {
+    let rawH = Number(props.item?.h)
+    if (!rawH || isNaN(rawH) || rawH < MIN_H) {
+      rawH = isAutoHeight.value ? 2 : 4
+    }
+    const safeH = Math.min(MAX_H, Math.max(MIN_H, Math.round(rawH)))
+    minHeight = `${safeH * ROW_HEIGHT_PX}px`
   }
-  const safeH = Math.min(MAX_H, Math.max(MIN_H, Math.round(rawH)))
-  const minHeight = `${safeH * ROW_HEIGHT_PX}px`
 
   if (isFullWidth.value) {
     return {

@@ -888,7 +888,10 @@ export const defaultComponentCategories: ComponentCategory[] = [
           iconField: 'icon',
           iconMap: {},
           columns: [],
-          detailFields: []
+          detailFields: [],
+          showActions: false,
+          editRoute: '',
+          tableName: ''
         }
       }
     ]

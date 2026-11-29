@@ -66,19 +66,30 @@
           <div class="specific-shortcut-banner" @click="activeTab = 'specific'">
             <div class="banner-left">
               <el-icon class="banner-icon"><SetUp /></el-icon>
-              <span class="banner-text">组件自身专有配置</span>
+              <span class="banner-text">{{ store.selectedComponent.displayType === 'datalist' ? '数据列表专有配置 (表格操作列/数据接口)' : '组件自身专有配置' }}</span>
               <el-tag size="small" type="primary" effect="plain" class="banner-tag">
                 {{ getComponentLabel(store.selectedComponent.displayType) }}
               </el-tag>
             </div>
             <div class="banner-right">
-              <span>去配置</span>
+              <span>去专有配置</span>
               <el-icon><ArrowRight /></el-icon>
             </div>
           </div>
 
           <!-- 折叠面板分组 -->
           <el-collapse v-model="activeCollapse" class="custom-collapse">
+            <!-- 专有业务属性（含数据服务、列字段、表格操作列等），使用户在“组件属性”中也能直接展开配置 -->
+            <el-collapse-item name="specific">
+              <template #title>
+                <div class="collapse-title">
+                  <el-icon class="title-icon icon-specific"><SetUp /></el-icon>
+                  <span>专有业务配置 {{ store.selectedComponent.displayType === 'datalist' ? '(含表格操作列/CRUD)' : '' }}</span>
+                </div>
+              </template>
+              <SpecificPropEditor :item="store.selectedComponent" />
+            </el-collapse-item>
+
             <el-collapse-item name="basic">
               <template #title>
                 <div class="collapse-title">
@@ -206,7 +217,7 @@ import {
 
 const store = useVisualizationDesignerStore()
 const activeTab = ref<'component' | 'specific' | 'page'>('component')
-const activeCollapse = ref(['basic', 'validation', 'style', 'condition'])
+const activeCollapse = ref(['specific', 'basic', 'validation', 'style', 'condition'])
 
 // 当在画布中切换选中组件时，如果在“页面配置”则顺滑切回“组件属性”；若在“专有配置”则保持在专有配置
 watch(() => store.selectedId, (newId) => {

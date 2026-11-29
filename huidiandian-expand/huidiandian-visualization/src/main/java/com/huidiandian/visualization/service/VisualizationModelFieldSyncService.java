@@ -96,7 +96,12 @@ public class VisualizationModelFieldSyncService {
         }
 
         List<JSONObject> allComponents = new ArrayList<>();
-        collectComponents(configObj.getJSONArray("layout"), allComponents);
+        if (configObj.containsKey("layout")) {
+            collectComponents(configObj.getJSONArray("layout"), allComponents);
+        }
+        if (configObj.containsKey("html")) {
+            collectComponents(configObj.getJSONArray("html"), allComponents);
+        }
 
         int createdCount = 0;
         int currentMaxSort = getMaxSortOrder(tableId);

@@ -24,7 +24,8 @@ public class FormComponentParser implements IComponentParser {
             "date", "date-picker", "datetime", "time", "time-picker", "time-select",
             "file", "files", "upload", "img", "imgs", "image-upload", "audio", "video",
             "editor", "remark", "cascader", "city", "city-select", "map",
-            "relate", "input-relate", "relate-user", "relate-dept", "tree", "sign", "formula", "autonumber"
+            "relate", "input-relate", "relate-user", "relate-dept", "tree", "sign", "formula", "autonumber",
+            "keywords", "captcha", "progress"
     );
 
     @Override
@@ -91,7 +92,10 @@ public class FormComponentParser implements IComponentParser {
         }
 
         StringBuilder sb = new StringBuilder();
-        sb.append("<el-col :span=\"").append(span).append("\" class=\"form-item-col col-").append(w).append("\">\n");
+        int h = item.getIntValue("h", 0);
+        boolean isCustomHeight = item.getBooleanValue("isCustomHeight", false);
+        String extraHeightStyle = (isCustomHeight && h > 0) ? (" style=\"min-height: " + (h * 40) + "px;\"") : "";
+        sb.append("<el-col :span=\"").append(span).append("\" class=\"form-item-col col-").append(w).append("\"").append(extraHeightStyle).append(">\n");
         sb.append("  <el-form-item label=\"").append(nameDisplay).append("\" prop=\"").append(columnName != null ? columnName : "").append("\"");
         if (required) {
             sb.append(" :rules=\"[{ required: true, message: '").append(nameDisplay).append("不能为空', trigger: 'blur' }]\"");
@@ -173,6 +177,9 @@ public class FormComponentParser implements IComponentParser {
                         + "    </el-select>\n";
                 }
                 JSONArray options = item.getJSONArray("optionsArray");
+                if (options == null) {
+                    options = item.getJSONArray("options");
+                }
                 StringBuilder opts = new StringBuilder();
                 if (options != null && !options.isEmpty()) {
                     for (int i = 0; i < options.size(); i++) {
@@ -191,6 +198,9 @@ public class FormComponentParser implements IComponentParser {
                         + "    </el-radio-group>\n";
                 }
                 JSONArray options = item.getJSONArray("optionsArray");
+                if (options == null) {
+                    options = item.getJSONArray("options");
+                }
                 StringBuilder opts = new StringBuilder();
                 if (options != null && !options.isEmpty()) {
                     for (int i = 0; i < options.size(); i++) {
@@ -209,6 +219,9 @@ public class FormComponentParser implements IComponentParser {
                         + "    </el-checkbox-group>\n";
                 }
                 JSONArray options = item.getJSONArray("optionsArray");
+                if (options == null) {
+                    options = item.getJSONArray("options");
+                }
                 StringBuilder opts = new StringBuilder();
                 if (options != null && !options.isEmpty()) {
                     for (int i = 0; i < options.size(); i++) {
@@ -227,9 +240,27 @@ public class FormComponentParser implements IComponentParser {
                 yield "    <el-cascader v-model=\"formData." + field + "\" placeholder=\"" + placeholder + "\" style=\"width:100%;\"" + disabledAttr + " />\n";
             }
             case "switch" -> "    <el-switch v-model=\"formData." + field + "\"" + disabledAttr + " />\n";
-            case "rate" -> "    <el-rate v-model=\"formData." + field + "\"" + disabledAttr + " />\n";
+            case "rate" -> {
+                int max = props != null && props.getIntValue("max", 5) > 0 ? props.getIntValue("max", 5) : 5;
+                boolean allowHalf = props != null && props.getBooleanValue("allowHalf", false);
+                boolean showScore = props != null && props.getBooleanValue("showScore", false);
+                boolean showText = props != null && props.getBooleanValue("showText", false);
+                StringBuilder rateSb = new StringBuilder("    <el-rate v-model=\"formData.").append(field).append("\"");
+                if (max != 5) rateSb.append(" :max=\"").append(max).append("\"");
+                if (allowHalf) rateSb.append(" allow-half");
+                if (showScore) rateSb.append(" show-score");
+                if (showText) rateSb.append(" show-text");
+                rateSb.append(disabledAttr).append(" />\n");
+                yield rateSb.toString();
+            }
             case "slider" -> "    <el-slider v-model=\"formData." + field + "\"" + disabledAttr + " />\n";
             case "color-picker" -> "    <el-color-picker v-model=\"formData." + field + "\"" + disabledAttr + " />\n";
+            case "progress" -> "    <el-progress :percentage=\"Number(formData." + field + " || 0)\" style=\"width:100%;\" />\n";
+            case "keywords" -> "    <el-input v-model=\"formData." + field + "\" placeholder=\"" + placeholder + "\"" + disabledAttr + " clearable />\n";
+            case "captcha" -> "    <el-input v-model=\"formData." + field + "\" placeholder=\"" + placeholder + "\"" + disabledAttr + " clearable />\n";
+            case "autonumber" -> "    <el-input v-model=\"formData." + field + "\" placeholder=\"系统按规则自动生成\" disabled readonly />\n";
+            case "formula" -> "    <el-input v-model=\"formData." + field + "\" placeholder=\"公式自动计算\" readonly />\n";
+            case "sign" -> "    <el-input v-model=\"formData." + field + "\" placeholder=\"请完成电子签名\"" + disabledAttr + " />\n";
             case "transfer" -> {
                 if (isDynamic) {
                     yield "    <el-transfer v-model=\"formData." + field + "\" :data=\"" + optsVar + "\" :props=\"{ key: '" + valueField + "', label: '" + labelField + "' }\" />\n";

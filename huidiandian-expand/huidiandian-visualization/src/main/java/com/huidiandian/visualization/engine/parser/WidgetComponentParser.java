@@ -43,7 +43,11 @@ public class WidgetComponentParser implements IComponentParser {
         String nameDisplay = item.getString("nameDisplay");
 
         StringBuilder sb = new StringBuilder();
-        sb.append("<el-col :span=\"").append(span).append("\" class=\"col-").append(w).append("\" style=\"margin-bottom: 12px;\">\n");
+        int h = item.getIntValue("h", 0);
+        boolean isCustomHeight = item.getBooleanValue("isCustomHeight", false);
+        String extraHeightStyle = (isCustomHeight && h > 0) ? (" min-height: " + (h * 40) + "px;") : "";
+        sb.append("<el-col :span=\"").append(span).append("\" class=\"col-").append(w)
+          .append("\" style=\"margin-bottom: 12px;").append(extraHeightStyle).append("\">\n");
 
         switch (displayType.toLowerCase()) {
             case "button", "buttons" -> {
@@ -107,6 +111,16 @@ public class WidgetComponentParser implements IComponentParser {
                                 String successAction = btn.getString("submitSuccessAction");
                                 boolean validate = btn.getBooleanValue("validateBeforeSubmit", true);
 
+                                String customSubmitUrl = btn.getString("submitUrl");
+                                String resolvedUrl;
+                                if (StringUtils.isNotEmpty(customSubmitUrl)) {
+                                    resolvedUrl = customSubmitUrl.trim();
+                                } else if (targetTable.startsWith("/")) {
+                                    resolvedUrl = targetTable;
+                                } else {
+                                    resolvedUrl = "/lowCode/data/" + targetTable;
+                                }
+
                                 jsCode.append("// 【提交/保存】表单业务处理逻辑\n")
                                       .append("const submitting = ref(false);\n")
                                       .append("async function handleSubmitForm() {\n")
@@ -116,8 +130,7 @@ public class WidgetComponentParser implements IComponentParser {
                                           .append("    if (!valid) return;\n")
                                           .append("    submitting.value = true;\n")
                                           .append("    try {\n")
-                                          .append("      const isEdit = !!formData.id;\n")
-                                          .append("      const targetUrl = isEdit ? '/modules/").append(targetTable).append("/update' : '/modules/").append(targetTable).append("/save';\n")
+                                          .append("      const targetUrl = '").append(resolvedUrl).append("';\n")
                                           .append("      const res = await request({\n")
                                           .append("        url: targetUrl,\n")
                                           .append("        method: 'post',\n")
@@ -144,8 +157,7 @@ public class WidgetComponentParser implements IComponentParser {
                                 } else {
                                     jsCode.append("  submitting.value = true;\n")
                                           .append("  try {\n")
-                                          .append("    const isEdit = !!formData.id;\n")
-                                          .append("    const targetUrl = isEdit ? '/modules/").append(targetTable).append("/update' : '/modules/").append(targetTable).append("/save';\n")
+                                          .append("    const targetUrl = '").append(resolvedUrl).append("';\n")
                                           .append("    const res = await request({ url: targetUrl, method: 'post', data: formData });\n")
                                           .append("    if (res.code === 200 || res.code === 0) {\n")
                                           .append("      ElMessage.success('数据保存成功');\n");
@@ -181,6 +193,63 @@ public class WidgetComponentParser implements IComponentParser {
                                           .append("  }\n");
                                 }
                                 jsCode.append("}\n\n");
+                            }
+                        } else if ("search".equalsIgnoreCase(action) || "query".equalsIgnoreCase(action)) {
+                            String methodSearch = "handleSearchQuery_" + bi;
+                            sb.append(" @click=\"").append(methodSearch).append("\"");
+                            if (jsCode != null && !jsCode.toString().contains("function " + methodSearch)) {
+                                String targetListId = btn.getString("targetListId");
+                                String rVar = StringUtils.isNotEmpty(targetListId)
+                                        ? "dataListRef_" + targetListId.replaceAll("[^a-zA-Z0-9_]", "_")
+                                        : "dataListRef_c_datalist_table";
+                                jsCode.append("// 按钮 [").append(text).append("] 【查询】操作逻辑\n")
+                                      .append("async function ").append(methodSearch).append("() {\n")
+                                      .append("  const query = {};\n")
+                                      .append("  Object.keys(formData).forEach(k => {\n")
+                                      .append("    if (formData[k] !== undefined && formData[k] !== null && formData[k] !== '') {\n")
+                                      .append("      query[k] = formData[k];\n")
+                                      .append("    }\n")
+                                      .append("  });\n");
+                                if (StringUtils.isNotEmpty(targetListId)) {
+                                    String pVar = "dataListParams_" + targetListId.replaceAll("[^a-zA-Z0-9_]", "_");
+                                    jsCode.append("  ").append(pVar).append(".value = { ...query };\n");
+                                } else {
+                                    jsCode.append("  if (typeof dataListParams_c_datalist_table !== 'undefined') {\n")
+                                          .append("    dataListParams_c_datalist_table.value = { ...query };\n")
+                                          .append("  }\n");
+                                }
+                                jsCode.append("  await nextTick();\n")
+                                      .append("  if (typeof ").append(rVar).append(" !== 'undefined' && ").append(rVar).append(".value) {\n")
+                                      .append("    ").append(rVar).append(".value.refresh();\n")
+                                      .append("  }\n")
+                                      .append("  ElMessage.success('已执行查询筛选');\n")
+                                      .append("}\n\n");
+                            }
+                        } else if ("resetquery".equalsIgnoreCase(action) || "resetsearch".equalsIgnoreCase(action)) {
+                            String methodResetQuery = "handleResetQuery_" + bi;
+                            sb.append(" @click=\"").append(methodResetQuery).append("\"");
+                            if (jsCode != null && !jsCode.toString().contains("function " + methodResetQuery)) {
+                                String targetListId = btn.getString("targetListId");
+                                String rVar = StringUtils.isNotEmpty(targetListId)
+                                        ? "dataListRef_" + targetListId.replaceAll("[^a-zA-Z0-9_]", "_")
+                                        : "dataListRef_c_datalist_table";
+                                jsCode.append("// 按钮 [").append(text).append("] 【重置查询】操作逻辑\n")
+                                      .append("async function ").append(methodResetQuery).append("() {\n")
+                                      .append("  Object.keys(formData).forEach(k => { formData[k] = ''; });\n");
+                                if (StringUtils.isNotEmpty(targetListId)) {
+                                    String pVar = "dataListParams_" + targetListId.replaceAll("[^a-zA-Z0-9_]", "_");
+                                    jsCode.append("  ").append(pVar).append(".value = {};\n");
+                                } else {
+                                    jsCode.append("  if (typeof dataListParams_c_datalist_table !== 'undefined') {\n")
+                                          .append("    dataListParams_c_datalist_table.value = {};\n")
+                                          .append("  }\n");
+                                }
+                                jsCode.append("  await nextTick();\n")
+                                      .append("  if (typeof ").append(rVar).append(" !== 'undefined' && ").append(rVar).append(".value) {\n")
+                                      .append("    ").append(rVar).append(".value.refresh();\n")
+                                      .append("  }\n")
+                                      .append("  ElMessage.info('查询条件已重置');\n")
+                                      .append("}\n\n");
                             }
                         } else if ("custom".equalsIgnoreCase(action)) {
                             String methodCustom = "handleCustomAction_" + bi;
