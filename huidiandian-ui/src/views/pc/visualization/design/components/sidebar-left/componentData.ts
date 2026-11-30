@@ -897,3 +897,115 @@ export const defaultComponentCategories: ComponentCategory[] = [
     ]
   }
 ]
+
+/**
+ * 字段组件中文展示名映射
+ */
+export const componentNameMap: Record<string, string> = {
+  input: '单行文本',
+  string: '单行文本',
+  textarea: '多行文本',
+  text: '多行文本',
+  clob: '多行文本',
+  'input-number': '数字',
+  number: '数字',
+  int: '数字',
+  float: '数字',
+  decimal: '数字',
+  editor: '富文本',
+  remark: '说明字段',
+  link: '文本链接',
+  keywords: '关键词标签',
+  captcha: '图形验证码',
+  autonumber: '自动编号',
+  select: '下拉选择',
+  radio: '单选框',
+  checkbox: '复选框',
+  'checkbox-group': '复选框',
+  cascader: '级联选择',
+  switch: '开关',
+  rate: '评分',
+  star: '评分',
+  slider: '滑块',
+  'color-picker': '颜色选择',
+  color: '颜色选择',
+  transfer: '穿梭框',
+  'date-picker': '日期',
+  date: '日期',
+  datetime: '日期时间',
+  'time-picker': '时间选择',
+  'time-select': '时间点选择',
+  progress: '进度条',
+  upload: '文件上传',
+  file: '文件上传',
+  files: '多附件上传',
+  'image-upload': '图片上传',
+  img: '图片上传',
+  imgs: '多图片上传',
+  sign: '电子签名',
+  audio: '音频',
+  video: '视频',
+  'input-relate': '相关字段',
+  relate: '相关字段',
+  'relate-user': '人员选择',
+  user: '人员选择',
+  'relate-dept': '部门选择',
+  dept: '部门选择',
+  'city-select': '城市选择',
+  city: '城市选择',
+  map: '地图',
+  formula: '公式计算',
+  qrcode: '二维码/条码',
+  tree: '树形控件'
+}
+
+/**
+ * 根据 displayType 或组件类型获取组件中文名称
+ */
+export function getComponentDisplayName(type: string | undefined): string {
+  if (!type) return '单行文本'
+  const key = String(type).trim().toLowerCase()
+  return componentNameMap[key] || type
+}
+
+/**
+ * 根据 displayType 获取设计器组件库中的预设原型对象
+ */
+export function getComponentPreset(type: string | undefined): Partial<ComponentItem> | null {
+  if (!type) return null
+  const key = String(type).trim().toLowerCase()
+  for (const cat of defaultComponentCategories) {
+    for (const item of cat.list) {
+      if (item.displayType && item.displayType.toLowerCase() === key) {
+        return JSON.parse(JSON.stringify(item))
+      }
+    }
+  }
+  // 别名尝试查找
+  const aliasMap: Record<string, string> = {
+    string: 'input',
+    text: 'textarea',
+    clob: 'textarea',
+    int: 'input-number',
+    float: 'input-number',
+    number: 'input-number',
+    date: 'date-picker',
+    file: 'upload',
+    img: 'image-upload',
+    star: 'rate',
+    user: 'relate-user',
+    dept: 'relate-dept'
+  }
+  const aliasKey = aliasMap[key]
+  if (aliasKey) {
+    for (const cat of defaultComponentCategories) {
+      for (const item of cat.list) {
+        if (item.displayType && item.displayType.toLowerCase() === aliasKey) {
+          return JSON.parse(JSON.stringify(item))
+        }
+      }
+    }
+  }
+  return null
+}
+

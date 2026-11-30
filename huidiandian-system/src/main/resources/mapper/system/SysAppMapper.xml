@@ -60,6 +60,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectSysAppVo"/>
         where a.app_key = #{appKey} AND a.del_flag = '0' limit 1
     </select>
+    <select id="checkAppNameUnique" parameterType="String" resultMap="SysAppResult">
+        <include refid="selectSysAppVo"/>
+        where a.app_name = #{appName} AND a.del_flag = '0' limit 1
+    </select>
         
     <insert id="insertSysApp" parameterType="SysApp">
         insert into sys_app

@@ -58,7 +58,9 @@
           <span class="col-name">{{ col.nameDisplay || col.columnName }}</span>
           <span class="col-key">({{ col.columnName }})</span>
         </div>
-        <el-tag size="small" type="info">{{ col.displayType || 'string' }}</el-tag>
+        <el-tag size="small" :type="getTagType(col)" effect="light">
+          {{ getComponentDisplayName(col.componentType || col.displayType) }}
+        </el-tag>
       </div>
     </div>
   </div>
@@ -69,6 +71,7 @@ import { ref, onMounted, watch } from 'vue'
 import { getModelColumns } from '@/api/visualization/design'
 import { listModelTable } from '@/api/lowCode/model'
 import { useVisualizationDesignerStore } from '../../stores/visualizationDesignerStore'
+import { getComponentDisplayName, getComponentPreset } from './componentData'
 import type { ComponentItem } from '../../types/designer'
 
 const store = useVisualizationDesignerStore()
@@ -176,20 +179,74 @@ async function fetchColumns() {
   }
 }
 
-function handleDragStart(event: DragEvent, col: any) {
-  const item: Partial<ComponentItem> = {
-    nameDisplay: col.nameDisplay || col.columnName,
+function getTagType(col: any): '' | 'success' | 'warning' | 'info' | 'danger' {
+  const type = String(col.componentType || col.displayType || '').toLowerCase()
+  if (type.includes('rate') || type.includes('star')) return 'warning'
+  if (type.includes('date') || type.includes('time')) return 'success'
+  if (type.includes('upload') || type.includes('file') || type.includes('img')) return 'danger'
+  if (type.includes('select') || type.includes('radio') || type.includes('checkbox') || type.includes('cascader')) return ''
+  return 'info'
+}
+
+function buildComponentFromColumn(col: any): Partial<ComponentItem> {
+  const targetType = col.componentType || col.displayType || 'input'
+  const preset = getComponentPreset(targetType) || {}
+  const displayType = preset.displayType || col.displayType || 'input'
+  const nameDisplay = col.nameDisplay || col.columnName || '字段'
+
+  // 解析 options（如果有）
+  let parsedOptions: any[] | undefined = preset.optionsArray
+  if (col.options) {
+    try {
+      if (typeof col.options === 'string') {
+        const trimmed = col.options.trim()
+        if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+          const parsed = JSON.parse(trimmed)
+          if (Array.isArray(parsed)) {
+            parsedOptions = parsed.map((item: any) => {
+              if (typeof item === 'object' && item !== null) {
+                return { label: item.label || item.name || item.text || String(item.value), value: item.value ?? item.id ?? item.label }
+              }
+              return { label: String(item), value: String(item) }
+            })
+          }
+        } else {
+          // 逗号分隔的文本选项
+          parsedOptions = trimmed.split(/[,，\n]/).filter(Boolean).map((s: string) => ({
+            label: s.trim(),
+            value: s.trim()
+          }))
+        }
+      }
+    } catch (e) {
+      console.warn('解析模型字段 options 失败:', e)
+    }
+  }
+
+  const baseItem: Partial<ComponentItem> = {
+    ...preset,
+    nameDisplay: nameDisplay,
     columnName: col.columnName,
-    columnType: col.columnType,
-    displayType: col.displayType || 'string',
-    w: 12,
-    h: 4,
-    span: 12,
-    placeholder: '请输入' + (col.nameDisplay || col.columnName),
-    required: col.required || 0,
+    columnType: col.columnType || preset.columnType,
+    displayType: displayType,
+    category: preset.category || 'input',
+    w: col.w || preset.w || 12,
+    h: col.h || preset.h || 4,
+    span: col.span || preset.span || 12,
+    placeholder: col.placeholder || preset.placeholder || ('请输入' + nameDisplay),
+    required: col.required !== undefined ? col.required : (preset.required || 0),
+    readonly: col.readonly !== undefined ? col.readonly : (preset.readonly || 0),
+    defaultValue: col.defaultValue !== undefined ? col.defaultValue : preset.defaultValue,
+    optionsArray: parsedOptions,
     fromModel: true, // 明确标记直接来自已有业务模型物理字段（无需新建数据库字段）
     isNewColumn: false
   }
+
+  return baseItem
+}
+
+function handleDragStart(event: DragEvent, col: any) {
+  const item = buildComponentFromColumn(col)
   if (event.dataTransfer) {
     const payload = JSON.stringify(item)
     event.dataTransfer.setData('application/json', payload)
@@ -199,19 +256,8 @@ function handleDragStart(event: DragEvent, col: any) {
 }
 
 function handleClickAdd(col: any) {
-  store.addComponent({
-    nameDisplay: col.nameDisplay || col.columnName,
-    columnName: col.columnName,
-    columnType: col.columnType,
-    displayType: col.displayType || 'string',
-    w: 12,
-    h: 4,
-    span: 12,
-    placeholder: '请输入' + (col.nameDisplay || col.columnName),
-    required: col.required || 0,
-    fromModel: true, // 明确标记直接来自已有业务模型物理字段（无需新建数据库字段）
-    isNewColumn: false
-  })
+  const item = buildComponentFromColumn(col)
+  store.addComponent(item)
 }
 
 onMounted(() => {

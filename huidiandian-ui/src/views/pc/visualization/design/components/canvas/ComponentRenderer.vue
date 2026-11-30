@@ -190,13 +190,13 @@
       </el-form-item>
     </template>
 
-    <template v-else-if="item.displayType === 'switch'">
+    <template v-else-if="['switch', 'toggle'].includes(item.displayType)">
       <el-form-item :label="item.nameDisplay" :required="item.required === 1">
         <el-switch :model-value="item.defaultValue !== false" :disabled="item.disabled === 1" />
       </el-form-item>
     </template>
 
-    <template v-else-if="item.displayType === 'rate'">
+    <template v-else-if="['rate', 'star'].includes(item.displayType)">
       <el-form-item :label="item.nameDisplay" :required="item.required === 1">
         <el-rate :model-value="item.defaultValue || 5" :disabled="item.disabled === 1" />
       </el-form-item>
@@ -230,7 +230,7 @@
       </el-form-item>
     </template>
 
-    <template v-else-if="item.displayType === 'datetime'">
+    <template v-else-if="['datetime', 'datetime-picker'].includes(item.displayType)">
       <el-form-item :label="item.nameDisplay" :required="item.required === 1">
         <el-date-picker type="datetime" :placeholder="item.placeholder || '选择日期时间'" style="width: 100%;" :disabled="item.disabled === 1" />
       </el-form-item>
@@ -297,7 +297,7 @@
       </el-form-item>
     </template>
 
-    <template v-else-if="item.displayType === 'relate-user'">
+    <template v-else-if="['relate-user', 'user'].includes(item.displayType)">
       <el-form-item :label="item.nameDisplay" :required="item.required === 1">
         <el-input :placeholder="item.placeholder || '请选择人员'" readonly>
           <template #prefix><el-icon><User /></el-icon></template>
@@ -306,7 +306,7 @@
       </el-form-item>
     </template>
 
-    <template v-else-if="item.displayType === 'relate-dept'">
+    <template v-else-if="['relate-dept', 'dept'].includes(item.displayType)">
       <el-form-item :label="item.nameDisplay" :required="item.required === 1">
         <el-cascader
           :options="sharedDeptOptions"

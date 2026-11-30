@@ -230,13 +230,25 @@ public class SysAppController extends BaseController {
     }
 
     /**
-     * 应用导入（上传压缩包创建系统、导入数据库并覆盖前端文件夹）
+     * 应用导入预检（解析压缩包内应用信息并检测冲突）
+     */
+    @PreAuthorize("@ss.hasAnyPermi('system:app:import,system:app:add')")
+    @PostMapping("/import/pre-check")
+    public AjaxResult preCheckImport(@RequestParam("file") MultipartFile file) throws Exception {
+        Map<String, Object> checkResult = sysAppService.preCheckImportApp(file);
+        return AjaxResult.success("解析成功", checkResult);
+    }
+
+    /**
+     * 应用导入（上传压缩包创建系统、导入数据库并覆盖前端文件夹，支持 DIRECT / OVERWRITE / CREATE_NEW）
      */
     @PreAuthorize("@ss.hasAnyPermi('system:app:import,system:app:add')")
     @Log(title = "微应用管理", businessType = BusinessType.IMPORT)
     @PostMapping("/import")
-    public AjaxResult importApp(@RequestParam("file") MultipartFile file) throws Exception {
-        SysApp newApp = sysAppService.importSysApp(file);
+    public AjaxResult importApp(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "importMode", required = false) String importMode) throws Exception {
+        SysApp newApp = sysAppService.importSysApp(file, importMode);
         return AjaxResult.success("应用导入成功", newApp);
     }
 }

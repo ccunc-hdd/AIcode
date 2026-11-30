@@ -185,6 +185,53 @@ public class SysAppServiceImpl implements ISysAppService {
 
     private boolean sysAppTableExists = false;
 
+    /**
+     * 系统统一保留的应用标识黑名单，禁止用户创建或导入与系统主程序同名的 appKey
+     */
+    private static final java.util.Set<String> RESERVED_APP_KEYS = java.util.Set.of(
+            "_main_", "main", "master", "admin", "system", "root", "default", "platform", "huidiandian", "ry", "base"
+    );
+
+    /**
+     * 校验当前操作人是否具备应用的操作权限（管理员、创建人、负责人之一均允许）
+     */
+    private boolean hasAppOperatePermission(SysApp app, Long userId) {
+        if (app == null || userId == null) {
+            return false;
+        }
+        if (SecurityUtils.isAdmin(userId)) {
+            return true;
+        }
+        if (userId.equals(app.getOwnerId())) {
+            return true;
+        }
+        if (StringUtils.isNotEmpty(app.getManagerIds())) {
+            String[] managers = app.getManagerIds().split(",");
+            for (String m : managers) {
+                if (StringUtils.isNotEmpty(m) && String.valueOf(userId).equals(m.trim())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 校验应用标识格式与是否命中保留字
+     */
+    private void validateAppKeyFormat(String appKey) {
+        if (StringUtils.isEmpty(appKey)) {
+            throw new ServiceException("应用标识不能为空");
+        }
+        String key = appKey.trim().toLowerCase();
+        if (RESERVED_APP_KEYS.contains(key)) {
+            throw new ServiceException("应用标识 [" + appKey + "] 为系统保留标识，禁止使用");
+        }
+        if (!key.matches("^[a-z0-9_-]{3,32}$")) {
+            throw new ServiceException("应用标识仅允许3-32位小写字母、数字、下划线或短横线");
+        }
+    }
+
     @PostConstruct
     public void init() {
         try {
@@ -318,12 +365,35 @@ public class SysAppServiceImpl implements ISysAppService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int insertSysApp(SysApp sysApp) throws Exception {
-        // 1. 如果 appKey 为空，则自动在后端生成
-        if (sysApp.getAppKey() == null || sysApp.getAppKey().trim().isEmpty()) {
+        // J1: 应用名称非空及防重校验
+        if (StringUtils.isEmpty(sysApp.getAppName()) || sysApp.getAppName().trim().isEmpty()) {
+            throw new ServiceException("应用名称不能为空");
+        }
+        sysApp.setAppName(sysApp.getAppName().trim());
+        SysApp existNameApp = sysAppMapper.checkAppNameUnique(sysApp.getAppName());
+        if (existNameApp != null) {
+            throw new ServiceException("应用名称 [" + sysApp.getAppName() + "] 已存在，请更换");
+        }
+
+        // J1 & J2: 应用标识校验与生成
+        if (sysApp.getAppKey() != null && !sysApp.getAppKey().trim().isEmpty()) {
+            String customKey = sysApp.getAppKey().trim().toLowerCase();
+            validateAppKeyFormat(customKey);
+            SysApp existKeyApp = sysAppMapper.checkAppKeyUnique(customKey);
+            if (existKeyApp != null) {
+                throw new ServiceException("应用标识 [" + customKey + "] 已存在，请更换");
+            }
+            sysApp.setAppKey(customKey);
+        } else {
             sysApp.setAppKey(generateUniqueAppKey());
         }
+
+        Long currentUserId = SecurityUtils.getUserId();
         sysApp.setAppId(Snowflake.getInstance().nextId());
-        sysApp.setOwnerId(SecurityUtils.getUserId());
+        sysApp.setOwnerId(currentUserId);
+        if (StringUtils.isEmpty(sysApp.getManagerIds()) && currentUserId != null) {
+            sysApp.setManagerIds(String.valueOf(currentUserId));
+        }
         sysApp.setCreateTime(DateUtils.getNowDate());
         sysApp.setStatus("0"); // 0=创建中
 
@@ -395,15 +465,21 @@ public class SysAppServiceImpl implements ISysAppService {
             throw new ServiceException("仅正常状态的应用可以复制");
         }
         Long currentUserId = SecurityUtils.getUserId();
-        if (!SecurityUtils.isAdmin(currentUserId) && !currentUserId.equals(sourceApp.getOwnerId())) {
-            throw new ServiceException("无权复制该应用");
+        if (!hasAppOperatePermission(sourceApp, currentUserId)) {
+            throw new ServiceException("无权复制该应用，仅管理员或应用负责人允许操作");
+        }
+
+        String cleanTargetAppName = targetAppName.trim();
+        SysApp existNameApp = sysAppMapper.checkAppNameUnique(cleanTargetAppName);
+        if (existNameApp != null) {
+            throw new ServiceException("目标应用名称 [" + cleanTargetAppName + "] 已存在，请更换");
         }
 
         String username = SecurityUtils.getUsername();
         SysApp targetApp = new SysApp();
         targetApp.setAppId(Snowflake.getInstance().nextId());
         targetApp.setAppKey(generateUniqueAppKey());
-        targetApp.setAppName(targetAppName.trim());
+        targetApp.setAppName(cleanTargetAppName);
         targetApp.setDbUrl(getBaseUrl(masterDbUrl) + "db_" + targetApp.getAppKey()
                 + "?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull"
                 + "&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true");
@@ -413,6 +489,7 @@ public class SysAppServiceImpl implements ISysAppService {
         targetApp.setIsIndependentPrompt(sourceApp.getIsIndependentPrompt());
         targetApp.setIndustryField(sourceApp.getIndustryField());
         targetApp.setOwnerId(currentUserId);
+        targetApp.setManagerIds(String.valueOf(currentUserId));
         targetApp.setCreateTime(DateUtils.getNowDate());
         targetApp.setRemark(sourceApp.getRemark());
         targetApp.setStatus("0");
@@ -1204,8 +1281,8 @@ public class SysAppServiceImpl implements ISysAppService {
             throw new ServiceException("仅正常状态的应用可以导出");
         }
         Long currentUserId = SecurityUtils.getUserId();
-        if (!SecurityUtils.isAdmin(currentUserId) && !currentUserId.equals(app.getOwnerId())) {
-            throw new ServiceException("无权导出该应用");
+        if (!hasAppOperatePermission(app, currentUserId)) {
+            throw new ServiceException("无权导出该应用，仅管理员或应用负责人允许操作");
         }
 
         String appName = app.getAppName();
@@ -1216,13 +1293,15 @@ public class SysAppServiceImpl implements ISysAppService {
         response.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
 
         try (ZipOutputStream zos = new ZipOutputStream(response.getOutputStream(), StandardCharsets.UTF_8)) {
-            // 1. 写入 manifest.json
+            // 1. 写入 manifest.json（注入 dbType 与 schemaVersion）
             JSONObject manifest = new JSONObject();
             manifest.put("appId", app.getAppId());
             manifest.put("appKey", app.getAppKey());
             manifest.put("appName", app.getAppName());
             manifest.put("industryField", app.getIndustryField());
             manifest.put("exportTime", DateUtils.getTime());
+            manifest.put("dbType", "mysql");
+            manifest.put("schemaVersion", "v1.4");
             zos.putNextEntry(new ZipEntry("app_manifest.json"));
             zos.write(manifest.toJSONString().getBytes(StandardCharsets.UTF_8));
             zos.closeEntry();
@@ -1468,6 +1547,14 @@ public class SysAppServiceImpl implements ISysAppService {
         if (mobileLocalDir.exists() && mobileLocalDir.isDirectory()) {
             addDirectoryToZip(mobileLocalDir, "frontend/mobile_local/" + appKey, zos);
         }
+
+        boolean hasFrontendFiles = (modulesDir.exists() && modulesDir.isDirectory())
+                || (workspaceDir.exists() && workspaceDir.isDirectory())
+                || (pcLocalDir.exists() && pcLocalDir.isDirectory())
+                || (mobileLocalDir.exists() && mobileLocalDir.isDirectory());
+        if (!hasFrontendFiles) {
+            log.warn("应用 [{}] 的页面资源目录不存在，导出包内将不包含前端页面资源（不阻断导出）", appKey);
+        }
     }
 
     private void addDirectoryToZip(File dir, String baseEntryPath, ZipOutputStream zos) throws IOException {
@@ -1501,7 +1588,7 @@ public class SysAppServiceImpl implements ISysAppService {
     }
 
     @Override
-    public SysApp importSysApp(MultipartFile file) throws Exception {
+    public Map<String, Object> preCheckImportApp(MultipartFile file) throws Exception {
         if (file == null || file.isEmpty()) {
             throw new ServiceException("上传的文件不能为空");
         }
@@ -1510,46 +1597,118 @@ public class SysAppServiceImpl implements ISysAppService {
             throw new ServiceException("仅支持上传 .zip 格式的应用压缩包");
         }
 
-        // 1. 从文件名解析应用名称（去除扩展名）
-        String baseName = originalFilename;
-        int lastSeparator = Math.max(baseName.lastIndexOf('/'), baseName.lastIndexOf('\\'));
-        if (lastSeparator >= 0) {
-            baseName = baseName.substring(lastSeparator + 1);
+        File tempDir = Files.createTempDirectory("huidiandian_app_precheck_").toFile();
+        try {
+            unzip(file, tempDir);
+
+            // J6 规则校验：检查必须包含 app_manifest.json 与 SQL 脚本
+            File manifestFile = new File(tempDir, "app_manifest.json");
+            if (!manifestFile.exists()) {
+                throw new ServiceException("导入包不合法：缺少应用信息清单文件 app_manifest.json (J6 规则校验失败)");
+            }
+            List<File> sqlFiles = findFilesByExtension(tempDir, ".sql");
+            if (sqlFiles.isEmpty()) {
+                throw new ServiceException("导入包不合法：未找到数据库 SQL 脚本 (J6 规则校验失败)");
+            }
+
+            // 读取清单内容
+            String manifestContent = Files.readString(manifestFile.toPath(), StandardCharsets.UTF_8);
+            JSONObject manifest = JSONObject.parseObject(manifestContent);
+            if (manifest == null) {
+                throw new ServiceException("导入包不合法：app_manifest.json 格式错误");
+            }
+
+            String sourceAppKey = manifest.getString("appKey");
+            String sourceAppName = manifest.getString("appName");
+            String dbType = manifest.getString("dbType");
+
+            // J7 规则校验：数据库类型匹配
+            if (StringUtils.isNotEmpty(dbType) && !"mysql".equalsIgnoreCase(dbType.trim())) {
+                throw new ServiceException("导入包数据库类型 (" + dbType + ") 与当前目标环境 (MySQL) 不一致，已拒绝导入 (J7 规则)");
+            }
+
+            if (StringUtils.isEmpty(sourceAppKey)) {
+                sourceAppKey = inferSourceAppKey(sqlFiles.get(0), tempDir);
+            }
+            if (StringUtils.isEmpty(sourceAppKey)) {
+                throw new ServiceException("导入包不合法：无法识别有效的应用标识 appKey");
+            }
+            if (StringUtils.isEmpty(sourceAppName)) {
+                sourceAppName = sourceAppKey;
+            }
+
+            // J2 规则校验：检查标识是否为系统保留字
+            validateAppKeyFormat(sourceAppKey);
+
+            // J1 规则校验：检查应用标识或应用名称是否重复
+            SysApp existKeyApp = sysAppMapper.checkAppKeyUnique(sourceAppKey);
+            SysApp existNameApp = sysAppMapper.checkAppNameUnique(sourceAppName);
+            boolean keyConflict = (existKeyApp != null);
+            boolean nameConflict = (existNameApp != null);
+            boolean hasConflict = (keyConflict || nameConflict);
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("appKey", sourceAppKey);
+            result.put("appName", sourceAppName);
+            result.put("industryField", manifest.getString("industryField"));
+            result.put("dbType", StringUtils.isNotEmpty(dbType) ? dbType : "mysql");
+            result.put("hasConflict", hasConflict);
+            result.put("keyConflict", keyConflict);
+            result.put("nameConflict", nameConflict);
+            result.put("existingAppName", existKeyApp != null ? existKeyApp.getAppName() : (existNameApp != null ? existNameApp.getAppName() : null));
+            result.put("existingAppKey", existKeyApp != null ? existKeyApp.getAppKey() : (existNameApp != null ? existNameApp.getAppKey() : null));
+            result.put("existingAppId", existKeyApp != null ? existKeyApp.getAppId() : (existNameApp != null ? existNameApp.getAppId() : null));
+
+            return result;
+        } finally {
+            deleteDirectoryQuietly(tempDir);
         }
-        if (baseName.toLowerCase().endsWith(".zip")) {
-            baseName = baseName.substring(0, baseName.length() - 4);
+    }
+
+    @Override
+    public SysApp importSysApp(MultipartFile file) throws Exception {
+        return importSysApp(file, null);
+    }
+
+    @Override
+    public SysApp importSysApp(MultipartFile file, String importMode) throws Exception {
+        if (file == null || file.isEmpty()) {
+            throw new ServiceException("上传的文件不能为空");
         }
-        String appName = baseName.trim();
-        if (StringUtils.isEmpty(appName)) {
-            appName = "导入系统_" + DateUtils.dateTimeNow();
+        String originalFilename = file.getOriginalFilename();
+        if (StringUtils.isEmpty(originalFilename) || !originalFilename.toLowerCase().endsWith(".zip")) {
+            throw new ServiceException("仅支持上传 .zip 格式的应用压缩包");
         }
 
-        // 2. 解压到临时目录
         File tempDir = Files.createTempDirectory("huidiandian_app_import_").toFile();
         try {
             unzip(file, tempDir);
 
-            // 3. 解析 manifest（如果存在）与查找 SQL 文件
-            String sourceAppKey = null;
+            // 1. J6 规则校验：校验清单文件与 SQL 脚本
             File manifestFile = new File(tempDir, "app_manifest.json");
-            if (manifestFile.exists()) {
-                try {
-                    String manifestContent = Files.readString(manifestFile.toPath(), StandardCharsets.UTF_8);
-                    JSONObject json = JSONObject.parseObject(manifestContent);
-                    sourceAppKey = json.getString("appKey");
-                    if (json.containsKey("appName") && StringUtils.isNotEmpty(json.getString("appName"))
-                            && ("app".equalsIgnoreCase(appName) || "archive".equalsIgnoreCase(appName))) {
-                        appName = json.getString("appName");
-                    }
-                } catch (Exception ex) {
-                    log.warn("读取 app_manifest.json 异常: {}", ex.getMessage());
-                }
+            if (!manifestFile.exists()) {
+                throw new ServiceException("导入包不合法：缺少应用信息清单文件 app_manifest.json (J6 规则校验失败)");
             }
-
             List<File> sqlFiles = findFilesByExtension(tempDir, ".sql");
             if (sqlFiles.isEmpty()) {
-                throw new ServiceException("导入失败：压缩包内未找到数据库 SQL 文件");
+                throw new ServiceException("导入失败：压缩包内未找到数据库 SQL 文件 (J6 规则校验失败)");
             }
+
+            // 2. 解析清单与参数
+            String manifestContent = Files.readString(manifestFile.toPath(), StandardCharsets.UTF_8);
+            JSONObject manifest = JSONObject.parseObject(manifestContent);
+            if (manifest == null) {
+                throw new ServiceException("导入包不合法：app_manifest.json 格式错误");
+            }
+            String sourceAppKey = manifest.getString("appKey");
+            String sourceAppName = manifest.getString("appName");
+            String dbType = manifest.getString("dbType");
+
+            // J7 规则校验：数据库类型匹配
+            if (StringUtils.isNotEmpty(dbType) && !"mysql".equalsIgnoreCase(dbType.trim())) {
+                throw new ServiceException("导入包数据库类型 (" + dbType + ") 与当前目标环境 (MySQL) 不一致，已拒绝导入 (J7 规则)");
+            }
+
             File sqlFile = sqlFiles.get(0);
             for (File f : sqlFiles) {
                 if (sourceAppKey != null && f.getName().contains(sourceAppKey)) {
@@ -1560,49 +1719,115 @@ public class SysAppServiceImpl implements ISysAppService {
                     sqlFile = f;
                 }
             }
-
             if (StringUtils.isEmpty(sourceAppKey)) {
                 sourceAppKey = inferSourceAppKey(sqlFile, tempDir);
             }
+            if (StringUtils.isEmpty(sourceAppKey)) {
+                throw new ServiceException("导入失败：无法识别包内应用标识");
+            }
+            if (StringUtils.isEmpty(sourceAppName)) {
+                sourceAppName = sourceAppKey;
+            }
 
-            // 4. 安全审计与 SQL 预清洗（前置防御：如含高危指令直接阻断，不创建应用及数据库）
-            String targetAppKey = generateUniqueAppKey();
+            // 3. J1 规则校验：检测应用标识或应用名称是否已存在
+            SysApp existKeyApp = sysAppMapper.checkAppKeyUnique(sourceAppKey);
+            SysApp existNameApp = sysAppMapper.checkAppNameUnique(sourceAppName);
+            boolean hasConflict = (existKeyApp != null || existNameApp != null);
+
+            String mode = StringUtils.isEmpty(importMode) ? "" : importMode.trim().toUpperCase();
+            if (hasConflict && StringUtils.isEmpty(mode)) {
+                throw new ServiceException("检测到系统中已存在相同应用标识或名称，请选择处理方式（取消导入 / 覆盖已有应用 / 创建新应用）");
+            }
+            if (!hasConflict && StringUtils.isEmpty(mode)) {
+                mode = "DIRECT";
+            }
+
+            String targetAppKey;
+            String targetAppName;
+            boolean isOverwrite = "OVERWRITE".equals(mode);
+            Long currentUserId = SecurityUtils.getUserId();
+            SysApp overwriteTargetApp = null;
+
+            if (isOverwrite) {
+                // 覆盖已有应用：复用原应用标识，检查权限 J5
+                overwriteTargetApp = existKeyApp != null ? existKeyApp : existNameApp;
+                if (overwriteTargetApp == null) {
+                    throw new ServiceException("未能匹配到要覆盖的目标应用");
+                }
+                if (!hasAppOperatePermission(overwriteTargetApp, currentUserId)) {
+                    throw new ServiceException("无权覆盖应用 [" + overwriteTargetApp.getAppName() + "]，仅管理员或应用负责人允许操作 (J5 规则)");
+                }
+                targetAppKey = overwriteTargetApp.getAppKey();
+                targetAppName = sourceAppName; // 覆盖后名称沿用本次导入的名称
+                log.info("用户选择覆盖已有应用: appKey={}, appName={}", targetAppKey, targetAppName);
+            } else if ("CREATE_NEW".equals(mode)) {
+                // 创建新应用：生成新应用标识，应用名称追加新标识格式：应用名（新标识）
+                targetAppKey = generateUniqueAppKey();
+                targetAppName = sourceAppName + "（" + targetAppKey + "）";
+                log.info("用户选择创建新应用: 新appKey={}, 新appName={}", targetAppKey, targetAppName);
+            } else {
+                // DIRECT 直接导入（不存在时沿用导出包中的应用标识与库名）
+                validateAppKeyFormat(sourceAppKey);
+                if (hasConflict) {
+                    throw new ServiceException("应用标识或名称已存在，不能直接导入，请选择覆盖或创建新应用");
+                }
+                targetAppKey = sourceAppKey;
+                targetAppName = sourceAppName;
+                log.info("直接导入应用（沿用包内标识）: appKey={}, appName={}", targetAppKey, targetAppName);
+            }
+
+            // 4. J8 规则安全审计与 SQL 预清洗（前置防御：如含高危指令直接阻断，不产生任何脏数据）
             String sanitizedSql = auditAndPrepareImportSql(sqlFile, sourceAppKey, targetAppKey);
 
-            // 5. 创建新应用记录与配额
-            SysApp targetApp = new SysApp();
-            targetApp.setAppId(Snowflake.getInstance().nextId());
-            targetApp.setAppKey(targetAppKey);
-            targetApp.setAppName(appName);
-            targetApp.setDbUsername(masterDbUsername);
-            targetApp.setDbPassword(masterDbPassword);
-            targetApp.setDbUrl(getBaseUrl(masterDbUrl) + "db_" + targetAppKey
-                    + "?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true");
-            targetApp.setOwnerId(SecurityUtils.getUserId());
-            targetApp.setCreateTime(DateUtils.getNowDate());
-            targetApp.setStatus("0");
+            SysApp targetApp;
+            SysAppQuota quota = null;
 
-            SysAppQuota quota = new SysAppQuota();
-            quota.setQuotaId(Snowflake.getInstance().nextId());
-            quota.setAppId(targetApp.getAppId());
-            quota.setMaxTables(50);
-            quota.setMaxRowsPerTable(10000);
-            quota.setMaxUsers(100);
-            quota.setCreateBy(SecurityUtils.getUsername());
-            quota.setCreateTime(DateUtils.getNowDate());
+            if (isOverwrite) {
+                targetApp = overwriteTargetApp;
+                targetApp.setAppName(targetAppName);
+                targetApp.setOwnerId(currentUserId);
+                targetApp.setManagerIds(String.valueOf(currentUserId));
+                targetApp.setStatus("0"); // 置为创建/初始化中
+                targetApp.setUpdateTime(DateUtils.getNowDate());
+                sysAppMapper.updateSysApp(targetApp);
+                resetAppCache();
+            } else {
+                targetApp = new SysApp();
+                targetApp.setAppId(Snowflake.getInstance().nextId());
+                targetApp.setAppKey(targetAppKey);
+                targetApp.setAppName(targetAppName);
+                targetApp.setIndustryField(manifest.getString("industryField"));
+                targetApp.setDbUsername(masterDbUsername);
+                targetApp.setDbPassword(masterDbPassword);
+                targetApp.setDbUrl(getBaseUrl(masterDbUrl) + "db_" + targetAppKey
+                        + "?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true");
+                targetApp.setOwnerId(currentUserId);
+                targetApp.setManagerIds(currentUserId != null ? String.valueOf(currentUserId) : null);
+                targetApp.setCreateTime(DateUtils.getNowDate());
+                targetApp.setStatus("0");
 
-            try {
+                quota = new SysAppQuota();
+                quota.setQuotaId(Snowflake.getInstance().nextId());
+                quota.setAppId(targetApp.getAppId());
+                quota.setMaxTables(50);
+                quota.setMaxRowsPerTable(10000);
+                quota.setMaxUsers(100);
+                quota.setCreateBy(SecurityUtils.getUsername());
+                quota.setCreateTime(DateUtils.getNowDate());
+
                 sysAppMapper.insertSysApp(targetApp);
                 sysAppQuotaMapper.insertSysAppQuota(quota);
                 cacheAppQuota(targetAppKey, quota, 0);
+            }
 
-                // 6. 创建隔离物理数据库并执行经安全审计的 SQL 脚本
-                importDatabase(targetAppKey, sanitizedSql);
+            try {
+                // 5. 创建/清空物理数据库并执行已安全审计的 SQL 脚本
+                importDatabase(targetAppKey, sanitizedSql, isOverwrite);
 
-                // 7. 覆盖对应系统的前端文件夹
+                // 6. 导入并覆盖对应系统的前端文件夹
                 importFrontendFiles(targetAppKey, sourceAppKey, tempDir);
 
-                // 8. 挂载数据源并在库中做路径调整与租户初始化
+                // 7. 挂载数据源并在库中做路径调整与租户初始化
                 appDatabaseService.loadAppDatasource(targetApp);
                 DynamicDataSourceContextHolder.push(targetAppKey);
                 try {
@@ -1614,7 +1839,7 @@ public class SysAppServiceImpl implements ISysAppService {
                                 "%/modules/" + sourceAppKey + "/%");
                         if (currentDatabaseTableExists("sys_lc_page_registry")) {
                             jdbcTemplate.update(
-                                    "UPDATE sys_lc_page_registry SET route_path = REPLACE(route_path, ?, ?) WHERE route_path LIKE ?",
+                                     "UPDATE sys_lc_page_registry SET route_path = REPLACE(route_path, ?, ?) WHERE route_path LIKE ?",
                                     "/app/" + sourceAppKey + "/",
                                     "/app/" + targetAppKey + "/",
                                     "%/app/" + sourceAppKey + "/%");
@@ -1629,16 +1854,26 @@ public class SysAppServiceImpl implements ISysAppService {
                     DynamicDataSourceContextHolder.poll();
                 }
 
-                // 9. 状态流转为正常(1)
+                // 8. 状态流转为正常(1)
                 targetApp.setStatus("1");
                 sysAppMapper.updateSysApp(targetApp);
                 resetAppCache();
-                log.info("应用 [{}] ({}) 导入成功！", appName, targetAppKey);
+                log.info("应用 [{}] ({}) 导入成功！", targetAppName, targetAppKey);
 
                 return targetApp;
             } catch (Exception e) {
-                log.error("应用导入执行失败，启动安全回滚清理: {}", e.getMessage(), e);
-                rollbackImport(targetAppKey, targetApp.getAppId(), quota.getQuotaId());
+                log.error("应用导入执行失败，启动安全清理/状态标记: {}", e.getMessage(), e);
+                if (isOverwrite) {
+                    // 覆盖导入失败：置为异常状态（2），记录日志供排查，不物理删除原应用记录
+                    SysApp failApp = new SysApp();
+                    failApp.setAppId(targetApp.getAppId());
+                    failApp.setStatus("2");
+                    sysAppMapper.updateSysApp(failApp);
+                    resetAppCache();
+                } else {
+                    // 全新导入失败：完整物理回滚（J9 规则）
+                    rollbackImport(targetAppKey, targetApp.getAppId(), quota != null ? quota.getQuotaId() : null);
+                }
                 throw e;
             }
         } finally {
@@ -1672,6 +1907,8 @@ public class SysAppServiceImpl implements ISysAppService {
                 File projectRoot = resolveProjectRoot();
                 deleteDirectoryQuietly(new File(projectRoot, "huidiandian-ui/public/modules/" + targetAppKey));
                 deleteDirectoryQuietly(new File(projectRoot, "lowcode-build-service/workspace/" + targetAppKey));
+                deleteDirectoryQuietly(new File(projectRoot, "huidiandian-ui/src/views/pc/dynamic/_local/" + targetAppKey));
+                deleteDirectoryQuietly(new File(projectRoot, "huidiandian-ui/src/views/mobile/dynamic/_local/" + targetAppKey));
             }
             resetAppCache();
         } catch (Exception ex) {
@@ -2110,12 +2347,20 @@ public class SysAppServiceImpl implements ISysAppService {
     }
 
     private void importDatabase(String targetAppKey, String sanitizedSql) throws Exception {
+        importDatabase(targetAppKey, sanitizedSql, false);
+    }
+
+    private void importDatabase(String targetAppKey, String sanitizedSql, boolean overwrite) throws Exception {
         String targetDbName = "db_" + targetAppKey;
         String baseUrl = getBaseUrl(masterDbUrl);
 
-        // 1. 创建物理数据库
+        // 1. 创建物理数据库（覆盖场景下先 DROP 确保清除旧对象）
         try (Connection serverConn = DriverManager.getConnection(baseUrl, masterDbUsername, masterDbPassword);
              Statement stmt = serverConn.createStatement()) {
+            if (overwrite) {
+                stmt.executeUpdate("DROP DATABASE IF EXISTS `" + targetDbName + "`;");
+                log.info("覆盖导入：已清除旧物理数据库 {}", targetDbName);
+            }
             stmt.executeUpdate("CREATE DATABASE IF NOT EXISTS `" + targetDbName
                     + "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;");
             log.info("物理数据库 {} 创建成功！", targetDbName);

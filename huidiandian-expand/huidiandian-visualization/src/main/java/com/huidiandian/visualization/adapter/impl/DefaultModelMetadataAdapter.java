@@ -80,7 +80,8 @@ public class DefaultModelMetadataAdapter implements IModelMetadataAdapter {
         Map<String, ModelFieldVO> lcColumnMap = new java.util.LinkedHashMap<>();
         if (StringUtils.isNotEmpty(realTableId)) {
             try {
-                String sql = "SELECT id, column_name, column_comment, component_type, is_required, sort_order " +
+                String sql = "SELECT id, column_name, column_comment, column_type, component_type, " +
+                        "option_type, options, is_required, sort_order, span " +
                         "FROM sys_lc_model_column WHERE table_id = ? AND del_flag = '0' ORDER BY sort_order ASC, id ASC";
                 List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, realTableId);
                 for (Map<String, Object> row : rows) {
@@ -93,11 +94,21 @@ public class DefaultModelMetadataAdapter implements IModelMetadataAdapter {
                     vo.setColumnName(colName);
                     String comment = (String) row.get("column_comment");
                     vo.setNameDisplay(StringUtils.isNotEmpty(comment) ? comment : colName);
-                    vo.setDisplayType(mapComponentType((String) row.get("component_type")));
+                    String rawCompType = (String) row.get("component_type");
+                    String colType = (String) row.get("column_type");
+                    vo.setComponentType(rawCompType);
+                    vo.setColumnType(colType);
+                    vo.setDisplayType(resolveComponentType(rawCompType, colType, colName));
+                    vo.setOptionType((String) row.get("option_type"));
+                    vo.setOptions((String) row.get("options"));
                     Object req = row.get("is_required");
                     vo.setRequired("1".equals(String.valueOf(req)) ? 1 : 0);
                     Object sortObj = row.get("sort_order");
                     vo.setSn(sortObj instanceof Number ? ((Number) sortObj).intValue() : 20);
+                    Object spanObj = row.get("span");
+                    if (spanObj instanceof Number) {
+                        vo.setSpan(((Number) spanObj).intValue());
+                    }
                     lcColumnMap.put(colName.toLowerCase(), vo);
                 }
             } catch (Exception e) {
@@ -135,6 +146,9 @@ public class DefaultModelMetadataAdapter implements IModelMetadataAdapter {
                                     vo.setNameDisplay(formatCommonFieldName(colName));
                                 }
                             }
+                            if (StringUtils.isEmpty(vo.getColumnType())) {
+                                vo.setColumnType(dataType);
+                            }
                             result.add(vo);
                         } else {
                             // 3.2 低代码未录入的真实物理字段（如主键 id、创建时间等物理列），全量补齐展示
@@ -146,7 +160,10 @@ public class DefaultModelMetadataAdapter implements IModelMetadataAdapter {
                             } else {
                                 vo.setNameDisplay(formatCommonFieldName(colName));
                             }
-                            vo.setDisplayType(mapDataType(dataType));
+                            vo.setColumnType(dataType);
+                            String compType = resolveComponentType(null, dataType, colName);
+                            vo.setComponentType(compType);
+                            vo.setDisplayType(compType);
                             String colPrimaryKey = (String) row.get("column_key");
                             vo.setRequired("PRI".equalsIgnoreCase(colPrimaryKey) ? 1 : 0);
                             vo.setSn(autoSn);
@@ -220,38 +237,136 @@ public class DefaultModelMetadataAdapter implements IModelMetadataAdapter {
         }
     }
 
-    private String mapComponentType(String componentType) {
-        if (StringUtils.isEmpty(componentType)) {
-            return "string";
+    /**
+     * 将低代码组件类型或原生字段数据类型解析为可视化设计器规范的字段组件类型
+     *
+     * @param componentType 低代码模型配置的组件类型（若有）
+     * @param dataType      物理字段数据类型（如 VARCHAR, INT, DATETIME 等）
+     * @param columnName    字段名（用于智能推断常见系统/业务字段类型）
+     * @return 可视化设计器标准组件 displayType（如 rate, input, textarea, input-number, date-picker, datetime, select 等）
+     */
+    private String resolveComponentType(String componentType, String dataType, String columnName) {
+        if (StringUtils.isNotEmpty(componentType)) {
+            String ct = componentType.trim().toLowerCase();
+            if ("rate".equals(ct) || ct.contains("star") || ct.contains("score") || ct.contains("grade")) {
+                return "rate";
+            }
+            if (ct.contains("textarea") || ct.contains("clob") || "text".equals(ct)) {
+                return "textarea";
+            }
+            if (ct.contains("number") || "digit".equals(ct) || "int".equals(ct) || "float".equals(ct) || "decimal".equals(ct)) {
+                return "input-number";
+            }
+            if (ct.contains("editor") || ct.contains("richtext")) {
+                return "editor";
+            }
+            if (ct.contains("color")) {
+                return "color-picker";
+            }
+            if (ct.contains("slider")) {
+                return "slider";
+            }
+            if (ct.contains("switch") || ct.contains("toggle")) {
+                return "switch";
+            }
+            if (ct.contains("cascader")) {
+                return "cascader";
+            }
+            if (ct.contains("select")) {
+                return "select";
+            }
+            if (ct.contains("radio")) {
+                return "radio";
+            }
+            if (ct.contains("checkbox")) {
+                return "checkbox";
+            }
+            if (ct.contains("datetime")) {
+                return "datetime";
+            }
+            if (ct.contains("date")) {
+                return "date-picker";
+            }
+            if (ct.contains("time-picker") || ct.contains("time_picker")) {
+                return "time-picker";
+            }
+            if (ct.contains("time-select") || ct.contains("time_select")) {
+                return "time-select";
+            }
+            if (ct.contains("img") || ct.contains("image") || ct.contains("picture")) {
+                return "image-upload";
+            }
+            if (ct.contains("file") || ct.contains("upload") || ct.contains("attachment")) {
+                return "upload";
+            }
+            if (ct.contains("audio")) {
+                return "audio";
+            }
+            if (ct.contains("video")) {
+                return "video";
+            }
+            if (ct.contains("user")) {
+                return "relate-user";
+            }
+            if (ct.contains("dept")) {
+                return "relate-dept";
+            }
+            if (ct.contains("city")) {
+                return "city-select";
+            }
+            if (ct.contains("map")) {
+                return "map";
+            }
+            if (ct.contains("tree")) {
+                return "tree";
+            }
+            if (ct.contains("sign")) {
+                return "sign";
+            }
+            if (ct.contains("autonumber")) {
+                return "autonumber";
+            }
+            if (ct.contains("keyword")) {
+                return "keywords";
+            }
+            if (ct.contains("remark")) {
+                return "remark";
+            }
+            if (ct.contains("link")) {
+                return "link";
+            }
+            if (ct.contains("input") || ct.contains("string") || ct.contains("varchar")) {
+                return "input";
+            }
+            return ct;
         }
-        String ct = componentType.toLowerCase();
-        if (ct.contains("textarea") || ct.contains("clob")) return "text";
-        if (ct.contains("number") || ct.contains("int")) return "int";
-        if (ct.contains("decimal") || ct.contains("float") || ct.contains("double")) return "float";
-        if (ct.contains("select")) return "select";
-        if (ct.contains("radio")) return "radio";
-        if (ct.contains("checkbox")) return "checkbox";
-        if (ct.contains("datetime")) return "datetime";
-        if (ct.contains("date")) return "date";
-        if (ct.contains("img") || ct.contains("image") || ct.contains("picture")) return "img";
-        if (ct.contains("file") || ct.contains("upload")) return "file";
-        return "string";
-    }
 
-    private String mapDataType(String dataType) {
-        if (StringUtils.isEmpty(dataType)) {
-            return "string";
+        // 若未配置组件类型，根据数据类型与列名智能推导默认组件类型
+        String lowerCol = StringUtils.isNotEmpty(columnName) ? columnName.toLowerCase() : "";
+        String lowerType = StringUtils.isNotEmpty(dataType) ? dataType.toLowerCase() : "";
+
+        if (lowerCol.contains("time") || lowerCol.contains("date") || lowerType.contains("datetime") || lowerType.contains("timestamp")) {
+            return "datetime";
         }
-        String dt = dataType.toLowerCase();
-        if (dt.contains("int")) {
-            return "int";
-        } else if (dt.contains("decimal") || dt.contains("float") || dt.contains("double")) {
-            return "float";
-        } else if (dt.contains("date") || dt.contains("time")) {
-            return "date";
-        } else if (dt.contains("text")) {
-            return "text";
+        if (lowerType.contains("date")) {
+            return "date-picker";
         }
-        return "string";
+        if (lowerType.contains("text") || lowerType.contains("blob") || lowerType.contains("clob")) {
+            return "textarea";
+        }
+        if (lowerCol.startsWith("is_") || lowerCol.startsWith("has_")) {
+            return "switch";
+        }
+        if (lowerCol.contains("user_id") || "create_by".equals(lowerCol) || "update_by".equals(lowerCol)) {
+            return "relate-user";
+        }
+        if (lowerCol.contains("dept_id")) {
+            return "relate-dept";
+        }
+        if (lowerType.contains("int") || lowerType.contains("decimal") || lowerType.contains("float") || lowerType.contains("double") || lowerType.contains("numeric")) {
+            return "input-number";
+        }
+
+        return "input";
     }
 }

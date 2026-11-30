@@ -92,6 +92,9 @@
         <el-form-item label="应用名称" prop="appName">
           <el-input v-model="form.appName" placeholder="请输入应用名称" />
         </el-form-item>
+        <el-form-item label="应用标识" prop="appKey">
+          <el-input v-model="form.appKey" placeholder="留空则由系统自动生成（6位唯一编码）" :disabled="form.appId != null" />
+        </el-form-item>
         <el-form-item label="行业领域" prop="industryField">
           <el-select v-model="form.industryField" placeholder="请选择行业领域" style="width: 100%">
             <el-option v-for="dict in sys_app_industry" :key="dict.value" :label="dict.label" :value="dict.value" />
@@ -220,12 +223,64 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 导入冲突选择对话框 -->
+    <el-dialog title="导入应用冲突提示" v-model="openConflict" width="560px" append-to-body :close-on-click-modal="false" :show-close="!importSubmitting">
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        style="margin-bottom: 16px;"
+      >
+        <template #title>
+          <span style="font-weight: bold; font-size: 14px;">检测到系统中已存在相同应用！</span>
+        </template>
+        <div style="margin-top: 8px; line-height: 1.6;">
+          <div><strong>导入包应用标识：</strong>{{ conflictData.appKey }}</div>
+          <div><strong>导入包应用名称：</strong>{{ conflictData.appName }}</div>
+          <div v-if="conflictData.existingAppName" style="color: #e6a23c; margin-top: 4px;">
+            ⚠️ 已存在应用：{{ conflictData.existingAppName }}（标识：{{ conflictData.existingAppKey }}）
+          </div>
+        </div>
+      </el-alert>
+
+      <div style="font-size: 14px; margin-bottom: 16px; color: #606266;">
+        根据平台微应用规范，不能直接覆盖已有应用。请选择您希望执行的处理方式：
+      </div>
+
+      <el-radio-group v-model="selectedImportMode" class="conflict-radio-group">
+        <el-radio label="CREATE_NEW" border class="conflict-radio-item">
+          <div class="conflict-option-content">
+            <div class="conflict-option-title">✨ 创建新应用（推荐）</div>
+            <div class="conflict-option-desc">
+              系统将生成全新的 6 位应用标识，应用名称自动变更为「{{ conflictData.appName }}（新标识）」，原应用不受任何影响。
+            </div>
+          </div>
+        </el-radio>
+
+        <el-radio label="OVERWRITE" border class="conflict-radio-item">
+          <div class="conflict-option-content">
+            <div class="conflict-option-title text-danger">⚠️ 覆盖已有应用（高风险）</div>
+            <div class="conflict-option-desc">
+              复用原应用标识，清除原应用的全部业务数据和页面文件，以导入包中的新数据重新初始化。覆盖操作不可恢复！
+            </div>
+          </div>
+        </el-radio>
+      </el-radio-group>
+
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button type="primary" :loading="importSubmitting" @click="confirmConflictImport">确认执行</el-button>
+          <el-button :disabled="importSubmitting" @click="cancelConflictImport">取消导入</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup name="App">
 import { UploadFilled } from "@element-plus/icons-vue";
-import { listApp, getApp, delApp, addApp, copyApp, updateApp, getAppDevUrl, importApp } from "@/api/system/app";
+import { listApp, getApp, delApp, addApp, copyApp, updateApp, getAppDevUrl, importApp, preCheckImportApp } from "@/api/system/app";
 import { launchAiWorkbench } from "@/utils/dshLaunch";
 import { getQuota, updateQuota } from "@/api/system/quota";
 import request from "@/utils/request";
@@ -244,6 +299,16 @@ const openCopy = ref(false);
 const openQuota = ref(false);
 const openSlave = ref(false);
 const openImport = ref(false);
+const openConflict = ref(false);
+const selectedImportMode = ref("CREATE_NEW");
+const conflictData = ref({
+  appKey: "",
+  appName: "",
+  industryField: "",
+  hasConflict: false,
+  existingAppName: "",
+  existingAppKey: ""
+});
 const importSubmitting = ref(false);
 const uploadRef = ref(null);
 const importFile = ref(null);
@@ -280,6 +345,9 @@ const data = reactive({
   },
   rules: {
     appName: [{ required: true, message: "应用名称不能为空", trigger: "blur" }],
+    appKey: [
+      { pattern: /^[a-z0-9_-]{3,32}$/, message: "应用标识仅允许3-32位小写字母、数字、下划线或短横线", trigger: "blur" }
+    ],
     industryField: [{ required: true, message: "行业领域不能为空", trigger: "change" }]
   },
   copyRules: {
@@ -488,6 +556,7 @@ function handleFileRemove() {
 function resetImport() {
   importFile.value = null;
   importSubmitting.value = false;
+  openConflict.value = false;
   if (uploadRef.value) {
     uploadRef.value.clearFiles();
   }
@@ -501,11 +570,60 @@ function submitImport() {
   const formData = new FormData();
   formData.append("file", importFile.value);
   importSubmitting.value = true;
+  proxy.$modal.loading("正在解析导入包并校验系统环境，请稍候...");
+
+  preCheckImportApp(formData).then(res => {
+    proxy.$modal.closeLoading();
+    importSubmitting.value = false;
+    const data = res.data || {};
+    if (data.hasConflict) {
+      // 存在冲突，弹出三选一对话框
+      conflictData.value = data;
+      selectedImportMode.value = "CREATE_NEW";
+      openConflict.value = true;
+    } else {
+      // 无冲突，直接导入
+      executeImport("DIRECT");
+    }
+  }).catch(() => {
+    proxy.$modal.closeLoading();
+    importSubmitting.value = false;
+  });
+}
+
+function confirmConflictImport() {
+  if (!selectedImportMode.value) {
+    proxy.$modal.msgError("请选择处理方式");
+    return;
+  }
+  if (selectedImportMode.value === "OVERWRITE") {
+    const targetName = conflictData.value.existingAppName || conflictData.value.appName;
+    proxy.$modal.confirm(`确认覆盖已有应用【${targetName}】？该操作将清空原应用业务数据与页面资源，且不可恢复！`).then(() => {
+      executeImport("OVERWRITE");
+    }).catch(() => {});
+  } else {
+    executeImport(selectedImportMode.value);
+  }
+}
+
+function cancelConflictImport() {
+  openConflict.value = false;
+}
+
+function executeImport(mode) {
+  if (!importFile.value) {
+    proxy.$modal.msgError("请先选择要导入的 .zip 应用压缩包");
+    return;
+  }
+  const formData = new FormData();
+  formData.append("file", importFile.value);
+  importSubmitting.value = true;
   proxy.$modal.loading("正在导入应用（创建系统、恢复数据库及部署前端资源），请稍候...");
-  importApp(formData).then(res => {
+  importApp(formData, mode).then(res => {
     proxy.$modal.closeLoading();
     importSubmitting.value = false;
     openImport.value = false;
+    openConflict.value = false;
     proxy.$modal.msgSuccess(res.msg || "应用导入成功");
     getList();
   }).catch(() => {
@@ -660,5 +778,60 @@ getList();
   border-color: var(--el-color-primary);
   background-color: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
+}
+
+.conflict-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+:deep(.conflict-radio-item) {
+  width: 100%;
+  height: auto !important;
+  min-height: 64px;
+  padding: 12px 14px !important;
+  margin: 0 !important;
+  display: flex !important;
+  align-items: flex-start !important;
+  white-space: normal !important;
+
+  .el-radio__input {
+    margin-top: 3px;
+  }
+
+  .el-radio__label {
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+    flex: 1;
+    padding-left: 10px;
+    line-height: 1.5;
+  }
+}
+
+.conflict-option-content {
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.conflict-option-title {
+  font-weight: bold;
+  color: #303133;
+  margin-bottom: 4px;
+
+  &.text-danger {
+    color: #f56c6c;
+  }
+}
+
+.conflict-option-desc {
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  word-break: break-word;
 }
 </style>

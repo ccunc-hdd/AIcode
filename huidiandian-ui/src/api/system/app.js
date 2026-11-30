@@ -117,10 +117,20 @@ export function exportApp(appId) {
   })
 }
 
-// 导入应用（上传应用压缩包）
-export function importApp(data) {
+// 导入应用预检
+export function preCheckImportApp(data) {
   return request({
-    url: '/system/app/import',
+    url: '/system/app/import/pre-check',
+    method: 'post',
+    data: data,
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
+// 导入应用（上传应用压缩包，支持 importMode: DIRECT / OVERWRITE / CREATE_NEW）
+export function importApp(data, importMode) {
+  return request({
+    url: '/system/app/import' + (importMode ? ('?importMode=' + encodeURIComponent(importMode)) : ''),
     method: 'post',
     data: data,
     headers: { 'Content-Type': 'multipart/form-data' }

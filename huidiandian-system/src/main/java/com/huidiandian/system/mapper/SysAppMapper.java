@@ -11,4 +11,5 @@ public interface SysAppMapper {
     public int deleteSysAppByAppId(Long appId);
     public int deleteSysAppByAppIds(Long[] appIds);
     public SysApp checkAppKeyUnique(String appKey);
+    public SysApp checkAppNameUnique(String appName);
 }

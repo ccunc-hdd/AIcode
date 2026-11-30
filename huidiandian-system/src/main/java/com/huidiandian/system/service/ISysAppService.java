@@ -158,6 +158,25 @@ public interface ISysAppService {
     public void exportSysApp(Long appId, HttpServletResponse response) throws Exception;
 
     /**
+     * 导入应用预检（解析压缩包内应用标识与名称，校验合法性与重复冲突）
+     *
+     * @param file 上传的 ZIP 压缩包
+     * @return 预检分析结果（包含 appKey, appName, industryField, dbType, hasConflict, conflictType 等）
+     * @throws Exception 异常
+     */
+    public java.util.Map<String, Object> preCheckImportApp(MultipartFile file) throws Exception;
+
+    /**
+     * 导入应用（支持模式选择：DIRECT, OVERWRITE, CREATE_NEW）
+     *
+     * @param file 上传的 ZIP 压缩包
+     * @param importMode 导入模式：DIRECT-直接导入（不存在时）, OVERWRITE-覆盖已有应用, CREATE_NEW-创建新应用
+     * @return 导入生成的应用实体
+     * @throws Exception 异常
+     */
+    public SysApp importSysApp(MultipartFile file, String importMode) throws Exception;
+
+    /**
      * 导入应用（根据 ZIP 文件创建应用系统、恢复数据库并覆盖前端文件夹）
      *
      * @param file 上传的 ZIP 压缩包

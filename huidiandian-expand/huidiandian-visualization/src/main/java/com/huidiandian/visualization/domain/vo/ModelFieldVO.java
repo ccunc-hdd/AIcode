@@ -18,14 +18,18 @@ public class ModelFieldVO implements Serializable {
     private String columnName;
     private String nameDisplay;
     private String displayType;
+    private String componentType;
+    private String columnType;
     private String defaultValue;
     private String placeholder;
     private Integer sn = 20;
     private Integer w = 12;
     private Integer h = 4;
+    private Integer span = 12;
     private Integer required = 0;
     private Integer readonly = 0;
     private String options;
+    private String optionType;
 
     public String getId() {
         return id;
@@ -57,6 +61,22 @@ public class ModelFieldVO implements Serializable {
 
     public void setDisplayType(String displayType) {
         this.displayType = displayType;
+    }
+
+    public String getComponentType() {
+        return componentType;
+    }
+
+    public void setComponentType(String componentType) {
+        this.componentType = componentType;
+    }
+
+    public String getColumnType() {
+        return columnType;
+    }
+
+    public void setColumnType(String columnType) {
+        this.columnType = columnType;
     }
 
     public String getDefaultValue() {
@@ -99,6 +119,14 @@ public class ModelFieldVO implements Serializable {
         this.h = h;
     }
 
+    public Integer getSpan() {
+        return span;
+    }
+
+    public void setSpan(Integer span) {
+        this.span = span;
+    }
+
     public Integer getRequired() {
         return required;
     }
@@ -121,5 +149,13 @@ public class ModelFieldVO implements Serializable {
 
     public void setOptions(String options) {
         this.options = options;
+    }
+
+    public String getOptionType() {
+        return optionType;
+    }
+
+    public void setOptionType(String optionType) {
+        this.optionType = optionType;
     }
 }
