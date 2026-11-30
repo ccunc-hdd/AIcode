@@ -12,8 +12,8 @@ huidiandian:
   addressEnabled: true
   # 验证码类型 math 数字计算 char 字符验证
   captchaType: char
-  # 初始化数据库的 SQL 脚本路径
-  initSqlPath: C:/projects/base-ry/sql/init.sql
+  # 初始化数据库的 SQL 脚本路径 (支持 classpath:sql/init.sql 或外部绝对路径 file:/data/sql/init.sql)
+  initSqlPath: classpath:sql/init.sql
   mq:
     topic: huidiandian_app_topic
     tag: app_creation

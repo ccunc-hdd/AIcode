@@ -1,24 +1,37 @@
 package com.huidiandian.framework.datasource;
 
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.common.enums.DataSourceType;
+import com.huidiandian.common.utils.spring.SpringUtils;
+import com.huidiandian.system.domain.SysApp;
+import com.huidiandian.system.service.IAppDatabaseService;
+import com.huidiandian.system.service.ISysAppService;
 
 /**
  * 动态数据源
+ * 增强集群容错能力：严禁静默回退主库串库，支持节点未就绪时的懒加载自动感知
  * 
  * @author huidiandian
  */
 public class DynamicDataSource extends AbstractRoutingDataSource
 {
-    private Map<Object, Object> targetDataSources;
+    private static final Logger log = LoggerFactory.getLogger(DynamicDataSource.class);
+
+    private final Map<Object, Object> targetDataSources;
 
     public DynamicDataSource(DataSource defaultTargetDataSource, Map<Object, Object> targetDataSources)
     {
         super.setDefaultTargetDataSource(defaultTargetDataSource);
-        super.setTargetDataSources(targetDataSources);
-        this.targetDataSources = targetDataSources;
+        this.targetDataSources = new ConcurrentHashMap<>(targetDataSources);
+        super.setTargetDataSources(this.targetDataSources);
+        // 关键安全配置：严禁未匹配数据源静默降级到主库，防止集群多租户数据串库事故
+        super.setLenientFallback(false);
         super.afterPropertiesSet();
     }
 
@@ -26,6 +39,59 @@ public class DynamicDataSource extends AbstractRoutingDataSource
     protected Object determineCurrentLookupKey()
     {
         return DynamicDataSourceContextHolder.getDataSourceType();
+    }
+
+    @Override
+    protected DataSource determineTargetDataSource()
+    {
+        Object lookupKey = determineCurrentLookupKey();
+        if (lookupKey != null && !containsDataSource(lookupKey.toString())) {
+            // 集群容错：本节点若未挂载该数据源，尝试现场懒加载自愈
+            lazyLoadAppDataSource(lookupKey.toString());
+        }
+        return super.determineTargetDataSource();
+    }
+
+    /**
+     * 懒加载自愈兜底机制：
+     * 当集群中某个节点因启动时间差或网络抖动未能及时通过广播收到挂载通知时，
+     * 在首次请求到达该节点时现场向主库查询并拉起连接池。
+     */
+    private void lazyLoadAppDataSource(String appKey)
+    {
+        if (DataSourceType.MASTER.name().equalsIgnoreCase(appKey) 
+                || DataSourceType.SLAVE.name().equalsIgnoreCase(appKey)) {
+            return;
+        }
+
+        synchronized (this) {
+            if (containsDataSource(appKey)) {
+                return;
+            }
+            try {
+                ISysAppService sysAppService = SpringUtils.getBean(ISysAppService.class);
+                IAppDatabaseService appDatabaseService = SpringUtils.getBean(IAppDatabaseService.class);
+                if (sysAppService != null && appDatabaseService != null) {
+                    // 强制在主库上下文中查询应用登记信息，避免递归死锁
+                    DynamicDataSourceContextHolder.push(DataSourceType.MASTER.name());
+                    SysApp app;
+                    try {
+                        app = sysAppService.selectSysAppByAppKey(appKey);
+                    } finally {
+                        DynamicDataSourceContextHolder.poll();
+                    }
+
+                    if (app != null && "1".equals(app.getStatus())) {
+                        appDatabaseService.loadAppDatasource(app);
+                        log.info("[集群容错-懒加载] 成功为当前节点按需挂载应用数据源: {}", appKey);
+                    } else {
+                        log.warn("[集群容错-懒加载] 应用 [{}] 不存在或状态非正常(1)，跳过挂载", appKey);
+                    }
+                }
+            } catch (Throwable e) {
+                log.warn("[集群容错-懒加载] 尝试加载应用 [{}] 数据源发生异常: {}", appKey, e.getMessage());
+            }
+        }
     }
 
     /**

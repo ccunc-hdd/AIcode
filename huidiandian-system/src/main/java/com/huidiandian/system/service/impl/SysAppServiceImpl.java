@@ -71,6 +71,7 @@ import com.huidiandian.system.mapper.SysUserRoleMapper;
 import com.huidiandian.system.service.IAppDatabaseService;
 import com.huidiandian.system.service.ISysAppService;
 import com.huidiandian.system.service.ISysConfigService;
+import com.huidiandian.system.service.DatasourceSyncPublisher;
 
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -176,6 +177,9 @@ public class SysAppServiceImpl implements ISysAppService {
 
     @Autowired(required = false)
     private RocketMQTemplate rocketMQTemplate;
+
+    @Autowired(required = false)
+    private DatasourceSyncPublisher datasourceSyncPublisher;
 
     @Value("${huidiandian.mq.topic}")
     private String appTopic;
@@ -548,6 +552,9 @@ public class SysAppServiceImpl implements ISysAppService {
             completedApp.setStatus("1");
             sysAppMapper.updateSysApp(completedApp);
             resetAppCache();
+            if (datasourceSyncPublisher != null) {
+                datasourceSyncPublisher.publishLoad(targetApp.getAppKey(), targetApp.getAppId());
+            }
             log.info("应用复制完成: [{}] -> [{}]", sourceApp.getAppKey(), targetApp.getAppKey());
         } catch (Exception e) {
             log.error("复制应用 [{}] 到 [{}] 失败", sourceApp.getAppKey(), targetApp.getAppKey(), e);
@@ -994,8 +1001,8 @@ public class SysAppServiceImpl implements ISysAppService {
                 initAppDatabase(sysApp);
             }
         } else {
-            log.info("RocketMQ 未启用，执行同步应用初始化: {}", appKey);
-            new Thread(() -> initAppDatabase(sysApp)).start();
+            log.info("RocketMQ 未启用，执行异步应用初始化: {}", appKey);
+            threadPoolTaskExecutor.execute(() -> initAppDatabase(sysApp));
         }
         resetAppCache();
     }
@@ -1017,6 +1024,9 @@ public class SysAppServiceImpl implements ISysAppService {
                     log.error("应用 [{}] 动态热重载数据源失败: {}", currentApp.getAppKey(), e.getMessage());
                 }
                 syncSubAppSystemConfig(currentApp);
+                if (datasourceSyncPublisher != null) {
+                    datasourceSyncPublisher.publishLoad(currentApp.getAppKey(), currentApp.getAppId());
+                }
             }
         }
         return rows;
@@ -1045,21 +1055,37 @@ public class SysAppServiceImpl implements ISysAppService {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    new Thread(task).start();
+                    threadPoolTaskExecutor.execute(task);
                 }
             });
         } else {
-            new Thread(task).start();
+            threadPoolTaskExecutor.execute(task);
         }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int deleteSysAppByAppIds(Long[] appIds) {
+        // 先收集需要卸载的 appKey 列表，以便在事务成功后广播全集群卸载
+        List<String> delAppKeys = new ArrayList<>();
+        if (appIds != null) {
+            for (Long appId : appIds) {
+                SysApp app = selectSysAppByAppId(appId);
+                if (app != null && StringUtils.isNotEmpty(app.getAppKey())) {
+                    delAppKeys.add(app.getAppKey());
+                }
+            }
+        }
+
         // 调用 Mapper 进行逻辑删除（update del_flag = '2'）
         int rows = sysAppMapper.deleteSysAppByAppIds(appIds);
         if (rows > 0) {
             resetAppCache();
+            if (datasourceSyncPublisher != null) {
+                for (String delKey : delAppKeys) {
+                    datasourceSyncPublisher.publishRemove(delKey);
+                }
+            }
         }
         return rows;
     }
@@ -1252,6 +1278,11 @@ public class SysAppServiceImpl implements ISysAppService {
 
             // 5. 重置应用缓存
             resetAppCache();
+
+            // 6. 全集群广播热挂载数据源
+            if (datasourceSyncPublisher != null) {
+                datasourceSyncPublisher.publishLoad(appKey, appId);
+            }
 
             log.info("应用 [{}] 数据库初始化成功", appKey);
         } catch (Exception e) {
@@ -1858,6 +1889,9 @@ public class SysAppServiceImpl implements ISysAppService {
                 targetApp.setStatus("1");
                 sysAppMapper.updateSysApp(targetApp);
                 resetAppCache();
+                if (datasourceSyncPublisher != null) {
+                    datasourceSyncPublisher.publishLoad(targetAppKey, targetApp.getAppId());
+                }
                 log.info("应用 [{}] ({}) 导入成功！", targetAppName, targetAppKey);
 
                 return targetApp;

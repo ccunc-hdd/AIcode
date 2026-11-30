@@ -16,9 +16,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
+import org.springframework.util.StreamUtils;
 
 import com.alibaba.druid.pool.DruidDataSource;
 import com.huidiandian.framework.datasource.DynamicDataSource;
@@ -53,6 +57,9 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
     @Autowired
     private SysAppMapper sysAppMapper;
 
+    @Autowired
+    private ResourceLoader resourceLoader;
+
     // 获取当前主库的一些基本配置（例如 host, port, username, pwd），用于连接 mysql 服务器执行 CREATE DATABASE
     // 假设这些值在 application.yml 中配置，或者直接通过传递的参数获取
     @Value("${spring.datasource.druid.master.url}")
@@ -71,11 +78,30 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
     private String confMysqlPort;
 
     /**
+     * 从 masterDbUrl 动态提取 MySQL 服务端基础连接串（如 jdbc:mysql://192.168.1.4:3306/）
+     * 消除集群与分离部署下配置分裂导致的连接错误
+     */
+    private String getBaseJdbcUrl() {
+        if (StringUtils.isEmpty(masterDbUrl)) {
+            throw new IllegalStateException("主数据源 masterDbUrl 未配置");
+        }
+        int protoIndex = masterDbUrl.indexOf("//");
+        if (protoIndex == -1) {
+            return masterDbUrl.endsWith("/") ? masterDbUrl : masterDbUrl + "/";
+        }
+        int slashIndex = masterDbUrl.indexOf("/", protoIndex + 2);
+        if (slashIndex > -1) {
+            return masterDbUrl.substring(0, slashIndex + 1);
+        }
+        return masterDbUrl.endsWith("/") ? masterDbUrl : masterDbUrl + "/";
+    }
+
+    /**
      * 核心方法：构建子应用数据库并挂载
      *
      * @param appKey      子应用标识（例如 app_a），将作为数据库名
      * @param appName     子应用名称
-     * @param initSqlPath 初始化脚本路径(例如 sql/init.sql)
+     * @param initSqlPath 初始化脚本路径(例如 sql/init.sql 或 classpath:sql/init.sql)
      */
     @Override
     public void createAndMountAppDatabase(String appKey, String appName, String initSqlPath) throws Exception {
@@ -83,10 +109,8 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
         // 多个同时进入极易造成 JVM 内存打满、Druid 线程竞争等待，以及 MySQL 层面的元数据锁（MDL）冲突。
         PROVISION_LOCK.lock();
         try {
-            // 1. 获取 MySQL 服务器的基础连接信息（通过配置项指定）
-            String host = confMysqlHost;
-            String port = confMysqlPort;
-            String baseUrl = "jdbc:mysql://" + host + ":" + port + "/";
+            // 1. 获取 MySQL 服务器的基础连接信息（统一从 masterDbUrl 提取，确保集群与主库代理一致）
+            String baseUrl = getBaseJdbcUrl();
             String dbName = "db_" + appKey;
 
             // 2. 通过 JDBC 原生方式连接数据库，执行 CREATE DATABASE
@@ -119,8 +143,8 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
             dataSource.init();
 
             log.info("开始执行数据库 {} 的初始化脚本: {}...", dbName, initSqlPath);
-            File sqlFile = new File(initSqlPath);
-            if (!sqlFile.exists()) {
+            Resource sqlResource = resourceLoader.getResource(initSqlPath);
+            if (!sqlResource.exists()) {
                 dataSource.close();
                 throw new java.io.FileNotFoundException("初始化脚本不存在: " + initSqlPath);
             }
@@ -130,10 +154,13 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
                 // 并发优化：使用 computeIfAbsent 防止高并发瞬间缓存击穿导致大量线程同时去读取本地文件并生成巨大 String 对象（内存爆满/进程假死）
                 String initSqlStr = SQL_STRING_CACHE.computeIfAbsent(initSqlPath, path -> {
                     try {
-                        String rawSql = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
-                        return "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\nSET UNIQUE_CHECKS = 0;\nSET AUTOCOMMIT = 0;\n"
-                                + rawSql
-                                + "\nCOMMIT;\nSET AUTOCOMMIT = 1;\nSET UNIQUE_CHECKS = 1;\nSET FOREIGN_KEY_CHECKS = 1;\n";
+                        Resource res = resourceLoader.getResource(path);
+                        try (InputStream is = res.getInputStream()) {
+                            String rawSql = StreamUtils.copyToString(is, StandardCharsets.UTF_8);
+                            return "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\nSET UNIQUE_CHECKS = 0;\nSET AUTOCOMMIT = 0;\n"
+                                    + rawSql
+                                    + "\nCOMMIT;\nSET AUTOCOMMIT = 1;\nSET UNIQUE_CHECKS = 1;\nSET FOREIGN_KEY_CHECKS = 1;\n";
+                        }
                     } catch (Exception ex) {
                         throw new RuntimeException("读取初始化 SQL 文件失败: " + path, ex);
                     }
@@ -147,7 +174,10 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
                     // 后备方案降级：应对带客户端特殊指令(如 DELIMITER) 原生执行不支持的情况，引入 byte[] 级别缓存避免磁盘IO
                     byte[] sqlBytes = SQL_BYTE_CACHE.computeIfAbsent(initSqlPath, path -> {
                         try {
-                            return Files.readAllBytes(Paths.get(path));
+                            Resource res = resourceLoader.getResource(path);
+                            try (InputStream is = res.getInputStream()) {
+                                return StreamUtils.copyToByteArray(is);
+                            }
                         } catch (Exception ex) {
                             throw new RuntimeException("读取初始化 fallback byte 失败: " + path, ex);
                         }
@@ -184,7 +214,7 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
         PROVISION_LOCK.lock();
         String sourceDbName = "db_" + sourceAppKey;
         String targetDbName = "db_" + targetAppKey;
-        String baseUrl = "jdbc:mysql://" + confMysqlHost + ":" + confMysqlPort + "/";
+        String baseUrl = getBaseJdbcUrl();
         boolean targetDatabaseCreated = false;
         try (Connection serverConnection = DriverManager.getConnection(
                 baseUrl, masterDbUsername, masterDbPassword)) {
@@ -278,7 +308,7 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
             String sourceDbName,
             String targetDbName,
             List<String> tableNames) throws Exception {
-        String targetDbUrl = "jdbc:mysql://" + confMysqlHost + ":" + confMysqlPort + "/" + targetDbName;
+        String targetDbUrl = getBaseJdbcUrl() + targetDbName;
         try (Connection targetConnection = DriverManager.getConnection(
                 targetDbUrl, masterDbUsername, masterDbPassword);
              Statement targetStatement = targetConnection.createStatement()) {
@@ -348,7 +378,7 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
             String sourceDbName,
             String targetDbName,
             List<String> viewNames) throws Exception {
-        String targetDbUrl = "jdbc:mysql://" + confMysqlHost + ":" + confMysqlPort + "/" + targetDbName;
+        String targetDbUrl = getBaseJdbcUrl() + targetDbName;
         try (Connection targetConnection = DriverManager.getConnection(
                 targetDbUrl, masterDbUsername, masterDbPassword);
              Statement targetStatement = targetConnection.createStatement()) {
@@ -371,7 +401,7 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
             String sourceDbName,
             String targetDbName,
             List<String> triggerNames) throws Exception {
-        String targetDbUrl = "jdbc:mysql://" + confMysqlHost + ":" + confMysqlPort + "/" + targetDbName;
+        String targetDbUrl = getBaseJdbcUrl() + targetDbName;
         try (Connection targetConnection = DriverManager.getConnection(
                 targetDbUrl, masterDbUsername, masterDbPassword);
              Statement targetStatement = targetConnection.createStatement()) {
@@ -431,10 +461,7 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
         }
 
         // 2. 物理删除 MySQL 库
-        // 直接使用配置信息
-        String host = confMysqlHost;
-        String port = confMysqlPort;
-        String baseUrl = "jdbc:mysql://" + host + ":" + port + "/";
+        String baseUrl = getBaseJdbcUrl();
         String dbName = "db_" + appKey;
 
         try (Connection conn = DriverManager.getConnection(baseUrl, masterDbUsername, masterDbPassword);
