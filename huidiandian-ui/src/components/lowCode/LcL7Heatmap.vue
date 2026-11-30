@@ -12,8 +12,7 @@
 
 <script setup name="LcL7Heatmap">
 import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue'
-import { Scene, HeatmapLayer } from '@antv/l7'
-import { GaodeMap } from '@antv/l7-maps'
+import { Scene, HeatmapLayer, GaodeMap } from '@antv/l7'
 import { fetchMapConfig } from '@/utils/mapConfig'
 import request from '@/utils/request'
 
