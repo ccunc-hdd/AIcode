@@ -7,7 +7,11 @@
         </keep-alive>
       </transition>
     </router-view>
-    <AgentEntryButton v-if="agentEntryPageCode" :page-code="agentEntryPageCode" />
+    <AgentEntryButton
+      v-if="agentEntryPageId || agentEntryPageCode"
+      :page-id="agentEntryPageId"
+      :page-code="agentEntryPageCode"
+    />
     <iframe-toggle />
     <copyright />
   </section>
@@ -24,6 +28,7 @@ import { resolveAgentEntryPageCode } from '@/utils/agentEntry'
 
 const route = useRoute()
 const agentEntryPageCode = computed(() => resolveAgentEntryPageCode(route))
+const agentEntryPageId = computed(() => route.meta?.pageId || null)
 const tagsViewStore = useTagsViewStore()
 const appStore = useAppStore()
 const settingsStore = useSettingsStore()

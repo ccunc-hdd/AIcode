@@ -8,7 +8,11 @@
           </keep-alive>
         </transition>
       </router-view>
-      <AgentEntryButton v-if="agentEntryPageCode" :page-code="agentEntryPageCode" />
+      <AgentEntryButton
+        v-if="agentEntryPageId || agentEntryPageCode"
+        :page-id="agentEntryPageId"
+        :page-code="agentEntryPageCode"
+      />
     </div>
 
     <!-- Global Mobile Tabbar（应用级自定义：sys_config 的 sys.mobile.tabbar）
@@ -67,6 +71,7 @@ import { resolveAgentEntryPageCode } from '@/utils/agentEntry'
 
 const route = useRoute()
 const agentEntryPageCode = computed(() => resolveAgentEntryPageCode(route))
+const agentEntryPageId = computed(() => route.meta?.pageId || null)
 const router = useRouter()
 const tagsViewStore = useTagsViewStore()
 const userStore = useUserStore()

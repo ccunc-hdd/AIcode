@@ -2,7 +2,7 @@
   <div class="dynamic-page-renderer">
     <dynamic-renderer :path="routePath" :mode="route.query.mode" :id="route.query.id" :key="routePath"
       @switch-mode="handleSwitchMode" />
-    <agent-entry-button v-if="pageCode" :page-code="pageCode" />
+    <agent-entry-button v-if="pageId || pageCode" :page-id="pageId" :page-code="pageCode" />
   </div>
 </template>
 
@@ -29,6 +29,8 @@ const pageCode = computed(() => {
   const parts = routePath.value.split('/').filter(Boolean)
   return parts.length ? parts[parts.length - 1] : ''
 })
+
+const pageId = computed(() => route.meta?.pageId || null)
 
 const handleSwitchMode = (newMode, newId) => {
   if (router && route.path.startsWith('/dynamic/')) {

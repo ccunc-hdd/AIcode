@@ -3,6 +3,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import request, { download } from '@/utils/request'
 import useMetadataStore from '@/store/modules/metadata'
 import { getCustomDetailPage } from '@/api/lowCode/dynamicPage'
+import { publishListSelection } from '@/utils/octopHostContext'
 
 /**
  * LcList 业务运行时工厂。必须在 <script setup> 顶层同步调用。
@@ -739,6 +740,9 @@ export function createLcListRuntime(opts = {}) {
   const handleSelectionChange = (selection) => {
     selectedRows.value = selection
     emit('selection-change', selection)
+    publishListSelection(selection, {
+      pageName: o('tableName') || o('title') || ''
+    })
   }
   
   // 判断卡片是否被选中

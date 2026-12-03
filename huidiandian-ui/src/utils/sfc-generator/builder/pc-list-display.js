@@ -1423,6 +1423,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { useRouter } from 'vue-router';
 import request from '@/utils/request';
 import useMetadataStore from '@/store/modules/metadata';
+import { publishFormRecord, publishListSelection } from '@/utils/octopHostContext';
 import zhCnLocale from '@fullcalendar/core/locales/zh-cn';
 
 const metadataStore = useMetadataStore();
@@ -1659,6 +1660,7 @@ const handleSelectionChange = (selection) => {
   ids.value = selection.map(item => item.id);
   single.value = selection.length !== 1;
   multiple.value = !selection.length;
+  publishListSelection(selection, { pageName: tableName.value });
 };
 
 const openForm = (mode, id, title) => {
@@ -1666,6 +1668,9 @@ const openForm = (mode, id, title) => {
   formId.value = id || null;
   formTitle.value = title || "";
   formOpen.value = true;
+  if (mode !== "add" && id != null && id !== "") {
+    publishFormRecord(id, { pageName: tableName.value, source: "form" });
+  }
 };
 
 const handleFormSuccess = () => {

@@ -443,7 +443,7 @@ openclaw:
 # Octop AI 开发工作台集成配置：应用列表「AI开发」按钮跳转使用
 octop:
   # Octop 工作台地址，深链格式：{baseUrl}/?appKey=...&appId=...&back=...
-  baseUrl: http://127.0.0.1:8088
+  baseUrl: http://119.45.33.81:8088
   # AI 开发完成后返回的页面地址；留空则回退为请求地址 + /app_manage/my_app
   backUrl: http://localhost:81/app_manage/my_app
 

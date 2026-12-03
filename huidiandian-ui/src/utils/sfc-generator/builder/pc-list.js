@@ -563,6 +563,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { useRouter } from 'vue-router';
 import request from '@/utils/request';
 import useMetadataStore from '@/store/modules/metadata';
+import { publishFormRecord, publishListSelection } from '@/utils/octopHostContext';
 
 const metadataStore = useMetadataStore();
 
@@ -714,6 +715,7 @@ const handleSelectionChange = (selection) => {
   ids.value = selection.map(item => item.id);
   single.value = selection.length !== 1;
   multiple.value = !selection.length;
+  publishListSelection(selection, { pageName: tableName.value });
 };
 
 const openForm = (mode, id, title) => {
@@ -721,6 +723,9 @@ const openForm = (mode, id, title) => {
   formId.value = id;
   formTitle.value = title;
   formOpen.value = true;
+  if (mode !== 'add' && id != null && id !== '') {
+    publishFormRecord(id, { pageName: tableName.value, source: 'form' });
+  }
 };
 
 const handleFormSuccess = () => {
@@ -1338,6 +1343,7 @@ const handleFilePreview = (file) => {
 import { ref, reactive, toRefs, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import request from '@/utils/request';
+import { publishFormRecord, publishListSelection } from '@/utils/octopHostContext';
 ${metadataImport}
 ${metadataStoreInit}const rowSelectionTableRef = ref();
 const handleTableRowClick = (row, column, event) => {
@@ -1428,12 +1434,16 @@ const handleSelectionChange = (selection) => {
   ids.value = selection.map(item => item.id);
   single.value = selection.length !== 1;
   multiple.value = !selection.length;
+  publishListSelection(selection, { pageName: tableName.value });
 };
 
 const openForm = (mode, id) => {
   formMode.value = mode;
   formId.value = id;
   formOpen.value = true;
+  if (mode !== 'add' && id != null && id !== '') {
+    publishFormRecord(id, { pageName: tableName.value, source: 'form' });
+  }
 };
 
 const handleFormSuccess = () => {

@@ -133,10 +133,21 @@ export async function runDynamicPageGuard(to, from) {
         if (registryInfo && registryInfo.title) {
           pageTitle = registryInfo.title
         }
+        // 暂存 registry，本地组件注册时写入 meta.pageId
+        if (registryInfo) {
+          to.__registryPageInfo = registryInfo
+        }
       } catch (err) {
         // 页面未发布或接口异常时保持页面编码作为标题
       }
     }
+  }
+
+  function buildDynamicMeta(title, registryInfo) {
+    const meta = { title: title || '动态页面', noCache: false }
+    if (registryInfo?.pageId) meta.pageId = registryInfo.pageId
+    if (registryInfo?.pageCode) meta.pageCode = registryInfo.pageCode
+    return meta
   }
 
   const appStore = useAppStore()
@@ -194,7 +205,7 @@ export async function runDynamicPageGuard(to, from) {
         path: '',
         name: routeName,
         component: ComponentToRegister,
-        meta: { title: pageTitle || '动态页面', noCache: false }
+        meta: buildDynamicMeta(pageTitle || '动态页面', to.__registryPageInfo)
       }]
     })
 
@@ -277,7 +288,7 @@ export async function runDynamicPageGuard(to, from) {
                 path: '',
                 name: routeName,
                 component: ComponentToRegister,
-                meta: { title: lastSegment || '动态页面', noCache: false }
+                meta: buildDynamicMeta(lastSegment || '动态页面', pageInfo)
               }]
             })
             loadedDynamicPages.add(to.path)
@@ -313,7 +324,10 @@ export async function runDynamicPageGuard(to, from) {
         path: '',
         name: routeName,
         component: ComponentToRegister,
-        meta: { title: pageInfo.title || (isRegisterPagePath ? '用户注册' : '动态页面'), noCache: false }
+        meta: buildDynamicMeta(
+          pageInfo.title || (isRegisterPagePath ? '用户注册' : '动态页面'),
+          pageInfo
+        )
       }]
     })
 

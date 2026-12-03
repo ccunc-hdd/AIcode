@@ -180,11 +180,18 @@ public class SysLcDynamicPageController extends BaseController {
         // 重要：将最终使用的版本号返回给前端，防止大屏组件内部误读为旧版本导致加载不匹配或报错
         pageInfo.put("currentVersion", currentVersion);
 
-        // 返回页面标题以支持 TagsView 显示正确的标签名
+        // 返回页面标题以支持 TagsView 显示正确的标签名；
+        // 同步下发 pageId/pageCode，供伴随式 AI 按 page_id 精准绑定（避免通用 list/form 串页）
+        pageInfo.put("pageCode", registry.getPageCode());
         SysLcPageSource source = dynamicPageService.selectByPageCodeAndTerminal(
                 registry.getPageCode(), registry.getTerminalType(), registry.getModelId());
-        if (source != null && StringUtils.isNotEmpty(source.getPageName())) {
-            pageInfo.put("title", source.getPageName());
+        if (source != null) {
+            if (source.getId() != null) {
+                pageInfo.put("pageId", String.valueOf(source.getId()));
+            }
+            if (StringUtils.isNotEmpty(source.getPageName())) {
+                pageInfo.put("title", source.getPageName());
+            }
         }
 
         // 计算远程加载地址：优先版本表 module_path，找不到再回退旧拼接路径
