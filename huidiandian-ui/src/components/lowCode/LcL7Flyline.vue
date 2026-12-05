@@ -12,8 +12,7 @@
 
 <script setup name="LcL7Flyline">
 import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue'
-import { Scene, LineLayer, PointLayer } from '@antv/l7'
-import { GaodeMap } from '@antv/l7-maps'
+import { Scene, LineLayer, PointLayer, GaodeMap } from '@antv/l7'
 import { fetchMapConfig } from '@/utils/mapConfig'
 import request from '@/utils/request'
 
