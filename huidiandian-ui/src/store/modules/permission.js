@@ -364,8 +364,14 @@ function filterAsyncRouter(asyncRouterMap, terminalType, lastRouter = false, typ
 
     // user/portal/dev 模式特有处理：相对化子路由路径
     if (terminalType === 'user' || terminalType === 'dev' || terminalType === 'portal') {
+      // /dynamic 页面在 user/portal 终端保持绝对：它的注册键就是 /dynamic/{table}/{pageCode}，
+      // 一旦相对化，菜单与注册路由都会被拼上父目录段。dev 仍按树形挂在 /dev 下，维持原逻辑。
+      const keepAbsolute =
+        (terminalType === 'user' || terminalType === 'portal') &&
+        typeof route.path === 'string' &&
+        /^\/(mobile\/)?dynamic\//.test(route.path)
       // 如果是隔离模式，强制将路径修剪为相对路径，以便后续在隔离层下进行正确拼接和挂载
-      if (route.path && route.path.startsWith('/')) {
+      if (route.path && route.path.startsWith('/') && !keepAbsolute) {
         route.path = route.path.substring(1)
       }
     }

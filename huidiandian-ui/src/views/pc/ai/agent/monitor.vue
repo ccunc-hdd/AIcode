@@ -33,14 +33,14 @@
             <el-button type="primary" :loading="refreshing" @click="refreshAll">
                 <el-icon><Refresh /></el-icon> 立即刷新全部状态
             </el-button>
-            <el-tag type="info" class="muted">定时任务每 30s 自动轮询 OCTOP 状态</el-tag>
+            <el-tag type="info" class="muted">定时任务每 30s 自动轮询智能体AI中台状态</el-tag>
         </el-card>
 
         <!-- 监测表 -->
         <el-card class="table-card">
             <el-table :data="overviewList" border stripe>
                 <el-table-column prop="agentName" label="智能体" width="160" />
-                <el-table-column prop="octopAgentSlug" label="OCTOP Slug" width="120" />
+                <el-table-column prop="octopAgentSlug" label="智能体AI中台 Slug" width="120" />
                 <el-table-column label="健康" width="80">
                     <template #default="{ row }">
                         <el-tag :type="row.healthy === '1' ? 'success' : 'danger'" effect="dark">
@@ -48,7 +48,7 @@
                         </el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column label="OCTOP 状态" width="120">
+                <el-table-column label="智能体AI中台 状态" width="120">
                     <template #default="{ row }">
                         <el-tag :type="octopTagType(row.octopState)">{{ row.octopState || 'unknown' }}</el-tag>
                     </template>

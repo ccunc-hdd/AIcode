@@ -3,6 +3,7 @@ package com.huidiandian.ai.service.lowcode;
 import com.huidiandian.ai.adapter.DeepSeekAiAdapter;
 import com.huidiandian.ai.domain.AiModelConfig;
 import com.huidiandian.ai.service.IAiModelConfigService;
+import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.lowcode.service.IResourceAllocFieldDesigner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,12 +33,11 @@ public class ResourceAllocFieldDesignerImpl implements IResourceAllocFieldDesign
                 userPrompt == null ? 0 : userPrompt.length());
         String text;
         AiModelConfig modelConfig = aiModelConfigService.selectDefaultConfig();
-        if (modelConfig != null && modelConfig.getApiKey() != null && !modelConfig.getApiKey().trim().isEmpty()) {
-            text = deepSeekAiAdapter.generateText(SYSTEM_PROMPT, userPrompt, modelConfig.getModelName(),
-                    modelConfig.getApiKey(), modelConfig.getBaseUrl(), null);
-        } else {
-            text = deepSeekAiAdapter.generateText(SYSTEM_PROMPT, userPrompt);
+        if (modelConfig == null) {
+            throw new ServiceException("未配置有效的大模型");
         }
+        text = deepSeekAiAdapter.generateText(SYSTEM_PROMPT, userPrompt, modelConfig.getModelName(),
+                modelConfig.getApiKey(), modelConfig.getBaseUrl(), null);
         log.info("[ResourceAlloc] 大模型返回内容长度: {}", text == null ? 0 : text.length());
         return text;
     }

@@ -2,6 +2,7 @@ package com.huidiandian.thirdparty.task;
 
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.system.domain.SysApp;
+import com.huidiandian.system.service.IAppDatabaseService;
 import com.huidiandian.system.service.ISysAppService;
 import com.huidiandian.thirdparty.domain.KgTask;
 import com.huidiandian.thirdparty.mapper.KgTaskMapper;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -32,6 +34,12 @@ public class AiJobSyncTask {
 
     @Autowired
     private ISysAppService sysAppService;
+
+    @Autowired
+    private IAppDatabaseService appDatabaseService;
+
+    /** 上一轮跳过的未就绪应用签名，仅当缺失集合变化时输出 WARN，避免日志刷屏 */
+    private volatile String lastSkippedSignature = "";
 
     /**
      * 每 30 秒同步一次运行中的任务状态 (支持多应用)
@@ -61,8 +69,14 @@ public class AiJobSyncTask {
             return;
         }
 
+        List<String> skippedApps = new ArrayList<>();
         for (SysApp app : apps) {
             String appKey = app.getAppKey();
+            // 数据库不存在或不可连接时跳过，避免每 30 秒产生一次连接失败堆栈
+            if (!appDatabaseService.isAppDatabaseAvailable(app)) {
+                skippedApps.add(appKey);
+                continue;
+            }
             try {
                 DynamicDataSourceContextHolder.push(appKey);
                 syncAppJobs(appKey);
@@ -71,6 +85,22 @@ public class AiJobSyncTask {
             } finally {
                 DynamicDataSourceContextHolder.poll();
             }
+        }
+        logSkippedApps(skippedApps);
+    }
+
+    /**
+     * 仅在跳过集合发生变化时输出 WARN，避免定时任务反复刷同一条日志
+     */
+    private void logSkippedApps(List<String> skippedApps) {
+        if (skippedApps.isEmpty()) {
+            lastSkippedSignature = "";
+            return;
+        }
+        String signature = String.join(",", skippedApps);
+        if (!signature.equals(lastSkippedSignature)) {
+            lastSkippedSignature = signature;
+            log.warn("以下应用数据库不存在或不可连接，已跳过 AI 任务状态同步: {}", skippedApps);
         }
     }
 

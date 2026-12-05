@@ -32,6 +32,7 @@
 import { ref, onMounted, onActivated, onDeactivated, watch, useAttrs, shallowRef, defineExpose, nextTick } from 'vue'
 import { getPageRegistry } from '@/api/lowCode/dynamicPage'
 import { ensureLowcodeRuntimeGlobals } from '@/utils/ensureLowcodeRuntimeGlobals'
+import { toRegistryRoute } from '@/utils/routeContext'
 
 const props = defineProps({
   path: {
@@ -125,8 +126,8 @@ const loadDynamicComponent = async () => {
   remoteComponent.value = null
   localComponent.value = null
 
-  // Remove trailing slashes if any
-  const cleanPath = props.path.replace(/\/$/, '')
+  // 归一化为发布时登记的注册键（剥 /app 前缀、终端前缀与菜单目录段）
+  const cleanPath = toRegistryRoute(props.path)
 
   // 仅对动态页面路径进行注册查询,其他静态/常规路径不参与
   const isDynamic = /\/(mobile\/)?dynamic\//.test(cleanPath)

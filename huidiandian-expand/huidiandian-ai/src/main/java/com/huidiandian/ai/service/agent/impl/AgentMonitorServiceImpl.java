@@ -91,7 +91,7 @@ public class AgentMonitorServiceImpl implements IAgentMonitorService {
             monitor.setOctopState("error");
             monitor.setLocalState("UNKNOWN");
             monitor.setHealthy("0");
-            monitor.setLastErrorMsg("OCTOP 不可达: " + e.getMessage());
+            monitor.setLastErrorMsg("智能体AI中台不可达: " + e.getMessage());
             monitor.setCheckMethod("REST_FAILED");
             monitor.setCreateTime(new Date());
             monitorMapper.insert(monitor);
@@ -101,7 +101,7 @@ public class AgentMonitorServiceImpl implements IAgentMonitorService {
         if (status == null) {
             monitor.setOctopState("not_found");
             monitor.setHealthy("0");
-            monitor.setLastErrorMsg("OCTOP 返回 null（Agent 可能已在 OCTOP 侧被删除）");
+            monitor.setLastErrorMsg("智能体AI中台返回 null（Agent 可能已在智能体AI中台侧被删除）");
             monitor.setCheckMethod("REST_NULL");
             monitor.setCreateTime(new Date());
             monitorMapper.insert(monitor);

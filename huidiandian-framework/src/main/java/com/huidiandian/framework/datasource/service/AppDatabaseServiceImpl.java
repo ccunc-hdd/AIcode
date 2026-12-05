@@ -51,6 +51,11 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
     // 全局防并发建库锁，采用公平锁机制让并发请求排队，防止大量 DDL 和 IO 操作瞬间压垮 MySQL 与 JVM
     private static final ReentrantLock PROVISION_LOCK = new ReentrantLock(true);
 
+    // 数据库可用性检测缓存：避免启动预热、定时任务等高频调用反复查询 information_schema
+    private static final long DB_AVAILABILITY_CACHE_MILLIS = 60_000L;
+    private final ConcurrentHashMap<String, Boolean> dbAvailabilityCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Long> dbAvailabilityCheckedAt = new ConcurrentHashMap<>();
+
     @Autowired
     private DynamicDataSource dynamicDataSource;
 
@@ -196,6 +201,7 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
             // 6. 挂载到动态数据源的 TargetDataSources 中
             log.info("正在将数据库 {} 挂载到动态数据源配置池中...", appKey);
             dynamicDataSource.addDataSource(appKey, dataSource);
+            markDatabaseAvailability(appKey, true);
             log.info("微应用 {} 环境全部拉起完成！", appKey);
 
         } finally {
@@ -244,6 +250,7 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
                     + "&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true";
             DruidDataSource dataSource = buildDataSource(targetDbUrl);
             dynamicDataSource.addDataSource(targetAppKey, dataSource);
+            markDatabaseAvailability(targetAppKey, true);
             log.info("应用数据库复制完成并已挂载数据源: {} -> {}", sourceDbName, targetDbName);
         } catch (Exception e) {
             if (targetDatabaseCreated) {
@@ -467,6 +474,7 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
         try (Connection conn = DriverManager.getConnection(baseUrl, masterDbUsername, masterDbPassword);
                 Statement stmt = conn.createStatement()) {
             stmt.executeUpdate("DROP DATABASE IF EXISTS `" + dbName + "`;");
+            markDatabaseAvailability(appKey, false);
             log.info("物理数据库 {} 已被成功删除！", dbName);
         } catch (Exception e) {
             log.error("删除微应用 {} 物理数据库 {} 时发生异常：", appKey, dbName, e);
@@ -489,9 +497,15 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
 
         List<SysApp> apps = sysAppMapper.selectSysAppList(new SysApp());
         int count = 0;
+        List<String> skippedApps = new ArrayList<>();
         for (SysApp app : apps) {
             // 只有状态为正常(1)且 URL 不为空的应用才参与同步加载
             if ("1".equals(app.getStatus()) && StringUtils.isNotEmpty(app.getDbUrl())) {
+                // 数据库不存在或不可连接时跳过挂载，避免后续预热/定时任务反复报错
+                if (!isAppDatabaseAvailable(app)) {
+                    skippedApps.add(app.getAppKey());
+                    continue;
+                }
                 try {
                     // 如果已经手动挂载过（或在并发环境下），则跳过
                     if (dynamicDataSource.containsDataSource(app.getAppKey())) {
@@ -533,6 +547,9 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
                 }
             }
         }
+        if (!skippedApps.isEmpty()) {
+            log.warn("[多应用] 以下应用数据库不存在或不可连接，已跳过数据源预加载: {}", skippedApps);
+        }
         log.info("子应用动态数据源预加载完成，共挂载 {} 个数据源", count);
     }
 
@@ -543,6 +560,10 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
         }
 
         String appKey = app.getAppKey();
+        if (!isAppDatabaseAvailable(app)) {
+            log.warn("[多应用] 应用 [{}] 数据库不存在或不可连接，跳过数据源加载", appKey);
+            return;
+        }
         try {
             // 1. 加载或挂载主库连接池（若已存在，跳过，保证核心业务不中断）
             if (!dynamicDataSource.containsDataSource(appKey)) {
@@ -603,5 +624,73 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
         ds.setMaxWait(10000);
         ds.init();
         return ds;
+    }
+
+    @Override
+    public boolean isAppDatabaseAvailable(SysApp app) {
+        if (app == null || StringUtils.isEmpty(app.getAppKey())) {
+            return false;
+        }
+        String appKey = app.getAppKey();
+        long now = System.currentTimeMillis();
+        Long checkedAt = dbAvailabilityCheckedAt.get(appKey);
+        if (checkedAt != null && now - checkedAt < DB_AVAILABILITY_CACHE_MILLIS) {
+            return Boolean.TRUE.equals(dbAvailabilityCache.get(appKey));
+        }
+        String databaseName = resolveDatabaseName(app);
+        boolean available = databaseExistsByName(databaseName);
+        dbAvailabilityCache.put(appKey, available);
+        dbAvailabilityCheckedAt.put(appKey, now);
+        if (!available) {
+            log.debug("[多应用] 应用 [{}] 的物理数据库 [{}] 不存在或不可连接", appKey, databaseName);
+        }
+        return available;
+    }
+
+    /**
+     * 从应用 dbUrl 中解析数据库名，解析失败时回退到 db_{appKey} 约定
+     */
+    private String resolveDatabaseName(SysApp app) {
+        String dbUrl = app.getDbUrl();
+        if (StringUtils.isNotEmpty(dbUrl)) {
+            int protocolIndex = dbUrl.indexOf("//");
+            int slashIndex = protocolIndex > -1 ? dbUrl.indexOf('/', protocolIndex + 2) : -1;
+            if (slashIndex > -1) {
+                String dbName = dbUrl.substring(slashIndex + 1);
+                int paramIndex = dbName.indexOf('?');
+                if (paramIndex > -1) {
+                    dbName = dbName.substring(0, paramIndex);
+                }
+                if (StringUtils.isNotEmpty(dbName)) {
+                    return dbName;
+                }
+            }
+        }
+        return StringUtils.isEmpty(app.getAppKey()) ? null : "db_" + app.getAppKey();
+    }
+
+    private boolean databaseExistsByName(String databaseName) {
+        if (StringUtils.isEmpty(databaseName)) {
+            return false;
+        }
+        try (Connection conn = DriverManager.getConnection(getBaseJdbcUrl(), masterDbUsername, masterDbPassword);
+             PreparedStatement statement = conn.prepareStatement(
+                     "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?")) {
+            statement.setString(1, databaseName);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() && resultSet.getInt(1) > 0;
+            }
+        } catch (Exception e) {
+            log.warn("[多应用] 检测数据库 [{}] 可用性失败: {}", databaseName, e.getMessage());
+            return false;
+        }
+    }
+
+    private void markDatabaseAvailability(String appKey, boolean available) {
+        if (StringUtils.isEmpty(appKey)) {
+            return;
+        }
+        dbAvailabilityCache.put(appKey, available);
+        dbAvailabilityCheckedAt.put(appKey, System.currentTimeMillis());
     }
 }

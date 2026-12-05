@@ -2,7 +2,7 @@ import request from '@/utils/request'
 import { loadRemoteModule } from '@/utils/remoteLoader'
 import { markRaw, h, defineComponent } from 'vue'
 import router from '../index'
-import { isRouteNotFound, parseRouteContext } from '@/utils/routeContext'
+import { isRouteNotFound, parseRouteContext, toRegistryRoute } from '@/utils/routeContext'
 import useAppStore from '@/store/modules/app'
 import Layout from '@/layout'
 import BlankLayout from '@/layout/BlankLayout.vue'
@@ -71,13 +71,11 @@ export async function runDynamicPageGuard(to, from) {
   let devPages = null
   let lastSegment = ''
 
-  // 剥离终端工作模式前缀（如 /dev, /user-mode, /portal）以及子应用前缀（如 /app/:appKey）
-  // 这样才能匹配发布时生成的无前缀干净路径：/dynamic/... 或 /mobile/dynamic/... 或 /register/...
-  let requestRoute = to.path.replace(/\/$/, '')
-  requestRoute = requestRoute.replace(/\/(dev|user-mode|portal)(\/|$)/, '$2')
-  requestRoute = requestRoute.replace(/^\/app\/[^/]+/, '')
-  // 多站点：/portal/site/{siteCode}/dynamic/... → /dynamic/...（站点页面发布路由不带站点前缀）
-  requestRoute = requestRoute.replace(/^\/site\/[^/]+(?=\/(mobile\/)?dynamic\/)/, '')
+  // 注册键只保留 /dynamic/... 或 /mobile/dynamic/...；菜单目录段必须剥掉，
+  // 否则 /user-mode/<目录>/dynamic/... 查不到注册信息。
+  // 非动态页面（/register/:pageCode）由该函数按原口径剥前缀，行为不变。
+  // 多站点 /portal/site/{siteCode}/dynamic/... 也会因命中 /dynamic/ 而剥掉站点前缀。
+  let requestRoute = toRegistryRoute(to.path)
   if (!requestRoute.startsWith('/')) requestRoute = '/' + requestRoute
 
   if (match) {

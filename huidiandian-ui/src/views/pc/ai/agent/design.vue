@@ -541,7 +541,7 @@ function saveAll() {
 }
 
 function handleBuild() {
-    proxy.$modal.confirm('是否立即构建该智能体到 OCTOP？').then(() => {
+    proxy.$modal.confirm('是否立即构建该智能体到智能体AI中台？').then(() => {
         proxy.$modal.loading("正在构建...");
         return buildAgent(agentId);
     }).then(() => {

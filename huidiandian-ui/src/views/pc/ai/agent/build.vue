@@ -6,7 +6,7 @@
                 <el-button icon="Back" @click="goBack">返回</el-button>
                 <el-divider direction="vertical" />
                 <h3 style="margin:0">构建部署：{{ agentInfo.agentName }}</h3>
-                <el-tag v-if="agentInfo.octopAgentId" type="success" style="margin-left:8px">OCTOP ID: {{ agentInfo.octopAgentId }}</el-tag>
+                <el-tag v-if="agentInfo.octopAgentId" type="success" style="margin-left:8px">智能体AI中台 ID: {{ agentInfo.octopAgentId }}</el-tag>
                 <el-tag v-else type="info" style="margin-left:8px">未构建</el-tag>
             </div>
             <div class="header-right">
@@ -44,7 +44,7 @@
             </el-col>
             <el-col :span="6">
                 <el-card shadow="hover">
-                    <div class="stat-label">OCTOP Agent ID</div>
+                    <div class="stat-label">智能体AI中台 Agent ID</div>
                     <div class="stat-value mono">{{ latestBuild.octopAgentId || '-' }}</div>
                 </el-card>
             </el-col>
@@ -94,7 +94,7 @@
                 <el-table-column label="耗时" width="120" align="center">
                     <template #default="scope">{{ formatDuration(scope.row.buildDurationMs) }}</template>
                 </el-table-column>
-                <el-table-column label="OCTOP ID" prop="octopAgentId" width="160" />
+                <el-table-column label="智能体AI中台 ID" prop="octopAgentId" width="160" />
                 <el-table-column label="开始时间" prop="buildStartTime" width="180" />
                 <el-table-column label="结束时间" prop="buildEndTime" width="180" />
                 <el-table-column label="操作" width="80" fixed="right">
@@ -107,7 +107,7 @@
 
         <!-- OCTOP 对话链接 -->
         <el-card class="mt16" shadow="never" v-if="agentInfo.octopAgentId && agentInfo.octopAgentId > 0">
-            <template #header><span>OCTOP 对话入口</span></template>
+            <template #header><span>智能体AI中台 对话入口</span></template>
             <div>
                 <el-link type="primary" :href="octopAgentUrl" target="_blank">{{ octopAgentUrl }}</el-link>
                 <el-tag style="margin-left:8px">独立调用</el-tag>

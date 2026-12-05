@@ -45,6 +45,26 @@ export function parseRouteContext(to) {
 }
 
 /**
+ * 归一化动态页面“注册键”：剥掉 /app/{appKey}、终端前缀（/user-mode|/portal|/dev）
+ * 以及菜单目录段，只保留发布时登记的路由：
+ *   /app/x/user-mode/<目录>/dynamic/a/b → /dynamic/a/b
+ *   /app/x/mobile/dynamic/a/b           → /mobile/dynamic/a/b
+ * 非动态页面（/register/:pageCode 等）沿用原有剥前缀口径，行为不变；幂等。
+ */
+export function toRegistryRoute(rawPath) {
+  if (!rawPath || typeof rawPath !== 'string') return rawPath
+  const path = rawPath.split('?')[0].split('#')[0]
+  const mobileIndex = path.indexOf('/mobile/dynamic/')
+  if (mobileIndex >= 0) return path.slice(mobileIndex).replace(/\/$/, '')
+  const dynamicIndex = path.indexOf('/dynamic/')
+  if (dynamicIndex >= 0) return path.slice(dynamicIndex).replace(/\/$/, '')
+  let rest = path.replace(/^\/app\/[^/]+/, '')
+  rest = rest.replace(/\/(dev|user-mode|portal)(\/|$)/, '$2')
+  if (!rest.startsWith('/')) rest = '/' + rest
+  return rest.replace(/\/$/, '') || '/'
+}
+
+/**
  * 判断当前 Vue Router 跳转是否陷入匹配失败 (404)
  */
 export function isRouteNotFound(to) {

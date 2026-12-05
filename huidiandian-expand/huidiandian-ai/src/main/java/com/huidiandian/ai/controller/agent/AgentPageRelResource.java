@@ -73,7 +73,7 @@ public class AgentPageRelResource extends BaseController {
         }
         AiAgentInfo agent = agentService.selectById(rel.getAgentId());
         if (agent == null || agent.getOctopAgentSlug() == null) {
-            return AjaxResult.error("智能体未构建或无 OCTOP slug");
+            return AjaxResult.error("智能体未构建或无智能体AI中台 slug");
         }
         String url = octopClient.buildAgentUrl(agent.getOctopAgentSlug());
         AjaxResult ajax = success();

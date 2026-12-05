@@ -36,8 +36,10 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.ai.config.OpenClawSkillConfig;
+import com.huidiandian.ai.domain.AiModelConfig;
 import com.huidiandian.ai.domain.vo.OpenClawTaskReqVo;
 import com.huidiandian.ai.domain.vo.SkillRunReqVo;
+import com.huidiandian.ai.service.IAiModelConfigService;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.core.domain.AjaxResult;
@@ -248,6 +250,9 @@ public class OpenClawSkillService {
     private OpenClawSkillConfig config;
 
     @Autowired
+    private IAiModelConfigService aiModelConfigService;
+
+    @Autowired
     private SysLcPageSourceMapper pageSourceMapper;
 
     @Autowired
@@ -282,8 +287,8 @@ public class OpenClawSkillService {
                 .callTimeout(config.getCallTimeoutSeconds(), TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .build();
-        log.info("OpenClawSkillService 初始化完成，地址：{} {}，agentId={}，skillPath={}",
-                config.getBaseUrl(), config.getChatPath(), config.getAgentId(), config.getSkillPath());
+        log.info("OpenClawSkillService 初始化完成，chatPath={}，agentId={}，skillPath={}",
+                config.getChatPath(), config.getAgentId(), config.getSkillPath());
         initSensitivePatterns();
         if (StringUtils.isEmpty(config.getSkillPath()) || StringUtils.isEmpty(config.getProjectDir())
                 || StringUtils.isEmpty(config.getOutputDir())) {
@@ -1236,10 +1241,14 @@ public class OpenClawSkillService {
     private String requestOpenClaw(SysLcPageSource page, String taskFilePath, SseEmitter emitter,
             AtomicBoolean cancelFlag, String taskId, String dbName, String originalDir, String outputDir,
             String appDir, String taskDir, SkillRunReqVo vo) throws IOException {
-        String url = config.getBaseUrl() + config.getChatPath();
+        AiModelConfig defaultConfig = aiModelConfigService.selectDefaultConfig();
+        if (defaultConfig == null) {
+            throw new ServiceException("未配置有效的大模型");
+        }
+        String url = defaultConfig.getBaseUrl() + config.getChatPath();
         // OpenAI chat 格式请求体：system + user 双消息
         Map<String, Object> reqMap = new HashMap<>(4);
-        reqMap.put("model", config.getModel());
+        reqMap.put("model", defaultConfig.getModelName());
         List<Map<String, String>> messages = new ArrayList<>(2);
         Map<String, String> systemMsg = new HashMap<>(2);
         systemMsg.put("role", "system");
@@ -1259,8 +1268,8 @@ public class OpenClawSkillService {
                 .post(RequestBody.create(MEDIA_JSON, JSON.toJSONString(reqMap)))
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept", "text/event-stream");
-        if (StringUtils.isNotEmpty(config.getApiKey())) {
-            requestBuilder.addHeader("Authorization", "Bearer " + config.getApiKey());
+        if (StringUtils.isNotEmpty(defaultConfig.getApiKey())) {
+            requestBuilder.addHeader("Authorization", "Bearer " + defaultConfig.getApiKey());
         }
         if (StringUtils.isNotEmpty(config.getAgentId())) {
             requestBuilder.addHeader("x-openclaw-agent-id", config.getAgentId());
@@ -1268,7 +1277,7 @@ public class OpenClawSkillService {
         // 会话隔离：每个任务使用唯一 sessionKey，多个页面任务并行时互不串扰
         requestBuilder.addHeader("x-openclaw-session-key", taskId);
         log.info("请求本机 OpenClaw taskId={} url={} agentId={} model={}",
-                taskId, url, config.getAgentId(), config.getModel());
+                taskId, url, config.getAgentId(), defaultConfig.getModelName());
 
         try (Response response = client.newCall(requestBuilder.build()).execute()) {
             activeResponses.put(taskId, response);

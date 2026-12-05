@@ -20,6 +20,8 @@ public class VisualizationTemplateQueryDTO implements Serializable {
     private Integer isTemplate;
     private Integer isPc;
     private Integer showType;
+    /** 独立页面过滤：1-仅查询未关联业务模块的页面 */
+    private Integer standalone;
 
     public String getModuleId() {
         return moduleId;
@@ -27,6 +29,14 @@ public class VisualizationTemplateQueryDTO implements Serializable {
 
     public void setModuleId(String moduleId) {
         this.moduleId = moduleId;
+    }
+
+    public Integer getStandalone() {
+        return standalone;
+    }
+
+    public void setStandalone(Integer standalone) {
+        this.standalone = standalone;
     }
 
     public String getName() {

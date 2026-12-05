@@ -64,9 +64,15 @@ public class AiChatServiceImpl implements IAiChatService {
      */
     @Override
     public SseEmitter streamChatMiniMax(String content, String taskId, SseEmitter emitter) {
+        AiModelConfig modelConfig = aiModelConfigService.selectDefaultConfig();
+        if (modelConfig == null) {
+            throw new ServiceException("未配置有效的大模型");
+        }
         String systemPrompt = "【系统角色】你是一个专业、高效的 AI 助手。" +
                 "请直接回答用户的问题，提供准确、简洁的答案。\n";
-        miniMaxAiAdapter.streamChat(systemPrompt, content, taskId, emitter);
+        miniMaxAiAdapter.streamChat(systemPrompt, content,
+                modelConfig.getModelName(), modelConfig.getApiKey(), modelConfig.getBaseUrl(),
+                taskId, emitter);
         return emitter;
     }
 }

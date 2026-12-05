@@ -57,13 +57,13 @@
 				AND perms = #{perms}
 			</if>
 		</where>
-		order by parent_id, order_num
+		order by parent_id, order_num, create_time, id
 	</select>
 	
 	<select id="selectMenuTreeAll" resultMap="SysMenuResult">
 		select distinct m.id, m.parent_id, m.menu_name, m.path, m.component, m.`query`, m.route_name, m.visible, m.status, ifnull(m.perms,'') as perms, m.is_frame, m.is_cache, m.menu_type, m.icon, m.order_num, m.display_range, m.is_mobile, m.create_time
 		from sys_menu m where m.menu_type in ('M', 'C') and m.status = 0
-		order by m.parent_id, m.order_num
+		order by m.parent_id, m.order_num, m.create_time, m.id
 	</select>
 	
 	<select id="selectMenuListByUserId" parameterType="SysMenu" resultMap="SysMenuResult">
@@ -82,7 +82,7 @@
 		<if test="status != null and status != ''">
             AND m.status = #{status}
 		</if>
-		order by m.parent_id, m.order_num
+		order by m.parent_id, m.order_num, m.create_time, m.id
 	</select>
     
     <select id="selectMenuTreeByUserId" parameterType="Long" resultMap="SysMenuResult">
@@ -93,7 +93,7 @@
 			 left join sys_role ro on ur.role_id = ro.id
 			 left join sys_user u on ur.user_id = u.id
 		where u.id = #{userId} and m.menu_type in ('M', 'C') and m.status = 0  AND ro.status = 0
-		order by m.parent_id, m.order_num
+		order by m.parent_id, m.order_num, m.create_time, m.id
 	</select>
 	
 	<select id="selectMenuListByRoleId" resultType="Long">
@@ -104,7 +104,7 @@
             <if test="menuCheckStrictly">
               and m.id not in (select m.parent_id from sys_menu m inner join sys_role_menu rm on m.id = rm.menu_id and rm.role_id = #{id})
             </if>
-		order by m.parent_id, m.order_num
+		order by m.parent_id, m.order_num, m.create_time, m.id
 	</select>
 	
 	<select id="selectMenuPerms" resultType="String">
@@ -149,6 +149,26 @@
 		where menu_type in ('M', 'C') and (path = #{path} or path = #{routeName} or route_name = #{path} or route_name = #{routeName})
 	</select>
 	
+	<select id="lockMenuByIdForUpdate" resultType="Long">
+		select id from sys_menu where id = #{id} for update
+	</select>
+
+	<select id="lockMenuSiblingsForUpdate" resultType="Long">
+		select id from sys_menu where parent_id = #{parentId} order by id for update
+	</select>
+
+	<select id="selectNextOrderNum" resultType="Integer">
+		select coalesce(max(order_num), 0) + 1
+		from sys_menu
+		where parent_id = #{parentId}
+		<if test="parentId == 0">
+			and id not in
+			<foreach collection="fixedRootMenuIds" item="id" open="(" separator="," close=")">
+				#{id}
+			</foreach>
+		</if>
+	</select>
+
 	<update id="updateMenu" parameterType="SysMenu">
 		update sys_menu
 		<set>

@@ -1,5 +1,16 @@
 <template>
   <div class="app-container visualization-list-page">
+    <!-- 0. 独立可视化页面模式提示条 -->
+    <div v-if="standaloneMode" class="module-context-banner standalone-banner">
+      <div class="banner-left">
+        <el-icon class="banner-icon"><Grid /></el-icon>
+        <div class="banner-info">
+          <span class="banner-title">独立可视化页面</span>
+          <span class="banner-subtitle">仅展示未关联业务模型的页面，可单独新增并进行设计开发</span>
+        </div>
+      </div>
+    </div>
+
     <!-- 1. 当前模块提示条 (若带 moduleId 参数进入) -->
     <div v-if="queryParams.moduleId && currentModelInfo" class="module-context-banner">
       <div class="banner-left">
@@ -99,7 +110,7 @@
           <template #default="scope">
             <div class="model-cell">
               <span class="model-comment">{{ getModelComment(scope.row.moduleId) }}</span>
-              <span class="model-table">({{ getModelTableName(scope.row.moduleId) }})</span>
+              <span v-if="scope.row.moduleId" class="model-table">({{ getModelTableName(scope.row.moduleId) }})</span>
             </div>
           </template>
         </el-table-column>
@@ -176,12 +187,13 @@
       destroy-on-close
     >
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="100px" size="small">
-        <!-- 编辑模式：保留下拉选择以支持按需调整模型 -->
-        <el-form-item v-if="dialogMode === 'edit'" label="所属业务模型" prop="moduleId">
+        <!-- 新增/编辑均可选择关联模型；留空表示独立可视化页面，不关联任何模块 -->
+        <el-form-item v-if="!standaloneMode" label="所属业务模型" prop="moduleId">
           <el-select
             v-model="form.moduleId"
-            placeholder="请选择关联的模型"
+            placeholder="留空表示独立页面，不关联模块"
             filterable
+            clearable
             style="width: 100%;"
           >
             <el-option
@@ -434,7 +446,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -466,6 +478,9 @@ import {
 
 const route = useRoute()
 const router = useRouter()
+
+// 独立可视化页面模式：由菜单路由 /lowCode/visualization_standalone 进入，仅查询未关联模块的页面
+const standaloneMode = computed(() => route.path.includes('/visualization_standalone'))
 
 const loading = ref(false)
 const pageList = ref<any[]>([])
@@ -517,19 +532,6 @@ const form = reactive({
 })
 
 const formRules = {
-  moduleId: [
-    {
-      validator: (rule: any, value: any, callback: any) => {
-        // 新增模式下自动填充默认值，无需手动选择；编辑模式下校验必须有值
-        if (dialogMode.value === 'add' || value) {
-          callback()
-        } else {
-          callback(new Error('请选择关联业务模型'))
-        }
-      },
-      trigger: 'change'
-    }
-  ],
   name: [{ required: true, message: '页面名称不能为空', trigger: 'blur' }],
   pageName: [{ required: true, message: '页面编码标识不能为空', trigger: 'blur' }]
 }
@@ -552,8 +554,9 @@ function formatModelOptionLabel(m: any): string {
 }
 
 function getModelComment(moduleId: string): string {
+  if (!moduleId) return '未关联（独立页面）'
   const m = modelOptions.value.find(item => String(item.id) === String(moduleId))
-  return m ? (m.tableComment || m.moduleName || m.tableName || '未知模型') : (moduleId ? `模型[${moduleId}]` : '未绑定模型')
+  return m ? (m.tableComment || m.moduleName || m.tableName || '未知模型') : `模型[${moduleId}]`
 }
 
 function getModelTableName(moduleId: string): string {
@@ -581,12 +584,8 @@ function resolveDefaultModuleId(): string {
   if (routeModId) {
     return String(routeModId)
   }
-  // 3. 再次默认使用可用业务模型的第一项
-  if (modelOptions.value.length > 0 && modelOptions.value[0]?.id) {
-    return String(modelOptions.value[0].id)
-  }
-  // 4. 兜底默认值
-  return '1'
+  // 3. 无模块上下文时默认不关联模块（独立可视化页面）
+  return ''
 }
 
 async function fetchModelOptions() {
@@ -597,8 +596,8 @@ async function fetchModelOptions() {
       ? dataObj.records
       : (Array.isArray(dataObj.rows) ? dataObj.rows : (Array.isArray(dataObj) ? dataObj : []))
 
-    // 若当前正在新增对话框中且尚未填入模型，自动设置默认值
-    if (dialogMode.value === 'add' && (!form.moduleId || form.moduleId === '1')) {
+    // 若当前正在新增对话框中且尚未填入模型，按模块上下文设置默认值（无上下文则保持独立页面）
+    if (dialogMode.value === 'add' && !form.moduleId) {
       form.moduleId = resolveDefaultModuleId()
     }
 
@@ -623,6 +622,7 @@ async function getList() {
       pageNum: queryParams.pageNum,
       pageSize: queryParams.pageSize,
       moduleId: queryParams.moduleId || undefined,
+      standalone: standaloneMode.value ? 1 : undefined,
       name: queryParams.name || undefined,
       pageName: queryParams.pageName || undefined
     })
@@ -634,6 +634,16 @@ async function getList() {
     loading.value = false
   }
 }
+
+// 两个菜单复用同一组件，切换路由时重置查询条件并刷新
+watch(standaloneMode, () => {
+  queryParams.pageNum = 1
+  queryParams.name = ''
+  queryParams.pageName = ''
+  queryParams.moduleId = ''
+  currentModelInfo.value = null
+  getList()
+})
 
 function handleQuery() {
   queryParams.pageNum = 1
@@ -726,7 +736,7 @@ function handleOpenBlankDesigner() {
 function handleOpenAddDialog() {
   dialogMode.value = 'add'
   form.id = ''
-  form.moduleId = resolveDefaultModuleId()
+  form.moduleId = standaloneMode.value ? '' : resolveDefaultModuleId()
   form.name = ''
   form.pageName = ''
   form.remark = ''
@@ -753,9 +763,6 @@ async function handleSaveAndEnterDesigner() {
 
 async function doSave(enterDesigner: boolean) {
   if (!formRef.value) return
-  if (!form.moduleId) {
-    form.moduleId = resolveDefaultModuleId()
-  }
   await formRef.value.validate()
   submitLoading.value = true
   try {

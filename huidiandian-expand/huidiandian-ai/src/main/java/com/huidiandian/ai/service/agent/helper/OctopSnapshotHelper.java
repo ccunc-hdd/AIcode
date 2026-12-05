@@ -30,13 +30,13 @@ public final class OctopSnapshotHelper {
             return out;
         }
         if (slug == null || slug.isBlank()) {
-            out.put("error", "无 octopAgentSlug");
+            out.put("error", "无智能体AI中台标识");
             return out;
         }
         try {
             Map<String, Object> agent = client.getAgent(slug);
             if (agent == null) {
-                out.put("error", "OCTOP 不可达或详情端点不可用");
+                out.put("error", "智能体AI中台不可达或详情端点不可用");
                 return out;
             }
             Map<String, Object> agentView = new LinkedHashMap<>();

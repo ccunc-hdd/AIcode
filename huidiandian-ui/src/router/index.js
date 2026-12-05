@@ -416,7 +416,7 @@ const baseDynamicRoutes = [
         path: 'agent/monitor',
         component: () => import('@/views/pc/ai/agent/monitor.vue'),
         name: 'AgentMonitor',
-        meta: { title: '运行监测', activeMenu: '/agent' }
+        meta: { title: '智能体监测', activeMenu: '/agent' }
       }
     ]
   },

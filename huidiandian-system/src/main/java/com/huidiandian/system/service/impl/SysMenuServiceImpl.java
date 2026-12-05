@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import com.huidiandian.common.constant.Constants;
 import com.huidiandian.common.constant.UserConstants;
 import com.huidiandian.common.core.domain.TreeSelect;
@@ -41,6 +42,8 @@ public class SysMenuServiceImpl implements ISysMenuService {
     public static final String PREMISSION_STRING = "perms[\"{0}\"]";
 
     public static final Long MENU_ROOT_ID = 0L;
+
+    private static final List<Long> FIXED_ROOT_MENU_IDS = Arrays.asList(1L, 3L, 1106L, 2058L, 5L);
 
     @Autowired
     private SysMenuMapper menuMapper;
@@ -347,8 +350,16 @@ public class SysMenuServiceImpl implements ISysMenuService {
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int insertMenu(SysMenu menu)
     {
+        Long parentId = menu.getParentId() == null ? MENU_ROOT_ID : menu.getParentId();
+        menu.setParentId(parentId);
+        if (!MENU_ROOT_ID.equals(parentId)) {
+            menuMapper.lockMenuByIdForUpdate(parentId);
+        }
+        menuMapper.lockMenuSiblingsForUpdate(parentId);
+        menu.setOrderNum(menuMapper.selectNextOrderNum(parentId, FIXED_ROOT_MENU_IDS));
         menu.setId(IdUtils.getSnowflakeId());
         return menuMapper.insertMenu(menu);
     }

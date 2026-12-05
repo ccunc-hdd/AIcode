@@ -103,18 +103,18 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
             AgentBuildStep s1 = steps.get(0);
             if (!octopProps.isEnabled()) {
                 s1.setStatus("ok"); s1.setDetail("骨架模式 octop.enabled=false");
-                append(logBuf, "  OCTOP 集成未启用 (octop.enabled=false)，跳过远端调用");
+                append(logBuf, "  智能体AI中台集成未启用 (octop.enabled=false)，跳过远端调用");
             } else if (!octopClient.healthCheck()) {
-                s1.setStatus("ok"); s1.setDetail("OCTOP 健康检查失败，继续尝试构建");
-                append(logBuf, "  ⚠️ OCTOP 服务健康检查失败，但继续尝试构建");
+                s1.setStatus("ok"); s1.setDetail("智能体AI中台 健康检查失败，继续尝试构建");
+                append(logBuf, "  ⚠️ 智能体AI中台服务健康检查失败，但继续尝试构建");
             } else {
-                s1.setStatus("ok"); s1.setDetail("OCTOP 正常 " + octopProps.getBaseUrl());
-                append(logBuf, "  ✓ OCTOP 服务正常: " + octopProps.getBaseUrl());
+                s1.setStatus("ok"); s1.setDetail("智能体AI中台正常 " + octopProps.getBaseUrl());
+                append(logBuf, "  ✓ 智能体AI中台服务正常: " + octopProps.getBaseUrl());
             }
             persistProgress(build, logBuf, steps);
 
             // ---- 步骤 2/7: 创建/复用 OCTOP Agent ----
-            append(logBuf, "=== 步骤 2/7: 创建 OCTOP Agent ===");
+            append(logBuf, "=== 步骤 2/7: 创建智能体AI中台 Agent ===");
             AgentBuildStep s2 = steps.get(1);
             Long octopAgentId = null;
             String octopAgentSlug = null;
@@ -129,7 +129,7 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                     octopAgentId = idObj != null ? Long.valueOf(idObj.toString()) : null;
                     octopAgentSlug = slugObj != null ? slugObj.toString() : null;
                     s2.setStatus("ok"); s2.setDetail("reuse id=" + octopAgentId);
-                    append(logBuf, "  ✓ 复用已存在的 OCTOP Agent, id=" + octopAgentId + ", slug=" + octopAgentSlug);
+                    append(logBuf, "  ✓ 复用已存在的智能体AI中台 Agent, id=" + octopAgentId + ", slug=" + octopAgentSlug);
                 } else {
                     Map<String, Object> createBody = new HashMap<>();
                     createBody.put("name", info.getAgentName());
@@ -146,7 +146,7 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                         octopAgentId = idObj != null ? Long.valueOf(idObj.toString()) : null;
                         octopAgentSlug = slugObj != null ? slugObj.toString() : null;
                         s2.setStatus("ok"); s2.setDetail("created id=" + octopAgentId);
-                        append(logBuf, "  ✓ OCTOP Agent 已创建, id=" + octopAgentId + ", slug=" + octopAgentSlug);
+                        append(logBuf, "  ✓ 智能体AI中台 Agent 已创建, id=" + octopAgentId + ", slug=" + octopAgentSlug);
                     } catch (Exception e) {
                         // 并发或名称比较差异导致的 409，回退为复用已有 Agent
                         Map<String, Object> fallback = findOctopAgentByName(info.getAgentName());
@@ -160,7 +160,7 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                         } else {
                             s2.setStatus("failed"); s2.setCode(AgentBuildStepCodec.errorCodeOf(e.getMessage()));
                             s2.setMessage(e.getMessage());
-                            append(logBuf, "  ✗ OCTOP 创建失败: " + e.getMessage() + "（骨架模式将继续）");
+                            append(logBuf, "  ✗ 智能体AI中台创建失败: " + e.getMessage() + "（骨架模式将继续）");
                         }
                     }
                 }
@@ -168,7 +168,7 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                 octopAgentId = -(System.currentTimeMillis() % 100000);
                 octopAgentSlug = "SKELTON_" + octopAgentId;
                 s2.setStatus("skipped"); s2.setDetail("骨架模式");
-                append(logBuf, "  骨架模式：跳过 OCTOP 创建，octopAgentId=" + octopAgentId + ", slug=" + octopAgentSlug);
+                append(logBuf, "  骨架模式：跳过智能体AI中台创建，octopAgentId=" + octopAgentId + ", slug=" + octopAgentSlug);
             }
 
             build.setOctopAgentId(octopAgentId);
@@ -242,7 +242,7 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
                 s4.setStatus("ok"); s4.setDetail(skillOk + "/" + skills.size());
             } else {
                 s4.setStatus("skipped"); s4.setDetail("骨架模式");
-                append(logBuf, "  骨架模式：跳过 OCTOP 技能创建");
+                append(logBuf, "  骨架模式：跳过智能体AI中台技能创建");
             }
             build.setOctopSkillsConfigured(skillOk > 0 ? "1" : "0");
             persistProgress(build, logBuf, steps);
@@ -453,12 +453,12 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
             boolean octopAgentMissing = octopProps.isEnabled() && octopAgentSlug == null;
             build.setBuildStatus(octopAgentMissing ? "FAILED" : "SUCCESS");
             if (octopAgentMissing) {
-                build.setBuildErrorMsg("OCTOP Agent 创建/复用失败，三要素未挂载");
+                build.setBuildErrorMsg("智能体AI中台 Agent 创建/复用失败，三要素未挂载");
             }
             build.setBuildEndTime(new Date());
             build.setBuildDurationMs(duration);
             append(logBuf, octopAgentMissing
-                    ? "=== 构建失败：OCTOP Agent 未创建，后续要素未挂载 ==="
+                    ? "=== 构建失败：智能体AI中台 Agent 未创建，后续要素未挂载 ==="
                     : "=== 构建完成，耗时 " + duration + " ms ===");
             persistProgress(build, logBuf, steps);
 
@@ -491,7 +491,7 @@ public class AgentBuildServiceImpl implements IAgentBuildService {
     /** R2：初始化 7 步骨架（name 固定，status 后续填充） */
     private List<AgentBuildStep> initSteps() {
         List<AgentBuildStep> steps = new ArrayList<>();
-        steps.add(new AgentBuildStep(1, "OCTOP 健康检查"));
+        steps.add(new AgentBuildStep(1, "智能体AI中台 健康检查"));
         steps.add(new AgentBuildStep(2, "复用/创建 Agent"));
         steps.add(new AgentBuildStep(3, "配置同步"));
         steps.add(new AgentBuildStep(4, "Skill 同步"));

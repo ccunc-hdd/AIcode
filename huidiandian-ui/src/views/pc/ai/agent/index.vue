@@ -404,17 +404,17 @@ function handleMonitor(row) {
 /** 独立调用（OCTOP对话页） */
 function handleCall(row) {
     if (!row.octopAgentSlug) {
-        proxy.$modal.msgWarning("该智能体尚未构建到 OCTOP，请先执行构建");
+        proxy.$modal.msgWarning("该智能体尚未构建到智能体AI中台，请先执行构建");
         return;
     }
     getAgentOctopUrl(row.id).then(res => {
         if (!res.chatUrl) {
-            proxy.$modal.msgWarning("未获取到 OCTOP 对话地址，请检查平台 OCTOP 配置");
+            proxy.$modal.msgWarning("未获取到智能体AI中台对话地址，请检查平台智能体AI中台配置");
             return;
         }
         window.open(res.chatUrl, '_blank');
     }).catch(() => {
-        proxy.$modal.msgError("获取 OCTOP 对话地址失败");
+        proxy.$modal.msgError("获取智能体AI中台对话地址失败");
     });
 }
 

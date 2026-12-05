@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>门店会员服务 · 一单到底</title>
+<meta name="description" content="把开卡、充值、兑换收进一张受理单，顾客等 3 分钟，内控看得见每一笔。">
+<meta name="keywords" content="门店受理,开卡,储值充值,核销,连锁零售">
+<style>
+  :root{--deep:#060E1A;--navy:#0A1E3D;--blue:#3F8CFF;--cyan:#00D6FF;--text:#EAF2FF;--sub:#8FA3C8;--line:rgba(0,178,255,.18)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--deep);color:var(--text);font:14px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;overflow-x:hidden}
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+  .nav.site-header{position:fixed;top:0;left:0;right:0;height:64px;z-index:50;background:linear-gradient(90deg,#0A1628,#0F2A4A 50%,#0A1628);border-bottom:1px solid var(--line)}
+  .nav-inner{max-width:1200px;margin:0 auto;height:64px;padding:0 24px;display:flex;align-items:center;gap:30px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:600}
+  .logo i{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--cyan),var(--blue))}
+  nav.menu{display:flex;gap:24px}
+  .menu-item{position:relative}
+  .menu-item>a{font-size:14px;color:#C7D8F2;padding:20px 0;display:inline-block}
+  .menu-item:hover>a{color:#fff}
+  .dropdown{position:absolute;top:60px;left:-16px;min-width:180px;background:#0B1E38;border:1px solid var(--line);border-radius:10px;padding:8px;opacity:0;visibility:hidden;transform:translateY(6px);transition:.2s}
+  .menu-item:hover .dropdown{opacity:1;visibility:visible;transform:translateY(0)}
+  .dropdown a{display:block;padding:8px 10px;border-radius:6px;font-size:13px;color:#C7D8F2}
+  .dropdown a:hover{background:rgba(63,140,255,.15);color:#fff}
+  .nav-right{margin-left:auto;display:flex;gap:12px;align-items:center}
+  .btn{display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 20px;border-radius:8px;font-size:14px;cursor:pointer;border:1px solid transparent;transition:.2s}
+  .btn-primary{background:linear-gradient(90deg,#00B6FF,#3F8CFF);color:#03101F;font-weight:600}
+  .btn-primary:hover{filter:brightness(1.08)}
+  .btn-ghost{border-color:rgba(0,214,255,.5);color:#BFE9FF}
+  .btn-ghost:hover{background:rgba(0,214,255,.12)}
+  .hamburger{display:none;width:40px;height:40px;border-radius:8px;border:1px solid var(--line);background:transparent;color:#fff}
+  .hero{padding:120px 0 80px;text-align:center;background:linear-gradient(160deg,#060E1A,#0A1E3D 45%,#0C2647 70%,#081526);position:relative;overflow:hidden}
+  .hero-inner{display:grid;grid-template-columns:1.05fr 1fr;gap:32px}
+  .hero-inner>*{grid-column:1 / -1}
+  .hero-canvas{position:absolute;inset:0;background-image:radial-gradient(circle at 50% 0%,rgba(0,214,255,.16),transparent 55%);pointer-events:none}
+  h1{position:relative;font-size:42px;line-height:1.25;background:linear-gradient(90deg,#fff,#00D6FF,#3F8CFF);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .slogan{position:relative;margin-top:14px;font-size:20px;color:#BFE9FF}
+  .type{position:relative;height:22px;margin-top:8px;font-size:13px;color:var(--sub)}
+  .type::after{content:"|";color:var(--cyan);animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .hero-desc{position:relative;margin:14px auto 0;max-width:640px;color:#A9C0E2}
+  .hero-actions{position:relative;margin-top:22px;display:flex;gap:12px;justify-content:center}
+  .demo-panel{position:relative;max-width:760px;margin:30px auto 0;height:360px;border-radius:16px;background:rgba(10,30,61,.72);border:1px solid rgba(0,178,255,.22);box-shadow:0 18px 40px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;text-align:left}
+  .demo-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;color:#CDE4FF}
+  .demo-head .dot{width:8px;height:8px;border-radius:50%;background:var(--cyan)}
+  .demo-head .ctrl{margin-left:auto}
+  .demo-head button{background:transparent;border:1px solid var(--line);color:#BFE9FF;border-radius:6px;font-size:12px;padding:4px 8px}
+  .demo-tabs{display:flex;border-bottom:1px solid var(--line)}
+  .demo-tab{flex:1;padding:10px 6px;text-align:center;font-size:12px;color:var(--sub);border-right:1px solid var(--line)}
+  .demo-tab:last-child{border-right:none}
+  .demo-tab.active{color:#fff;background:rgba(0,178,255,.10)}
+  .demo-body{flex:1;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .demo-step{font-size:12px;color:#A9C0E2}
+  .demo-step b{color:var(--cyan);margin-right:6px}
+  .demo-visual{flex:1;border-radius:10px;background:rgba(3,16,31,.55);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:12px}
+  .chip{padding:8px 12px;border-radius:10px;background:rgba(0,214,255,.10);border:1px solid var(--line);font-size:13px;color:#CDE4FF;transition:.3s}
+  .chip.on{background:rgba(0,214,255,.28);color:#fff;box-shadow:0 0 0 1px rgba(0,214,255,.4)}
+  .demo-foot{padding:10px 14px;border-top:1px solid var(--line)}
+  .progress{height:4px;background:rgba(255,255,255,.10);border-radius:2px;overflow:hidden}
+  .progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--blue));transition:width .3s}
+  section{padding:88px 0;border-top:1px solid rgba(0,178,255,.10)}
+  h2{font-size:30px}
+  .sub{margin-top:10px;color:var(--sub)}
+  .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:34px}
+  .step-card{background:rgba(10,30,61,.55);border:1px solid var(--line);border-radius:16px;padding:20px;position:relative;transition:.2s}
+  .step-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(0,0,0,.28)}
+  .step-card b{position:absolute;top:-12px;left:18px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--cyan),var(--blue));color:#03101F;font-size:13px}
+  .step-card h3{margin:10px 0 6px;font-size:16px}
+  .step-card p{font-size:13px;color:#A9C0E2}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:34px}
+  .card{background:rgba(10,30,61,.55);border:1px solid var(--line);border-radius:16px;padding:22px}
+  .card h3{font-size:17px;margin-bottom:8px}
+  .card p{font-size:13px;color:#A9C0E2}
+  .cta{margin-top:24px;display:flex;gap:12px}
+  footer.site-foot{background:#081226;padding-top:48px}
+  .foot-grid{max-width:1200px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:32px 44px}
+  .foot-brand{font-size:18px;color:#fff;margin-bottom:12px}
+  .foot-desc{font-size:13px;color:#8FA3C8;line-height:1.8}
+  .foot-col h4{font-size:14px;color:#fff;margin-bottom:12px}
+  .foot-col p{font-size:13px;color:#9FB0D0;line-height:1.9}
+  .beian{margin-top:36px;border-top:1px solid rgba(255,255,255,.08);padding:18px;text-align:center;font-size:12px;color:#8FA3C8}
+  .modal{position:fixed;inset:0;background:rgba(3,10,20,.72);display:none;align-items:center;justify-content:center;z-index:100}
+  .modal.show{display:flex}
+  .modal-box{width:520px;max-width:92vw;background:#0B1E38;border:1px solid var(--line);border-radius:16px;padding:24px}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:12px;color:#A9C0E2;margin-bottom:6px}
+  .field input,.field select,.field textarea{width:100%;background:rgba(3,16,31,.7);border:1px solid var(--line);border-radius:8px;color:#fff;padding:10px;font-size:13px}
+  .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+  .toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#0B1E38;border:1px solid var(--line);padding:10px 18px;border-radius:8px;font-size:13px;display:none}
+  .toast.show{display:block}
+  @media(max-width:1100px){nav.menu{display:none}.hamburger{display:block}}
+  @media(max-width:900px){.flow{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:1fr}.foot-grid{grid-template-columns:1fr 1fr}h1{font-size:30px}}
+</style>
+</head>
+<body data-hero-archetype="H1" data-body-archetype="B1">
+<header class="nav site-header">
+  <div class="nav-inner">
+    <div class="logo"><i></i>零售门店会员管理系统</div>
+    <nav class="menu">
+      <div class="menu-item"><a href="#flow">产品</a><div class="dropdown"><a href="#flow">受理流程</a><a href="#ability">现场办理</a></div></div>
+      <div class="menu-item"><a href="#ability">方案</a><div class="dropdown"><a href="#ability">大额复核</a><a href="#proof">对账口径</a></div></div>
+      <div class="menu-item"><a href="#proof">资源</a><div class="dropdown"><a href="#proof">异常清单</a><a href="#cta">实施清单</a></div></div>
+    </nav>
+    <div class="nav-right"><button class="btn btn-primary" onclick="openModal()">预约演示</button><button class="hamburger" onclick="document.getElementById('drawer').classList.toggle('show')">☰</button></div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="hero-canvas"></div>
+  <div class="wrap hero-inner">
+    <h1>AI + 门店受理 系统</h1>
+    <p class="slogan">一单到底，顾客不用等</p>
+    <p class="type" id="typer"></p>
+    <p class="hero-desc">一位顾客到店，店员开了 3 个系统、切了 7 次页面，顾客等了 6 分钟。门店会员服务把开卡、充值、核销收进一张受理单。</p>
+    <div class="hero-actions"><button class="btn btn-primary" onclick="openModal()">预约演示</button><a class="btn btn-ghost" href="#demo">看演示</a></div>
+
+    <div class="demo-panel" id="demo">
+      <div class="demo-head"><span class="dot"></span>门店受理演示<button id="playBtn" onclick="togglePlay()">暂停</button></div>
+      <div class="demo-tabs">
+        <div class="demo-tab active" data-scene="0" onclick="pick(0)">受理办理</div>
+        <div class="demo-tab" data-scene="1" onclick="pick(1)">双期对比</div>
+        <div class="demo-tab" data-scene="2" onclick="pick(2)">流程编排</div>
+      </div>
+      <div class="demo-body">
+        <div class="demo-step"><b id="idx">1/4</b><span id="txt">选择会员，新建受理单</span></div>
+        <div class="demo-visual" id="visual"></div>
+      </div>
+      <div class="demo-foot"><div class="progress"><i id="bar"></i></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="flow">
+  <div class="wrap">
+    <h2>顾客的一次到店，四个动作</h2>
+    <p class="sub">一张受理单串起来，不用来回切系统。</p>
+    <div class="flow">
+      <div class="step-card"><b>1</b><h3>到店登记</h3><p>选会员、记门店，生成受理单。</p></div>
+      <div class="step-card"><b>2</b><h3>开卡登记</h3><p>首充金额与权益包，提交店长复核。</p></div>
+      <div class="step-card"><b>3</b><h3>储值充值</h3><p>档位、实收、赠送与凭证号，异常触发复核。</p></div>
+      <div class="step-card"><b>4</b><h3>兑换核销</h3><p>输入提货码核销，重复核销当场拦住。</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="ability">
+  <div class="wrap">
+    <h2>现场要快，内控要严</h2>
+    <p class="sub">快与严不是对立，是同一张单上的两个按钮。</p>
+    <div class="grid3">
+      <div class="card"><h3>一单到底</h3><p>主单 + 三个子单，受理人、金额、时间一屏可见。</p></div>
+      <div class="card"><h3>现场可核</h3><p>凭证号必填，超额与赠送异常进复核队列。</p></div>
+      <div class="card"><h3>异常可查</h3><p>待复核、超时、大额未入账、核销异常四类口径固定。</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="proof">
+  <div class="wrap">
+    <h2>凭什么可信</h2>
+    <p class="sub">每个数字都有口径，每个动作都有记录。</p>
+    <div class="grid3">
+      <div class="card"><h3>4 模块 / 8 条生成页</h3><p>受理单、开卡、充值、核销，各 list/form。</p></div>
+      <div class="card"><h3>核销状态三值</h3><p>待核销 / 已核销 / 已撤销，撤销留原因。</p></div>
+      <div class="card"><h3>复核三条口径</h3><p>待复核=草稿/待复核；超时=2 小时；大额≥2000 元。</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="cta">
+  <div class="wrap">
+    <h2>让顾客少等三分钟</h2>
+    <p class="sub">从一张受理单开始。</p>
+    <div class="cta"><button class="btn btn-primary" onclick="openModal()">预约演示</button><button class="btn btn-ghost" onclick="openModal()">申请体验</button></div>
+  </div>
+</section>
+
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div><div class="foot-brand">北京苏柏亚科技有限公司</div><p class="foot-desc">AI 中台 + DSH 工作台 + 低代码平台，把门店受理做成一张单。</p></div>
+    <div class="foot-col"><h4>公司总部-北京</h4><p>北京市海淀区<br>010-60935298</p></div>
+    <div class="foot-col"><h4>分公司-苏州</h4><p>苏州市工业园区<br>4006630810</p></div>
+    <div class="foot-col"><h4>分公司-广州</h4><p>广州市天河区<br>4006630810</p></div>
+  </div>
+  <div class="beian">京公网安备 <a href="https://beian.mps.gov.cn" target="_blank" rel="noopener">11011502006198号</a> ｜ <a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">京ICP备14033798号</a> ｜ <a href="/">返回首页</a></div>
+</footer>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <h3>申请体验</h3>
+    <div class="field"><label>姓名 *</label><input id="f-name"></div>
+    <div class="field"><label>手机号 *</label><input id="f-phone"></div>
+    <div class="field"><label>公司名称 *</label><input id="f-company"></div>
+    <div class="field"><label>所属行业</label><select><option>连锁零售</option><option>百货商场</option><option>品牌专卖</option><option>其他</option></select></div>
+    <div class="field"><label>业务场景与需求</label><textarea rows="3"></textarea></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="submitModal()">提交</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  var ph=["开卡 · 充值 · 核销，一张单","顾客少等三分钟","每笔都有凭证"],i=0,j=0,del=false,el=document.getElementById("typer");
+  function type(){var t=ph[i];el.textContent=t.slice(0,j);
+    if(!del&&j<t.length){j++;setTimeout(type,90)}
+    else if(!del&&j===t.length){del=true;setTimeout(type,1400)}
+    else if(del&&j>0){j--;setTimeout(type,40)}
+    else{del=false;i=i+1;if(i>=ph.length){i=0}setTimeout(type,240)}}
+  type();
+
+  var scenes=[
+    {steps:["选择会员，新建受理单","开卡登记并提交复核","录入充值档位与凭证号","输入提货码完成核销"],chips:["受理单","开卡","充值","核销"]},
+    {steps:["切换本周/上周","看本期与上期差异","定位差异类型","下钻受理明细"],chips:["本周","对比","差异","明细"]},
+    {steps:["选择受理单","填写门店","勾选受理动作","提交前校验"],chips:["步骤1","步骤2","步骤3","校验"]}
+  ];
+  var cur=0,k=0,playing=true,timer=null;
+  function paint(){
+    var s=scenes[cur];document.getElementById("idx").textContent=(k+1)+"/"+s.steps.length;
+    document.getElementById("txt").textContent=s.steps[k];
+    var out='';for(var x=0;x<s.chips.length;x++){out+='<span class="chip'+(x===k?' on':'')+'">'+s.chips[x]+'</span>'}
+    document.getElementById("visual").innerHTML=out;
+    var tabs=document.querySelectorAll(".demo-tab");for(var y=0;y<tabs.length;y++){tabs[y].className="demo-tab"+(y===cur?" active":"")}
+    document.getElementById("bar").style.width=(((k+1)/s.steps.length)*100)+"%";
+  }
+  function next(){var s=scenes[cur];k++;if(k>=s.steps.length){k=0;cur=cur+1;if(cur>=scenes.length){cur=0}}paint()}
+  function start(){stop();timer=setInterval(next,1600)}
+  function stop(){if(timer){clearInterval(timer);timer=null}}
+  window.togglePlay=function(){playing=!playing;document.getElementById("playBtn").textContent=playing?"暂停":"播放";if(playing){start()}else{stop()}};
+  window.pick=function(x){cur=x;k=0;playing=false;document.getElementById("playBtn").textContent="播放";stop();paint()};
+  paint();start();
+
+  window.openModal=function(){document.getElementById("modal").classList.add("show")};
+  window.closeModal=function(){document.getElementById("modal").classList.remove("show")};
+  window.submitModal=function(){
+    var n=document.getElementById("f-name").value.trim(),p=document.getElementById("f-phone").value.trim(),c=document.getElementById("f-company").value.trim();
+    if(!n||!p||!c){toast("姓名、手机号、公司名称为必填");return}
+    if(!/^1\\d{10}$/.test(p)){toast("请输入正确的手机号");return}
+    toast("您的申请已提交，工作人员会尽快和您联系");closeModal();
+  };
+  function toast(m){var t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(function(){t.classList.remove("show")},2600)}
+})();
+</script>
+</body>
+</html>

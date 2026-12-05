@@ -44,6 +44,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <if test="moduleId != null and moduleId != ''">
             AND module_id = #{moduleId}
         </if>
+        <if test="standalone != null and standalone == 1">
+            AND (module_id IS NULL OR module_id = '')
+        </if>
         <if test="isTemplate != null">
             AND is_template = #{isTemplate}
         </if>

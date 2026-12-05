@@ -1,5 +1,7 @@
 package com.huidiandian.system.service;
 
+import com.huidiandian.system.domain.SysApp;
+
 /**
  * 子应用数据库核心管理服务接口
  * 包含物理建库、脚本初始化、运行时动态挂载等核心逻辑
@@ -42,5 +44,13 @@ public interface IAppDatabaseService
      *
      * @param app 应用实体
      */
-    void loadAppDatasource(com.huidiandian.system.domain.SysApp app);
+    void loadAppDatasource(SysApp app);
+
+    /**
+     * 判断应用对应的物理数据库当前是否可连接
+     *
+     * @param app 应用实体
+     * @return true 表示数据库存在且可连接
+     */
+    boolean isAppDatabaseAvailable(SysApp app);
 }

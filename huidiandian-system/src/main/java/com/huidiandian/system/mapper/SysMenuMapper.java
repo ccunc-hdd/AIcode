@@ -91,6 +91,32 @@ public interface SysMenuMapper
     public int hasChildByMenuId(Long id);
 
     /**
+     * 锁定父菜单，串行化同一父菜单下的新增操作
+     *
+     * @param id 父菜单ID
+     * @return 父菜单ID
+     */
+    public Long lockMenuByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * 锁定同级菜单
+     *
+     * @param parentId 父菜单ID
+     * @return 同级菜单ID列表
+     */
+    public List<Long> lockMenuSiblingsForUpdate(@Param("parentId") Long parentId);
+
+    /**
+     * 查询同级菜单下一排序号
+     *
+     * @param parentId 父菜单ID
+     * @param fixedRootMenuIds 固定一级目录ID列表
+     * @return 下一排序号
+     */
+    public Integer selectNextOrderNum(@Param("parentId") Long parentId,
+            @Param("fixedRootMenuIds") List<Long> fixedRootMenuIds);
+
+    /**
      * 新增菜单信息
      *
      * @param menu 菜单信息

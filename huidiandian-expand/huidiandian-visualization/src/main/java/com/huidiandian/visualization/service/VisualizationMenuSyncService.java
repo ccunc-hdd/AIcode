@@ -1,10 +1,12 @@
 package com.huidiandian.visualization.service;
 
+import com.huidiandian.common.core.domain.entity.SysMenu;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+import com.huidiandian.system.service.ISysMenuService;
 import com.huidiandian.visualization.adapter.IModelMetadataAdapter;
 import com.huidiandian.visualization.domain.entity.SysVisualizationTemplate;
 import com.huidiandian.visualization.domain.vo.VisualizationMenuSyncResultVO;
@@ -35,12 +37,15 @@ public class VisualizationMenuSyncService {
 
     private final JdbcTemplate jdbcTemplate;
     private final IModelMetadataAdapter modelMetadataAdapter;
+    private final ISysMenuService menuService;
     private SysLcDynamicPageService dynamicPageService;
 
     public VisualizationMenuSyncService(JdbcTemplate jdbcTemplate,
-                                       IModelMetadataAdapter modelMetadataAdapter) {
+                                       IModelMetadataAdapter modelMetadataAdapter,
+                                       ISysMenuService menuService) {
         this.jdbcTemplate = jdbcTemplate;
         this.modelMetadataAdapter = modelMetadataAdapter;
+        this.menuService = menuService;
     }
 
     @Autowired(required = false)
@@ -112,17 +117,30 @@ public class VisualizationMenuSyncService {
                 log.info("同步更新可视化页面已有系统菜单: id={}, name={}, path={}", menuId, menuTitle, routePath);
             } else {
                 // 插入新菜单
-                menuId = IdUtils.getSnowflakeId();
                 isNew = true;
-                String insertSql = "INSERT INTO sys_menu (id, menu_name, parent_id, order_num, path, component, route_name, " +
-                        "is_frame, is_cache, menu_type, visible, status, perms, icon, display_range, is_mobile, create_by, create_time) " +
-                        "VALUES (?, ?, ?, 1, ?, ?, ?, '1', '0', 'C', '0', '0', ?, 'form', '0', '1', ?, NOW())";
                 String perms = "visualization:page:" + pageCode;
                 String routeName = "dynamic_" + tableName + "_" + pageCode;
                 if (routeName.length() > 50) {
                     routeName = routeName.substring(0, 50);
                 }
-                jdbcTemplate.update(insertSql, menuId, menuTitle, parentId, routePath, component, routeName, perms, username);
+                SysMenu menu = new SysMenu();
+                menu.setMenuName(menuTitle);
+                menu.setParentId(parentId);
+                menu.setPath(routePath);
+                menu.setComponent(component);
+                menu.setRouteName(routeName);
+                menu.setIsFrame("1");
+                menu.setIsCache("0");
+                menu.setMenuType("C");
+                menu.setVisible("0");
+                menu.setStatus("0");
+                menu.setPerms(perms);
+                menu.setIcon("form");
+                menu.setDisplayRange("0");
+                menu.setIsMobile("1");
+                menu.setCreateBy(username);
+                menuService.insertMenu(menu);
+                menuId = menu.getId();
                 log.info("同步新增可视化页面系统菜单: id={}, name={}, path={}", menuId, menuTitle, routePath);
 
                 // 为超级管理员角色 (role_id = 1) 授权此菜单，保证即刻可见
@@ -172,26 +190,38 @@ public class VisualizationMenuSyncService {
                 }
             }
 
-            // 2. 寻找或创建“可视化页面”分类目录
+            // 2. 寻找或创建“可视化页面导航”分类目录（承载未关联模块页面编译发布后的菜单，独立页面管理入口已改为页面菜单）
             List<Map<String, Object>> catList = jdbcTemplate.queryForList(
-                    "SELECT id FROM sys_menu WHERE menu_type = 'M' AND (menu_name = '可视化页面' OR path = 'visualization_pages') LIMIT 1"
+                    "SELECT id FROM sys_menu WHERE menu_type = 'M' AND (menu_name = '可视化页面导航' OR path = 'visualization_page_nav') LIMIT 1"
             );
             if (!catList.isEmpty()) {
                 return ((Number) catList.get(0).get("id")).longValue();
             }
 
-            // 3. 在“低代码”（id=5）或根目录下创建“可视化页面”一级/二级目录
+            // 3. 在“低代码”（id=5）或根目录下创建“可视化页面导航”一级/二级目录
             Long parentId = 5L; // 优先挂在低代码下
             List<Map<String, Object>> lowcodeMenu = jdbcTemplate.queryForList("SELECT id FROM sys_menu WHERE id = 5 AND menu_type = 'M'");
             if (lowcodeMenu.isEmpty()) {
                 parentId = 0L;
             }
 
-            Long newCatId = IdUtils.getSnowflakeId();
-            String catInsertSql = "INSERT INTO sys_menu (id, menu_name, parent_id, order_num, path, component, " +
-                    "is_frame, is_cache, menu_type, visible, status, icon, display_range, is_mobile, create_by, create_time) " +
-                    "VALUES (?, '可视化页面', ?, 90, 'visualization_pages', '', '1', '0', 'M', '0', '0', 'el-icon-Grid', '0', '1', 'admin', NOW())";
-            jdbcTemplate.update(catInsertSql, newCatId, parentId);
+            SysMenu category = new SysMenu();
+            category.setMenuName("可视化页面导航");
+            category.setParentId(parentId);
+            category.setOrderNum(92);
+            category.setPath("visualization_page_nav");
+            category.setComponent("");
+            category.setIsFrame("1");
+            category.setIsCache("0");
+            category.setMenuType("M");
+            category.setVisible("0");
+            category.setStatus("0");
+            category.setIcon("el-icon-Grid");
+            category.setDisplayRange("0");
+            category.setIsMobile("1");
+            category.setCreateBy("admin");
+            menuService.insertMenu(category);
+            Long newCatId = category.getId();
             try {
                 jdbcTemplate.update("INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES (1, ?)", newCatId);
             } catch (Exception ignored) {

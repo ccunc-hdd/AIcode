@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.enums.DataSourceType;
+import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.spring.SpringUtils;
 import com.huidiandian.system.domain.SysApp;
 import com.huidiandian.system.service.IAppDatabaseService;
@@ -24,6 +25,10 @@ public class DynamicDataSource extends AbstractRoutingDataSource
     private static final Logger log = LoggerFactory.getLogger(DynamicDataSource.class);
 
     private final Map<Object, Object> targetDataSources;
+
+    /** 未就绪应用的告警日志时间，按应用限频，避免每次请求都输出 WARN */
+    private static final long UNAVAILABLE_LOG_INTERVAL_MILLIS = 5 * 60 * 1000L;
+    private final Map<String, Long> unavailableLogTime = new ConcurrentHashMap<>();
 
     public DynamicDataSource(DataSource defaultTargetDataSource, Map<Object, Object> targetDataSources)
     {
@@ -48,8 +53,28 @@ public class DynamicDataSource extends AbstractRoutingDataSource
         if (lookupKey != null && !containsDataSource(lookupKey.toString())) {
             // 集群容错：本节点若未挂载该数据源，尝试现场懒加载自愈
             lazyLoadAppDataSource(lookupKey.toString());
+            String appKey = lookupKey.toString();
+            if (!containsDataSource(appKey)
+                    && !DataSourceType.MASTER.name().equalsIgnoreCase(appKey)
+                    && !DataSourceType.SLAVE.name().equalsIgnoreCase(appKey)) {
+                logUnavailableApp(appKey);
+                throw new ServiceException("应用 [" + appKey + "] 数据库未就绪，请联系管理员");
+            }
         }
         return super.determineTargetDataSource();
+    }
+
+    /**
+     * 未就绪应用的告警按应用限频输出，防止前端反复请求时日志刷屏
+     */
+    private void logUnavailableApp(String appKey)
+    {
+        long now = System.currentTimeMillis();
+        Long lastLogTime = unavailableLogTime.get(appKey);
+        if (lastLogTime == null || now - lastLogTime > UNAVAILABLE_LOG_INTERVAL_MILLIS) {
+            unavailableLogTime.put(appKey, now);
+            log.warn("[多应用] 应用 [{}] 数据库未就绪，请求无法路由到对应数据源", appKey);
+        }
     }
 
     /**

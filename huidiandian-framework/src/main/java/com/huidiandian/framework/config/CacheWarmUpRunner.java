@@ -9,10 +9,12 @@ import org.springframework.stereotype.Component;
 
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.framework.datasource.DynamicDataSource;
 import com.huidiandian.system.domain.SysApp;
 import com.huidiandian.system.service.ISysAppService;
 import com.huidiandian.system.service.ISysConfigService;
 import com.huidiandian.system.service.ISysDictTypeService;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -32,6 +34,9 @@ public class CacheWarmUpRunner implements ApplicationRunner {
     @Autowired
     private ISysConfigService configService;
 
+    @Autowired
+    private DynamicDataSource dynamicDataSource;
+
     @Override
     public void run(ApplicationArguments args) throws Exception {
         log.info(">>> 开始执行项目启动缓存预热 (支持多应用隔离) >>>");
@@ -49,9 +54,15 @@ public class CacheWarmUpRunner implements ApplicationRunner {
         try {
             List<SysApp> activeApps = appService.selectActiveAppList();
             if (activeApps != null && !activeApps.isEmpty()) {
+                List<String> skippedApps = new ArrayList<>();
                 for (SysApp app : activeApps) {
                     String appKey = app.getAppKey();
                     if (StringUtils.isNotEmpty(appKey) && !"master".equals(appKey)) {
+                        // 数据库不存在时启动阶段不会挂载数据源，这里直接跳过，避免连接报错
+                        if (!dynamicDataSource.containsDataSource(appKey)) {
+                            skippedApps.add(appKey);
+                            continue;
+                        }
                         log.info("开始预热子应用 [{}] 的字典与配置缓存...", appKey);
                         try {
                             // 动态切换当前线程的数据源至子应用
@@ -69,6 +80,9 @@ public class CacheWarmUpRunner implements ApplicationRunner {
                             DynamicDataSourceContextHolder.poll();
                         }
                     }
+                }
+                if (!skippedApps.isEmpty()) {
+                    log.warn("以下子应用数据库不存在或不可连接，已跳过缓存预热: {}", skippedApps);
                 }
             }
         } catch (Exception e) {

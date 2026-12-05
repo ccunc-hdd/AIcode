@@ -3,11 +3,9 @@ package com.huidiandian.thirdparty.aliyun;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.huidiandian.thirdparty.config.MiniMaxAiConfig;
 import okhttp3.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -29,23 +27,14 @@ public class MiniMaxAiAdapter {
     private static final String CHAT_COMPLETION_PATH = "/v1/text/chatcompletion_v2";
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
 
-    private static final String DEFAULT_MODEL = "MiniMax-M2.5-highspeed";
     private static final int DEFAULT_MAX_TOKENS = 128000;
 
     private final ExecutorService executor = Executors.newCachedThreadPool();
-
-    @Autowired
-    private MiniMaxAiConfig config;
 
     private OkHttpClient client;
 
     @PostConstruct
     public void init() {
-        String apiKey = config.getApiKey();
-        if (apiKey == null || apiKey.trim().isEmpty()) {
-            log.error("MiniMax API Key 未配置！请检查 ai.minimax.apiKey 配置项");
-            return;
-        }
         this.client = new OkHttpClient.Builder()
                 .protocols(Collections.singletonList(Protocol.HTTP_1_1))
                 .connectTimeout(60, TimeUnit.SECONDS)
@@ -54,24 +43,16 @@ public class MiniMaxAiAdapter {
                 .callTimeout(3600, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .connectionPool(new ConnectionPool(5, 30, TimeUnit.MINUTES))
-                .addInterceptor(chain -> {
-                    Request request = chain.request().newBuilder()
-                            .addHeader("Authorization", "Bearer " + config.getApiKey())
-                            .addHeader("Connection", "keep-alive")
-                            .addHeader("Accept-Encoding", "identity")
-                            .addHeader("Accept", "text/event-stream")
-                            .build();
-                    return chain.proceed(request);
-                })
                 .build();
-        log.info("MiniMaxAiAdapter 初始化完成，API地址：{}", config.getBaseUrl());
+        log.info("MiniMaxAiAdapter 初始化完成");
     }
 
-    public void streamChat(String systemPrompt, String userPrompt, String taskId, SseEmitter emitter) {
+    public void streamChat(String systemPrompt, String userPrompt, String modelName,
+            String apiKey, String baseUrl, String taskId, SseEmitter emitter) {
         executor.execute(() -> {
             try {
-                String url = config.getBaseUrl() + CHAT_COMPLETION_PATH;
-                Map<String, Object> reqMap = buildRequestParams(systemPrompt, userPrompt);
+                String url = baseUrl + CHAT_COMPLETION_PATH;
+                Map<String, Object> reqMap = buildRequestParams(systemPrompt, userPrompt, modelName);
                 String reqJson = JSON.toJSONString(reqMap);
 
                 log.info("发起 MiniMax 流式请求 | 模型：{} | 请求体大小：{}KB",
@@ -83,6 +64,7 @@ public class MiniMaxAiAdapter {
                         .post(body)
                         .addHeader("Content-Type", "application/json")
                         .addHeader("Accept", "text/event-stream")
+                        .addHeader("Authorization", "Bearer " + apiKey)
                         .build();
 
                 try (okhttp3.Response okResponse = client.newCall(okRequest).execute()) {
@@ -141,9 +123,9 @@ public class MiniMaxAiAdapter {
         });
     }
 
-    private Map<String, Object> buildRequestParams(String systemPrompt, String userPrompt) {
+    private Map<String, Object> buildRequestParams(String systemPrompt, String userPrompt, String modelName) {
         Map<String, Object> reqMap = new HashMap<>(16);
-        reqMap.put("model", DEFAULT_MODEL);
+        reqMap.put("model", modelName);
         List<Map<String, String>> messages = new ArrayList<>();
         if (systemPrompt != null && !systemPrompt.isEmpty()) {
             Map<String, String> systemMsg = new HashMap<>();

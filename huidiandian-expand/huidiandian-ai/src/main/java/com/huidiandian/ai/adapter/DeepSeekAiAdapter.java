@@ -6,6 +6,8 @@ import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.ai.config.DeepSeekAiConfig;
+import com.huidiandian.ai.domain.AiModelConfig;
+import com.huidiandian.ai.service.IAiModelConfigService;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentLlmGate;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -42,30 +44,29 @@ public class DeepSeekAiAdapter {
     private DeepSeekAiConfig config;
 
     @Autowired
+    private IAiModelConfigService aiModelConfigService;
+
+    @Autowired
     private LowcodeAgentLlmGate llmGate;
 
     private OkHttpClient client;
 
     @PostConstruct
     public void init() {
-        String apiKey = config.getApiKey();
-        if (apiKey == null || apiKey.trim().isEmpty()) {
-            log.error("DeepSeek API Key 未配置！请检查 ai.deepseek.apiKey 配置项");
-            return;
-        }
         this.client = buildHttpClient();
-        log.info("DeepSeekAiAdapter 初始化完成，API 地址：{}，思考模式：{}，reasoning_effort：{}，callTimeout：{}s",
-                config.getBaseUrl(),
+        log.info("DeepSeekAiAdapter 初始化完成，思考模式：{}，reasoning_effort：{}，callTimeout：{}s",
                 config.isThinkingEnabled() ? "enabled" : "disabled",
                 config.getReasoningEffort(),
                 config.getCallTimeoutSeconds());
     }
 
     /**
-     * 简单文本生成（同步，使用配置默认模型）
+     * 简单文本生成（同步，使用数据库默认模型）
      */
     public String generateText(String systemPrompt, String userPrompt) {
-        return generateTextMeasured(systemPrompt, userPrompt, config.getModel()).getContent();
+        AiModelConfig defaultConfig = getDefaultConfig();
+        return generateText(systemPrompt, userPrompt, defaultConfig.getModelName(),
+                defaultConfig.getApiKey(), defaultConfig.getBaseUrl(), null);
     }
 
     /**
@@ -92,10 +93,12 @@ public class DeepSeekAiAdapter {
     }
 
     /**
-     * 结构化文本生成（同步，使用配置默认模型）
+     * 结构化文本生成（同步，使用数据库默认模型）
      */
     public AiGenerationResult generateTextMeasured(String systemPrompt, String userPrompt) {
-        return generateTextMeasured(systemPrompt, userPrompt, config.getModel());
+        AiModelConfig defaultConfig = getDefaultConfig();
+        return generateTextMeasured(systemPrompt, userPrompt, defaultConfig.getModelName(),
+                defaultConfig.getApiKey(), defaultConfig.getBaseUrl(), null);
     }
 
     /**
@@ -110,8 +113,9 @@ public class DeepSeekAiAdapter {
      */
     public AiGenerationResult generateTextMeasured(String systemPrompt, String userPrompt, String modelName,
             DeepSeekGenerateOptions options) {
-        return generateTextMeasured(systemPrompt, userPrompt, modelName, config.getApiKey(), config.getBaseUrl(),
-                options);
+        AiModelConfig defaultConfig = getDefaultConfig();
+        return generateTextMeasured(systemPrompt, userPrompt, modelName,
+                defaultConfig.getApiKey(), defaultConfig.getBaseUrl(), options);
     }
 
     /**
@@ -297,7 +301,19 @@ public class DeepSeekAiAdapter {
     }
 
     private String parseContent(String responseBody) {
-        return parseGenerationResult(responseBody, config.getModel(), 0L).getContent();
+        AiModelConfig defaultConfig = getDefaultConfig();
+        return parseGenerationResult(responseBody, defaultConfig.getModelName(), 0L).getContent();
+    }
+
+    /**
+     * 获取数据库默认模型配置，无记录时抛出异常
+     */
+    private AiModelConfig getDefaultConfig() {
+        AiModelConfig defaultConfig = aiModelConfigService.selectDefaultConfig();
+        if (defaultConfig == null) {
+            throw new ServiceException("未配置有效的大模型");
+        }
+        return defaultConfig;
     }
 
     /**

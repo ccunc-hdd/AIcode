@@ -34,7 +34,7 @@
          <el-table-column type="index" label="序号" width="70" align="left" />
          <el-table-column prop="menuName" label="菜单名称" :show-overflow-tooltip="true" width="220">
             <template #default="scope">
-               <el-icon v-if="scope.row.menuType !== 'F'" class="drag-handle"
+               <el-icon v-if="scope.row.menuType !== 'F' && !isFixedRootMenu(scope.row)" class="drag-handle"
                   style="margin-right: 5px; cursor: move; vertical-align: middle;"><Rank /></el-icon>
                <span style="vertical-align: middle;">{{ scope.row.menuName }}</span>
             </template>
@@ -328,6 +328,9 @@ const refreshTable = ref(true)
 const tableKey = ref(0)
 const iconSelectRef = ref(null)
 
+const fixedRootMenuIds = new Set(['1', '3', '1106', '2058', '5'])
+const isFixedRootMenu = (node) => String(node.parentId || 0) === '0' && fixedRootMenuIds.has(String(node.id))
+
 const data = reactive({
    form: {},
    queryParams: {
@@ -613,13 +616,37 @@ function rowDrop() {
                   return;
                }
 
-               // 4. 同级排序更新 orderNum
-               // 由于是物理移动，我们直接按 allNodes 的新顺序重编 orderNum 即可
-               allNodes.forEach((node, index) => {
-                  node.orderNum = index + 1;
+               if (isFixedRootMenu(movedHead)) {
+                  proxy.$modal.msgWarning('固定目录不允许拖拽排序');
+                  getList();
+                  return;
+               }
+
+               const rootNodes = allNodes.filter(node => String(node.parentId || 0) === '0');
+               const firstFixedIndex = rootNodes.findIndex(node => isFixedRootMenu(node));
+               const hasNormalAfterFixed = originalParentId === '0' && firstFixedIndex !== -1 && rootNodes.some((node, index) =>
+                  index > firstFixedIndex && !isFixedRootMenu(node)
+               );
+               if (hasNormalAfterFixed) {
+                  proxy.$modal.msgWarning('普通目录不能拖入固定目录区域');
+                  getList();
+                  return;
+               }
+
+               // 4. 按父节点分组更新 orderNum，固定一级目录保留原序号
+               const siblingGroups = new Map();
+               allNodes.forEach(node => {
+                  const parentId = String(node.parentId || 0);
+                  if (!siblingGroups.has(parentId)) siblingGroups.set(parentId, []);
+                  siblingGroups.get(parentId).push(node);
+               });
+               siblingGroups.forEach(nodes => {
+                  nodes.forEach((node, index) => {
+                     if (!isFixedRootMenu(node)) node.orderNum = index + 1;
+                  });
                });
 
-               // 4. 使用更健壮的 ID 映射法重组树结构
+               // 5. 使用更健壮的 ID 映射法重组树结构
                const idMap = new Map();
                allNodes.forEach(node => {
                   idMap.set(String(node.id), { ...node, children: [] });

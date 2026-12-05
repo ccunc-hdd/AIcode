@@ -3,13 +3,15 @@ package com.huidiandian.ai.service.lowcode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.huidiandian.ai.adapter.AiGenerationResult;
 import com.huidiandian.ai.adapter.DeepSeekAiAdapter;
 import com.huidiandian.ai.adapter.DeepSeekGenerateOptions;
 import com.huidiandian.ai.config.LowcodeAgentProperties;
+import com.huidiandian.ai.domain.AiModelConfig;
+import com.huidiandian.ai.service.IAiModelConfigService;
+import com.huidiandian.common.exception.ServiceException;
 
 /**
  * 一键转换 Agent 专用 LLM 客户端：统一 temperature / thinking / 步骤日志
@@ -26,8 +28,8 @@ public class LowcodeAgentLlmClient {
     @Autowired
     private LowcodeAgentProperties agentProperties;
 
-    @Value("${ai.deepseek.model:deepseek-v4-flash}")
-    private String modelName;
+    @Autowired
+    private IAiModelConfigService aiModelConfigService;
 
     public String generate(String stepName, String systemPrompt, String userPrompt) {
         return generate(stepName, systemPrompt, userPrompt, 0);
@@ -71,6 +73,12 @@ public class LowcodeAgentLlmClient {
      */
     public AiGenerationResult generateMeasured(String stepName, String systemPrompt, String userPrompt, int attempt,
             Double temperatureOverride, Boolean thinkingEnabledOverride) {
+        AiModelConfig defaultConfig = aiModelConfigService.selectDefaultConfig();
+        if (defaultConfig == null) {
+            throw new ServiceException("未配置有效的大模型");
+        }
+        String modelName = defaultConfig.getModelName();
+
         LowcodeAgentProperties.Llm llm = agentProperties.getLlm();
         double temperature = temperatureOverride != null ? temperatureOverride : llm.getTemperature();
         DeepSeekGenerateOptions.Builder optionsBuilder = DeepSeekGenerateOptions.builder()
@@ -94,7 +102,8 @@ public class LowcodeAgentLlmClient {
         }
 
         AiGenerationResult result = deepSeekAiAdapter.generateTextMeasured(
-                systemPrompt, userPrompt, modelName, options);
+                systemPrompt, userPrompt, modelName,
+                defaultConfig.getApiKey(), defaultConfig.getBaseUrl(), options);
         if (result.getModel() == null || result.getModel().isEmpty()) {
             result.setModel(modelName);
         }

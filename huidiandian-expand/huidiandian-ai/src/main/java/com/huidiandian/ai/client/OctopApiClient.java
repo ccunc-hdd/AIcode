@@ -82,11 +82,11 @@ public class OctopApiClient {
     public String login() {
         if (props.getUsername() == null || props.getUsername().isBlank()) {
             throw new ServiceException(
-                "OCTOP 认证未配置：请设置 OCTOP_STATIC_TOKEN（推荐）或 OCTOP_USERNAME + OCTOP_PASSWORD 环境变量");
+                "智能体AI中台认证未配置：请设置 OCTOP_STATIC_TOKEN（推荐）或 OCTOP_USERNAME + OCTOP_PASSWORD 环境变量");
         }
         if (props.getPassword() == null || props.getPassword().isBlank()) {
             throw new ServiceException(
-                "OCTOP 密码未配置：请设置环境变量 OCTOP_PASSWORD，或改用 OCTOP_STATIC_TOKEN 免密模式");
+                "智能体AI中台密码未配置：请设置环境变量 OCTOP_PASSWORD，或改用 OCTOP_STATIC_TOKEN 免密模式");
         }
 
         String url = props.getBaseUrl() + props.getApiPrefix() + "/auth/login";
@@ -112,7 +112,7 @@ public class OctopApiClient {
         } catch (Exception e) {
             log.error("OCTOP login failed: {}", e.getMessage());
         }
-        throw new ServiceException("OCTOP 登录失败，请检查用户名密码及网络");
+        throw new ServiceException("智能体AI中台登录失败，请检查用户名密码及网络");
     }
 
     // ==================== Agents ====================
@@ -124,7 +124,7 @@ public class OctopApiClient {
         HttpHeaders headers = authHeaders();
         HttpEntity<Map> req = new HttpEntity<>(agentBody, headers);
         ResponseEntity<Map> resp = restTemplate.exchange(url, HttpMethod.POST, req, Map.class);
-        checkResponse(resp, "创建OCTOP智能体");
+        checkResponse(resp, "创建智能体AI中台智能体");
         return resp.getBody();
     }
 
@@ -135,7 +135,7 @@ public class OctopApiClient {
         HttpHeaders headers = authHeaders();
         HttpEntity<Map> req = new HttpEntity<>(patchBody, headers);
         ResponseEntity<Map> resp = restTemplate.exchange(url, HttpMethod.PATCH, req, Map.class);
-        checkResponse(resp, "更新OCTOP智能体(" + slug + ")");
+        checkResponse(resp, "更新智能体AI中台智能体(" + slug + ")");
         return resp.getBody();
     }
 
@@ -143,21 +143,21 @@ public class OctopApiClient {
     public void startAgent(String slug) {
         String url = props.getBaseUrl() + props.getApiPrefix() + "/agents/" + slug + "/start";
         ResponseEntity<String> resp = restTemplate.exchange(url, HttpMethod.POST, new HttpEntity<>(authHeaders()), String.class);
-        checkResponse(resp, "启动OCTOP智能体(" + slug + ")");
+        checkResponse(resp, "启动智能体AI中台智能体(" + slug + ")");
     }
 
     /** POST /api/agents/{slug}/stop */
     public void stopAgent(String slug) {
         String url = props.getBaseUrl() + props.getApiPrefix() + "/agents/" + slug + "/stop";
         ResponseEntity<String> resp = restTemplate.exchange(url, HttpMethod.POST, new HttpEntity<>(authHeaders()), String.class);
-        checkResponse(resp, "停止OCTOP智能体(" + slug + ")");
+        checkResponse(resp, "停止智能体AI中台智能体(" + slug + ")");
     }
 
     /** POST /api/agents/{slug}/reload */
     public void reloadAgent(String slug) {
         String url = props.getBaseUrl() + props.getApiPrefix() + "/agents/" + slug + "/reload";
         ResponseEntity<String> resp = restTemplate.exchange(url, HttpMethod.POST, new HttpEntity<>(authHeaders()), String.class);
-        checkResponse(resp, "重载OCTOP智能体(" + slug + ")");
+        checkResponse(resp, "重载智能体AI中台智能体(" + slug + ")");
     }
 
     /** GET /api/agents/{slug}/status */
@@ -201,7 +201,7 @@ public class OctopApiClient {
     public Map<String, Object> getCustomMcpServers() {
         String url = props.getBaseUrl() + props.getApiPrefix() + "/connectors/custom-mcp";
         ResponseEntity<Map> resp = restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(authHeaders()), Map.class);
-        checkResponse(resp, "读取OCTOP自定义MCP");
+        checkResponse(resp, "读取智能体AI中台自定义MCP");
         Map<String, Object> body = resp.getBody();
         if (body == null) return new HashMap<>();
         Object servers = body.get("servers");
@@ -221,7 +221,7 @@ public class OctopApiClient {
         HttpHeaders headers = authHeaders();
         HttpEntity<Map> req = new HttpEntity<>(body, headers);
         ResponseEntity<Map> resp = restTemplate.exchange(url, HttpMethod.PUT, req, Map.class);
-        checkResponse(resp, "保存OCTOP自定义MCP");
+        checkResponse(resp, "保存智能体AI中台自定义MCP");
         return resp.getBody();
     }
 
@@ -260,7 +260,7 @@ public class OctopApiClient {
         body.put("overwrite", true);
         HttpEntity<Map> req = new HttpEntity<>(body, authHeaders());
         ResponseEntity<Map> resp = restTemplate.exchange(url, HttpMethod.POST, req, Map.class);
-        checkResponse(resp, "创建OCTOP技能(" + skillName + ")");
+        checkResponse(resp, "创建智能体AI中台技能(" + skillName + ")");
         return resp.getBody();
     }
 
@@ -280,7 +280,7 @@ public class OctopApiClient {
         body.put("visibility", "owner");
         HttpEntity<Map> req = new HttpEntity<>(body, authHeaders());
         ResponseEntity<Map> resp = restTemplate.exchange(url, HttpMethod.POST, req, Map.class);
-        checkResponse(resp, "创建OCTOP知识库(" + name + ")");
+        checkResponse(resp, "创建智能体AI中台知识库(" + name + ")");
         return resp.getBody();
     }
 
@@ -330,7 +330,7 @@ public class OctopApiClient {
 
     private void checkResponse(ResponseEntity<?> resp, String action) {
         if (!resp.getStatusCode().is2xxSuccessful()) {
-            String msg = String.format("OCTOP %s 失败: HTTP %d", action, resp.getStatusCode().value());
+            String msg = String.format("智能体AI中台 %s 失败: HTTP %d", action, resp.getStatusCode().value());
             log.error(msg);
             throw new ServiceException(msg);
         }

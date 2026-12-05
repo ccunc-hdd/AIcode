@@ -73,6 +73,12 @@ function hasOneShowingChild(children = [], parent) {
     return false
 }
 
+// 提取 basePath 中终端根之前的部分（如 /app/x/user-mode/my-work-portal → /app/x/user-mode）
+function resolveTerminalRoot(basePath) {
+    const match = /^(?:\/app\/[^/]+)?\/(?:user-mode|portal|dev)(?=\/|$)/.exec(basePath || '')
+    return match ? match[0] : ''
+}
+
 function resolvePath(routePath, routeQuery) {
     if (isExternal(routePath)) {
         return routePath
@@ -80,11 +86,16 @@ function resolvePath(routePath, routeQuery) {
     if (isExternal(props.basePath)) {
         return props.basePath
     }
+    // /dynamic 绝对注册路由：保留终端根，父目录段不再拼进链接
+    const isRegistryPath = typeof routePath === 'string' && /^\/(mobile\/)?dynamic\//.test(routePath)
+    const target = isRegistryPath
+        ? resolveTerminalRoot(props.basePath) + routePath
+        : props.basePath + '/' + routePath
     if (routeQuery) {
         let query = JSON.parse(routeQuery)
-        return { path: getAppPath(getNormalPath(props.basePath + '/' + routePath)), query: query }
+        return { path: getAppPath(getNormalPath(target)), query: query }
     }
-    return getAppPath(getNormalPath(props.basePath + '/' + routePath))
+    return getAppPath(getNormalPath(target))
 }
 
 function hasTitle(title) {
