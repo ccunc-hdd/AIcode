@@ -1,0 +1,38 @@
+{
+  "id": "query_list_02_order",
+  "mapping": {
+    "pageType": "classic_list",
+    "tableName": "lc_order",
+    "visualStyle": {
+      "pageRootClass": "order-query-list-page"
+    },
+    "components": [
+      {
+        "slot": "main",
+        "label": "订单查询列表",
+        "component": "lc-list",
+        "tableName": "lc_order",
+        "formOpenType": "dialog",
+        "defaultQueryParams": { "del_flag": "0" },
+        "requiredFields": ["order_no", "audit_status"]
+      }
+    ],
+    "services": []
+  },
+  "overlay": {
+    "queryFields": [
+      { "columnName": "order_no", "columnComment": "订单号", "componentType": "input" },
+      { "columnName": "audit_status", "columnComment": "审核状态", "componentType": "select" }
+    ]
+  },
+  "expectKind": "QUERY_LIST",
+  "expectContains": [
+    "lc_order",
+    "'del_flag': '0'",
+    "'columnName': 'order_no'",
+    "'componentType': 'select'",
+    ":custom-query-columns=",
+    "<!-- /LC_BLOCK -->"
+  ],
+  "expectAbsent": ["lc_progress", "api_stats_", "owner_name", "formType"]
+}

@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysSuiteVersionMapper">
+
+    <resultMap type="SysSuiteVersion" id="SysSuiteVersionResult">
+        <result property="id"    column="id"    />
+        <result property="suiteId"    column="suite_id"    />
+        <result property="versionNum"    column="version_num"    />
+        <result property="frontPackagePath"    column="front_package_path"    />
+        <result property="dbScriptPath"    column="db_script_path"    />
+        <result property="metadataPath"    column="metadata_path"    />
+        <result property="suiteMetadata"    column="suite_metadata"    />
+        <result property="dependencies"    column="dependencies"    />
+        <result property="releaseNote"    column="release_note"    />
+        <result property="status"    column="status"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+    </resultMap>
+
+    <sql id="selectSysSuiteVersionVo">
+        select id, suite_id, version_num, front_package_path, db_script_path, metadata_path, suite_metadata, dependencies, release_note, status, create_by, create_time from sys_suite_version
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="SysSuiteVersionResult">
+        <include refid="selectSysSuiteVersionVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectLatestBySuiteId" parameterType="Long" resultMap="SysSuiteVersionResult">
+        <include refid="selectSysSuiteVersionVo"/>
+        where suite_id = #{suiteId} and status = '0'
+        order by create_time desc
+        limit 1
+    </select>
+
+    <select id="selectBySuiteIdAndVersion" resultMap="SysSuiteVersionResult">
+        <include refid="selectSysSuiteVersionVo"/>
+        where suite_id = #{suiteId} and version_num = #{versionNum}
+    </select>
+
+    <select id="selectListBySuiteId" parameterType="Long" resultMap="SysSuiteVersionResult">
+        <include refid="selectSysSuiteVersionVo"/>
+        where suite_id = #{suiteId}
+        order by create_time desc
+    </select>
+
+    <insert id="insert" parameterType="SysSuiteVersion">
+        insert into sys_suite_version
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="suiteId != null">suite_id,</if>
+            <if test="versionNum != null and versionNum != ''">version_num,</if>
+            <if test="frontPackagePath != null">front_package_path,</if>
+            <if test="dbScriptPath != null and dbScriptPath != ''">db_script_path,</if>
+            <if test="metadataPath != null">metadata_path,</if>
+            <if test="suiteMetadata != null">suite_metadata,</if>
+            <if test="dependencies != null">dependencies,</if>
+            <if test="releaseNote != null">release_note,</if>
+            <if test="status != null">status,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="suiteId != null">#{suiteId},</if>
+            <if test="versionNum != null and versionNum != ''">#{versionNum},</if>
+            <if test="frontPackagePath != null">#{frontPackagePath},</if>
+            <if test="dbScriptPath != null and dbScriptPath != ''">#{dbScriptPath},</if>
+            <if test="metadataPath != null">#{metadataPath},</if>
+            <if test="suiteMetadata != null">#{suiteMetadata},</if>
+            <if test="dependencies != null">#{dependencies},</if>
+            <if test="releaseNote != null">#{releaseNote},</if>
+            <if test="status != null">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+         </trim>
+    </insert>
+
+    <update id="update" parameterType="SysSuiteVersion">
+        update sys_suite_version
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="frontPackagePath != null">front_package_path = #{frontPackagePath},</if>
+            <if test="dbScriptPath != null">db_script_path = #{dbScriptPath},</if>
+            <if test="metadataPath != null">metadata_path = #{metadataPath},</if>
+            <if test="suiteMetadata != null">suite_metadata = #{suiteMetadata},</if>
+            <if test="dependencies != null">dependencies = #{dependencies},</if>
+            <if test="releaseNote != null">release_note = #{releaseNote},</if>
+            <if test="status != null">status = #{status},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_suite_version where id = #{id}
+    </delete>
+
+</mapper>

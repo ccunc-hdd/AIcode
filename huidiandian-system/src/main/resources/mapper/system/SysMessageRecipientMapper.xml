@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.system.mapper.SysMessageRecipientMapper">
+
+    <resultMap type="SysMessageRecipient" id="SysMessageRecipientResult">
+        <id     property="id"           column="id"           />
+        <result property="messageId"   column="message_id"   />
+        <result property="recipientId" column="recipient_id" />
+        <result property="recipientName" column="recipient_name" />
+        <result property="recipientDept" column="recipient_dept" />
+        <result property="recipientType" column="recipient_type" />
+        <result property="isRead"      column="is_read"      />
+        <result property="readTime"    column="read_time"    />
+        <result property="isStarred"   column="is_starred"   />
+        <result property="status" column="status"      />
+        <result property="createTime"  column="create_time"  />
+    </resultMap>
+
+    <sql id="selectRecipientVo">
+        select id, message_id, recipient_id, recipient_name, recipient_dept,
+               recipient_type, is_read, read_time, is_starred, status, create_time
+        from sys_message_recipient
+    </sql>
+
+    <select id="selectRecipientById" parameterType="Long" resultMap="SysMessageRecipientResult">
+        <include refid="selectRecipientVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectRecipientsByMessageId" parameterType="Long" resultMap="SysMessageRecipientResult">
+        <include refid="selectRecipientVo"/>
+        where message_id = #{messageId}
+    </select>
+
+    <insert id="insertRecipient" parameterType="SysMessageRecipient">
+        insert into sys_message_recipient (
+            <if test="id != null and id != 0">id, </if>
+            <if test="messageId != null">message_id, </if>
+            <if test="recipientId != null">recipient_id, </if>
+            recipient_name,
+            <if test="recipientDept != null">recipient_dept, </if>
+            <if test="recipientType != null and recipientType != ''">recipient_type, </if>
+            <if test="status != null">status, </if>
+            create_time
+        ) values (
+            <if test="id != null and id != 0">#{id}, </if>
+            <if test="messageId != null">#{messageId}, </if>
+            <if test="recipientId != null">#{recipientId}, </if>
+            #{recipientName},
+            <if test="recipientDept != null">#{recipientDept}, </if>
+            <if test="recipientType != null and recipientType != ''">#{recipientType}, </if>
+            <if test="status != null">#{status}, </if>
+            sysdate()
+        )
+    </insert>
+
+    <insert id="batchInsertRecipient">
+        insert into sys_message_recipient (id, message_id, recipient_id, recipient_name, recipient_dept, status, create_time)
+        values
+        <foreach item="item" collection="list" separator=",">
+            (#{item.id}, #{item.messageId}, #{item.recipientId}, #{item.recipientName}, #{item.recipientDept}, #{item.status}, sysdate())
+        </foreach>
+    </insert>
+
+    <delete id="deleteRecipientById" parameterType="Long">
+        delete from sys_message_recipient where id = #{id}
+    </delete>
+
+    <delete id="deleteRecipientsByMessageId" parameterType="Long">
+        delete from sys_message_recipient where message_id = #{messageId}
+    </delete>
+
+    <!-- 标记消息已读 -->
+    <update id="markAsRead">
+        update sys_message_recipient
+        set is_read = '1',
+            read_time = sysdate()
+        where message_id in
+        <foreach item="id" collection="ids" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        and (
+            -- 情况1：直接发送给个人（recipient_id = 用户ID）
+            (recipient_type = 'user' AND recipient_id = #{userId})
+            OR
+            -- 情况2：发送给部门（需要检查用户是否属于该部门）
+            (recipient_type = 'department' AND recipient_id IN (
+                SELECT dept_id FROM sys_user WHERE id = #{userId} AND dept_id IS NOT NULL
+            ))
+            OR
+            -- 情况3：发送给角色（后续可扩展）
+            (recipient_type = 'role' AND recipient_id IN (
+                SELECT role_id FROM sys_user_role WHERE user_id = #{userId}
+            ))
+        )
+    </update>
+
+    <!-- 标记消息星标（更新收件人表，每个收件人独立） -->
+    <update id="markStarred">
+        update sys_message_recipient
+        set is_starred = #{starred}
+        where message_id = #{messageId}
+        and (
+            -- 情况1：直接发送给个人
+            (recipient_type = 'user' AND recipient_id = #{userId})
+            OR
+            -- 情况2：发送给部门
+            (recipient_type = 'department' AND recipient_id IN (
+                SELECT dept_id FROM sys_user WHERE id = #{userId} AND dept_id IS NOT NULL
+            ))
+            OR
+            -- 情况3：发送给角色
+            (recipient_type = 'role' AND recipient_id IN (
+                SELECT role_id FROM sys_user_role WHERE user_id = #{userId}
+            ))
+        )
+    </update>
+
+    <!-- 标记全部已读（当前用户所有未读消息） -->
+    <update id="markAllRead">
+        update sys_message_recipient
+        set is_read = '1',
+            read_time = sysdate()
+        where is_read = '0'
+        and (
+            (recipient_type = 'user' AND recipient_id = #{userId})
+            OR
+            (recipient_type = 'department' AND recipient_id IN (
+                SELECT dept_id FROM sys_user WHERE id = #{userId} AND dept_id IS NOT NULL
+            ))
+            OR
+            (recipient_type = 'role' AND recipient_id IN (
+                SELECT role_id FROM sys_user_role WHERE user_id = #{userId}
+            ))
+        )
+    </update>
+
+    <!-- 更新收件人状态 -->
+    <update id="updateRecipientsStatus">
+        update sys_message_recipient
+        set status = #{status}
+        where message_id = #{messageId}
+    </update>
+
+</mapper>

@@ -1,0 +1,22 @@
+---
+description: 禁止直连数据库与临场编写/执行 SQL；数据操作走 MCP 或 HTTP API
+alwaysApply: true
+---
+
+# 禁止直连数据库 / 禁止编写 SQL
+
+## 硬性禁止
+
+- **禁止直连数据库**：不得使用 `mysql`/`psql` 客户端、JDBC/ODBC 临时脚本、SSH 登录后进库、GUI 客户端、或任何绕过应用层的库连接。
+- **禁止临场编写 SQL**：不得为排查、修复、验证而手写或生成 `SELECT`/`INSERT`/`UPDATE`/`DELETE`/`ALTER`/`CREATE`/`DROP`/`EXPLAIN` 等语句并准备执行。
+- **禁止用脚本代执行 SQL**：例如 Python/Shell 里拼 SQL 再连库跑。
+
+## 正确做法
+
+- 读数、改数、调数据服务：优先 **MCP 工具** 或平台 **HTTP API**（如 `/api/lc/data-service/{code}`、`/lowCode/data/...`）。
+- 查原因：看应用日志、接口响应、OpenAPI/MCP 返回；不要进库翻表。
+- 缺字段/表结构等问题：说明现象与推断，**停下询问用户**如何处理；不要自行 `ALTER`。
+
+## 唯一例外
+
+仅当用户**明确要求**修改仓库内已有 SQL/Mapper 源文件（如 `sql/**/*.sql`、`*Mapper.xml`）时，可以改文件内容；**改完仍禁止连库执行**。未明确点名时，不要主动新建或改这些文件。

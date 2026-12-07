@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>huidiandian-expand</artifactId>
+        <groupId>com.huidiandian</groupId>
+        <version>1.0.0</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>huidiandian-file</artifactId>
+
+    <description>
+        通用文件管理模块
+    </description>
+
+    <dependencies>
+
+        <!-- 通用工具-->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-common</artifactId>
+        </dependency>
+
+        <!-- 核心框架 -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-framework</artifactId>
+        </dependency>
+
+        <!-- RocketMQ（文件异步处理消费者依赖） -->
+        <dependency>
+            <groupId>org.apache.rocketmq</groupId>
+            <artifactId>rocketmq-spring-boot-starter</artifactId>
+        </dependency>
+
+    </dependencies>
+
+</project>

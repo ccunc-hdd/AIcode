@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcDataRelationMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcDataRelation" id="SysLcDataRelationResult">
+        <result property="id"          column="id" />
+        <result property="mainTable"    column="main_table" />
+        <result property="mainId"       column="main_id" />
+        <result property="fieldName"    column="field_name" />
+        <result property="relateTable"  column="relate_table" />
+        <result property="relateId"     column="relate_id" />
+        <result property="sortOrder"    column="sort_order" />
+    </resultMap>
+
+
+    <!-- 批量插入关联关系 -->
+    <insert id="insertBatch">
+        INSERT INTO `sys_lc_data_relation` (
+            `id`, `main_table`, `main_id`, `field_name`, `relate_table`, `relate_id`, `sort_order`
+        ) VALUES
+        <foreach collection="relations" item="item" separator=",">
+            (#{item.id}, #{item.mainTable}, #{item.mainId}, #{item.fieldName}, #{item.relateTable}, #{item.relateId}, #{item.sortOrder})
+        </foreach>
+    </insert>
+
+    <!-- 删除指定记录特定关联字段的旧关系 -->
+    <delete id="deleteRelations">
+        DELETE FROM `sys_lc_data_relation`
+        WHERE `main_table` = #{mainTable}
+          AND `main_id` = #{mainId}
+          AND `field_name` = #{fieldName}
+    </delete>
+
+    <!-- 删除单条数据关联关系 -->
+    <delete id="deleteSingleRelation">
+        DELETE FROM `sys_lc_data_relation`
+        WHERE `main_table` = #{mainTable}
+          AND `main_id` = #{mainId}
+          AND `field_name` = #{fieldName}
+          AND `relate_table` = #{relateTable}
+          AND `relate_id` = #{relateId}
+    </delete>
+
+    <!-- 级联删除：根据主表ID列表批量删除所有关联关系 -->
+    <delete id="deleteRelationsByMainIds">
+        DELETE FROM `sys_lc_data_relation`
+        WHERE `main_table` = #{mainTable}
+          AND `main_id` IN
+          <foreach collection="mainIds" item="mainId" open="(" separator="," close=")">
+              #{mainId}
+          </foreach>
+    </delete>
+
+    <!-- 查询单条记录特定关联字段的关系列表 -->
+    <select id="selectRelations" resultMap="SysLcDataRelationResult">
+        SELECT `id`, `main_table`, `main_id`, `field_name`, `relate_table`, `relate_id`, `sort_order`
+        FROM `sys_lc_data_relation`
+        WHERE `main_table` = #{mainTable}
+          AND `main_id` = #{mainId}
+          AND `field_name` = #{fieldName}
+        ORDER BY `sort_order` ASC
+    </select>
+
+    <!-- 批量查询多条记录特定关联字段的关系列表（防止列表分页时的 N+1 问题） -->
+    <select id="selectRelationsByMainIds" resultMap="SysLcDataRelationResult">
+        SELECT `id`, `main_table`, `main_id`, `field_name`, `relate_table`, `relate_id`, `sort_order`
+        FROM `sys_lc_data_relation`
+        WHERE `main_table` = #{mainTable}
+          AND `field_name` = #{fieldName}
+          AND `main_id` IN
+          <foreach collection="mainIds" item="mainId" open="(" separator="," close=")">
+              #{mainId}
+          </foreach>
+        ORDER BY `main_id` ASC, `sort_order` ASC
+    </select>
+
+    <!-- 批量查询单条记录多个关联字段的关系列表 -->
+    <select id="selectRelationsByFieldNames" resultMap="SysLcDataRelationResult">
+        SELECT `id`, `main_table`, `main_id`, `field_name`, `relate_table`, `relate_id`, `sort_order`
+        FROM `sys_lc_data_relation`
+        WHERE `main_table` = #{mainTable}
+          AND `main_id` = #{mainId}
+          AND `field_name` IN
+          <foreach collection="fieldNames" item="fieldName" open="(" separator="," close=")">
+              #{fieldName}
+          </foreach>
+        ORDER BY `field_name` ASC, `sort_order` ASC
+    </select>
+</mapper>

@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.AtEditorClipMapper">
+
+    <resultMap type="AtEditorClip" id="AtEditorClipResult">
+        <result property="id"    column="id"    />
+        <result property="trackId"    column="track_id"    />
+        <result property="projectId"    column="project_id"    />
+        <result property="clipType"    column="clip_type"    />
+        <result property="clipName"    column="clip_name"    />
+        <result property="fileUrl"    column="file_url"    />
+        <result property="startTime"    column="start_time"    />
+        <result property="duration"    column="duration"    />
+        <result property="offsetTime"    column="offset_time"    />
+        <result property="textContent"    column="text_content"    />
+        <result property="extraData"    column="extra_data"    />
+    </resultMap>
+
+    <sql id="selectAtEditorClipVo">
+        select id, track_id, project_id, clip_type, clip_name, file_url, start_time, duration, offset_time, text_content, extra_data from at_editor_clip
+    </sql>
+
+    <select id="selectAtEditorClipList" parameterType="AtEditorClip" resultMap="AtEditorClipResult">
+        <include refid="selectAtEditorClipVo"/>
+        <where>  
+            <if test="trackId != null "> and track_id = #{trackId}</if>
+            <if test="projectId != null "> and project_id = #{projectId}</if>
+        </where>
+        order by start_time asc
+    </select>
+
+    <insert id="insertAtEditorClip" parameterType="AtEditorClip">
+        insert into at_editor_clip
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="trackId != null">track_id,</if>
+            <if test="projectId != null">project_id,</if>
+            <if test="clipType != null">clip_type,</if>
+            <if test="clipName != null">clip_name,</if>
+            <if test="fileUrl != null">file_url,</if>
+            <if test="startTime != null">start_time,</if>
+            <if test="duration != null">duration,</if>
+            <if test="offsetTime != null">offset_time,</if>
+            <if test="textContent != null">text_content,</if>
+            <if test="extraData != null">extra_data,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="trackId != null">#{trackId},</if>
+            <if test="projectId != null">#{projectId},</if>
+            <if test="clipType != null">#{clipType},</if>
+            <if test="clipName != null">#{clipName},</if>
+            <if test="fileUrl != null">#{fileUrl},</if>
+            <if test="startTime != null">#{startTime},</if>
+            <if test="duration != null">#{duration},</if>
+            <if test="offsetTime != null">#{offsetTime},</if>
+            <if test="textContent != null">#{textContent},</if>
+            <if test="extraData != null">#{extraData},</if>
+        </trim>
+    </insert>
+
+    <update id="updateAtEditorClip" parameterType="AtEditorClip">
+        update at_editor_clip
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="trackId != null">track_id = #{trackId},</if>
+            <if test="clipName != null">clip_name = #{clipName},</if>
+            <if test="fileUrl != null">file_url = #{fileUrl},</if>
+            <if test="startTime != null">start_time = #{startTime},</if>
+            <if test="duration != null">duration = #{duration},</if>
+            <if test="offsetTime != null">offset_time = #{offsetTime},</if>
+            <if test="textContent != null">text_content = #{textContent},</if>
+            <if test="extraData != null">extra_data = #{extraData},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteAtEditorClipById" parameterType="Long">
+        delete from at_editor_clip where id = #{id}
+    </delete>
+    
+    <delete id="deleteAtEditorClipByProjectId" parameterType="Long">
+        delete from at_editor_clip where project_id = #{projectId}
+    </delete>
+
+</mapper>

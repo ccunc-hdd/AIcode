@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.RequirementAnalysisMapper">
+
+    <resultMap type="RequirementAnalysis" id="RequirementAnalysisResult">
+        <result property="id"                   column="id"                   />
+        <result property="projectName"          column="project_name"         />
+        <result property="summary"              column="summary"              />
+        <result property="requirementContent"   column="requirement_content"  />
+        <result property="responseContent"      column="response_content"     />
+        <result property="categoryId"           column="category_id"          />
+        <result property="remark"               column="remark"               />
+        <result property="createBy"             column="create_by"            />
+        <result property="createTime"           column="create_time"          />
+        <result property="updateBy"             column="update_by"            />
+        <result property="updateTime"           column="update_time"          />
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, project_name, summary, requirement_content, response_content, category_id,
+               remark, create_by, create_time, update_by, update_time
+        from ai_requirement_analysis
+    </sql>
+
+    <select id="selectRecord" resultMap="RequirementAnalysisResult">
+        <include refid="selectVo"/>
+        order by id asc limit 1
+    </select>
+
+    <!-- 按 id 查询记录 -->
+    <select id="selectById" parameterType="Long" resultMap="RequirementAnalysisResult">
+        <include refid="selectVo"/>
+        where id = #{id}
+    </select>
+
+
+    <!-- 按 categoryId 查询记录 -->
+    <select id="selectByCategoryId" parameterType="Long" resultMap="RequirementAnalysisResult">
+        <include refid="selectVo"/>
+        where category_id = #{categoryId}
+        order by id asc limit 1
+    </select>
+
+    <insert id="insertRecord" parameterType="RequirementAnalysis" >
+        insert into ai_requirement_analysis
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="projectName != null">project_name,</if>
+            <if test="summary != null">summary,</if>
+            <if test="requirementContent != null">requirement_content,</if>
+            <if test="responseContent != null">response_content,</if>
+            <if test="categoryId != null">category_id,</if>
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null">create_by,</if>
+            create_time,
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="projectName != null">#{projectName},</if>
+            <if test="summary != null">#{summary},</if>
+            <if test="requirementContent != null">#{requirementContent},</if>
+            <if test="responseContent != null">#{responseContent},</if>
+            <if test="categoryId != null">#{categoryId},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null">#{createBy},</if>
+            060,
+        </trim>
+    </insert>
+
+    <update id="updateRecord" parameterType="RequirementAnalysis">
+        update ai_requirement_analysis
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="projectName != null">project_name = #{projectName},</if>
+            <if test="summary != null">summary = #{summary},</if>
+            <if test="requirementContent != null">requirement_content = #{requirementContent},</if>
+            <if test="responseContent != null">response_content = #{responseContent},</if>
+            <if test="categoryId != null">category_id = #{categoryId},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = NOW(),
+        </trim>
+        where id = #{id}
+    </update>
+
+</mapper>

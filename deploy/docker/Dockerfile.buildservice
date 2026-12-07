@@ -1,0 +1,32 @@
+# 低代码动态编译服务（部署专用，基于仓库 lowcode-build-service）
+# 构建上下文为项目根目录：
+#   docker build -f deploy/docker/Dockerfile.buildservice -t hddapp-buildservice .
+FROM node:20-slim
+
+WORKDIR /app
+
+# 容器内构建使用国内 npm 镜像
+RUN npm config set registry https://registry.npmmirror.com
+
+COPY lowcode-build-service/package*.json ./
+# vite/@babel 等运行时编译依赖均在 dependencies 中，需完整安装（不能裁剪 dev）
+RUN npm install --production
+
+COPY lowcode-build-service/ ./
+
+# 组件源码必须已 vendored（UI 组件变更后需在开发机执行 npm run sync-components）
+RUN test -f components/lowCode/LcList.vue \
+  && test -f components/lowCode/createLcListRuntime.js \
+  && test -f components/lowCode/createLcFormRuntime.js \
+  || (echo "ERROR: missing components/lowCode" && exit 1)
+
+EXPOSE 3000
+
+# 【占位符】模拟构建服务鉴权 Token，非真实可用凭据；部署时请通过环境变量 BUILD_SECRET_TOKEN 覆盖
+ENV NODE_ENV=production \
+    PORT=3000 \
+    OUTPUT_DIR=/app/output \
+    BUILD_SECRET_TOKEN=CHANGE_ME_BUILD_SERVICE_TOKEN \
+    LOWCODE_COMPONENTS_DIR=/app/components/lowCode
+
+CMD ["node", "server.js"]

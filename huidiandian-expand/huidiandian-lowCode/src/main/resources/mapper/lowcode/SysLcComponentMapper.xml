@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcComponentMapper">
+
+    <resultMap type="SysLcComponent" id="SysLcComponentResult">
+        <result property="id"            column="id"            />
+        <result property="componentName" column="component_name" />
+        <result property="componentCode" column="component_code" />
+        <result property="category"      column="category"      />
+        <result property="icon"          column="icon"          />
+        <result property="description"   column="description"   />
+        <result property="docContent"    column="doc_content"   />
+        <result property="status"        column="status"        />
+        <result property="orderNum"      column="order_num"      />
+        <result property="createBy"      column="create_by"      />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"      column="update_by"      />
+        <result property="updateTime"    column="update_time"    />
+        <result property="remark"        column="remark"        />
+        <result property="backendType"   column="backend_type"   />
+        <result property="backendScript" column="backend_script" />
+        <result property="vueContent"    column="vue_content"    />
+        <result property="ddlScript"     column="ddl_script"     />
+        <result property="ownerApp"      column="owner_app"      />
+        <result property="isMarket"      column="is_market"      />
+    </resultMap>
+
+    <sql id="selectSysLcComponentVo">
+        select id, component_name, component_code, category, icon, description, doc_content, status, order_num, create_by, create_time, update_by, update_time, remark, backend_type, backend_script, vue_content, ddl_script, owner_app, is_market
+        from sys_lc_component
+    </sql>
+
+    <select id="selectSysLcComponentList" parameterType="SysLcComponent" resultMap="SysLcComponentResult">
+        <include refid="selectSysLcComponentVo"/>
+        <where>
+            <if test="componentName != null and componentName != ''">
+                and component_name like concat('%', #{componentName}, '%')
+            </if>
+            <if test="componentCode != null and componentCode != ''">
+                and component_code like concat('%', #{componentCode}, '%')
+            </if>
+            <if test="category != null and category != ''">
+                and category = #{category}
+            </if>
+            <if test="status != null and status != ''">
+                and status = #{status}
+            </if>
+            <if test="ownerApp != null and ownerApp != ''">
+                and (is_market = '1' or owner_app = #{ownerApp})
+            </if>
+        </where>
+        order by order_num asc
+    </select>
+
+    <select id="selectSysLcComponentById" parameterType="Long" resultMap="SysLcComponentResult">
+        <include refid="selectSysLcComponentVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertSysLcComponent" parameterType="SysLcComponent" useGeneratedKeys="true" keyProperty="id">
+        insert into sys_lc_component
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="componentName != null and componentName != ''">component_name,</if>
+            <if test="componentCode != null and componentCode != ''">component_code,</if>
+            <if test="category != null and category != ''">category,</if>
+            <if test="icon != null">icon,</if>
+            <if test="description != null">description,</if>
+            <if test="docContent != null">doc_content,</if>
+            <if test="status != null">status,</if>
+            <if test="orderNum != null">order_num,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+            <if test="backendType != null">backend_type,</if>
+            <if test="backendScript != null">backend_script,</if>
+            <if test="vueContent != null">vue_content,</if>
+            <if test="ddlScript != null">ddl_script,</if>
+            <if test="ownerApp != null">owner_app,</if>
+            <if test="isMarket != null">is_market,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="componentName != null and componentName != ''">#{componentName},</if>
+            <if test="componentCode != null and componentCode != ''">#{componentCode},</if>
+            <if test="category != null and category != ''">#{category},</if>
+            <if test="icon != null">#{icon},</if>
+            <if test="description != null">#{description},</if>
+            <if test="docContent != null">#{docContent},</if>
+            <if test="status != null">#{status},</if>
+            <if test="orderNum != null">#{orderNum},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="backendType != null">#{backendType},</if>
+            <if test="backendScript != null">#{backendScript},</if>
+            <if test="vueContent != null">#{vueContent},</if>
+            <if test="ddlScript != null">#{ddlScript},</if>
+            <if test="ownerApp != null">#{ownerApp},</if>
+            <if test="isMarket != null">#{isMarket},</if>
+        </trim>
+    </insert>
+
+    <update id="updateSysLcComponent" parameterType="SysLcComponent">
+        update sys_lc_component
+        <set>
+            <if test="componentName != null and componentName != ''">component_name = #{componentName},</if>
+            <if test="componentCode != null and componentCode != ''">component_code = #{componentCode},</if>
+            <if test="category != null and category != ''">category = #{category},</if>
+            <if test="icon != null">icon = #{icon},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="docContent != null">doc_content = #{docContent},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="orderNum != null">order_num = #{orderNum},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="backendType != null">backend_type = #{backendType},</if>
+            <if test="backendScript != null">backend_script = #{backendScript},</if>
+            <if test="vueContent != null">vue_content = #{vueContent},</if>
+            <if test="ddlScript != null">ddl_script = #{ddlScript},</if>
+            <if test="ownerApp != null">owner_app = #{ownerApp},</if>
+            <if test="isMarket != null">is_market = #{isMarket},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteSysLcComponentById" parameterType="Long">
+        delete from sys_lc_component where id = #{id}
+    </delete>
+
+    <delete id="deleteSysLcComponentByIds" parameterType="String">
+        delete from sys_lc_component where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <select id="checkComponentCodeUnique" parameterType="String" resultMap="SysLcComponentResult">
+        <include refid="selectSysLcComponentVo"/>
+        where component_code = #{componentCode} limit 1
+    </select>
+</mapper>

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.agent.AiAgentBuildMapper">
+
+    <resultMap type="com.huidiandian.ai.domain.agent.AiAgentBuild" id="AiAgentBuildResult">
+        <result property="id" column="id"/>
+        <result property="agentId" column="agent_id"/>
+        <result property="buildVersion" column="build_version"/>
+        <result property="buildTrigger" column="build_trigger"/>
+        <result property="buildStatus" column="build_status"/>
+        <result property="octopAgentId" column="octop_agent_id"/>
+        <result property="octopAgentSlug" column="octop_agent_slug"/>
+        <result property="octopAgentCreated" column="octop_agent_created"/>
+        <result property="octopSkillsConfigured" column="octop_skills_configured"/>
+        <result property="octopMcpConfigured" column="octop_mcp_configured"/>
+        <result property="octopKnowledgeUploaded" column="octop_knowledge_uploaded"/>
+        <result property="stepsJson" column="steps_json"/>
+        <result property="octopMcpMounted" column="octop_mcp_mounted"/>
+        <result property="octopKnowledgeMounted" column="octop_knowledge_mounted"/>
+        <result property="buildStartTime" column="build_start_time"/>
+        <result property="buildEndTime" column="build_end_time"/>
+        <result property="buildDurationMs" column="build_duration_ms"/>
+        <result property="buildLog" column="build_log"/>
+        <result property="buildErrorMsg" column="build_error_msg"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <sql id="selectVo">select * from ai_agent_build</sql>
+
+    <select id="selectById" resultMap="AiAgentBuildResult"><include refid="selectVo"/> where id = #{id}</select>
+    <select id="selectByAgentId" resultMap="AiAgentBuildResult"><include refid="selectVo"/> where agent_id = #{agentId} order by build_version desc, id desc</select>
+    <select id="selectLatestByAgentId" resultMap="AiAgentBuildResult"><include refid="selectVo"/> where agent_id = #{agentId} order by build_version desc, id desc limit 1</select>
+
+    <insert id="insert" parameterType="com.huidiandian.ai.domain.agent.AiAgentBuild" useGeneratedKeys="true" keyProperty="id">
+        insert into ai_agent_build
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">agent_id,</if><if test="buildVersion != null">build_version,</if>
+            <if test="buildTrigger != null">build_trigger,</if><if test="buildStatus != null">build_status,</if>
+            <if test="octopAgentId != null">octop_agent_id,</if><if test="octopAgentCreated != null">octop_agent_created,</if>
+            <if test="octopSkillsConfigured != null">octop_skills_configured,</if>
+            <if test="octopMcpConfigured != null">octop_mcp_configured,</if>
+            <if test="octopKnowledgeUploaded != null">octop_knowledge_uploaded,</if>
+            <if test="stepsJson != null">steps_json,</if>
+            <if test="octopMcpMounted != null">octop_mcp_mounted,</if>
+            <if test="octopKnowledgeMounted != null">octop_knowledge_mounted,</if>
+            <if test="buildStartTime != null">build_start_time,</if><if test="buildEndTime != null">build_end_time,</if>
+            <if test="buildDurationMs != null">build_duration_ms,</if><if test="buildLog != null">build_log,</if>
+            <if test="buildErrorMsg != null">build_error_msg,</if><if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">#{agentId},</if><if test="buildVersion != null">#{buildVersion},</if>
+            <if test="buildTrigger != null">#{buildTrigger},</if><if test="buildStatus != null">#{buildStatus},</if>
+            <if test="octopAgentId != null">#{octopAgentId},</if><if test="octopAgentCreated != null">#{octopAgentCreated},</if>
+            <if test="octopSkillsConfigured != null">#{octopSkillsConfigured},</if>
+            <if test="octopMcpConfigured != null">#{octopMcpConfigured},</if>
+            <if test="octopKnowledgeUploaded != null">#{octopKnowledgeUploaded},</if>
+            <if test="stepsJson != null">#{stepsJson},</if>
+            <if test="octopMcpMounted != null">#{octopMcpMounted},</if>
+            <if test="octopKnowledgeMounted != null">#{octopKnowledgeMounted},</if>
+            <if test="buildStartTime != null">#{buildStartTime},</if><if test="buildEndTime != null">#{buildEndTime},</if>
+            <if test="buildDurationMs != null">#{buildDurationMs},</if><if test="buildLog != null">#{buildLog},</if>
+            <if test="buildErrorMsg != null">#{buildErrorMsg},</if><if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.ai.domain.agent.AiAgentBuild">
+        update ai_agent_build
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="buildStatus != null">build_status = #{buildStatus},</if>
+            <if test="octopAgentId != null">octop_agent_id = #{octopAgentId},</if>
+            <if test="octopAgentSlug != null">octop_agent_slug = #{octopAgentSlug},</if>
+            <if test="octopAgentCreated != null">octop_agent_created = #{octopAgentCreated},</if>
+            <if test="octopSkillsConfigured != null">octop_skills_configured = #{octopSkillsConfigured},</if>
+            <if test="octopMcpConfigured != null">octop_mcp_configured = #{octopMcpConfigured},</if>
+            <if test="octopKnowledgeUploaded != null">octop_knowledge_uploaded = #{octopKnowledgeUploaded},</if>
+            <if test="stepsJson != null">steps_json = #{stepsJson},</if>
+            <if test="octopMcpMounted != null">octop_mcp_mounted = #{octopMcpMounted},</if>
+            <if test="octopKnowledgeMounted != null">octop_knowledge_mounted = #{octopKnowledgeMounted},</if>
+            <if test="buildEndTime != null">build_end_time = #{buildEndTime},</if>
+            <if test="buildDurationMs != null">build_duration_ms = #{buildDurationMs},</if>
+            <if test="buildLog != null">build_log = #{buildLog},</if>
+            <if test="buildErrorMsg != null">build_error_msg = #{buildErrorMsg},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">delete from ai_agent_build where id = #{id}</delete>
+    <delete id="deleteByAgentId" parameterType="Long">delete from ai_agent_build where agent_id = #{agentId}</delete>
+</mapper>

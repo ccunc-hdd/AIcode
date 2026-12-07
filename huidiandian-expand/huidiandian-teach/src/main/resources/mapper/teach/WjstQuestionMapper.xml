@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.teach.mapper.WjstQuestionMapper">
+
+    <resultMap type="WjstQuestion" id="WjstQuestionResult">
+        <result property="id"    column="id"    />
+        <result property="userId"    column="user_id"    />
+        <result property="deptId"    column="dept_id"    />
+        <result property="unitId"    column="unit_id"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="auditStatus"    column="audit_status"    />
+        <result property="delFlag"    column="del_flag"    />
+        <result property="name"    column="name"    />
+        <result property="questionType"    column="question_type"    />
+        <result property="score"    column="score"    />
+        <result property="remark"    column="remark"    />
+        <result property="bank"    column="bank"    />
+        <result property="difficulty"    column="difficulty"    />
+        <result property="isRequired"    column="is_required"    />
+        <result property="answerTimes"    column="answer_times"    />
+        <result property="optionsJson"    column="options_json"    />
+        <result property="answerJson"    column="answer_json"    />
+        <result property="blankJson"    column="blank_json"    />
+        <result property="answerConfig"    column="answer_config"    />
+        <result property="tableConfig"    column="table_config"    />
+        <result property="validateRule"    column="validate_rule"    />
+        <result property="displayType"    column="display_type"    />
+        <result property="multiLimit"    column="multi_limit"    />
+        <result property="hint"    column="hint"    />
+        <result property="annex"    column="annex"    />
+        <result property="richContent"    column="rich_content"    />
+    </resultMap>
+
+    <sql id="selectWjstQuestionVo">
+        select id, user_id, dept_id, unit_id, create_time, update_time, audit_status, del_flag,
+               name, question_type, score, remark, bank, difficulty, is_required, answer_times,
+               options_json, answer_json, blank_json, answer_config, table_config, validate_rule,
+               display_type, multi_limit, hint, annex, rich_content
+        from lc_wjst
+    </sql>
+
+    <select id="selectWjstQuestionByIds" resultMap="WjstQuestionResult">
+        <include refid="selectWjstQuestionVo"/>
+        where del_flag = '0' and id in
+        <foreach item="id" collection="ids" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+</mapper>

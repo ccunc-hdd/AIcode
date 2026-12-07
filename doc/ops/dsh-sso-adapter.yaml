@@ -1,0 +1,28 @@
+# 本地 SSO 适配器。优先用 catalogue 动态读取中台业务系统目录，
+# 新建业务系统后无需再改本文件、无需再配 per-system 环境变量。
+#
+# 启动（在 C:\projects\ai）：
+#   # 若中台与适配器共用同一 DSH_HOME，可省略 businessSystemsRoot
+#   # $env:DSH_HOME='…'   # 与 dsh web 进程一致
+#   pnpm exec tsx scripts/sso-launch-adapter/index.ts C:\projects\base-ry\doc\ops\dsh-sso-adapter.yaml
+#
+# 应用开发跳转：前端 /enter?systemId=<中台 systemId>&token=<Admin-Token>
+# systemId 填应用备注，须与中台「业务系统」里自动生成的标识一致。
+
+host: 127.0.0.1
+port: 3090
+
+catalogue:
+  # 与中台写入的目录一致；留空则用 $DSH_HOME/business-systems 或 ~/.dsh/business-systems
+  # businessSystemsRoot: C:/Users/Administrator/.dsh/business-systems
+  refreshSeconds: 5
+  defaults:
+    dshBaseUrl: http://127.0.0.1:8088
+    platformUrl: http://localhost
+    platformAccountName: default
+    ticketTtlSeconds: 120
+    identity:
+      mode: cookie-me
+      meUrl: http://localhost/common/system/user/getInfo
+      userIdPath: user.userId
+      displayNamePath: user.nickName

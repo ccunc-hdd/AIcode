@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.KgGraphMapper">
+    
+    <resultMap type="com.huidiandian.thirdparty.domain.KgGraph" id="KgGraphResult">
+        <result property="id"    column="id"    />
+        <result property="courseId"    column="course_id"    />
+        <result property="graphName"    column="graph_name"    />
+        <result property="subjectCode"    column="subject_code"    />
+        <result property="description"    column="description"    />
+        <result property="publishStatus"    column="publish_status"    />
+        <result property="visibility"    column="visibility"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="delFlag"    column="del_flag"    />
+    </resultMap>
+
+    <sql id="selectKgGraphVo">
+        select id, course_id, graph_name, subject_code, description, publish_status, visibility, create_by, create_time, update_by, update_time, del_flag from kg_graph
+    </sql>
+
+    <select id="selectKgGraphList" parameterType="com.huidiandian.thirdparty.domain.KgGraph" resultMap="KgGraphResult">
+        <include refid="selectKgGraphVo"/>
+        <where>  
+            <if test="graphName != null  and graphName != ''"> and graph_name like concat('%', #{graphName}, '%')</if>
+            <if test="subjectCode != null  and subjectCode != ''"> and subject_code = #{subjectCode}</if>
+            <if test="publishStatus != null "> and publish_status = #{publishStatus}</if>
+            <!-- 权限校验逻辑：如果 publishStatus 为 1 (广场模式)，则应用高性能可见性过滤 -->
+            <if test="publishStatus == 1">
+                and (
+                    visibility = 3 -- 1. 全公开可见
+                    <if test="createBy != null">
+                        or create_by = #{createBy} -- 2. 创始人可见
+                        <if test="params.currentUserId != null">
+                            or id in (select graph_id from kg_graph_member where user_id = #{params.currentUserId}) -- 3. 协作成员可见
+                        </if>
+                        <if test="params.currentDeptId != null">
+                            or (visibility = 2 and exists (
+                                select 1 from sys_user u 
+                                where u.user_name = kg_graph.create_by and u.dept_id = #{params.currentDeptId}
+                            )) -- 4. 同单位/同部门可见
+                        </if>
+                    </if>
+                )
+            </if>
+            <!-- 支持通过知识点搜索图谱 -->
+            <if test="params.nodeKeyword != null and params.nodeKeyword != ''">
+                and exists (select 1 from kg_node n where n.graph_id = kg_graph.id and n.node_name like concat('%', #{params.nodeKeyword}, '%') and n.del_flag = '0')
+            </if>
+            <!-- 支持通过关系类型筛选图谱 -->
+            <if test="params.relationType != null and params.relationType != ''">
+                and exists (select 1 from kg_relation r where r.graph_id = kg_graph.id and r.relation_type = #{params.relationType})
+            </if>
+            and del_flag = '0'
+        </where>
+    </select>
+    
+    <select id="selectKgGraphById" parameterType="Long" resultMap="KgGraphResult">
+        <include refid="selectKgGraphVo"/>
+        where id = #{id} and del_flag = '0'
+    </select>
+        
+    <insert id="insertKgGraph" parameterType="com.huidiandian.thirdparty.domain.KgGraph">
+        insert into kg_graph
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="courseId != null">course_id,</if>
+            <if test="graphName != null and graphName != ''">graph_name,</if>
+            <if test="subjectCode != null">subject_code,</if>
+            <if test="description != null">description,</if>
+            <if test="publishStatus != null">publish_status,</if>
+            <if test="visibility != null">visibility,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="delFlag != null">del_flag,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="courseId != null">#{courseId},</if>
+            <if test="graphName != null and graphName != ''">#{graphName},</if>
+            <if test="subjectCode != null">#{subjectCode},</if>
+            <if test="description != null">#{description},</if>
+            <if test="publishStatus != null">#{publishStatus},</if>
+            <if test="visibility != null">#{visibility},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+         </trim>
+    </insert>
+
+    <update id="updateKgGraph" parameterType="com.huidiandian.thirdparty.domain.KgGraph">
+        update kg_graph
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="courseId != null">course_id = #{courseId},</if>
+            <if test="graphName != null and graphName != ''">graph_name = #{graphName},</if>
+            <if test="subjectCode != null">subject_code = #{subjectCode},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="publishStatus != null">publish_status = #{publishStatus},</if>
+            <if test="visibility != null">visibility = #{visibility},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="delFlag != null">del_flag = #{delFlag},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteKgGraphById" parameterType="Long">
+        update kg_graph set del_flag = '2' where id = #{id}
+    </delete>
+
+    <delete id="deleteKgGraphByIds" parameterType="String">
+        update kg_graph set del_flag = '2' where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

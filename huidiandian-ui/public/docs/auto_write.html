@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>vue-one-click-write 使用说明</title>
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --card-border: #334155;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-cyan: #06b6d4;
+            --accent-emerald: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-rose: #f43f5e;
+            --code-bg: #090d16;
+            --table-header-bg: #1e293b;
+            --table-row-alt: #162032;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            line-height: 1.7;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 40px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+        }
+
+        h1 {
+            font-size: 2.25rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 50%, #06b6d4 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 2px solid var(--card-border);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            color: #38bdf8;
+            margin-top: 36px;
+            margin-bottom: 16px;
+            padding-bottom: 8px;
+            border-bottom: 1px dashed var(--card-border);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        h3 {
+            font-size: 1.2rem;
+            color: #818cf8;
+            margin-top: 24px;
+            margin-bottom: 12px;
+        }
+
+        h4 {
+            font-size: 1.05rem;
+            color: #a7f3d0;
+            margin-top: 18px;
+            margin-bottom: 8px;
+        }
+
+        h5 {
+            font-size: 0.95rem;
+            color: #fde68a;
+            margin-top: 14px;
+            margin-bottom: 6px;
+        }
+
+        p {
+            margin-bottom: 14px;
+            color: var(--text-main);
+        }
+
+        ul, ol {
+            margin-bottom: 16px;
+            padding-left: 24px;
+        }
+
+        li {
+            margin-bottom: 6px;
+            color: var(--text-main);
+        }
+
+        li strong {
+            color: #38bdf8;
+        }
+
+        hr {
+            border: 0;
+            height: 1px;
+            background: var(--card-border);
+            margin: 32px 0;
+        }
+
+        blockquote {
+            background: rgba(6, 182, 212, 0.1);
+            border-left: 4px solid var(--accent-cyan);
+            padding: 12px 18px;
+            margin: 16px 0;
+            border-radius: 0 8px 8px 0;
+            color: #e0f2fe;
+        }
+
+        .alert-warning {
+            background: rgba(245, 158, 11, 0.1);
+            border-left: 4px solid var(--accent-amber);
+            padding: 12px 18px;
+            margin: 16px 0;
+            border-radius: 0 8px 8px 0;
+            color: #fef3c7;
+        }
+
+        code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            background: rgba(15, 23, 42, 0.8);
+            color: #38bdf8;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            border: 1px solid rgba(56, 189, 248, 0.2);
+        }
+
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 16px;
+            overflow-x: auto;
+            margin: 16px 0;
+        }
+
+        pre code {
+            background: transparent;
+            color: #e2e8f0;
+            padding: 0;
+            border: none;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            font-size: 0.95rem;
+            background: var(--card-bg);
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--card-border);
+        }
+
+        th, td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        th {
+            background: var(--table-header-bg);
+            color: #38bdf8;
+            font-weight: 600;
+        }
+
+        tr:nth-child(even) {
+            background: var(--table-row-alt);
+        }
+
+        tr:hover {
+            background: rgba(56, 189, 248, 0.05);
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            font-weight: 600;
+        }
+
+        .tag-primary { background: rgba(37, 99, 235, 0.2); color: #60a5fa; border: 1px solid #2563eb; }
+        .tag-success { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; }
+        .tag-warning { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; }
+
+        .faq-q {
+            font-weight: 700;
+            color: #f472b6;
+            margin-top: 16px;
+        }
+
+        .faq-a {
+            margin-bottom: 16px;
+            padding-left: 12px;
+            border-left: 2px solid #ec4899;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🚀 vue-one-click-write 使用说明</h1>
+
+    <h2>一、概述</h2>
+    <p><code>vue-one-click-write</code> 是一套面向低代码平台的<strong>原生 Vue 页面 AI 一键编写</strong>技能。AI 将自动完成从需求分析、数据库元数据查询、Vue 代码生成、SQL 数据服务编写、前端文件落盘、SQL 自动执行到浏览器模拟测试的完整闭环。</p>
+    
+    <p>支持以下两种工作模式：</p>
+    <ul>
+        <li><span class="tag tag-primary">单页模式</span>：在对话中输入触发指令开发单个页面。</li>
+        <li><span class="tag tag-success">批量模式</span>：在对话中提出"批量编写 pageList.md 页面"，AI 按清单逐个生成。</li>
+    </ul>
+
+    <hr>
+
+    <h2>二、第一阶段：开发前准备</h2>
+
+    <h3>2.1 拉取源码</h3>
+    <p><strong>本机环境要求</strong>：JDK 1.7、MySQL 8.0。</p>
+    <p>从 Git 中使用个人账号拉取项目源码。拉取前需确认以下信息：</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>确认项</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>源码地址</td>
+                <td>低代码项目仓库地址</td>
+            </tr>
+            <tr>
+                <td>分支</td>
+                <td>目标开发分支</td>
+            </tr>
+            <tr>
+                <td>账号</td>
+                <td>个人 Git 账号</td>
+            </tr>
+            <tr>
+                <td>密码</td>
+                <td>个人 Git 密码 / Token</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>2.2 导出</h3>
+    <ul>
+        <li><strong>导出应用系统数据库</strong>：从在线平台导出完整的应用数据库。</li>
+        <li><strong>导出页面清单文件</strong>：从在线平台导出 <code>pageList.md</code> 页面清单文件。</li>
+    </ul>
+
+    <h3>2.3 导入</h3>
+    <ul>
+        <li><strong>导入应用系统数据库</strong>：将导出的数据库导入本地 MySQL 8.0 实例。</li>
+        <li><strong>复制页面清单文件</strong>：将 <code>pageList.md</code> 复制到项目根目录。</li>
+    </ul>
+
+    <h3>2.4 运行项目</h3>
+    <ol>
+        <li>修改项目配置文件中的数据库连接信息（指向本地 MySQL 实例）。</li>
+        <li>启动后端服务。</li>
+        <li>启动前端服务。</li>
+        <li>浏览器访问系统，确认前后端均正常运行。</li>
+    </ol>
+
+    <hr>
+
+    <h2>三、第二阶段：AI 一键开发</h2>
+    <p>逐个页面进行开发，每个页面经历"自动开发 → 人工验证"两步闭环。</p>
+
+    <h3>3.1 一键自动开发</h3>
+    <p>在 IDE 对话框中使用以下格式触发：</p>
+    <pre><code>@vue-one-click-write，一键编写XXX页面</code></pre>
+    <p>其中 <code>XXX</code> 为页面名称，从在线平台的页面访问 URL 中复制。</p>
+    <p><strong>示例</strong>：页面 URL 为 <code>http://43.143.231.142/app/cfuqr1/dynamic/337954541469306880/kcsjzzgzt_6412_0</code>，则页面名称为 <code>kcsjzzgzt_6412_0</code>，指令为：</p>
+    <pre><code>@vue-one-click-write，一键编写kcsjzzgzt_6412_0页面</code></pre>
+
+    <blockquote>
+        AI 收到指令后，自动完成数据库元数据查询、Vue 代码生成、SQL 数据服务编写、文件落盘、SQL 自动执行及浏览器测试全流程。
+    </blockquote>
+
+    <h4>3.1.1 前置条件</h4>
+    <table>
+        <thead>
+            <tr>
+                <th>条件</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong><code>pageList.md</code> 必须存在</strong></td>
+                <td>项目根目录下必须包含需求描述文件 <code>pageList.md</code>，否则流程中断</td>
+            </tr>
+            <tr>
+                <td><strong>数据库可连接</strong></td>
+                <td>AI 需要能连接主应用数据库（及子应用数据库），查询 <code>sys_lc_model_table</code>、<code>sys_lc_model_column</code>、<code>sys_lc_page_source</code> 等元数据表</td>
+            </tr>
+            <tr>
+                <td><strong>Vue 文件路径合规</strong></td>
+                <td>前端文件必须位于 <code>huidiandian-ui/src/views/pc/dynamic/&lt;folder_name&gt;/&lt;page_code&gt;.vue</code></td>
+            </tr>
+            <tr>
+                <td><strong>模型表已在系统中注册</strong></td>
+                <td>业务涉及的物理表必须在 <code>sys_lc_model_table</code> 中存在，否则流程中断并提示"表不存在"</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h5>pageList.md 格式示例</h5>
+    <pre><code>| 文件中文名 | 文件物理名 | 页面层级 | 所属模块 | 功能需求说明 | 文件路径地址 | 文件访问网址 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 工作台页面 | kcfpgztym_2029_0 | 一级 | 管控 | 显示统计数据卡片&lt;br&gt;支持按时间筛选&lt;br&gt;展示趋势图表 | huidiandian-ui/src/views/pc/dynamic/337954541502861312/kcfpgztym_2029_0.vue | https://xxx.com/pc/dynamic/337954541502861312/kcfpgztym_2029_0 |</code></pre>
+
+    <h4>3.1.2 AI 工作流程详解</h4>
+
+    <h5>第一步：定位页面与读取需求</h5>
+    <p>AI 判断当前是单页还是批量模式，读取 <code>pageList.md</code> 匹配对应页面的需求描述段落。</p>
+
+    <h5>第二步：查询数据库元数据</h5>
+    <ol>
+        <li><strong>子应用确认</strong>：若涉及子应用页面修改，先列出 <code>sys_app</code> 中的可选数据库供用户选择。</li>
+        <li><strong>查询页面配置</strong>：从 <code>sys_lc_page_source</code> 读取已有页面配置。</li>
+        <li><strong>智能匹配模型表</strong>：
+            <ul>
+                <li>若 <code>folder_name</code> 为数字 ID，按 <code>category_id</code> 检索关联表。</li>
+                <li>若未匹配，全表 <code>sys_lc_model_table</code> 兜底放行。</li>
+                <li>若全表都不存在，<strong>立即中断并提示"表不存在"</strong>。</li>
+            </ul>
+        </li>
+        <li><strong>加载字段白名单</strong>：从 <code>sys_lc_model_column</code> 获取物理列名及控件类型。</li>
+    </ol>
+
+    <h5>第三步：生成 Vue 代码与数据服务 SQL</h5>
+    <ul>
+        <li><strong>API 优先级</strong>：系统自带 CRUD 接口 &gt; 自定义 <code>SysLcDataService</code> SQL 数据服务。</li>
+        <li><strong>表单组件匹配</strong>：严格参照 <code>pc-element.js</code> 策略根据 <code>component_type</code> 匹配 Element Plus 组件。</li>
+        <li><strong>字段名强制校验</strong>：所有 <code>prop</code>、列名、SQL 字段必须来自数据库查询结果，禁止臆想。</li>
+        <li><strong>多 SQL 搭配</strong>：复杂功能支持编写多个独立数据服务并发/链式调用。</li>
+    </ul>
+
+    <h5>第四步：文件落盘与 SQL 自动执行</h5>
+    <table>
+        <thead>
+            <tr>
+                <th>产出物</th>
+                <th>路径</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>Vue 页面源码</td>
+                <td><code>huidiandian-ui/src/views/pc/dynamic/&lt;folder&gt;/&lt;page_code&gt;.vue</code></td>
+                <td>原生 Vue 3 + Element Plus，禁用 <code>lc-*</code> 组件</td>
+            </tr>
+            <tr>
+                <td>数据服务 SQL</td>
+                <td><code>dataServiceSql/&lt;page_code&gt;.sql</code></td>
+                <td>含数据服务记录 + 页面源码 UPDATE 语句，<strong>自动执行入库</strong></td>
+            </tr>
+            <tr>
+                <td>组件抽离思路</td>
+                <td><code>lowCodeComponents/&lt;page_code&gt;_components_plan.md</code></td>
+                <td>可复用组件的 Props/Events/Slots 设计思路，仅记录不实现</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h5>第五步：浏览器模拟测试</h5>
+    <p><strong>每个页面完成后必须启动浏览器测试</strong>，覆盖以下所有功能点：</p>
+    <table>
+        <thead>
+            <tr>
+                <th>测试项</th>
+                <th>内容</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>T1 页面可访问性</td>
+                <td>无白屏、无控制台报错、loading 正常消失</td>
+            </tr>
+            <tr>
+                <td>T2 列表数据加载</td>
+                <td>数据渲染正常、分页切换正确、空数据不报错</td>
+            </tr>
+            <tr>
+                <td>T3 表单新增/编辑</td>
+                <td>新增弹窗正常、表单回显正确、必填校验生效</td>
+            </tr>
+            <tr>
+                <td>T4 删除操作</td>
+                <td>确认框弹出、列表数据正确移除</td>
+            </tr>
+            <tr>
+                <td>T5 数据服务验证</td>
+                <td>自定义 SQL 接口 200、图表渲染正常</td>
+            </tr>
+        </tbody>
+    </table>
+    <p>测试失败则修复后重测，全部通过后该页面才算完成。</p>
+
+    <h3>3.2 人工测试优化</h3>
+    <p>AI 自动开发完成后，需要人工对页面进行逐项验证：</p>
+    <ul>
+        <li><strong>功能完整性</strong>：各区块功能是否正常</li>
+        <li><strong>需求符合度</strong>：是否实现了 <code>pageList.md</code> 中列出的全部需求</li>
+        <li><strong>链接正确性</strong>：页面上各链接是否正常跳转</li>
+        <li><strong>业务规则</strong>：页面上的判断逻辑是否正常、业务规则是否正确实现</li>
+    </ul>
+    <p>针对发现的问题和补充需求，在对话中继续向 AI 提问优化。</p>
+
+    <hr>
+
+    <h2>四、第三阶段：系统更新</h2>
+
+    <h3>4.1 SQL 更新</h3>
+    <p>IDE 一键自动开发过程中会在 <code>dataServiceSql/</code> 目录下生成每个页面对应的 SQL 文件。</p>
+    <p>逐一复制这些 SQL 文件，到<strong>生产环境</strong>的数据库中执行，完成数据服务配置和页面源码的同步。</p>
+
+    <h3>4.2 编译发布</h3>
+    <p>逐个页面进行编译发布，遵循"先测试、后上线"原则：</p>
+    <ol>
+        <li><strong>测试版发布</strong>：先编译发布测试版本，在测试环境验证功能无误。</li>
+        <li><strong>正式版发布</strong>：测试通过后，编译发布正式版本上线。</li>
+    </ol>
+
+    <hr>
+
+    <h2>五、核心约定速查</h2>
+
+    <h3>5.1 字段名零容差</h3>
+    <p><strong>所有表名、字段名必须来自数据库查询结果，禁止凭经验或常识猜测。</strong> 若需求中的字段在 <code>sys_lc_model_column</code> 中查不到，AI 会暂停并提示你确认。</p>
+
+    <h3>5.2 动态下拉框</h3>
+    <p>所有 <code>&lt;el-select&gt;</code> 的选项通过 <code>onMounted</code> 中请求字典接口动态获取，使用 <code>v-for</code> 渲染，<strong>严禁硬编码静态 <code>&lt;el-option&gt;</code></strong>。</p>
+
+    <h3>5.3 SQL 别名避坑</h3>
+    <p>数据服务 SQL 中<strong>禁止使用以字母 <code>t</code> 结尾的单词作为表/子查询别名</strong>（如 <code>latest</code>、<code>result</code>、<code>list</code>），否则会被引擎正则误匹配导致入参失效。推荐使用 <code>agg_row</code>、<code>sub_q</code>、<code>tbl</code> 等。</p>
+
+    <h3>5.4 雪花 ID</h3>
+    <p>新增 <code>sys_lc_data_service</code> 记录的主键 <code>id</code> 必须使用 18-19 位雪花 ID（如 <code>317975196424343552</code>），禁止自增小整数值。</p>
+
+    <h3>5.5 SQL 幂等性</h3>
+    <p>脚本包含 <code>DELETE FROM ... WHERE id = ... AND code = ...</code> 预置清除语句，确保可重复执行。</p>
+
+    <h3>5.6 页面源码双向同步</h3>
+    <p>SQL 脚本中必须包含<strong>可直接执行的</strong> <code>UPDATE sys_lc_page_source SET vue_source = '...'</code> 真实语句，<strong>严禁用 <code>--</code> 注释掉</strong>。</p>
+
+    <h3>5.7 新建 vs 已有页面的样式处理</h3>
+    <ul>
+        <li><strong>新建页面</strong>：功能完成后进行样式优化重写与视觉美化。</li>
+        <li><strong>已有页面</strong>：严格保留原有样式，仅对新增节点补充最小必要 CSS。</li>
+    </ul>
+
+    <h3>5.8 组件使用限制</h3>
+    <p>可使用 Element Plus 及项目中除 <code>lc-*</code> 前缀外的其他自定义组件，<strong>绝对禁止引入 <code>lc-*</code> 低代码自定义组件</strong>。</p>
+
+    <h3>5.9 待办事项与消息提醒</h3>
+    <p>当页面需求涉及"待办事项"或"消息提醒"时，AI 会从系统消息表 <strong><code>sys_message</code></strong> 中查询数据并以列表形式展示。</p>
+    
+    <div class="alert-warning">
+        <p><strong>核心约束</strong>：该功能<strong>仅限于数据查询与列表展示</strong>，点击消息后跳转至对应业务表单页面，<strong>绝对禁止</strong>实现以下功能：</p>
+        <ul>
+            <li>消息的已读/未读状态标记或变更</li>
+            <li>消息的处理、办理、审批等业务操作</li>
+            <li>消息的删除、归档、撤回等数据变更</li>
+            <li>任何与消息处理相关的状态流转逻辑</li>
+        </ul>
+        <p>本质是一个<strong>只读的消息数据汇总入口</strong>，具体业务处理在目标页面中完成。</p>
+    </div>
+
+    <h3>5.10 页面间跳转目标必须真实存在</h3>
+    <p>页面中涉及跳转到其他页面的功能（如点击列表行跳转详情、消息点击跳转业务表单、按钮跳转关联页等），AI <strong>不会硬编码目标路径</strong>，而是先查询 <code>sys_lc_page_source</code> 表确认系统中真实存在的页面，按以下优先级匹配：</p>
+    <ol>
+        <li><strong>同 category_id 匹配</strong>：优先匹配同一 <code>folder_name</code> 下的其他页面。</li>
+        <li><strong>页面名称/功能匹配</strong>：匹配 <code>page_code</code> 或 <code>page_name</code> 中包含关联关键词的页面。</li>
+        <li><strong>表单/详情页匹配</strong>：查找带 <code>_form</code>、<code>_detail</code> 后缀或名称含"表单"、"详情"的页面。</li>
+    </ol>
+    <p>若匹配不到任何合适页面，AI 会中断并提示你："⚠️ 未找到合适的目标跳转页面"，<strong>不会</strong>使用猜测的路径。</p>
+
+    <hr>
+
+    <h2>六、输出文件目录结构</h2>
+    <p>执行完成后，会生成/更新以下文件：</p>
+    <pre><code>项目根目录/
+├── pageList.md                                    # 需求描述（前置依赖，需预先存在）
+├── huidiandian-ui/src/views/pc/dynamic/
+│   └── &lt;folder_name&gt;/
+│       └── &lt;page_code&gt;.vue                        # 生成的 Vue 页面源码
+├── dataServiceSql/
+│   └── &lt;page_code&gt;.sql                            # 数据服务 SQL + 页面配置同步 SQL
+└── lowCodeComponents/
+    └── &lt;page_code&gt;_components_plan.md              # 可复用组件抽离思路文档</code></pre>
+
+    <hr>
+
+    <h2>七、常见问题</h2>
+    
+    <div class="faq-q">Q1: 提示"未检测到 pageList.md"</div>
+    <div class="faq-a">在项目根目录创建 <code>pageList.md</code> 文件，按上述格式填写页面清单。</div>
+
+    <div class="faq-q">Q2: 提示"模型数据表不存在"</div>
+    <div class="faq-a">需求中提到的物理表未在 <code>sys_lc_model_table</code> 中注册，请先在低代码平台的模型管理中创建该表。</div>
+
+    <div class="faq-q">Q3: 提示"字段 xxx 在模型列白名单中不存在"</div>
+    <div class="faq-a">该字段未在 <code>sys_lc_model_column</code> 中配置，请在模型管理中补充该字段的列定义。</div>
+
+    <div class="faq-q">Q4: 如何确认子应用数据库？</div>
+    <div class="faq-a">当修改子应用页面时，AI 会自动读取 <code>sys_app</code> 表列出可选数据库，供你选择确认。</div>
+
+    <div class="faq-q">Q5: 批量模式下某个页面测试失败了怎么办？</div>
+    <div class="faq-a">AI 会修复该页面代码并重新测试，直到通过后才会继续下一个页面。</div>
+</div>
+
+</body>
+</html>

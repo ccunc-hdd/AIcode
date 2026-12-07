@@ -1,0 +1,43 @@
+{
+  "id": "stats_card_03_material_stock",
+  "mapping": {
+    "pageType": "portal",
+    "tableName": "lc_material",
+    "visualStyle": {
+      "pageRootClass": "material-stats-page"
+    },
+    "components": [
+      {
+        "slot": "stock",
+        "label": "库存指标",
+        "component": "lc-stats",
+        "tableName": "lc_material",
+        "serviceCode": "api_stats_material_stock"
+      }
+    ],
+    "services": [
+      {
+        "serviceCode": "api_stats_material_stock",
+        "type": "stats",
+        "description": "库存指标",
+        "valueKeys": ["skuCount", "lowStockCount", "totalQty"]
+      }
+    ]
+  },
+  "overlay": {
+    "valueLabels": {
+      "skuCount": "SKU数",
+      "lowStockCount": "低库存",
+      "totalQty": "总数量"
+    }
+  },
+  "expectKind": "STATS_CARD",
+  "expectContains": [
+    "api_stats_material_stock",
+    "'skuCount': 'SKU数'",
+    "'totalQty': '总数量'",
+    "LC_BLOCK: stock",
+    "<!-- /LC_BLOCK -->"
+  ],
+  "expectAbsent": ["lc-list", "api_stats_order_summary", "order_no"]
+}

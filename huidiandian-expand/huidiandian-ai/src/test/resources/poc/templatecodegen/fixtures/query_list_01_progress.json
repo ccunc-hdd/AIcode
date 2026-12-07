@@ -1,0 +1,38 @@
+{
+  "id": "query_list_01_progress",
+  "mapping": {
+    "pageType": "classic_list",
+    "tableName": "lc_progress",
+    "visualStyle": {
+      "pageRootClass": "progress-query-list-page"
+    },
+    "components": [
+      {
+        "slot": "main",
+        "label": "进度查询列表",
+        "component": "lc-list",
+        "tableName": "lc_progress",
+        "formOpenType": "dialog",
+        "requiredFields": ["title", "status"]
+      }
+    ],
+    "services": []
+  },
+  "overlay": {
+    "queryFields": [
+      { "columnName": "title", "columnComment": "标题", "componentType": "input" },
+      { "columnName": "status", "columnComment": "状态", "componentType": "select" },
+      { "columnName": "owner_name", "columnComment": "负责人", "componentType": "input" }
+    ]
+  },
+  "expectKind": "QUERY_LIST",
+  "expectContains": [
+    "lc_progress",
+    ":show-search=\"true\"",
+    "'columnName': 'title'",
+    "'componentType': 'select'",
+    "'columnName': 'owner_name'",
+    "<!-- /LC_BLOCK -->"
+  ],
+  "expectAbsent": ["lc_order", "api_stats_", "<el-form", "formType", "query_columns"]
+}

@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>suite-development 全栈套件开发技能 使用说明</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0f172a;
+      --bg-secondary: #1e293b;
+      --bg-card: #1e293b;
+      --bg-card-hover: #334155;
+      --bg-code: #090d16;
+      --border-color: #334155;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      
+      --accent-primary: #6366f1;
+      --accent-secondary: #8b5cf6;
+      --accent-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #ec4899 100%);
+      
+      --info-bg: rgba(59, 130, 246, 0.1);
+      --info-border: #3b82f6;
+      --info-text: #60a5fa;
+      
+      --warning-bg: rgba(245, 158, 11, 0.1);
+      --warning-border: #f59e0b;
+      --warning-text: #fbbf24;
+      
+      --danger-bg: rgba(239, 68, 68, 0.1);
+      --danger-border: #ef4444;
+      --danger-text: #f87171;
+      
+      --success-bg: rgba(16, 185, 129, 0.1);
+      --success-border: #10b981;
+      --success-text: #34d399;
+      
+      --sidebar-width: 280px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Sidebar Navigation */
+    .sidebar {
+      width: var(--sidebar-width);
+      background-color: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      overflow-y: auto;
+      padding: 1.5rem 1rem;
+      z-index: 100;
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border-color);
+      margin-bottom: 1.5rem;
+    }
+
+    .sidebar-brand .logo {
+      width: 36px;
+      height: 36px;
+      background: var(--accent-gradient);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 1.1rem;
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+    }
+
+    .sidebar-brand .title-text {
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      background: var(--accent-gradient);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .sidebar-menu {
+      list-style: none;
+    }
+
+    .sidebar-menu li {
+      margin-bottom: 0.25rem;
+    }
+
+    .sidebar-menu a {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.6rem 0.75rem;
+      color: var(--text-secondary);
+      text-decoration: none;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: all 0.2s ease;
+    }
+
+    .sidebar-menu a:hover {
+      background-color: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+    }
+
+    .sidebar-menu a.active {
+      background-color: var(--accent-primary);
+      color: #fff;
+    }
+
+    .sidebar-section-title {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 1.25rem 0.75rem 0.5rem;
+      font-weight: 700;
+    }
+
+    /* Main Layout */
+    .main-wrapper {
+      margin-left: var(--sidebar-width);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
+    .top-header {
+      background: rgba(30, 41, 59, 0.8);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-color);
+      padding: 1.25rem 2.5rem;
+      position: sticky;
+      top: 0;
+      z-index: 90;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .header-title-area h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 9999px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .badge-primary {
+      background: rgba(99, 102, 241, 0.2);
+      color: #818cf8;
+      border: 1px solid rgba(99, 102, 241, 0.4);
+    }
+
+    .badge-danger {
+      background: rgba(239, 68, 68, 0.2);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+
+    .badge-success {
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+
+    /* Content Area */
+    .content-container {
+      padding: 2.5rem;
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    section {
+      margin-bottom: 3.5rem;
+      scroll-margin-top: 5.5rem;
+    }
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    h2::before {
+      content: '';
+      display: inline-block;
+      width: 4px;
+      height: 1.25rem;
+      background: var(--accent-gradient);
+      border-radius: 2px;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin: 1.75rem 0 0.85rem;
+      color: #e2e8f0;
+    }
+
+    h4 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin: 1.25rem 0 0.5rem;
+      color: #cbd5e1;
+    }
+
+    p {
+      margin-bottom: 1rem;
+      color: var(--text-secondary);
+    }
+
+    /* Cards */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.25rem;
+      margin: 1.25rem 0;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.5rem;
+      transition: all 0.25s ease;
+    }
+
+    .card:hover {
+      border-color: var(--accent-primary);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    }
+
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* Alert Boxes */
+    .alert {
+      padding: 1.25rem;
+      border-radius: 10px;
+      margin: 1.25rem 0;
+      border-left: 4px solid;
+    }
+
+    .alert-info {
+      background-color: var(--info-bg);
+      border-left-color: var(--info-border);
+      color: #dbeafe;
+    }
+
+    .alert-warning {
+      background-color: var(--warning-bg);
+      border-left-color: var(--warning-border);
+      color: #fef3c7;
+    }
+
+    .alert-danger {
+      background-color: var(--danger-bg);
+      border-left-color: var(--danger-border);
+      color: #fee2e2;
+    }
+
+    .alert-success {
+      background-color: var(--success-bg);
+      border-left-color: var(--success-border);
+      color: #d1fae5;
+    }
+
+    .alert-header {
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 0.4rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* Tables */
+    .table-container {
+      overflow-x: auto;
+      margin: 1.25rem 0;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.9rem;
+    }
+
+    th {
+      background-color: rgba(255, 255, 255, 0.04);
+      color: var(--text-primary);
+      padding: 0.85rem 1rem;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    td {
+      padding: 0.85rem 1rem;
+      border-bottom: 1px solid var(--border-color);
+      color: var(--text-secondary);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background-color: rgba(255, 255, 255, 0.02);
+    }
+
+    /* Code Blocks */
+    pre {
+      background-color: var(--bg-code);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1.25rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.875rem;
+      color: #e2e8f0;
+      line-height: 1.5;
+    }
+
+    code {
+      font-family: 'Fira Code', monospace;
+      background-color: rgba(255, 255, 255, 0.08);
+      padding: 0.15rem 0.4rem;
+      border-radius: 4px;
+      font-size: 0.85em;
+      color: #f472b6;
+    }
+
+    pre code {
+      background: transparent;
+      padding: 0;
+      color: inherit;
+    }
+
+    /* Step Timeline */
+    .timeline {
+      position: relative;
+      padding-left: 2rem;
+      margin: 1.5rem 0;
+    }
+
+    .timeline::before {
+      content: '';
+      position: absolute;
+      left: 0.75rem;
+      top: 0.5rem;
+      bottom: 0.5rem;
+      width: 2px;
+      background: var(--border-color);
+    }
+
+    .timeline-item {
+      position: relative;
+      margin-bottom: 1.75rem;
+    }
+
+    .timeline-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .timeline-badge {
+      position: absolute;
+      left: -2rem;
+      top: 0.15rem;
+      width: 1.5rem;
+      height: 1.5rem;
+      border-radius: 50%;
+      background: var(--bg-secondary);
+      border: 2px solid var(--accent-primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .timeline-content {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1.25rem;
+    }
+
+    .timeline-title {
+      font-weight: 600;
+      font-size: 1rem;
+      margin-bottom: 0.5rem;
+      color: var(--text-primary);
+    }
+
+    /* List styling */
+    ul, ol {
+      margin-left: 1.25rem;
+      margin-bottom: 1rem;
+      color: var(--text-secondary);
+    }
+
+    li {
+      margin-bottom: 0.35rem;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border-color);
+      padding: 2rem 2.5rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      margin-top: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Sidebar Nav -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="logo">SD</div>
+      <div class="title-text">suite-development</div>
+    </div>
+    <ul class="sidebar-menu">
+      <li><a href="#overview" class="active">一、概述与区别</a></li>
+      <li><a href="#prep">二、开发前准备</a></li>
+      <li><a href="#workflow">三、AI 套件开发流程</a></li>
+      <li><a href="#java-standards">四、Java 后端规范</a></li>
+      <li><a href="#core-rules">五、核心约定与避坑红线</a></li>
+      <li><a href="#sys-update">六、系统更新与发布</a></li>
+      <li><a href="#structure">七、输出目录结构</a></li>
+      <li><a href="#faq">八、常见问题 FAQ</a></li>
+    </ul>
+  </aside>
+
+  <!-- Main Content Wrapper -->
+  <div class="main-wrapper">
+    
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-title-area">
+        <h1>全栈套件开发 (suite-development) 使用说明</h1>
+      </div>
+      <div style="display:flex; gap:0.5rem;">
+        <span class="badge badge-primary">全栈能力</span>
+        <span class="badge badge-success">阿里 Java 规范</span>
+        <span class="badge badge-danger">后端自由扩展</span>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="content-container">
+
+      <!-- 一、概述与区别 -->
+      <section id="overview">
+        <h2>一、概述与区别</h2>
+        <p><code>suite-development</code> 是一套面向低代码平台的全栈套件功能开发与集成技能。它支持单页/多页前后端完整逻辑构建、低代码数据服务、以及完全开放的后端 Java 代码扩展开发。</p>
+        
+        <div class="card-grid">
+          <div class="card">
+            <div class="card-title">🚀 开放后端 Java 扩展</div>
+            <p>相比普通低代码生成，不限制后端逻辑。当 SQL 无法优雅满足需求时，AI 可自由规范地编写 Java Controller、Service、ServiceImpl、Mapper、Entity 及 XML。</p>
+          </div>
+          <div class="card">
+            <div class="card-title">📜 阿里 Java 标准全程强制合规</div>
+            <p>所有新增或修改的 Java 代码，从头到尾必须遵守《阿里巴巴 Java 开发手册》规范，包含包命名、单表/多表事务、异常日志规约及防注入等。</p>
+          </div>
+          <div class="card">
+            <div class="card-title">🔄 双模式构建与全闭环落盘</div>
+            <p>支持单页触发开发与基于 <code>pageList.md</code> 的批量构建。包含物理表双重校验、页面源码/SQL 自动落盘与执行、组件抽离思路落盘及浏览器自动化测试。</p>
+          </div>
+        </div>
+
+        <div class="alert alert-info">
+          <div class="alert-header">💡 与 vue-one-click-write 的核心区别</div>
+          <p style="margin-bottom:0;">
+            <strong>vue-one-click-write</strong> 仅允许前端 Vue 及 <code>SysLcDataService</code> 轻量 SQL 编写，禁止修改后端 Java 代码，且禁用 <code>lc-*</code> 组件。<br>
+            <strong>suite-development</strong> 解除后端限制，允许全栈 Java 后端扩展与物理表建表，且前端可以自由使用包括 <code>lc-*</code> 在内的一切 Element Plus / 自定义组件。
+          </p>
+        </div>
+      </section>
+
+      <!-- 二、开发前准备 -->
+      <section id="prep">
+        <h2>二、开发前准备</h2>
+        <p>在开始全栈套件开发前，请确保本地开发环境已正确部署并连接至对应的低代码应用数据库。</p>
+
+        <h3>2.1 环境及拉取准备</h3>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>准备项</th>
+                <th>要求/说明</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>本机运行环境</strong></td>
+                <td>JDK 1.7 / 1.8+，MySQL 8.0 数据库实例服务正常运行。</td>
+              </tr>
+              <tr>
+                <td><strong>源码仓库拉取</strong></td>
+                <td>从 Git 仓库拉取目标分支代码，确认拥有读写及提交权限。</td>
+              </tr>
+              <tr>
+                <td><strong>数据库导出/导入</strong></td>
+                <td>导出在线应用数据库脚本并导入本地 MySQL 8.0 实例。</td>
+              </tr>
+              <tr>
+                <td><strong>页面清单 <code>pageList.md</code></strong></td>
+                <td>将导出或编写的 <code>pageList.md</code> 放在项目根目录下。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>2.2 启动并验证</h3>
+        <ol>
+          <td>修改后端 <code>application.yml</code> / <code>application-druid.yml</code> 中的本地数据库连接参数。</td>
+          <td>启动后端 Spring Boot 服务（如 <code>HuiDianDianApplication</code>）。</td>
+          <td>启动前端 Vue 服务（<code>npm run dev</code>），确保前后端网络访问正常。</td>
+        </ol>
+      </section>
+
+      <!-- 三、AI 套件开发流程 -->
+      <section id="workflow">
+        <h2>三、AI 套件开发流程</h2>
+
+        <h3>3.1 触发方式</h3>
+        <p>在 IDE 对话框中，输入如下形式的命令触发套件开发技能：</p>
+        <pre><code>@suite-development，进行 [页面/套件名称] 开发</code></pre>
+        <p>批量模式下只需提出：<code>“批量编写 pageList.md 页面”</code>，AI 将自动逐个遍历处理。</p>
+
+        <h3>3.2 AI 工作步骤（闭环流程，G1 绝对首步）</h3>
+        <div class="timeline">
+
+          <div class="timeline-item">
+            <div class="timeline-badge">0</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第零步：目标数据库确认（G1 — 绝对首步）</div>
+              <p>收到「套件开发」指令后<strong>第一个动作必须是数据库确认</strong>。无条件检测 <code>sys_app</code>；未检测到则确认当前库；检测到则列出可选库/子应用并<strong>暂停等待用户明确选择</strong>。用户未确认前，禁止进入后续任何步骤。</p>
+            </div>
+          </div>
+
+          <div class="timeline-item">
+            <div class="timeline-badge">1</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第一步：需求分析与前后端架构选择（G0）</div>
+              <p>G1 通过后，读取 <code>pageList.md</code> 相应段落。评估采用系统通用 CRUD、<code>SysLcDataService</code> 还是编写 Groovy 后端脚本。</p>
+            </div>
+          </div>
+
+          <div class="timeline-item">
+            <div class="timeline-badge">2</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第二步：在已确认目标库做元数据与物理表双重校验</div>
+              <p>第一重查 <code>sys_lc_model_table</code> 和 <code>sys_lc_model_column</code> 白名单；<br>
+              <strong>第二重强制执行 <code>SHOW FULL COLUMNS FROM &lt;table&gt;</code></strong> 校验真实物理列名。严禁臆想列名。必须连接 G1 确认的目标库。</p>
+            </div>
+          </div>
+
+          <div class="timeline-item">
+            <div class="timeline-badge">3</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第三步：Groovy 后端脚本开发（若需）</div>
+              <p>通过 <code>SpringUtils.getBean()</code> 获取 <code>JdbcTemplate</code> / <code>IdUtils</code> 等编写业务逻辑，遵守 Groovy 安全沙箱白名单。脚本落盘 <code>groovyScripts/&lt;page_code&gt;.groovy</code> 并入库 <code>sys_lc_component</code>。</p>
+            </div>
+          </div>
+
+          <div class="timeline-item">
+            <div class="timeline-badge">4</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第四步：JdbcTemplate 与雪花 ID 规范</div>
+              <p>对 <code>lc_*</code> 动态业务表优先使用注入 <code>JdbcTemplate</code> 操作。<br>
+              所有模型表 INSERT 操作<strong>必须显式指定 `id` 列，并调用 `IdUtils.getSnowflakeId()` 生成 18-19 位雪花 ID</strong>。</p>
+            </div>
+          </div>
+
+          <div class="timeline-item">
+            <div class="timeline-badge">5</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第五步：轻量 SQL 数据服务编写（若需，必须完整）</div>
+              <p>编写 <code>sys_lc_data_service</code>：<strong>别名不以 `t` 结尾</strong>；<code>type='2'</code>；<code>page_id</code> 必填；<code>custom_sql</code> 完整；<code>req_params_json</code> 覆盖全部 <code>:参数</code>。存入 <code>dataServiceSql/&lt;page_code&gt;.sql</code>，含完整可执行 <code>UPDATE vue_source</code>（禁止空/占位），自动执行入库。</p>
+            </div>
+          </div>
+
+          <div class="timeline-item">
+            <div class="timeline-badge">6</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第六步：前端 Vue 页面编写与差异化样式策略</div>
+              <p>在 <code>huidiandian-ui/src/views/pc/dynamic/&lt;folder&gt;/&lt;page_code&gt;.vue</code> 生成界面。无组件限制（支持 Element Plus、自定义组件及 <code>lc-*</code>）。<br>
+              分类树：<code>:label="item.label"</code> / <code>:value="item.id"</code>；列表选项列必须 <code>getLabel</code> 将 id 转文本。<br>
+              <strong>样式策略：新建页面进行 UI 优化美化；已有页面绝不改动原有样式。</strong></p>
+            </div>
+          </div>
+
+          <div class="timeline-item">
+            <div class="timeline-badge">7</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第七步：页面源码同步入库（vue_source 必须完整）</div>
+              <p>同步更新数据库 <code>sys_lc_page_source.vue_source</code> 及 <code>is_customized = '1'</code>（必须与本地 .vue 完整一致，禁止空内容/占位；大体积用 Python pymysql 直接更新）。</p>
+            </div>
+          </div>
+
+          <div class="timeline-item">
+            <div class="timeline-badge">8</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第八步：组件抽离思路落盘</div>
+              <p>识别高复用 UI 块，在 <code>lowCodeComponents/&lt;page_code&gt;_components_plan.md</code> 输出组件 Props/Events/Slots 抽离设计思路（仅设计，不编码）。</p>
+            </div>
+          </div>
+
+          <div class="timeline-item">
+            <div class="timeline-badge">9</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第九步：清理与自动化测试验证 (BLOCKING)</div>
+              <p>清除临时脚本（如 `check_columns.py`）。通过 <code>browser_subagent</code> 打开页面（子应用需拼接 <code>/app/{appKey}/dynamic/...</code>），全自动化模拟点击、增删改查、列表加载与接口调用，验证通过后才算完成。</p>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- 四、Java 后端规范 -->
+      <section id="java-standards">
+        <h2>四、Java 后端规范（阿里巴巴 Java 标准）</h2>
+        
+        <div class="alert alert-danger">
+          <div class="alert-header">🚨 强制合规红线</div>
+          <p style="margin-bottom:0;">
+            本技能下所有后端 Java 代码的编写均需强制遵守《阿里巴巴 Java 开发手册》。任何违反手册约束的命名、导包、异常吞并、SQL 拼接行为均会被拦截打回。
+          </p>
+        </div>
+
+        <h3>4.1 包路径与代码结构约定</h3>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>组件类型</th>
+                <th>包路径 (Package)</th>
+                <th>说明/规范</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Controller</strong></td>
+                <td><code>com.huidiandian.lowcode.suite.controller</code></td>
+                <td>继承 <code>BaseController</code>，仅负责入参校验与路由分发，统一返回 <code>AjaxResult</code> / <code>TableDataInfo</code>。</td>
+              </tr>
+              <tr>
+                <td><strong>Service 接口</strong></td>
+                <td><code>com.huidiandian.lowcode.suite.service</code></td>
+                <td><strong>禁止加 `I` 前缀！</strong>（如叫 <code>CourseSuiteService</code>，严禁 <code>ICourseSuiteService</code>）。</td>
+              </tr>
+              <tr>
+                <td><strong>Service 实现</strong></td>
+                <td><code>com.huidiandian.lowcode.suite.service.impl</code></td>
+                <td>类名为 <code>XxxServiceImpl</code>，使用 <code>@Service</code> 标记，写操作加 <code>@Transactional(rollbackFor = Exception.class)</code>。</td>
+              </tr>
+              <tr>
+                <td><strong>Mapper 接口/XML</strong></td>
+                <td><code>com.huidiandian.lowcode.suite.mapper</code></td>
+                <td>仅在操作系统固定表（<code>sys_*</code>）时使用，对动态业务表 <code>lc_*</code> 优先使用 <code>JdbcTemplate</code>。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>4.2 导包与类名规范示例</h3>
+        <pre><code>package com.huidiandian.lowcode.suite.service.impl;
+
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.huidiandian.common.utils.uuid.IdUtils;
+import com.huidiandian.lowcode.suite.service.LearningSuiteService;
+
+/**
+ * 学员学习套件服务实现
+ *
+ * @author LowCode Suite Generator
+ */
+@Service
+public class LearningSuiteServiceImpl implements LearningSuiteService {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void addCourseProgress(Long studentId, Long courseId) {
+        // 显式传入雪花 ID
+        Long snowflakeId = IdUtils.getSnowflakeId();
+        String sql = "INSERT INTO lc_student_progress (id, student_id, course_id, status) VALUES (?, ?, ?, ?)";
+        jdbcTemplate.update(sql, snowflakeId, studentId, courseId, "1");
+    }
+}</code></pre>
+      </section>
+
+      <!-- 五、核心约定与避坑红线 -->
+      <section id="core-rules">
+        <h2>五、核心约定与避坑红线</h2>
+
+        <div class="card-grid">
+
+          <div class="card">
+            <div class="card-title" style="color: #f87171;">1. 物理表列名双重校验</div>
+            <p>绝对禁止仅凭 <code>sys_lc_model_column</code> 元数据编写 JdbcTemplate SQL。必须在编码前执行 <code>SHOW FULL COLUMNS FROM &lt;table&gt;</code> 获取真实物理列名与类型。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="color: #fbbf24;">2. 模型表 INSERT 必填雪花 ID</div>
+            <p>低代码模型表的主键 <code>id</code> 为 BIGINT 且无自增属性。所有 INSERT 语句必须显式传入 <code>id</code>，并调用 <code>IdUtils.getSnowflakeId()</code> 赋值。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="color: #60a5fa;">3. SQL 别名严禁以 `t` 结尾</div>
+            <p>在数据服务 SQL 中，表/子查询别名避开字母 `t` 结尾单词（如 <code>latest</code>, <code>result</code>, <code>list</code>），推荐使用 <code>agg_row</code>, <code>sub_q</code>, <code>tbl</code>。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="color: #34d399;">4. 页面跳转必须查表校验</div>
+            <p>页面跳转其他路径时，必须先查询 <code>sys_lc_page_source</code> 校验目标页面是否存在。匹配不到目标时触发强阻断并提醒用户，绝不硬编码虚假路径。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="color: #c084fc;">5. 待办消息只读原则</div>
+            <p>需求涉及待办/消息提醒时，只能从 <code>sys_message</code> 查表展示并跳转业务页，绝对禁止在此实现已读、办理、审批、删除等状态流转操作。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="color: #f472b6;">6. 目标数据库绝对首步确认（G1）</div>
+            <p>收到套件开发指令后<strong>第一个动作</strong>必须检测 <code>sys_app</code> 并完成目标库确认；用户未确认前禁止读需求开工、查元数据、写代码。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="color: #fbbf24;">7. SQL 必须完整可执行</div>
+            <p><code>vue_source</code> 必须与本地 .vue 完整一致；INSERT 必须含完整 <code>custom_sql</code>，且 <code>req_params_json</code> 覆盖全部 <code>:参数</code>（有参数却写 <code>[]</code> 不合格）。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="color: #60a5fa;">8. 分类树取值与列表 id→文本</div>
+            <p>分类树展示字段为 <code>label</code>、绑定值为 <code>id</code>；列表中单选/下拉/复选/级联列必须用 <code>getLabel</code> 将 id 转成文本，禁止直接显示 id。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="color: #f87171;">9. 模块权限（按钮 vs 数据范围）</div>
+            <p>按钮权限走 <code>sys_lc_model_role</code>（接口 <code>/lowCode/modelRole/currentUserInfo/{modelId}</code>），默认 <code>can*=0</code>，返回后再显示按钮；区分 <code>canList</code> 与 <code>canView</code>。数据范围走 <code>sys_lc_model_data_scope</code>，由后端过滤行数据，前端禁止手写假范围。Groovy/自定义 SQL 若绕过通用接口须自行校验权限。</p>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- 六、系统更新与发布 -->
+      <section id="sys-update">
+        <h2>六、系统更新与发布</h2>
+        <ol>
+          <td><strong>Java 后端提交与部署</strong>：新增的套件 Controller、Service、ServiceImpl 代码经本地测试通过后，提交至 Git 并随后端项目编译发布。</td>
+          <td><strong>SQL 文件同步入库</strong>：将 <code>dataServiceSql/&lt;page_code&gt;.sql</code> 文件复制到目标环境（如测试环境/生产环境）数据库中执行。</td>
+          <td><strong>生产验证</strong>：按照“测试版发布 → 验证通过 → 正式版发布”闭环上线。</td>
+        </ol>
+      </section>
+
+      <!-- 七、输出目录结构 -->
+      <section id="structure">
+        <h2>七、输出目录结构</h2>
+        <pre><code>项目根目录/
+├── pageList.md                                            # 页面与套件需求描述清单（前置依赖）
+├── huidiandian-expand/huidiandian-lowCode/src/main/java/  
+│   └── com/huidiandian/lowcode/suite/
+│       ├── controller/                                    # 套件 Controller 接口
+│       └── service/
+│           ├── XxxService.java                            # Service 接口 (无 I 前缀)
+│           └── impl/XxxServiceImpl.java                   # Service 实现类 (JdbcTemplate/事务)
+├── huidiandian-ui/src/views/pc/dynamic/
+│   └── <folder_name>/
+│       └── <page_code>.vue                                # 生成的前端 Vue 页面源码
+├── dataServiceSql/
+│   └── <page_code>.sql                                    # 数据服务 SQL 及页面配置同步 SQL
+└── lowCodeComponents/
+    └── <page_code>_components_plan.md                      # 自定义组件抽离设计思路文档</code></pre>
+      </section>
+
+      <!-- 八、常见问题 FAQ -->
+      <section id="faq">
+        <h2>八、常见问题 FAQ</h2>
+
+        <h3>Q1: 为什么 JdbcTemplate INSERT 会报 `Field 'id' doesn't have a default value`？</h3>
+        <p>低代码模型表的主键 <code>id</code> 默认没有自增属性。请检查 INSERT 语句是否漏写了 <code>id</code> 列，或未调用 <code>IdUtils.getSnowflakeId()</code> 传入雪花 ID。</p>
+
+        <h3>Q2: 为什么自定义数据服务 SQL 里的前端入参没有生效？</h3>
+        <p>请检查 SQL 中的表或子查询别名是否以字母 `t` 结尾（如使用了 <code>latest</code>、<code>result</code>、<code>list</code>）。低代码 SQL 引擎会因正则匹配误改写变量名。改用 <code>agg_row</code> 或 <code>sub_q</code> 即可解决。</p>
+
+        <h3>Q3: 修改已有页面时样式跑偏了怎么处理？</h3>
+        <p>技能严格约定：<strong>已有旧页面生成前禁止大幅改动或重写原有样式</strong>。请在对话中让 AI 撤销样式改动，仅针对新增组件节点追加最小必要样式。</p>
+
+        <h3>Q4: 找不到跳转的目标页面怎么办？</h3>
+        <p>AI 会自动查询 <code>sys_lc_page_source</code>。若提示“未找到合适的目标跳转页面”，请先在低代码平台创建并保存目标关联页面，再进行本页面的跳转关联设置。</p>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer>
+      Antigravity Agentic AI Coding Assistant &bull; suite-development Skill Instructions
+    </footer>
+
+  </div>
+
+</body>
+</html>

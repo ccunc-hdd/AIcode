@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.KgRelationMapper">
+    
+    <resultMap type="com.huidiandian.thirdparty.domain.KgRelation" id="KgRelationResult">
+        <result property="id"    column="id"    />
+        <result property="graphId"    column="graph_id"    />
+        <result property="sourceNodeId"    column="source_node_id"    />
+        <result property="targetNodeId"    column="target_node_id"    />
+        <result property="relationType"    column="relation_type"    />
+        <result property="description"    column="description"    />
+        <result property="createTime"    column="create_time"    />
+    </resultMap>
+
+    <sql id="selectKgRelationVo">
+        select id, graph_id, source_node_id, target_node_id, relation_type, description, create_time from kg_relation
+    </sql>
+
+    <select id="selectKgRelationList" parameterType="com.huidiandian.thirdparty.domain.KgRelation" resultMap="KgRelationResult">
+        <include refid="selectKgRelationVo"/>
+        <where>  
+            <if test="graphId != null "> and graph_id = #{graphId}</if>
+            <if test="sourceNodeId != null "> and source_node_id = #{sourceNodeId}</if>
+            <if test="targetNodeId != null "> and target_node_id = #{targetNodeId}</if>
+            <if test="relationType != null  and relationType != ''"> and relation_type = #{relationType}</if>
+        </where>
+    </select>
+    
+    <select id="selectKgRelationById" parameterType="Long" resultMap="KgRelationResult">
+        <include refid="selectKgRelationVo"/>
+        where id = #{id}
+    </select>
+        
+    <insert id="insertKgRelation" parameterType="com.huidiandian.thirdparty.domain.KgRelation">
+        insert into kg_relation
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="graphId != null">graph_id,</if>
+            <if test="sourceNodeId != null">source_node_id,</if>
+            <if test="targetNodeId != null">target_node_id,</if>
+            <if test="relationType != null and relationType != ''">relation_type,</if>
+            <if test="description != null">description,</if>
+            <if test="createTime != null">create_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="graphId != null">#{graphId},</if>
+            <if test="sourceNodeId != null">#{sourceNodeId},</if>
+            <if test="targetNodeId != null">#{targetNodeId},</if>
+            <if test="relationType != null and relationType != ''">#{relationType},</if>
+            <if test="description != null">#{description},</if>
+            <if test="createTime != null">#{createTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateKgRelation" parameterType="com.huidiandian.thirdparty.domain.KgRelation">
+        update kg_relation
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="graphId != null">graph_id = #{graphId},</if>
+            <if test="sourceNodeId != null">source_node_id = #{sourceNodeId},</if>
+            <if test="targetNodeId != null">target_node_id = #{targetNodeId},</if>
+            <if test="relationType != null and relationType != ''">relation_type = #{relationType},</if>
+            <if test="description != null">description = #{description},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteKgRelationById" parameterType="Long">
+        delete from kg_relation where id = #{id}
+    </delete>
+
+    <delete id="deleteKgRelationByIds" parameterType="String">
+        delete from kg_relation where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

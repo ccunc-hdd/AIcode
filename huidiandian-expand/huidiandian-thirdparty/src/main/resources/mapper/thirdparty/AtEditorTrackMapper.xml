@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.AtEditorTrackMapper">
+
+    <resultMap type="AtEditorTrack" id="AtEditorTrackResult">
+        <result property="id"    column="id"    />
+        <result property="projectId"    column="project_id"    />
+        <result property="trackType"    column="track_type"    />
+        <result property="trackName"    column="track_name"    />
+        <result property="orderNum"    column="order_num"    />
+    </resultMap>
+
+    <sql id="selectAtEditorTrackVo">
+        select id, project_id, track_type, track_name, order_num from at_editor_track
+    </sql>
+
+    <select id="selectAtEditorTrackList" parameterType="AtEditorTrack" resultMap="AtEditorTrackResult">
+        <include refid="selectAtEditorTrackVo"/>
+        <where>  
+            <if test="projectId != null "> and project_id = #{projectId}</if>
+            <if test="trackType != null  and trackType != ''"> and track_type = #{trackType}</if>
+        </where>
+        order by order_num asc
+    </select>
+
+    <insert id="insertAtEditorTrack" parameterType="AtEditorTrack">
+        insert into at_editor_track
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="projectId != null">project_id,</if>
+            <if test="trackType != null and trackType != ''">track_type,</if>
+            <if test="trackName != null">track_name,</if>
+            <if test="orderNum != null">order_num,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="projectId != null">#{projectId},</if>
+            <if test="trackType != null and trackType != ''">#{trackType},</if>
+            <if test="trackName != null">#{trackName},</if>
+            <if test="orderNum != null">#{orderNum},</if>
+        </trim>
+    </insert>
+
+    <update id="updateAtEditorTrack" parameterType="AtEditorTrack">
+        update at_editor_track
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="trackName != null">track_name = #{trackName},</if>
+            <if test="orderNum != null">order_num = #{orderNum},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteAtEditorTrackById" parameterType="Long">
+        delete from at_editor_track where id = #{id}
+    </delete>
+    
+    <delete id="deleteAtEditorTrackByProjectId" parameterType="Long">
+        delete from at_editor_track where project_id = #{projectId}
+    </delete>
+
+</mapper>

@@ -1,0 +1,378 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.huidiandian</groupId>
+    <artifactId>base-ry</artifactId>
+    <version>1.0.0</version>
+
+    <name>huidiandian</name>
+    <url>http://www.huidiandian.com</url>
+    <description>慧点点智能开发平台</description>
+
+    <properties>
+        <huidiandian.version>1.0.0</huidiandian.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <java.version>17</java.version>
+        <maven-jar-plugin.version>3.1.1</maven-jar-plugin.version>
+        <mybatis-spring-boot.version>3.0.5</mybatis-spring-boot.version>
+        <druid.version>1.2.27</druid.version>
+        <yauaa.version>7.32.0</yauaa.version>
+        <swagger.version>3.0.0</swagger.version>
+        <kaptcha.version>2.3.3</kaptcha.version>
+        <pagehelper.boot.version>2.1.0</pagehelper.boot.version>
+        <fastjson.version>2.0.60</fastjson.version>
+        <oshi.version>6.9.1</oshi.version>
+        <commons.io.version>2.21.0</commons.io.version>
+        <poi.version>4.1.2</poi.version>
+        <jwt.version>0.9.1</jwt.version>
+        <quartz.version>2.5.2</quartz.version>
+        <mysql.version>8.2.0</mysql.version>
+        <jaxb-api.version>2.3.1</jaxb-api.version>
+        <jakarta.version>6.0.0</jakarta.version>
+        <springdoc.version>2.8.14</springdoc.version>
+        <jimureport.version>2.3.0</jimureport.version>
+        <warm-flow.version>1.8.5</warm-flow.version>
+        <rocketmq.version>2.3.5</rocketmq.version>
+        <!-- Maven 私服默认配置地址 (可在命令行通过 -Dnexus.url=http://your-ip:port 动态覆盖) -->
+        <nexus.url>http://43.143.231.142:8081</nexus.url>
+    </properties>
+
+    <!-- 依赖声明 -->
+    <dependencyManagement>
+        <dependencies>
+
+            <!-- SpringBoot的依赖配置-->
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>3.5.8</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- 阿里数据库连接池 -->
+            <dependency>
+                <groupId>com.alibaba</groupId>
+                <artifactId>druid-spring-boot-3-starter</artifactId>
+                <version>${druid.version}</version>
+            </dependency>
+
+            <!-- 解析客户端操作系统、浏览器等 -->
+            <dependency>
+                <groupId>nl.basjes.parse.useragent</groupId>
+                <artifactId>yauaa</artifactId>
+                <version>${yauaa.version}</version>
+            </dependency>
+
+            <!-- pagehelper 分页插件 -->
+            <dependency>
+                <groupId>com.github.pagehelper</groupId>
+                <artifactId>pagehelper-spring-boot-starter</artifactId>
+                <version>${pagehelper.boot.version}</version>
+            </dependency>
+
+            <!-- <dependency>
+                <groupId>org.mybatis.spring.boot</groupId>
+                <artifactId>mybatis-spring-boot-starter</artifactId>
+                <version>${mybatis-spring-boot.version}</version>
+            </dependency> -->
+
+            <dependency>
+                <groupId>com.mysql</groupId>
+                <artifactId>mysql-connector-j</artifactId>
+                <version>${mysql.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>javax.xml.bind</groupId>
+                <artifactId>jaxb-api</artifactId>
+                <version>${jaxb-api.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>jakarta.servlet</groupId>
+                <artifactId>jakarta.servlet-api</artifactId>
+                <version>${jakarta.version}</version>
+            </dependency>
+
+            <!-- 获取系统信息 -->
+            <dependency>
+                <groupId>com.github.oshi</groupId>
+                <artifactId>oshi-core</artifactId>
+                <version>${oshi.version}</version>
+            </dependency>
+
+            <!-- spring-doc -->
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+
+            <!-- io常用工具类 -->
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>${commons.io.version}</version>
+            </dependency>
+
+            <!-- excel工具 -->
+            <dependency>
+                <groupId>org.apache.poi</groupId>
+                <artifactId>poi-ooxml</artifactId>
+                <version>${poi.version}</version>
+            </dependency>
+
+            <!-- 定时任务 -->
+            <dependency>
+                <groupId>org.quartz-scheduler</groupId>
+                <artifactId>quartz</artifactId>
+                <version>${quartz.version}</version>
+            </dependency>
+
+            <!-- 阿里JSON解析器 -->
+            <dependency>
+                <groupId>com.alibaba.fastjson2</groupId>
+                <artifactId>fastjson2</artifactId>
+                <version>${fastjson.version}</version>
+            </dependency>
+
+            <!-- Token生成与解析-->
+            <dependency>
+                <groupId>io.jsonwebtoken</groupId>
+                <artifactId>jjwt</artifactId>
+                <version>${jwt.version}</version>
+            </dependency>
+
+            <!-- 验证码 -->
+            <dependency>
+                <groupId>pro.fessional</groupId>
+                <artifactId>kaptcha</artifactId>
+                <version>${kaptcha.version}</version>
+            </dependency>
+
+            <!-- 定时任务-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-quartz</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+
+            <!-- 文件管理模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-file</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- 核心模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-framework</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- 系统模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-system</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- 通用工具-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-common</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- 流程模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-flow</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- 低代码模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-lowCode</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- AI 模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-ai</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- 业务模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-business</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- 数据同步模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-sync</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- 系统介绍模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-sysIntro</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- 教学业务模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-teach</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- 可视化设计器模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-visualization</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!--积木报表-->
+            <dependency>
+                <groupId>org.jeecgframework.jimureport</groupId>
+                <artifactId>jimureport-spring-boot3-starter</artifactId>
+                <version>${jimureport.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.jeecgframework.jimureport</groupId>
+                <artifactId>jimubi-spring-boot3-starter</artifactId>
+                <version>${jimureport.version}</version>
+            </dependency>
+
+            <!--warm-flow-->
+            <dependency>
+                <groupId>org.dromara.warm</groupId>
+                <artifactId>warm-flow-mybatis-sb3-starter</artifactId>
+                <version>${warm-flow.version}</version>
+            </dependency>
+            <!-- 保留 Java API，但本地静态资源优先 -->
+            <dependency>
+                <groupId>org.dromara.warm</groupId>
+                <artifactId>warm-flow-plugin-ui-sb-web</artifactId>
+                <version>${warm-flow.version}</version>
+            </dependency>
+
+            <!-- 第三方模块 -->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-thirdparty</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
+            <!-- RocketMQ -->
+            <dependency>
+                <groupId>org.apache.rocketmq</groupId>
+                <artifactId>rocketmq-spring-boot-starter</artifactId>
+                <version>${rocketmq.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <modules>
+        <module>huidiandian-admin</module>
+        <module>huidiandian-framework</module>
+        <module>huidiandian-system</module>
+        <module>huidiandian-quartz</module>
+        <module>huidiandian-common</module>
+        <module>huidiandian-expand</module>
+        <module>huidiandian-starter</module>
+    </modules>
+    <packaging>pom</packaging>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.8.1</version>
+                <configuration>
+                    <parameters>true</parameters>
+                    <source>${java.version}</source>
+                    <target>${java.version}</target>
+                    <encoding>${project.build.sourceEncoding}</encoding>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>3.3.0</version>
+            </plugin>
+        </plugins>
+    </build>
+
+    <repositories>
+        <repository>
+            <id>public</id>
+            <name>aliyun nexus</name>
+            <url>https://maven.aliyun.com/repository/public</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+        </repository>
+
+        <!-- 公司 Nexus 私服（存放私有构件；只读账号 maven-guest 见仓库根 maven-settings.xml，安装见 mvn-setup.ps1/.sh） -->
+        <repository>
+            <id>hdd-nexus</id>
+            <name>huidiandian nexus public</name>
+            <url>http://43.143.231.142:8081/repository/maven-public/</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+            <snapshots>
+                <enabled>true</enabled>
+                <!-- 每次构建都检查私服 SNAPSHOT 是否有更新 -->
+                <updatePolicy>always</updatePolicy>
+            </snapshots>
+        </repository>
+    </repositories>
+
+    <pluginRepositories>
+        <pluginRepository>
+            <id>public</id>
+            <name>aliyun nexus</name>
+            <url>https://maven.aliyun.com/repository/public</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </pluginRepository>
+    </pluginRepositories>
+
+    <!-- 统一底座发布到私服的仓库目标 -->
+    <distributionManagement>
+        <repository>
+            <id>nexus-releases</id>
+            <name>Nexus Release Repository</name>
+            <url>${nexus.url}/repository/maven-releases/</url>
+        </repository>
+        <snapshotRepository>
+            <id>nexus-snapshots</id>
+            <name>Nexus Snapshot Repository</name>
+            <url>${nexus.url}/repository/maven-snapshots/</url>
+        </snapshotRepository>
+    </distributionManagement>
+
+</project>

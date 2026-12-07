@@ -1,0 +1,18 @@
+# ===== 核心框架底座 =====
+com.huidiandian.framework.config.ApplicationConfig
+com.huidiandian.framework.config.CaptchaConfig
+com.huidiandian.framework.config.DruidConfig
+com.huidiandian.framework.config.FilterConfig
+com.huidiandian.framework.config.I18nConfig
+com.huidiandian.framework.config.JacksonConfig
+com.huidiandian.framework.config.MyBatisConfig
+com.huidiandian.framework.config.RedisConfig
+com.huidiandian.framework.config.ResourcesConfig
+com.huidiandian.framework.config.SecurityConfig
+com.huidiandian.framework.config.ThreadPoolConfig
+
+# ===== 拓展模块配置 =====
+com.huidiandian.thirdparty.config.AliyunAiConfig
+
+# ===== warm-flow 工作流 UI 控制器 =====
+org.dromara.warm.flow.ui.config.WarmFlowUiConfig

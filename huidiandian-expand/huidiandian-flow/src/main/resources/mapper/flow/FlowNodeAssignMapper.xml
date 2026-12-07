@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.flow.mapper.FlowNodeAssignMapper">
+
+    <resultMap type="com.huidiandian.flow.entity.FlowNodeAssign" id="FlowNodeAssignResult">
+        <id property="id" column="id"/>
+        <result property="name" column="name"/>
+        <result property="sqlContent" column="sql_content"/>
+        <result property="remark" column="remark"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectFlowNodeAssignVo">
+        select id, name, sql_content, remark,
+               create_by, create_time, update_by, update_time
+        from flow_node_assign
+    </sql>
+
+    <select id="selectFlowNodeAssignById" parameterType="Long" resultMap="FlowNodeAssignResult">
+        <include refid="selectFlowNodeAssignVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectFlowNodeAssignList" parameterType="com.huidiandian.flow.entity.FlowNodeAssign"
+            resultMap="FlowNodeAssignResult">
+        <include refid="selectFlowNodeAssignVo"/>
+        <where>
+            <if test="name != null and name != ''">and name like concat('%', #{name}, '%')</if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <insert id="insertFlowNodeAssign" parameterType="com.huidiandian.flow.entity.FlowNodeAssign">
+        insert into flow_node_assign (
+            id, name, sql_content, remark,
+            create_by, create_time, update_by, update_time
+        ) values (
+            #{id}, #{name}, #{sqlContent}, #{remark},
+            #{createBy}, #{createTime}, #{updateBy}, #{updateTime}
+        )
+    </insert>
+
+    <update id="updateFlowNodeAssign" parameterType="com.huidiandian.flow.entity.FlowNodeAssign">
+        update flow_node_assign
+        <set>
+            <if test="name != null">name = #{name},</if>
+            <if test="sqlContent != null">sql_content = #{sqlContent},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteFlowNodeAssignById" parameterType="Long">
+        delete from flow_node_assign where id = #{id}
+    </delete>
+
+    <delete id="deleteFlowNodeAssignByIds" parameterType="Long">
+        delete from flow_node_assign where id in
+        <foreach collection="array" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+</mapper>

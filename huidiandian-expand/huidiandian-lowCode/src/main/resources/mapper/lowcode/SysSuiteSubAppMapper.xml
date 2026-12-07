@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysSuiteSubAppMapper">
+
+    <resultMap type="SysSuiteSubApp" id="SysSuiteSubAppResult">
+        <result property="id"    column="id"    />
+        <result property="subAppId"    column="sub_app_id"    />
+        <result property="suiteId"    column="suite_id"    />
+        <result property="currentVersion"    column="current_version"    />
+        <result property="installStatus"    column="install_status"    />
+        <result property="errorMessage"    column="error_message"    />
+        <result property="installTime"    column="install_time"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="suiteCode"    column="suite_code"    />
+        <result property="suiteName"    column="suite_name"    />
+        <result property="description"    column="description"    />
+        <result property="icon"    column="icon"    />
+    </resultMap>
+
+    <sql id="selectSysSuiteSubAppVo">
+        select sa.id, sa.sub_app_id, sa.suite_id, sa.current_version, sa.install_status, sa.error_message, sa.install_time, sa.update_time,
+               s.suite_code, s.suite_name, s.description, s.icon
+        from sys_suite_sub_app sa
+        left join sys_suite s on sa.suite_id = s.id
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="SysSuiteSubAppResult">
+        <include refid="selectSysSuiteSubAppVo"/>
+        where sa.id = #{id}
+    </select>
+
+    <select id="selectBySubAppAndSuite" resultMap="SysSuiteSubAppResult">
+        <include refid="selectSysSuiteSubAppVo"/>
+        where sa.sub_app_id = #{subAppId} and sa.suite_id = #{suiteId}
+    </select>
+
+    <select id="selectList" parameterType="SysSuiteSubApp" resultMap="SysSuiteSubAppResult">
+        <include refid="selectSysSuiteSubAppVo"/>
+        <where>
+            <if test="subAppId != null and subAppId != ''"> and sa.sub_app_id = #{subAppId}</if>
+            <if test="suiteId != null"> and sa.suite_id = #{suiteId}</if>
+            <if test="installStatus != null and installStatus != ''"> and sa.install_status = #{installStatus}</if>
+            <if test="suiteCode != null and suiteCode != ''"> and s.suite_code = #{suiteCode}</if>
+            <if test="suiteName != null and suiteName != ''"> and s.suite_name like concat('%', #{suiteName}, '%')</if>
+        </where>
+        order by sa.update_time desc
+    </select>
+
+    <select id="selectAllInstallList" resultMap="SysSuiteSubAppResult">
+        <include refid="selectSysSuiteSubAppVo"/>
+        order by sa.update_time desc
+    </select>
+
+    <insert id="insert" parameterType="SysSuiteSubApp">
+        insert into sys_suite_sub_app
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="subAppId != null and subAppId != ''">sub_app_id,</if>
+            <if test="suiteId != null">suite_id,</if>
+            <if test="currentVersion != null and currentVersion != ''">current_version,</if>
+            <if test="installStatus != null">install_status,</if>
+            <if test="errorMessage != null">error_message,</if>
+            <if test="installTime != null">install_time,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="subAppId != null and subAppId != ''">#{subAppId},</if>
+            <if test="suiteId != null">#{suiteId},</if>
+            <if test="currentVersion != null and currentVersion != ''">#{currentVersion},</if>
+            <if test="installStatus != null">#{installStatus},</if>
+            <if test="errorMessage != null">#{errorMessage},</if>
+            <if test="installTime != null">#{installTime},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="update" parameterType="SysSuiteSubApp">
+        update sys_suite_sub_app
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="currentVersion != null and currentVersion != ''">current_version = #{currentVersion},</if>
+            <if test="installStatus != null">install_status = #{installStatus},</if>
+            <if test="errorMessage != null">error_message = #{errorMessage},</if>
+            <if test="installTime != null">install_time = #{installTime},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_suite_sub_app where id = #{id}
+    </delete>
+
+</mapper>

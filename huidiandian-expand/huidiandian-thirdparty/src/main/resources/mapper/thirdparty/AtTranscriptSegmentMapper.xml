@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.AtTranscriptSegmentMapper">
+
+    <resultMap type="AtTranscriptSegment" id="AtTranscriptSegmentResult">
+        <result property="id"    column="id"    />
+        <result property="taskId"    column="task_id"    />
+        <result property="fileUrl"    column="file_url"    />
+        <result property="startMs"    column="start_ms"    />
+        <result property="endMs"    column="end_ms"    />
+        <result property="text"    column="text"    />
+        <result property="speakerId"    column="speaker_id"    />
+    </resultMap>
+
+    <sql id="selectAtTranscriptSegmentVo">
+        select id, task_id, file_url, start_ms, end_ms, text, speaker_id from at_transcript_segment
+    </sql>
+
+    <select id="selectAtTranscriptSegmentList" parameterType="AtTranscriptSegment" resultMap="AtTranscriptSegmentResult">
+        <include refid="selectAtTranscriptSegmentVo"/>
+        <where>  
+            <if test="taskId != null  and taskId != ''"> and task_id = #{taskId}</if>
+            <if test="fileUrl != null  and fileUrl != ''"> and file_url = #{fileUrl}</if>
+        </where>
+        order by start_ms asc
+    </select>
+
+    <insert id="insertAtTranscriptSegment" parameterType="AtTranscriptSegment">
+        insert into at_transcript_segment
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="taskId != null">task_id,</if>
+            <if test="fileUrl != null">file_url,</if>
+            <if test="startMs != null">start_ms,</if>
+            <if test="endMs != null">end_ms,</if>
+            <if test="text != null">text,</if>
+            <if test="speakerId != null">speaker_id,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="taskId != null">#{taskId},</if>
+            <if test="fileUrl != null">#{fileUrl},</if>
+            <if test="startMs != null">#{startMs},</if>
+            <if test="endMs != null">#{endMs},</if>
+            <if test="text != null">#{text},</if>
+            <if test="speakerId != null">#{speakerId},</if>
+        </trim>
+    </insert>
+
+    <update id="updateAtTranscriptSegment" parameterType="AtTranscriptSegment">
+        update at_transcript_segment
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="text != null">text = #{text},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteAtTranscriptSegmentById" parameterType="Long">
+        delete from at_transcript_segment where id = #{id}
+    </delete>
+
+</mapper>

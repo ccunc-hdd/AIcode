@@ -1,0 +1,2 @@
+Application Version: ${huidiandian.version}
+Spring Boot Version: ${spring-boot.version}

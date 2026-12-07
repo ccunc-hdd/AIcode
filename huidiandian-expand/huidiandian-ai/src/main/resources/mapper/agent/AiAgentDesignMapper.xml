@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.agent.AiAgentDesignMapper">
+
+    <resultMap type="com.huidiandian.ai.domain.agent.AiAgentDesign" id="AiAgentDesignResult">
+        <result property="id" column="id"/>
+        <result property="agentId" column="agent_id"/>
+        <result property="designVersion" column="design_version"/>
+        <result property="designStatus" column="design_status"/>
+        <result property="promptRole" column="prompt_role"/>
+        <result property="promptSystem" column="prompt_system"/>
+        <result property="promptWelcome" column="prompt_welcome"/>
+        <result property="promptQuickPrompts" column="prompt_quick_prompts"/>
+        <result property="configModel" column="config_model"/>
+        <result property="configMbti" column="config_mbti"/>
+        <result property="configTemperature" column="config_temperature"/>
+        <result property="configMaxTokens" column="config_max_tokens"/>
+        <result property="configHitlPolicy" column="config_hitl_policy"/>
+        <result property="workspaceManifest" column="workspace_manifest"/>
+        <result property="workspaceSoulMd" column="workspace_soul_md"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, agent_id, design_version, design_status, prompt_role, prompt_system,
+               prompt_welcome, prompt_quick_prompts, config_model, config_mbti,
+               config_temperature, config_max_tokens, config_hitl_policy,
+               workspace_manifest, workspace_soul_md,
+               create_by, create_time, update_by, update_time
+        from ai_agent_design
+    </sql>
+
+    <select id="selectById" resultMap="AiAgentDesignResult">
+        <include refid="selectVo"/> where id = #{id}
+    </select>
+
+    <select id="selectByAgentIdAndVersion" resultMap="AiAgentDesignResult">
+        <include refid="selectVo"/>
+        where agent_id = #{agentId} and design_version = #{designVersion}
+    </select>
+
+    <select id="selectLatestByAgentId" resultMap="AiAgentDesignResult">
+        <include refid="selectVo"/>
+        where agent_id = #{agentId}
+        order by design_version desc, id desc limit 1
+    </select>
+
+    <select id="selectList" parameterType="com.huidiandian.ai.domain.agent.AiAgentDesign" resultMap="AiAgentDesignResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="agentId != null"> and agent_id = #{agentId}</if>
+            <if test="designStatus != null and designStatus != ''"> and design_status = #{designStatus}</if>
+        </where>
+        order by agent_id, design_version desc
+    </select>
+
+    <select id="selectMaxVersionByAgentId" resultType="Integer">
+        select coalesce(max(design_version), 0) from ai_agent_design where agent_id = #{agentId}
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.ai.domain.agent.AiAgentDesign" useGeneratedKeys="true" keyProperty="id">
+        insert into ai_agent_design
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">agent_id,</if>
+            <if test="designVersion != null">design_version,</if>
+            <if test="designStatus != null">design_status,</if>
+            <if test="promptRole != null">prompt_role,</if>
+            <if test="promptSystem != null">prompt_system,</if>
+            <if test="promptWelcome != null">prompt_welcome,</if>
+            <if test="promptQuickPrompts != null">prompt_quick_prompts,</if>
+            <if test="configModel != null">config_model,</if>
+            <if test="configMbti != null">config_mbti,</if>
+            <if test="configTemperature != null">config_temperature,</if>
+            <if test="configMaxTokens != null">config_max_tokens,</if>
+            <if test="configHitlPolicy != null">config_hitl_policy,</if>
+            <if test="workspaceManifest != null">workspace_manifest,</if>
+            <if test="workspaceSoulMd != null">workspace_soul_md,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">#{agentId},</if>
+            <if test="designVersion != null">#{designVersion},</if>
+            <if test="designStatus != null">#{designStatus},</if>
+            <if test="promptRole != null">#{promptRole},</if>
+            <if test="promptSystem != null">#{promptSystem},</if>
+            <if test="promptWelcome != null">#{promptWelcome},</if>
+            <if test="promptQuickPrompts != null">#{promptQuickPrompts},</if>
+            <if test="configModel != null">#{configModel},</if>
+            <if test="configMbti != null">#{configMbti},</if>
+            <if test="configTemperature != null">#{configTemperature},</if>
+            <if test="configMaxTokens != null">#{configMaxTokens},</if>
+            <if test="configHitlPolicy != null">#{configHitlPolicy},</if>
+            <if test="workspaceManifest != null">#{workspaceManifest},</if>
+            <if test="workspaceSoulMd != null">#{workspaceSoulMd},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.ai.domain.agent.AiAgentDesign">
+        update ai_agent_design
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="promptRole != null">prompt_role = #{promptRole},</if>
+            <if test="promptSystem != null">prompt_system = #{promptSystem},</if>
+            <if test="promptWelcome != null">prompt_welcome = #{promptWelcome},</if>
+            <if test="promptQuickPrompts != null">prompt_quick_prompts = #{promptQuickPrompts},</if>
+            <if test="configModel != null">config_model = #{configModel},</if>
+            <if test="configMbti != null">config_mbti = #{configMbti},</if>
+            <if test="configTemperature != null">config_temperature = #{configTemperature},</if>
+            <if test="configMaxTokens != null">config_max_tokens = #{configMaxTokens},</if>
+            <if test="configHitlPolicy != null">config_hitl_policy = #{configHitlPolicy},</if>
+            <if test="workspaceManifest != null">workspace_manifest = #{workspaceManifest},</if>
+            <if test="workspaceSoulMd != null">workspace_soul_md = #{workspaceSoulMd},</if>
+            <if test="designStatus != null">design_status = #{designStatus},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = now()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">delete from ai_agent_design where id = #{id}</delete>
+    <delete id="deleteByAgentId" parameterType="Long">delete from ai_agent_design where agent_id = #{agentId}</delete>
+</mapper>

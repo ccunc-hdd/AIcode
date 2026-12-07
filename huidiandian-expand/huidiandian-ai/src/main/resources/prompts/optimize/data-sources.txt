@@ -1,0 +1,215 @@
+在编写 Vue 页面代码时，你可以使用以下标准数据源接口获取系统默认数据、当前用户信息和关联数据服务：
+
+**数据源使用原则**：
+- 显示当前用户、角色、权限时，优先使用 `useUserStore`，禁止凭空捏造用户信息 API；
+- 分类树、部门树等系统默认数据，优先使用 `metadataStore` 或已有 API 封装，避免重复造轮子；
+- 调用页面关联的自定义 SQL 数据服务时，必须使用 `getLcData(serviceCode, params)`，禁止自行拼接 `/lowcode/api/execute/` 等错误路径；
+- 单表 CRUD 查询使用低代码标准接口 `/lowCode/data/{tableName}`，自定义统计/跨表查询才使用 `getLcData`；
+- 动态数据加载放在 `<script setup>` 的 `onMounted` 或初始化逻辑中。
+
+#### 4.1 分类树数据 (`/system/categoryTree/tree`)
+用于获取指定分类类型的树形结构数据，返回格式为 `[{ id, label, children }]`。
+
+**`categoryType` 命名规则（CRITICAL，写错则查不到数据）**：
+- **唯一合法格式**：`{物理表英文名}_{字段英文名}`，中间一个下划线直接拼接。
+  - 表单/下拉选项：`{tableName}_{columnName}`，例：`lc_nrfb_lanmu`（表 `lc_nrfb` + 字段 `lanmu`）
+  - 列表左树：`{treeTableName || tableName}_{treeRelationField}`，例：`lc_gzjh_jhlx`
+- 表名、字段名必须与页面源码 / 模型元数据中的**完整英文物理名**一致；若表名本身含 `lc_` 前缀，前缀属于表名的一部分，不要拆掉也不要再额外加一层 `lc_`。
+- **严禁**：首字母缩写、拼音简称、臆造编码、占位符（如 `nrfl`、`jhlxCode`、`categoryTypeCode`、`xxxType`）。
+- 不确定时：只允许复用源码里已有的 `categoryType` 字面量，或按「表名_字段英文名」从源码中的 `tableName` / `treeTableName` / `treeRelationField` / `columnName` 拼出；禁止凭中文含义猜编码。
+
+```javascript
+// 方式一：直接调接口（categoryType 必须是「表名_字段英文名」）
+const res = await request({
+  url: '/system/categoryTree/tree',
+  method: 'get',
+  params: { categoryType: 'lc_nrfb_lanmu' } // ✅ 正确：lc_nrfb + _ + lanmu
+  // params: { categoryType: 'nrfl' }       // ❌ 错误：首字母/拼音缩写，查不到数据
+})
+// res.data 即为树形数组
+
+// 方式二：通过 metadataStore（带缓存和请求合并，推荐）
+import useMetadataStore from '@/store/modules/metadata'
+const metadataStore = useMetadataStore()
+const treeData = await metadataStore.getCategoryTree('lc_nrfb_lanmu') // 参数规则同上
+```
+
+#### 4.2 当前登录用户信息 (useUserStore)
+页面可直接通过 Pinia store 读取已登录的当前用户信息，无需额外调接口。
+```javascript
+import useUserStore from '@/store/modules/user'
+const userStore = useUserStore()
+// 可读属性（已在登录时由 getInfo() 填充）：
+// userStore.id          — 用户 ID
+// userStore.name        — 用户登录名
+// userStore.nickName    — 用户昵称（显示用）
+// userStore.avatar      — 头像 URL
+// userStore.roles       — 角色列表 [string]，如 ['admin', 'common']
+// userStore.permissions — 权限列表 [string]
+```
+
+#### 4.2.1 按角色判断显示不同区域（系统默认能力）
+低代码页面常见需求：填报区 / 审核区 / 只读区等按当前用户角色切换。优先用下列平台能力，禁止自造「查角色接口」。
+
+```javascript
+import { computed } from 'vue'
+import useUserStore from '@/store/modules/user'
+import auth from '@/plugins/auth'
+
+const userStore = useUserStore()
+
+// 方式一：直接判断角色编码（角色编码必须来自需求或系统已有角色，勿臆造）
+const isAdmin = computed(() => userStore.roles.includes('admin'))
+const isAuditor = computed(() => userStore.roles.includes('auditor')) // 以实际角色编码为准
+
+// 方式二：auth 插件（admin 超管会自动放行）
+const canAudit = computed(() => auth.hasRole('auditor') || auth.hasRoleOr(['leader', 'admin']))
+```
+
+```html
+<!-- template：按角色显示不同区域 -->
+<div v-if="isAdmin || userStore.roles.includes('clerk')">申请人填报区 …</div>
+<div v-if="canAudit">审核人操作区 …
+  <el-button type="primary" @click="handleAudit">审核</el-button>
+</div>
+<div v-if="userStore.roles.includes('viewer')">只读浏览区 …</div>
+
+<!-- 也可用指令（无权限时移除 DOM） -->
+<el-button v-hasRole="['admin','auditor']">仅管理员/审核人可见</el-button>
+```
+
+约定：
+- 角色编码以「修改需求说明」或页面已有写法为准；未指定时可用 `admin` 作超管示例，但业务角色不要乱编拼音码。
+- 区域显隐优先用 `v-if` + `computed`；权限字符用 `v-hasPermi` / `auth.hasPermi`，与角色区分开。
+- 不要为「读当前角色」再调后端 API，`userStore.roles` 已在登录后可用。
+
+#### 4.2.2 业务数据审核状态说明（系统默认字段 audit_status）
+启用流程的业务表普遍带字符串字段 `audit_status`（或页面绑定的同义属性）。展示与逻辑必须按下列取值，禁止自造状态码或把数字写成布尔：
+
+| 取值 | 含义 | 常见展示 |
+|------|------|----------|
+| `'0'` 或空/`undefined` | 待提交 | 灰色 Tag「待提交」 |
+| `'1'` | 审核中 | 警告色 Tag「审核中」 |
+| `'2'` | 已通过 | 成功色 Tag「已通过」 |
+| `'3'` | 已驳回 | 危险色 Tag「已驳回」 |
+
+```html
+<!-- 列表/详情标签示例 -->
+<el-tag v-if="row.audit_status == '0' || !row.audit_status" type="info">待提交</el-tag>
+<el-tag v-else-if="row.audit_status == '1'" type="warning">审核中</el-tag>
+<el-tag v-else-if="row.audit_status == '2'" type="success">已通过</el-tag>
+<el-tag v-else-if="row.audit_status == '3'" type="danger">已驳回</el-tag>
+```
+
+```html
+<!-- 操作按钮与状态联动（平台列表页惯例） -->
+<el-button v-if="!['1','2'].includes(row.audit_status)" @click="handleUpdate(row)">修改</el-button>
+<el-button v-if="row.audit_status == '0' || !row.audit_status" @click="handleSubmit(row)">提交审核</el-button>
+<el-button v-if="row.audit_status == '1'" @click="handleAudit(row)">审核</el-button>
+<el-button v-if="!['1','2'].includes(row.audit_status)" @click="handleDelete(row)">删除</el-button>
+```
+
+```sql
+-- 自定义数据服务 SQL 过滤示例（字段名以模型白名单为准）
+-- 待办/待审：audit_status = '1'
+-- 已通过：audit_status = '2'
+WHERE t.del_flag = '0' AND t.audit_status = '1'
+```
+
+约定：
+- 比较时用字符串（`'0'`/`'1'`…），不要用数字 `0/1` 或布尔。
+- SQL 中的物理列名以模型字段白名单为准（常见为 `audit_status`）；SELECT 给前端绑定需小驼峰时可 `AS auditStatus`。
+- 「审核」操作通常还要叠角色判断（如仅审核角色可见审核区），与上一节配合使用。
+
+#### 4.3 部门树数据 (`/system/user/deptTree`)
+用于获取系统组织架构的部门树，返回格式为 `[{ id, label, children }]`。
+```javascript
+// 方式一：导入封装好的 API 函数（推荐）
+import { deptTreeSelect } from '@/api/system/user'
+const res = await deptTreeSelect()
+// res.data 为部门树数组
+
+// 方式二：直接调接口
+const res = await request({ url: '/system/user/deptTree', method: 'get' })
+```
+
+#### 4.4 低代码标准表数据 (`/lowCode/data/{tableName}`)
+用于查询已注册低代码模型的单表记录，适用于详情加载、列表过滤、下拉选项等场景。
+
+**列表查询条件传参约定（CRITICAL）**：`GET /lowCode/data/{tableName}/list` 以及 `lc-list` 的 `:default-query-params` 均支持「物理列名 + 后缀」：
+
+| 后缀 | SQL | 示例 |
+|------|-----|------|
+| （无后缀） | `=`（远程选择类）或 `LIKE %值%`（文本类） | `status=1` |
+| `_ne` | `<>`；值为数组时 `NOT IN` | `status_ne=0` |
+| `_gt` | `>` | `score_gt=60` |
+| `_gte` / `_start` | `>=` | `score_gte=60` |
+| `_lt` | `<` | `score_lt=100` |
+| `_lte` / `_end` | `<=` | `create_time_end=2026-12-31` |
+
+约定：键必须是模型物理列名；空字符串不参与过滤；单表比较/区间过滤优先用此约定，**禁止**仅为这些条件新建自定义 SQL 数据服务。
+
+```javascript
+import request from '@/utils/request'
+
+// 查询单条记录
+const res = await request({
+  url: '/lowCode/data/doc_order/' + recordId,
+  method: 'get'
+})
+// res.data 为记录对象
+
+// 查询列表（含比较运算符后缀）
+const listRes = await request({
+  url: '/lowCode/data/doc_order/list',
+  method: 'get',
+  params: {
+    pageNum: 1,
+    pageSize: 10,
+    status_ne: '0',
+    score_gte: 60,
+    create_time_end: '2026-12-31'
+  }
+})
+// listRes.rows 为列表，listRes.total 为总数
+
+// lc-list 固定默认过滤示例
+// <lc-list table-name="doc_order" :default-query-params="{ status_ne: '0', score_gte: 60 }" />
+```
+
+#### 4.5 关联数据服务调用 (`getLcData`)
+用户在修改需求中通过 `数据服务[编码]` 引用的自定义 SQL 接口，必须使用平台封装函数调用。
+```javascript
+import { getLcData } from '@/api/lc/dataService'
+import { ref, onMounted } from 'vue'
+
+// 场景一：静默执行（页面加载时后台调用，不展示 loading，不向用户显示结果）
+// 也适用于：条件写入 / 按分类树初始化当前年度种子数据等 INSERT 服务（通常只返回影响行数）
+onMounted(async () => {
+  const res = await getLcData('api_order_stats', { id: route.query.id })
+  hasPermission.value = res.data?.canView === '1'
+})
+
+// 场景二：显隐控制 / 联动（根据返回数据控制区块显示或触发其他接口）
+const showExportBtn = ref(false)
+async function loadControlData() {
+  const res = await getLcData('api_order_control', { id: recordId.value })
+  showExportBtn.value = res.data?.allowExport === '1'
+  if (showExportBtn.value) {
+    await loadExportOptions()
+  }
+}
+
+// 场景三：数据显示（将返回数据绑定到 template 展示）
+const statsData = ref({})
+onMounted(async () => {
+  const res = await getLcData('api_order_summary', { id: recordId.value })
+  statsData.value = res.data || {}
+})
+// template: {{ statsData.totalCount }}
+```
+
+**注意**：
+- `getLcData(serviceCode, params)` 内部请求 `POST /api/lc/data-service/{serviceCode}`，返回数据在 `res.data`；
+- 服务编码必须来自用户在需求中引用的 `数据服务[编码]` 或 Prompt 中提供的关联服务列表，禁止自行捏造；
+- 响应字段名必须严格使用各服务「响应字段定义」中的名称，禁止猜测或自造字段。

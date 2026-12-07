@@ -1,0 +1,17 @@
+# 慧点点平台后端镜像（Spring Boot 3 / JDK 17）
+# 构建上下文为项目根目录：docker build -f Dockerfile.backend -t hdd-backend .
+FROM eclipse-temurin:17-jre
+
+WORKDIR /app
+
+ENV TZ=Asia/Shanghai \
+    JAVA_OPTS="-Xms256m -Xmx768m"
+
+# 上传文件目录（对应 huidiandian.profile，容器内路径由 compose 环境变量指定）
+RUN mkdir -p /data/uploadPath
+
+COPY huidiandian-admin/target/huidiandian-admin.jar app.jar
+
+EXPOSE 8080
+
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]

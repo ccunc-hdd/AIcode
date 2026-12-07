@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>会员档案 · 一客一档</title>
+<meta name="description" content="把连锁零售散落的会员档案收成一本总部看得全、门店补得齐、账能对上的总账。">
+<meta name="keywords" content="会员档案,连锁零售,会员管理,储值,积分">
+<style>
+  :root{--p:#1652f0;--v:#7b3ff2;--c:#00b6d8;--ink:#0B1E3A;--sub:#4B5675;--line:#E4ECFB}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{font:14px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);background:#f8fbff;padding-bottom:58px;overflow-x:hidden}
+  a{color:inherit;text-decoration:none}
+  .nav{position:fixed;top:0;left:0;right:0;height:52px;z-index:60;background:linear-gradient(90deg,rgba(22,82,240,.96),rgba(123,63,242,.94));backdrop-filter:blur(10px);color:#fff;display:flex;align-items:center;padding:0 14px;gap:8px}
+  .nav .logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#00b6d8,#fff);flex:none}
+  .nav .name{font-size:15px;font-weight:600;flex:1}
+  .topbar{left:0;right:0;top:0}
+  .burger{width:36px;height:36px;border-radius:9px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-size:18px;line-height:1}
+  .drawer{position:fixed;top:0;right:-78%;width:78%;height:100%;background:#fff;z-index:70;box-shadow:-8px 0 24px rgba(11,30,58,.16);transition:right .25s;padding:70px 20px 20px}
+  .drawer.show{right:0}
+  .drawer a{display:block;padding:14px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .mask{position:fixed;inset:0;background:rgba(11,30,58,.4);z-index:65;display:none}
+  .mask.show{display:block}
+  .hero{padding:76px 16px 26px;background:radial-gradient(120% 60% at 50% 0%,#dfeaff 0%,transparent 60%),linear-gradient(165deg,#eef5ff,#f8fbff 46%,#eef3ff)}
+  .badge{display:inline-block;font-size:12px;color:var(--p);background:rgba(22,82,240,.10);border-radius:20px;padding:3px 10px;margin-bottom:10px}
+  h1{font-size:26px;line-height:1.32;background:linear-gradient(90deg,#1652f0,#7b3ff2,#00b6d8);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .slogan{margin-top:8px;font-size:15px;font-weight:600;color:#22305a}
+  .type{height:22px;margin-top:6px;font-size:12px;color:var(--sub)}
+  .type::after{content:"|";color:var(--p);animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .hero p.desc{margin-top:10px;font-size:13px;color:var(--sub)}
+  .actions{display:flex;gap:10px;margin-top:14px}
+  .btn{flex:1;height:44px;border-radius:10px;border:none;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center}
+  .btn-main{background:linear-gradient(90deg,#1652f0,#7b3ff2);color:#fff}
+  .btn-sub{background:#fff;border:1px solid #c9d8f7;color:var(--p)}
+  .demo{margin-top:18px;background:#fff;border-radius:14px;box-shadow:0 8px 24px rgba(22,82,240,.12);overflow:hidden}
+  .demo-head{display:flex;align-items:center;gap:6px;padding:10px 12px;font-size:12px;color:var(--sub);border-bottom:1px solid var(--line)}
+  .demo-head .dot{width:7px;height:7px;border-radius:50%;background:var(--c)}
+  .demo-head button{margin-left:auto;height:32px;padding:0 10px;border-radius:8px;border:1px solid #c9d8f7;background:#fff;color:var(--p);font-size:12px}
+  .demo-tabs{display:flex;border-bottom:1px solid var(--line)}
+  .demo-tab{flex:1;height:40px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--sub);border-right:1px solid var(--line)}
+  .demo-tab:last-child{border-right:none}
+  .demo-tab.on{color:#fff;background:linear-gradient(90deg,#1652f0,#7b3ff2)}
+  .demo-body{padding:12px}
+  .step{font-size:12px;color:var(--sub);margin-bottom:8px}
+  .step b{color:var(--p);margin-right:6px}
+  .visual{height:132px;border-radius:10px;background:#f3f7ff;display:flex;align-items:center;justify-content:center;gap:14px;overflow:hidden}
+  .ring{width:78px;height:78px;border-radius:50%;display:grid;place-items:center;transition:.4s}
+  .ring span{width:54px;height:54px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:15px;color:var(--p);font-weight:600}
+  .bars{display:flex;gap:5px;align-items:flex-end;height:78px}
+  .bars i{width:11px;border-radius:3px 3px 0 0;background:linear-gradient(180deg,#1652f0,#8fb6ff);transition:height .4s}
+  .lanes{display:flex;gap:6px}
+  .lane{width:34px;border-radius:6px;background:#e8f0ff;border:1px solid #d6e3fb;padding:4px;display:flex;flex-direction:column;gap:3px}
+  .lane i{height:8px;border-radius:2px;background:#7ba7ff}
+  .prog{height:3px;background:#e8eefb;border-radius:2px;margin:10px 12px 12px;overflow:hidden}
+  .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1652f0,#7b3ff2);transition:width .3s}
+  section{padding:26px 16px;border-top:1px solid #eaf0fb}
+  h2{font-size:20px;line-height:1.4}
+  .sub{margin-top:6px;font-size:13px;color:var(--sub)}
+  .card{background:#fff;border-radius:12px;padding:14px;margin-top:12px;box-shadow:0 4px 14px rgba(22,82,240,.08)}
+  .card h3{font-size:15px;margin-bottom:6px}
+  .card p,.card li{font-size:13px;color:var(--sub)}
+  ul{list-style:none;margin-top:8px}
+  ul li{position:relative;padding-left:18px;margin-bottom:6px;font-size:13px;color:var(--sub)}
+  ul li::before{content:"";position:absolute;left:0;top:6px;width:8px;height:8px;border-radius:2px;background:linear-gradient(135deg,#1652f0,#00b6d8)}
+  footer.foot{margin-top:10px;background:#0b1e3a;color:#c7d8f2;padding:22px 16px 18px;text-align:center;font-size:12px;line-height:1.9}
+  footer.foot .brand{font-size:14px;color:#fff;margin-bottom:6px}
+  .tabbar{position:fixed;left:0;right:0;bottom:0;height:52px;background:#fff;border-top:1px solid var(--line);display:flex;z-index:55}
+  .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:#7b88a8;gap:2px}
+  .tabbar a.on{color:#1A5CFF}
+  .tabbar i{width:18px;height:18px;border-radius:5px;background:#c9d8f7;display:block}
+  .tabbar a.on i{background:linear-gradient(135deg,#1A5CFF,#7b3ff2)}
+  .sheet{position:fixed;inset:0;background:rgba(11,30,58,.45);z-index:80;display:none;align-items:flex-end}
+  .sheet.show{display:flex}
+  .sheet-box{width:100%;background:#fff;border-radius:16px 16px 0 0;padding:18px 16px 22px;max-height:92vh;overflow-y:auto}
+  .sheet-box h3{font-size:17px;margin-bottom:12px}
+  .f{margin-bottom:10px}
+  .f label{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
+  .f input,.f select,.f textarea{width:100%;height:44px;border:1px solid var(--line);border-radius:9px;padding:0 10px;font-size:14px;background:#f8fbff}
+  .f textarea{height:auto;padding:10px}
+  .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:rgba(11,30,58,.92);color:#fff;font-size:13px;padding:9px 14px;border-radius:8px;display:none;z-index:90;max-width:86%}
+  .toast.show{display:block}
+</style>
+</head>
+<body data-hero-archetype="M2" data-body-archetype="B2">
+<nav class="nav topbar"><i class="logo"></i><span class="name">零售门店会员管理系统</span><button class="burger" onclick="toggleDrawer()">☰</button></nav>
+<div class="mask" id="mask" onclick="toggleDrawer()"></div>
+<aside class="drawer" id="drawer">
+  <a href="#cap">产品能力</a><a href="#pain">常见问题</a><a href="#evidence">数据口径</a><a href="#cta" onclick="openSheet()">预约演示</a>
+</aside>
+
+<header class="hero">
+  <span class="badge">连锁零售 · 会员档案</span>
+  <h1>AI + 会员运营 系统</h1>
+  <p class="slogan">AI 原生，让一客一档成为默认</p>
+  <p class="type" id="typer"></p>
+  <p class="desc">同一顾客在七家门店被建了七次档、生日券发了七张。会员档案把「人」和「账户」收成一本总账。</p>
+  <div class="actions"><button class="btn btn-main" onclick="openSheet()">预约演示</button><a class="btn btn-sub" href="#demo">看演示</a></div>
+
+  <div class="demo demo-panel" id="demo">
+    <div class="demo-head"><span class="dot"></span>会员档案演示<button id="playBtn" onclick="togglePlay()">暂停</button></div>
+    <div class="demo-tabs">
+      <div class="demo-tab on" onclick="pick(0)">建档去重</div>
+      <div class="demo-tab" onclick="pick(1)">质量复盘</div>
+      <div class="demo-tab" onclick="pick(2)">标签整备</div>
+    </div>
+    <div class="demo-body">
+      <div class="step"><b id="idx">1/4</b><span id="txt">输入手机号，命中已有档案</span></div>
+      <div class="visual" id="visual"></div>
+    </div>
+    <div class="prog"><i id="bar"></i></div>
+  </div>
+</header>
+
+<section id="pain">
+  <h2>同一顾客，被建了七次档</h2>
+  <p class="sub">不是店员不认真，是档案没有唯一口径。</p>
+  <div class="card"><h3>七家门店，七份资料</h3><p>手机号没做唯一校验，等级、生日、渠道全对不上。</p></div>
+  <div class="card"><h3>生日券重复发</h3><p>分群重复，同一个人收到多张券，预算被重复消耗。</p></div>
+  <div class="card"><h3>储值余额各说各话</h3><p>充值记收银、积分记活动表，月底靠人工翻单。</p></div>
+</section>
+
+<section id="cap">
+  <h2>一本总账，四本分册</h2>
+  <p class="sub">档案管人，账户管钱，标签管分群。</p>
+  <div class="card"><h3>会员档案</h3><ul><li>手机号唯一，重复当场提示</li><li>完整度按三项齐全计算</li></ul></div>
+  <div class="card"><h3>卡账户</h3><ul><li>余额与积分由流水回写</li><li>退款冲正需二次确认</li></ul></div>
+  <div class="card"><h3>等级与标签</h3><ul><li>门槛、折扣、倍率可配</li><li>编排台拖拽归组</li></ul></div>
+  <div class="card"><h3>三个工作台</h3><ul><li>档案工作台直接补字段</li><li>质量看板下钻到人</li></ul></div>
+</section>
+
+<section id="evidence">
+  <h2>口径写死，账能对上</h2>
+  <p class="sub">每个字段都有人负责。</p>
+  <div class="card"><h3>28 模块 / 98 条页面</h3><p>标准页面生成，聚合页面手写。</p></div>
+  <div class="card"><h3>完整率口径固定</h3><p>手机号、生日、来源渠道三项齐全。</p></div>
+  <div class="card"><h3>对账双轨</h3><p>储值流水与积分流水独立，差异可追溯。</p></div>
+</section>
+
+<section id="cta">
+  <h2>先把档案收干净</h2>
+  <p class="sub">再谈会员增长。</p>
+  <div class="actions" style="margin-top:14px"><button class="btn btn-main" onclick="openSheet()">预约演示</button></div>
+</section>
+
+<footer class="foot">
+  <div class="brand">北京苏柏亚科技有限公司</div>
+  <div>京公网安备 <a href="https://beian.mps.gov.cn" target="_blank" rel="noopener">11011502006198号</a> · <a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">京ICP备14033798号</a></div>
+  <div>010-60935298 · 4006630810</div>
+</footer>
+
+<nav class="tabbar m-tabbar">
+  <a class="on"><i></i>首页</a><a><i></i>产品</a><a><i></i>方案</a><a onclick="openSheet()"><i></i>我的</a>
+</nav>
+
+<div class="sheet" id="sheet">
+  <div class="sheet-box">
+    <h3>申请体验</h3>
+    <div class="f"><label>姓名 *</label><input id="n" placeholder="请输入姓名"></div>
+    <div class="f"><label>手机号 *</label><input id="p" placeholder="请输入手机号"></div>
+    <div class="f"><label>公司名称 *</label><input id="c" placeholder="请输入公司名称"></div>
+    <div class="f"><label>所属行业</label><select><option>连锁零售</option><option>百货商场</option><option>品牌专卖</option><option>其他</option></select></div>
+    <div class="f"><label>企业规模</label><select><option>1-50 家门店</option><option>51-200 家门店</option><option>200 家以上</option></select></div>
+    <div class="f"><label>业务场景与需求</label><textarea rows="3" placeholder="例如：会员重复建档严重"></textarea></div>
+    <div class="actions"><button class="btn btn-sub" onclick="closeSheet()">取消</button><button class="btn btn-main" onclick="submitSheet()">提交</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  var ph=["一档一卡一账户","门店三分钟开卡","总部一本总账"],i=0,j=0,del=false,el=document.getElementById("typer");
+  function type(){
+    var t=ph[i];el.textContent=t.slice(0,j);
+    if(!del&&j<t.length){j++;setTimeout(type,90)}
+    else if(!del&&j===t.length){del=true;setTimeout(type,1400)}
+    else if(del&&j>0){j--;setTimeout(type,40)}
+    else{del=false;i=i+1;if(i>=ph.length){i=0}setTimeout(type,240)}
+  }
+  type();
+
+  var scenes=[
+    {steps:["输入手机号，命中已有档案","命中 2 条，提示合并","补全缺失的生日","保存并刷新完整度"],vis:["ring50","bars","ring80","ring100"]},
+    {steps:["选近 30 天","看完整率 93.8%","点漏斗某段下钻","得到渠道会员清单"],vis:["bars","bars","bars","lanes"]},
+    {steps:["打开标签编排台","选择待归档标签","移动分组","保存编排结果"],vis:["lanes","lanes","lanes","lanes"]}
+  ];
+  var cur=0,k=0,playing=true,timer=null;
+  function ring(p){return '<div class="ring" style="background:conic-gradient(#1652f0 0% '+p+'%, #e8eefb '+p+'% 100%)"><span>'+p+'%</span></div>'}
+  function bars(s){var h=[40,62,50,74,58],o='<div class="bars">';for(var x=0;x<h.length;x++){o+='<i style="height:'+Math.max(12,h[(x+s)%h.length])+'px"></i>'}return o+'</div>'}
+  function lanes(){var o='<div class="lanes">';for(var x=0;x<4;x++){o+='<div class="lane"><i></i><i></i><i></i></div>'}return o+'</div>'}
+  function paint(){
+    var s=scenes[cur];document.getElementById("idx").textContent=(k+1)+"/"+s.steps.length;
+    document.getElementById("txt").textContent=s.steps[k];
+    var v=s.vis[k],box=document.getElementById("visual");
+    if(v==="ring50")box.innerHTML=ring(50)+bars(1);
+    else if(v==="ring80")box.innerHTML=ring(80)+bars(2);
+    else if(v==="ring100")box.innerHTML=ring(100)+bars(3);
+    else if(v==="bars")box.innerHTML=bars(k+cur);
+    else box.innerHTML=lanes();
+    var tabs=document.querySelectorAll(".demo-tab");
+    for(var x=0;x<tabs.length;x++){tabs[x].className="demo-tab"+(x===cur?" on":"")}
+    document.getElementById("bar").style.width=(((k+1)/s.steps.length)*100)+"%";
+  }
+  function next(){var s=scenes[cur];k++;if(k>=s.steps.length){k=0;cur=cur+1;if(cur>=scenes.length){cur=0}}paint()}
+  function start(){stop();timer=setInterval(next,1600)}
+  function stop(){if(timer){clearInterval(timer);timer=null}}
+  window.togglePlay=function(){playing=!playing;document.getElementById("playBtn").textContent=playing?"暂停":"播放";if(playing){start()}else{stop()}};
+  window.pick=function(x){cur=x;k=0;playing=false;document.getElementById("playBtn").textContent="播放";stop();paint()};
+  paint();start();
+
+  window.toggleDrawer=function(){document.getElementById("drawer").classList.toggle("show");document.getElementById("mask").classList.toggle("show")};
+  window.openSheet=function(){document.getElementById("sheet").classList.add("show")};
+  window.closeSheet=function(){document.getElementById("sheet").classList.remove("show")};
+  window.submitSheet=function(){
+    var n=document.getElementById("n").value.trim(),p=document.getElementById("p").value.trim(),c=document.getElementById("c").value.trim();
+    if(!n||!p||!c){toast("姓名、手机号、公司名称为必填");return}
+    if(!/^1\\d{10}$/.test(p)){toast("请输入正确的手机号");return}
+    toast("您的申请已提交，工作人员会尽快和您联系");closeSheet();
+  };
+  function toast(m){var t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(function(){t.classList.remove("show")},2600)}
+})();
+</script>
+</body>
+</html>

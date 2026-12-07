@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.system.mapper.SysAppMapper">
+    
+    <resultMap type="SysApp" id="SysAppResult">
+        <result property="appId"    column="app_id"    />
+        <result property="appKey"    column="app_key"    />
+        <result property="appName"    column="app_name"    />
+        <result property="industryField" column="industry_field" />
+        <result property="dbUrl"    column="db_url"    />
+        <result property="dbUsername"    column="db_username"    />
+        <result property="dbPassword"    column="db_password"    />
+        <result property="frontendUrl"    column="frontend_url"    />
+        <result property="status"    column="status"    />
+        <result property="ownerId"    column="owner_id"    />
+        <result property="managerIds" column="manager_ids" />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="remark"    column="remark"    />
+        <result property="ownerName"    column="owner_name"    />
+        <result property="delFlag"      column="del_flag"      />
+        <result property="dbSlaveUrl"      column="db_slave_url"      />
+        <result property="dbSlaveUsername" column="db_slave_username" />
+        <result property="dbSlavePassword" column="db_slave_password" />
+        <result property="isIndependentPrompt" column="is_independent_prompt" />
+    </resultMap>
+
+
+    <sql id="selectSysAppVo">
+        select a.app_id, a.app_key, a.app_name, a.industry_field, a.db_url, a.db_username, a.db_password, a.frontend_url, a.status,
+               a.owner_id, a.manager_ids, a.create_time, a.update_time, a.remark, a.del_flag,
+               a.db_slave_url, a.db_slave_username, a.db_slave_password, a.is_independent_prompt,
+               u.nick_name as owner_name
+        from sys_app a
+        left join sys_user u on a.owner_id = u.id
+    </sql>
+
+    <select id="selectSysAppList" parameterType="SysApp" resultMap="SysAppResult">
+        <include refid="selectSysAppVo"/>
+        <where>  
+            AND a.del_flag = '0'
+            <if test="appKey != null  and appKey != ''"> and a.app_key = #{appKey}</if>
+            <if test="appName != null  and appName != ''"> and a.app_name like concat('%', #{appName}, '%')</if>
+            <if test="industryField != null and industryField != ''"> and a.industry_field = #{industryField}</if>
+            <if test="status != null  and status != ''"> and a.status = #{status}</if>
+            <if test="ownerId != null "> and a.owner_id = #{ownerId}</if>
+            <if test="ownerName != null and ownerName != ''"> and u.nick_name like concat('%', #{ownerName}, '%')</if>
+            <if test="ownerDeptIds != null and ownerDeptIds != ''"> and find_in_set(u.dept_id, #{ownerDeptIds})</if>
+        </where>
+        order by a.create_time desc
+    </select>
+    
+    <select id="selectSysAppByAppId" parameterType="Long" resultMap="SysAppResult">
+        <include refid="selectSysAppVo"/>
+        where a.app_id = #{appId} AND a.del_flag = '0'
+    </select>
+    <select id="checkAppKeyUnique" parameterType="String" resultMap="SysAppResult">
+        <include refid="selectSysAppVo"/>
+        where a.app_key = #{appKey} AND a.del_flag = '0' limit 1
+    </select>
+    <select id="checkAppNameUnique" parameterType="String" resultMap="SysAppResult">
+        <include refid="selectSysAppVo"/>
+        where a.app_name = #{appName} AND a.del_flag = '0' limit 1
+    </select>
+        
+    <insert id="insertSysApp" parameterType="SysApp">
+        insert into sys_app
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="appId != null">app_id,</if>
+            <if test="appKey != null and appKey != ''">app_key,</if>
+            <if test="appName != null and appName != ''">app_name,</if>
+            <if test="industryField != null and industryField != ''">industry_field,</if>
+            <if test="dbUrl != null and dbUrl != ''">db_url,</if>
+            <if test="dbUsername != null and dbUsername != ''">db_username,</if>
+            <if test="dbPassword != null">db_password,</if>
+            <if test="frontendUrl != null">frontend_url,</if>
+            <if test="status != null">status,</if>
+            <if test="ownerId != null">owner_id,</if>
+            <if test="managerIds != null">manager_ids,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="remark != null">remark,</if>
+            <if test="delFlag != null">del_flag,</if>
+            <if test="dbSlaveUrl != null and dbSlaveUrl != ''">db_slave_url,</if>
+            <if test="dbSlaveUsername != null and dbSlaveUsername != ''">db_slave_username,</if>
+            <if test="dbSlavePassword != null">db_slave_password,</if>
+            <if test="isIndependentPrompt != null">is_independent_prompt,</if>
+
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="appId != null">#{appId},</if>
+            <if test="appKey != null and appKey != ''">#{appKey},</if>
+            <if test="appName != null and appName != ''">#{appName},</if>
+            <if test="industryField != null and industryField != ''">#{industryField},</if>
+            <if test="dbUrl != null and dbUrl != ''">#{dbUrl},</if>
+            <if test="dbUsername != null and dbUsername != ''">#{dbUsername},</if>
+            <if test="dbPassword != null">#{dbPassword},</if>
+            <if test="frontendUrl != null">#{frontendUrl},</if>
+            <if test="status != null">#{status},</if>
+            <if test="ownerId != null">#{ownerId},</if>
+            <if test="managerIds != null">#{managerIds},</if>
+            <if test="createTime != null">sysdate(),</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+            <if test="dbSlaveUrl != null and dbSlaveUrl != ''">#{dbSlaveUrl},</if>
+            <if test="dbSlaveUsername != null and dbSlaveUsername != ''">#{dbSlaveUsername},</if>
+            <if test="dbSlavePassword != null">#{dbSlavePassword},</if>
+            <if test="isIndependentPrompt != null">#{isIndependentPrompt},</if>
+
+         </trim>
+    </insert>
+
+    <update id="updateSysApp" parameterType="SysApp">
+        update sys_app
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="appName != null and appName != ''">app_name = #{appName},</if>
+            <if test="industryField != null and industryField != ''">industry_field = #{industryField},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="ownerId != null">owner_id = #{ownerId},</if>
+            <if test="managerIds != null">manager_ids = #{managerIds},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateTime != null">update_time = sysdate(),</if>
+            <if test="dbSlaveUrl != null">db_slave_url = #{dbSlaveUrl},</if>
+            <if test="dbSlaveUsername != null">db_slave_username = #{dbSlaveUsername},</if>
+            <if test="dbSlavePassword != null">db_slave_password = #{dbSlavePassword},</if>
+            <if test="isIndependentPrompt != null">is_independent_prompt = #{isIndependentPrompt},</if>
+
+        </trim>
+        where app_id = #{appId}
+    </update>
+
+    <update id="deleteSysAppByAppId" parameterType="Long">
+        update sys_app set del_flag = '2' where app_id = #{appId}
+    </update>
+    
+    <update id="deleteSysAppByAppIds" parameterType="String">
+        update sys_app set del_flag = '2' where app_id in 
+        <foreach item="appId" collection="array" open="(" separator="," close=")">
+            #{appId}
+        </foreach>
+    </update>
+</mapper>

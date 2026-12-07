@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcRoleWorkPortalMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcRoleWorkPortal" id="RolePortalResult">
+        <result property="id" column="id"/>
+        <result property="roleId" column="role_id"/>
+        <result property="portalName" column="portal_name"/>
+        <result property="quickMenuIds" column="quick_menu_ids"/>
+        <result property="mainModelIds" column="main_model_ids"/>
+        <result property="pageId" column="page_id"/>
+        <result property="menuId" column="menu_id"/>
+        <result property="publishStatus" column="publish_status"/>
+        <result property="status" column="status"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+        <result property="roleName" column="role_name"/>
+        <result property="pageName" column="page_name"/>
+    </resultMap>
+
+    <sql id="selectVo">
+        select c.id, c.role_id, c.portal_name, c.quick_menu_ids, c.main_model_ids,
+               c.page_id, c.menu_id, c.publish_status, c.status,
+               c.create_by, c.create_time, c.update_by, c.update_time, c.remark,
+               r.role_name as role_name,
+               p.page_name as page_name
+        from sys_lc_role_work_portal c
+        left join sys_role r on c.role_id = r.id
+        left join sys_lc_page_source p on c.page_id = p.id
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="RolePortalResult">
+        <include refid="selectVo"/>
+        where c.id = #{id}
+    </select>
+
+    <select id="selectByRoleId" parameterType="Long" resultMap="RolePortalResult">
+        <include refid="selectVo"/>
+        where c.role_id = #{roleId}
+        limit 1
+    </select>
+
+    <select id="selectList" parameterType="com.huidiandian.lowcode.domain.SysLcRoleWorkPortal" resultMap="RolePortalResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="roleId != null">and c.role_id = #{roleId}</if>
+            <if test="portalName != null and portalName != ''">and c.portal_name like concat('%', #{portalName}, '%')</if>
+            <if test="status != null and status != ''">and c.status = #{status}</if>
+        </where>
+        order by c.create_time desc
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcRoleWorkPortal">
+        insert into sys_lc_role_work_portal
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="roleId != null">role_id,</if>
+            <if test="portalName != null">portal_name,</if>
+            <if test="quickMenuIds != null">quick_menu_ids,</if>
+            <if test="mainModelIds != null">main_model_ids,</if>
+            <if test="pageId != null">page_id,</if>
+            <if test="menuId != null">menu_id,</if>
+            <if test="publishStatus != null">publish_status,</if>
+            <if test="status != null">status,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="roleId != null">#{roleId},</if>
+            <if test="portalName != null">#{portalName},</if>
+            <if test="quickMenuIds != null">#{quickMenuIds},</if>
+            <if test="mainModelIds != null">#{mainModelIds},</if>
+            <if test="pageId != null">#{pageId},</if>
+            <if test="menuId != null">#{menuId},</if>
+            <if test="publishStatus != null">#{publishStatus},</if>
+            <if test="status != null">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.lowcode.domain.SysLcRoleWorkPortal">
+        update sys_lc_role_work_portal
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="portalName != null">portal_name = #{portalName},</if>
+            <if test="quickMenuIds != null">quick_menu_ids = #{quickMenuIds},</if>
+            <if test="mainModelIds != null">main_model_ids = #{mainModelIds},</if>
+            <if test="pageId != null">page_id = #{pageId},</if>
+            <if test="menuId != null">menu_id = #{menuId},</if>
+            <if test="publishStatus != null">publish_status = #{publishStatus},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_lc_role_work_portal where id = #{id}
+    </delete>
+</mapper>

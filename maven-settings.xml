@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  慧点点平台 Maven 用户配置模板（含 Nexus 只读账号）
+  =====================================================
+  安装方式（任选其一，本文件不会自动生效）：
+    Windows : 双击/执行仓库根目录 mvn-setup.ps1
+    Linux   : 执行仓库根目录 mvn-setup.sh
+    手动    : 将本文件复制为 ~/.m2/settings.xml（已存在会先备份）
+  说明：
+    - 本文件包含 nexus 只读账号（maven-guest），账号轮换时修改此文件并推送，同事重新拉取后执行脚本即可
+    - 只读账号仅用于下载私有构件；发布（mvn deploy）需在 <servers> 中追加 nexus-releases 上传账号
+-->
+<settings>
+    <!-- 本地仓库路径：按本机实际调整（正斜杠）；不配置则使用默认 ~/.m2/repository -->
+    <!-- <localRepository>Z:/devsoftware/maven/mavenRespo</localRepository> -->
+
+    <servers>
+        <!-- nexus 只读账号：与仓库 id=hdd-nexus 对应（下方 profile 中的 repository） -->
+        <server>
+            <id>hdd-nexus</id>
+            <username>maven-guest</username>
+            <password>1234qwer</password>
+        </server>
+    </servers>
+
+    <!--
+      覆盖 Maven 3.8+ 安装目录 conf/settings.xml 中同 id 的 http-blocker。
+      将 mirrorOf 改为永不匹配，使 hdd-nexus 的 HTTP 地址可正常下载。
+    -->
+    <mirrors>
+        <mirror>
+            <id>maven-default-http-blocker</id>
+            <mirrorOf>external:dont-match-anything:*</mirrorOf>
+            <name>Disable Maven HTTP blocker for insecure HTTP repositories</name>
+            <url>http://0.0.0.0/</url>
+            <blocked>false</blocked>
+        </mirror>
+    </mirrors>
+
+    <!-- 全局启用 nexus 源：私有构件（含 parent pom 解析）无需 mirror，公共构件仍走各 pom 中的 aliyun -->
+    <profiles>
+        <profile>
+            <id>hdd-nexus-profile</id>
+            <repositories>
+                <repository>
+                    <id>hdd-nexus</id>
+                    <name>huidiandian nexus public</name>
+                    <url>http://43.143.231.142:8081/repository/maven-public/</url>
+                    <releases>
+                        <enabled>true</enabled>
+                    </releases>
+                    <snapshots>
+                        <enabled>true</enabled>
+                        <!-- Always check for SNAPSHOT updates on each build -->
+                        <updatePolicy>always</updatePolicy>
+                    </snapshots>
+                </repository>
+            </repositories>
+        </profile>
+    </profiles>
+    <activeProfiles>
+        <activeProfile>hdd-nexus-profile</activeProfile>
+    </activeProfiles>
+</settings>

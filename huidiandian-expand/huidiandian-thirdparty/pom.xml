@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>huidiandian-expand</artifactId>
+        <groupId>com.huidiandian</groupId>
+        <version>1.0.0</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>huidiandian-thirdparty</artifactId>
+
+    <description>
+        第三方厂商对接模块（阿里云大模型、内容安全、语音转写等）
+    </description>
+
+    <properties>
+        <okhttp3.version>4.12.0</okhttp3.version>
+    </properties>
+
+    <dependencies>
+
+        <!-- 通用工具-->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-common</artifactId>
+        </dependency>
+
+        <!-- SpringBoot Web容器 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- 系统模块 -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-system</artifactId>
+        </dependency>
+
+        <!-- OkHttp SSE -->
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp-sse</artifactId>
+            <version>${okhttp3.version}</version>
+        </dependency>
+
+        <!-- 阿里云 DashScope SDK -->
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>dashscope-sdk-java</artifactId>
+            <version>2.14.0</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-simple</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <!-- 阿里云 内容安全 SDK -->
+        <dependency>
+            <groupId>com.aliyun</groupId>
+            <artifactId>green20220302</artifactId>
+            <version>2.20.5</version>
+        </dependency>
+
+        <!-- 阿里云数字人 (Avatar) SDK -->
+        <dependency>
+            <groupId>com.aliyun</groupId>
+            <artifactId>avatar20220130</artifactId>
+            <version>2.5.3</version>
+        </dependency>
+
+        <!-- 阿里云 NLS (语音处理) SDK -->
+        <dependency>
+            <groupId>com.alibaba.nls</groupId>
+            <artifactId>nls-sdk-transcriber</artifactId>
+            <version>2.2.1</version>
+        </dependency>
+
+        <!-- 阿里云核心 SDK -->
+        <dependency>
+            <groupId>com.aliyun</groupId>
+            <artifactId>aliyun-java-sdk-core</artifactId>
+            <version>4.6.3</version>
+        </dependency>
+
+        <!-- 阿里云 视觉智能 (图片分割) SDK -->
+        <dependency>
+            <groupId>com.aliyun</groupId>
+            <artifactId>imageseg20191230</artifactId>
+            <version>3.0.1</version>
+        </dependency>
+
+        <!-- 阿里云 视频分割 SDK -->
+        <dependency>
+            <groupId>com.aliyun</groupId>
+            <artifactId>videoseg20200320</artifactId>
+            <version>2.0.0</version>
+        </dependency>
+
+        <!-- 阿里云 异步任务管理 SDK -->
+        <dependency>
+            <groupId>com.aliyun</groupId>
+            <artifactId>viapi20230117</artifactId>
+            <version>2.0.1</version>
+        </dependency>
+
+
+
+        <!-- Jakarta Annotation (Spring Boot 3+) -->
+        <dependency>
+            <groupId>jakarta.annotation</groupId>
+            <artifactId>jakarta.annotation-api</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+    </dependencies>
+
+</project>

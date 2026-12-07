@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>base-ry</artifactId>
+        <groupId>com.huidiandian</groupId>
+        <version>1.0.0</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>huidiandian-starter</artifactId>
+    <description>
+        慧点点统一聚合起步依赖 (All-in-One Aggregator Starter)
+    </description>
+
+    <dependencies>
+        <!-- 1. 核心底座与架构 -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-framework</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-system</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-quartz</artifactId>
+        </dependency>
+
+        <!-- 2. 拓展核心模块 (huidiandian-expand) -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-ai</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-flow</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-lowCode</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-file</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-sync</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-thirdparty</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-business</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-teach</artifactId>
+        </dependency>
+    </dependencies>
+</project>

@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.visualization.mapper.SysVisualizationTemplateMapper">
+
+    <resultMap type="com.huidiandian.visualization.domain.entity.SysVisualizationTemplate" id="SysVisualizationTemplateResult">
+        <id     property="id"          column="id"          />
+        <result property="templateId"  column="template_id"  />
+        <result property="moduleId"    column="module_id"    />
+        <result property="name"        column="name"        />
+        <result property="isPc"        column="is_pc"        />
+        <result property="isTemplate"  column="is_template"  />
+        <result property="pageName"    column="page_name"    />
+        <result property="showType"    column="show_type"    />
+        <result property="configs"     column="configs"     />
+        <result property="delFlag"     column="del_flag"     />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"  column="create_time"  />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"  column="update_time"  />
+        <result property="remark"      column="remark"      />
+    </resultMap>
+
+    <sql id="selectTemplateVo">
+        select id, template_id, module_id, name, is_pc, is_template, page_name, show_type, configs, del_flag, create_by, create_time, update_by, update_time, remark
+        from sys_visualization_template
+    </sql>
+
+    <select id="selectById" parameterType="String" resultMap="SysVisualizationTemplateResult">
+        <include refid="selectTemplateVo"/>
+        where id = #{id} and del_flag = '0'
+    </select>
+
+    <select id="selectList" parameterType="com.huidiandian.visualization.domain.dto.VisualizationTemplateQueryDTO" resultMap="SysVisualizationTemplateResult">
+        <include refid="selectTemplateVo"/>
+        where del_flag = '0'
+        <if test="name != null and name != ''">
+            AND name like concat('%', #{name}, '%')
+        </if>
+        <if test="pageName != null and pageName != ''">
+            AND page_name like concat('%', #{pageName}, '%')
+        </if>
+        <if test="moduleId != null and moduleId != ''">
+            AND module_id = #{moduleId}
+        </if>
+        <if test="standalone != null and standalone == 1">
+            AND (module_id IS NULL OR module_id = '')
+        </if>
+        <if test="isTemplate != null">
+            AND is_template = #{isTemplate}
+        </if>
+        <if test="isPc != null">
+            AND is_pc = #{isPc}
+        </if>
+        <if test="showType != null">
+            AND show_type = #{showType}
+        </if>
+        order by update_time desc
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.visualization.domain.entity.SysVisualizationTemplate">
+        insert into sys_visualization_template(
+            id,
+            <if test="templateId != null">template_id,</if>
+            <if test="moduleId != null">module_id,</if>
+            <if test="name != null and name != ''">name,</if>
+            <if test="isPc != null">is_pc,</if>
+            <if test="isTemplate != null">is_template,</if>
+            <if test="pageName != null">page_name,</if>
+            <if test="showType != null">show_type,</if>
+            <if test="configs != null">configs,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="remark != null">remark,</if>
+            del_flag,
+            create_time,
+            update_time
+        )values(
+            #{id},
+            <if test="templateId != null">#{templateId},</if>
+            <if test="moduleId != null">#{moduleId},</if>
+            <if test="name != null and name != ''">#{name},</if>
+            <if test="isPc != null">#{isPc},</if>
+            <if test="isTemplate != null">#{isTemplate},</if>
+            <if test="pageName != null">#{pageName},</if>
+            <if test="showType != null">#{showType},</if>
+            <if test="configs != null">#{configs},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="remark != null">#{remark},</if>
+            '0',
+            sysdate(),
+            sysdate()
+        )
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.visualization.domain.entity.SysVisualizationTemplate">
+        update sys_visualization_template
+        <set>
+            <if test="templateId != null">template_id = #{templateId},</if>
+            <if test="moduleId != null">module_id = #{moduleId},</if>
+            <if test="name != null and name != ''">name = #{name},</if>
+            <if test="isPc != null">is_pc = #{isPc},</if>
+            <if test="isTemplate != null">is_template = #{isTemplate},</if>
+            <if test="pageName != null">page_name = #{pageName},</if>
+            <if test="showType != null">show_type = #{showType},</if>
+            <if test="configs != null">configs = #{configs},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="deleteById" parameterType="String">
+        update sys_visualization_template set del_flag = '2' where id = #{id}
+    </update>
+
+    <update id="deleteByIds" parameterType="String">
+        update sys_visualization_template set del_flag = '2' where id in
+        <foreach item="id" collection="ids" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+</mapper>

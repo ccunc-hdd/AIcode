@@ -1,0 +1,74 @@
+请对下述**已解包**的低代码 Vue 3 页面做「增量修改」（只返回差异，不要整页重写）。
+页面已是平铺原生/Element Plus 结构，不要回退为顶层 lc-* 标签，也不需要组件文档。
+
+### 1. 结构化修改清单（唯一执行依据，禁止偏离）
+{requirement}
+
+执行原则（CRITICAL）：
+- 先对照「5. 页面源码」核对清单中的区块/片段是否存在，再写 SEARCH。
+- 只改清单明确要求的内容；未列出的区域、字段、交互、样式一律保持原样。
+- 清单含「不要改 / 保持不动」时，严禁改动对应区域。
+- 用户原文若另有补充意图，以本清单为准（清单已由前置步骤从原文扩写）。
+
+### 2. 当前子系统可用的详情页路由列表 ({target_node_detail_templates})
+{target_node_detail_templates}
+
+### 2.4 业务表与字段白名单（动态元数据，强制选用）
+以下占位符由 `PromptVarsUtil` 按当前 `pageCategory`/`modelId` 渲染，是表名与字段英文名的**唯一权威来源**：
+
+- **当前模块物理表名**（`{target_module_tableName}`）：`{target_module_tableName}`
+- **当前子系统可用模块表**（`{target_node_modules_tableNames}`）：
+{target_node_modules_tableNames}
+- **字段强制对照**（`{target_node_modules_columns_columnNames}`，格式：`中文注释[英文物理名,...]`）：
+{target_node_modules_columns_columnNames}
+
+使用规则（CRITICAL）：
+- 理解需求时看中文注释，写代码时**只能逐字抄用方括号内的英文物理名**（第一个逗号前的标识符）。
+- **严禁**把中文意译成英文。反例：「报送类型」→ `reporttype`/`reportType`；必须以对照表为准（若为 `infotype` 则只能用 `infotype`）。
+- 分类树 `categoryType` = `{物理表英文名}_{字段英文名}`，两端都必须来自上表，例：`表名_infotype`。
+
+{lc_list_slot_context}
+{tree_click_context}
+{style_context}
+{click_binding_context}
+{data_service_context}
+### 2.7 子系统关联结构与页面目录（补充；禁止与 2.4/2.6 重复抄录）
+本节只补「项目结构」缺口，**字段英文名仍以 2.4 为唯一权威**；主表 input-relate 目标表与现有 SQL 仍以 2.6 为准，此处不重复粘贴主表全字段、不重复粘贴数据服务 SQL。
+
+- **当前页面身份**（不含业务长描述；长描述见 2.6）：
+{page_identity_context}
+- **各模块关联 / input-relate 字段**（`中文注释[物理名]`；主表关联目标表细节见 2.6）：
+{target_nodes_modules_columns_relate}
+- **字典 / 级联 / 下拉 / 单选 / 复选类字段**（optionType=remote 含 `category_type` 须 JOIN；optionType=text 禁止 JOIN；物理名仍从 2.4 抄）：
+{target_node_modules_selectlevel}
+- **同子系统已有动态页面目录**（仅名称，不含源码）：
+{target_node_modules_templates}
+
+### 3. 页面形态说明
+本页为解包后的平铺 Vue 源码（可能含 LC_BLOCK / 区域注释）。修改时复用现有变量、方法与结构；禁止引入未在源码或数据源说明中出现的 API/组件写法。
+
+### 4. 前端数据源接口使用说明
+{data_sources}
+
+### 5. 待优化的当前页面源码（只读参考，请据此写出 SEARCH 原文）
+```vue
+{source_code}
+```
+
+### 输出要求（强制）
+- **禁止**返回完整 Vue 源码（除非完全无法定位 SEARCH 原文）。
+- **必须**只返回 SEARCH/REPLACE 差异块（可多个），定界符必须逐字为：
+<<<<<<< SEARCH
+（源码原文）
+=======
+（替换后）
+>>>>>>> REPLACE
+- SEARCH 必须能在上面源码中原文匹配（含缩进）。
+- 若清单涉及多个不相邻区域，必须输出多个独立 SEARCH/REPLACE 块（每块只改一处），不要合并成一个大块。
+- 字段名、表名、`categoryType` **只能**从「2.4」由 PromptVarsUtil 渲染的对照表选取；禁止中文意译英文。
+- 如需新建或修改数据服务，再追加 ```json 数组；修改已有服务时 **code 必须与现有编码一致**。
+- **仅改 SQL、页面不变**：允许不输出 SEARCH/REPLACE，但仍**必须**输出 ```json```（否则服务不会更新）。
+- 业务汇总类 SQL：状态别名可用 CASE 计算，但只能引用 2.4/2.6 白名单物理列（含关系字段）；不得臆造不存在列或**业务表**跨表 JOIN。
+- **级联/下拉/单选/复选**：仅已启用远程数据源（optionType=remote）且需展示名称或按中文分类名过滤时，按 **固定写法** `LEFT JOIN sys_category_tree ct ON ct.id = t.{字段} AND ct.category_type = '{表}_{字段}'`，取 `node_name`（禁止 node_value / node_code，表无 node_code）；optionType=text 禁止 JOIN；`sys_dept`/`sys_user` 同理允许作名称回填；`audit_status` 禁止 JOIN 分类树。
+- 响应别名须覆盖页面已消费字段。
+- 不要输出解释文字、不要输出修改清单正文。

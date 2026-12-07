@@ -1,0 +1,52 @@
+请对下述**已解包**的低代码 Vue 3 页面按需求修改，并返回**完整**修复后的 .vue 源码。
+页面已是平铺原生/Element Plus 结构，不要回退为顶层 lc-* 标签。
+
+### 1. 结构化修改清单（唯一执行依据，禁止偏离）
+{requirement}
+
+执行原则（CRITICAL）：
+- 对照「5. 页面源码」理解清单，在完整源码上做最小必要改动。
+- 只改清单明确要求的内容；未列出的区域、字段、交互、样式一律保持原样。
+- 清单含「不要改 / 保持不动」时，严禁改动对应区域。
+
+### 2. 当前子系统可用的详情页路由列表 ({target_node_detail_templates})
+{target_node_detail_templates}
+
+### 2.4 业务表与字段白名单（动态元数据，强制选用）
+- **当前模块物理表名**（`{target_module_tableName}`）：`{target_module_tableName}`
+- **当前子系统可用模块表**（`{target_node_modules_tableNames}`）：
+{target_node_modules_tableNames}
+- **字段强制对照**（`{target_node_modules_columns_columnNames}`）：
+{target_node_modules_columns_columnNames}
+
+{lc_list_slot_context}
+{tree_click_context}
+{style_context}
+{click_binding_context}
+{data_service_context}
+### 2.7 子系统关联结构与页面目录（补充）
+- **当前页面身份**：
+{page_identity_context}
+- **各模块关联 / input-relate 字段**：
+{target_nodes_modules_columns_relate}
+- **字典 / 级联 / 下拉 / 单选 / 复选类字段**（optionType=remote 须 JOIN `sys_category_tree`；optionType=text 禁止 JOIN）：
+{target_node_modules_selectlevel}
+- **同子系统已有动态页面目录**：
+{target_node_modules_templates}
+
+### 3. 页面形态说明
+本页为解包后的平铺 Vue 源码。修改时复用现有变量、方法与结构。
+
+### 4. 前端数据源接口使用说明
+{data_sources}
+
+### 5. 待优化的当前页面源码（在此基础上输出完整修改后版本）
+```vue
+{source_code}
+```
+
+### 输出要求（强制）
+- **必须**只输出一个完整 ```vue 代码块（含 template + script，原文有 style 则保留）。
+- **禁止**输出 SEARCH/REPLACE 差异块或解释文字。
+- 字段名、表名只能来自「2.4」白名单；如需数据服务 JSON 附在 vue 代码块之后。
+- 级联/下拉/单选/复选：仅已启用远程数据源（optionType=remote）需展示名称或按中文分类名过滤时，SQL 必须 JOIN `sys_category_tree`（`category_type={表}_{字段}`，取 `node_name`）；optionType=text 禁止 JOIN。

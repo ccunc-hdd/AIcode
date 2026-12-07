@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcModelColumnMapper">
+
+    <resultMap type="SysLcModelColumn" id="SysLcModelColumnResult">
+        <result property="id"    column="id"    />
+        <result property="tableId"    column="table_id"    />
+        <result property="columnName"    column="column_name"    />
+        <result property="columnComment"    column="column_comment"    />
+        <result property="columnType"    column="column_type"    />
+        <result property="componentType"    column="component_type"    />
+        <result property="isRequired"    column="is_required"    />
+        <result property="isList"    column="is_list"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="columnCategory"    column="column_category"    />
+        <result property="minLength"    column="min_length"    />
+        <result property="maxLength"    column="max_length"    />
+        <result property="span"         column="span"          />
+        <result property="minimum"    column="min_value"    />
+        <result property="maximum"    column="max_value"    />
+        <result property="matchRegExp"    column="match_reg_exp"    />
+        <result property="sortOrder"    column="sort_order"    />
+        <result property="isQuery"    column="is_query"    />
+        <result property="isInsert"    column="is_insert"    />
+        <result property="isEdit"    column="is_edit"    />
+        <result property="isDetail"    column="is_detail"    />
+        <result property="isExport"    column="is_export"    />
+        <result property="isImport"    column="is_import"    />
+        <result property="delFlag"    column="del_flag"    />
+        <result property="dateFormat"    column="date_format"    />
+        <result property="isUnique"      column="is_unique"     />
+        <result property="relate"        column="relate"        />
+        <result property="relateType"    column="relate_type"   />
+        <result property="selectLimit"   column="select_limit"  />
+        <result property="relateSearch"  column="relate_search" />
+        <result property="isTree"         column="is_tree" />
+        <result property="tabDisplay"         column="tab_display" />
+        <result property="optionType"    column="option_type" />
+        <result property="options"       column="options" />
+        <result property="shortHint"     column="short_hint" />
+        <result property="tipText"       column="tip_text" />
+        <result property="remarkText"    column="remark_text" />
+        <result property="autoWrite"     column="auto_write" />
+        <result property="autoWritePromptId" column="auto_write_prompt_id" />
+        <result property="fileSize"          column="file_size" />
+        <result property="fileType"          column="file_type" />
+        <result property="fileTotalSize"     column="file_total_size" />
+    </resultMap>
+
+    <sql id="selectSysLcModelColumnVo">
+        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, span, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, is_tree, del_flag, date_format, is_unique, relate, relate_type, select_limit, relate_search, tab_display, option_type, options, short_hint, tip_text, remark_text, auto_write, auto_write_prompt_id, file_size, file_type, file_total_size from sys_lc_model_column
+    </sql>
+
+
+    <select id="selectById" parameterType="Long" resultMap="SysLcModelColumnResult">
+        <include refid="selectSysLcModelColumnVo"/>
+        where del_flag = '0' and id = #{id}
+    </select>
+
+    <select id="selectByTableId" parameterType="Long" resultMap="SysLcModelColumnResult">
+        <include refid="selectSysLcModelColumnVo"/>
+        where del_flag = '0' and table_id = #{tableId}
+        order by sort_order asc, create_time desc
+    </select>
+    
+    <select id="selectListWithParam" parameterType="SysLcModelColumn" resultMap="SysLcModelColumnResult">
+        <include refid="selectSysLcModelColumnVo"/>
+        <where>
+            <if test="tableId != null"> and table_id = #{tableId}</if>
+            <if test="columnName != null and columnName != ''"> and column_name like concat('%', #{columnName}, '%')</if>
+            <if test="columnComment != null and columnComment != ''"> and column_comment like concat('%', #{columnComment}, '%')</if>
+            <if test="columnType != null and columnType != ''"> and column_type = #{columnType}</if>
+            <if test="relateSearch != null and relateSearch != ''"> and relate_search = #{relateSearch}</if>
+            <if test="componentType != null and componentType != ''"> and component_type = #{componentType}</if>
+            <if test="columnCategory != null and columnCategory != ''"> and column_category = #{columnCategory}</if>
+            and del_flag = '0'
+        </where>
+        order by sort_order asc, create_time desc
+    </select>
+    
+    <select id="selectByTableIdAndColumnName" resultMap="SysLcModelColumnResult">
+        <include refid="selectSysLcModelColumnVo"/>
+        where del_flag = '0' and table_id = #{tableId} and column_name = #{columnName}
+    </select>
+
+    <insert id="insertSysLcModelColumn" parameterType="SysLcModelColumn" >
+        insert into sys_lc_model_column
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="tableId != null">table_id,</if>
+            <if test="columnName != null and columnName != ''">column_name,</if>
+            <if test="columnComment != null">column_comment,</if>
+            <if test="columnType != null and columnType != ''">column_type,</if>
+            <if test="componentType != null and componentType != ''">component_type,</if>
+            <if test="isRequired != null">is_required,</if>
+            <if test="isList != null">is_list,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="columnCategory != null">column_category,</if>
+            <if test="minLength != null">min_length,</if>
+            <if test="maxLength != null">max_length,</if>
+            <if test="span != null">span,</if>
+            <if test="minimum != null">min_value,</if>
+            <if test="maximum != null">max_value,</if>
+            <if test="matchRegExp != null">match_reg_exp,</if>
+            <if test="sortOrder != null">sort_order,</if>
+            <if test="isQuery != null">is_query,</if>
+            <if test="isInsert != null">is_insert,</if>
+            <if test="isEdit != null">is_edit,</if>
+            <if test="isDetail != null">is_detail,</if>
+            <if test="isExport != null">is_export,</if>
+            <if test="isImport != null">is_import,</if>
+            <if test="dateFormat != null">date_format,</if>
+            <if test="isUnique != null">is_unique,</if>
+            <if test="relate != null">relate,</if>
+            <if test="relateType != null">relate_type,</if>
+            <if test="selectLimit != null">select_limit,</if>
+            <if test="relateSearch != null">relate_search,</if>
+            <if test="isTree != null">is_tree,</if>
+            <if test="tabDisplay != null">tab_display,</if>
+            <if test="optionType != null">option_type,</if>
+            <if test="options != null">options,</if>
+            <if test="shortHint != null">short_hint,</if>
+            <if test="tipText != null">tip_text,</if>
+            <if test="remarkText != null">remark_text,</if>
+            <if test="autoWrite != null">auto_write,</if>
+            <if test="autoWritePromptId != null">auto_write_prompt_id,</if>
+            <if test="fileSize != null">file_size,</if>
+            <if test="fileType != null and fileType != ''">file_type,</if>
+            <if test="fileTotalSize != null">file_total_size,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="tableId != null">#{tableId},</if>
+            <if test="columnName != null and columnName != ''">#{columnName},</if>
+            <if test="columnComment != null">#{columnComment},</if>
+            <if test="columnType != null and columnType != ''">#{columnType},</if>
+            <if test="componentType != null and componentType != ''">#{componentType},</if>
+            <if test="isRequired != null">#{isRequired},</if>
+            <if test="isList != null">#{isList},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="columnCategory != null">#{columnCategory},</if>
+            <if test="minLength != null">#{minLength},</if>
+            <if test="maxLength != null">#{maxLength},</if>
+            <if test="span != null">#{span},</if>
+            <if test="minimum != null">#{minimum},</if>
+            <if test="maximum != null">#{maximum},</if>
+            <if test="matchRegExp != null">#{matchRegExp},</if>
+            <if test="sortOrder != null">#{sortOrder},</if>
+            <if test="isQuery != null">#{isQuery},</if>
+            <if test="isInsert != null">#{isInsert},</if>
+            <if test="isEdit != null">#{isEdit},</if>
+            <if test="isDetail != null">#{isDetail},</if>
+            <if test="isExport != null">#{isExport},</if>
+            <if test="isImport != null">#{isImport},</if>
+            <if test="dateFormat != null">#{dateFormat},</if>
+            <if test="isUnique != null">#{isUnique},</if>
+            <if test="relate != null">#{relate},</if>
+            <if test="relateType != null">#{relateType},</if>
+            <if test="selectLimit != null">#{selectLimit},</if>
+            <if test="relateSearch != null">#{relateSearch},</if>
+            <if test="isTree != null">#{isTree},</if>
+            <if test="tabDisplay != null">#{tabDisplay},</if>
+            <if test="optionType != null">#{optionType},</if>
+            <if test="options != null">#{options},</if>
+            <if test="shortHint != null">#{shortHint},</if>
+            <if test="tipText != null">#{tipText},</if>
+            <if test="remarkText != null">#{remarkText},</if>
+            <if test="autoWrite != null">#{autoWrite},</if>
+            <if test="autoWritePromptId != null">#{autoWritePromptId},</if>
+            <if test="fileSize != null">#{fileSize},</if>
+            <if test="fileType != null and fileType != ''">#{fileType},</if>
+            <if test="fileTotalSize != null">#{fileTotalSize},</if>
+         </trim>
+    </insert>
+
+    <update id="updateSysLcModelColumn" parameterType="SysLcModelColumn">
+        update sys_lc_model_column
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="columnComment != null">column_comment = #{columnComment},</if>
+            <if test="columnType != null and columnType != ''">column_type = #{columnType},</if>
+            <if test="componentType != null and componentType != ''">component_type = #{componentType},</if>
+            <if test="isRequired != null">is_required = #{isRequired},</if>
+            <if test="isList != null">is_list = #{isList},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="columnCategory != null">column_category = #{columnCategory},</if>
+            <if test="minLength != null">min_length = #{minLength},</if>
+            <if test="maxLength != null">max_length = #{maxLength},</if>
+            <if test="span != null">span = #{span},</if>
+            <if test="minimum != null">min_value = #{minimum},</if>
+            <if test="maximum != null">max_value = #{maximum},</if>
+            <if test="matchRegExp != null">match_reg_exp = #{matchRegExp},</if>
+            <if test="sortOrder != null">sort_order = #{sortOrder},</if>
+            <if test="isQuery != null">is_query = #{isQuery},</if>
+            <if test="isInsert != null">is_insert = #{isInsert},</if>
+            <if test="isEdit != null">is_edit = #{isEdit},</if>
+            <if test="isDetail != null">is_detail = #{isDetail},</if>
+            <if test="isExport != null">is_export = #{isExport},</if>
+            <if test="isImport != null">is_import = #{isImport},</if>
+            <if test="dateFormat != null">date_format = #{dateFormat},</if>
+            <if test="isUnique != null">is_unique = #{isUnique},</if>
+            <if test="relate != null">relate = #{relate},</if>
+            <if test="relateType != null">relate_type = #{relateType},</if>
+            <if test="selectLimit != null">select_limit = #{selectLimit},</if>
+            <if test="relateSearch != null">relate_search = #{relateSearch},</if>
+            <if test="isTree != null">is_tree = #{isTree},</if>
+            <if test="tabDisplay != null">tab_display = #{tabDisplay},</if>
+            <if test="optionType != null">option_type = #{optionType},</if>
+            <if test="options != null">options = #{options},</if>
+            <if test="shortHint != null">short_hint = #{shortHint},</if>
+            <if test="tipText != null">tip_text = #{tipText},</if>
+            <if test="remarkText != null">remark_text = #{remarkText},</if>
+            <if test="autoWrite != null">auto_write = #{autoWrite},</if>
+            <if test="autoWritePromptId != null">auto_write_prompt_id = #{autoWritePromptId},</if>
+            <if test="fileSize != null">file_size = #{fileSize},</if>
+            <if test="fileType != null">file_type = #{fileType},</if>
+            <if test="fileTotalSize != null">file_total_size = #{fileTotalSize},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <!-- 仅更新排序号与更新时间（避免半成品对象触发条件更新，把 select_limit/date_format/relate_type 等默认值列冲回旧值） -->
+    <update id="updateSortOrderById">
+        update sys_lc_model_column
+        set update_time = #{updateTime}
+        <if test="sortOrder != null">, sort_order = #{sortOrder}</if>
+        where id = #{id}
+    </update>
+
+    <!-- 仅更新选项内容与更新时间（同上，避免覆盖其他列） -->
+    <update id="updateOptionsById">
+        update sys_lc_model_column
+        set update_time = #{updateTime}
+        <if test="options != null">, options = #{options}</if>
+        where id = #{id}
+    </update>
+
+    <select id="selectMaxSortOrder" parameterType="Long" resultType="Integer">
+        select ifnull(max(sort_order), 0) from sys_lc_model_column where table_id = #{tableId} and del_flag = '0'
+    </select>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_lc_model_column where id = #{id}
+    </delete>
+
+    <!-- 物理新增列 -->
+    <update id="addPhysicalColumn">
+        ALTER TABLE `${tableName}` ADD COLUMN `${columnName}` ${columnType} COMMENT #{columnComment}
+    </update>
+
+    <select id="selectRelatedTableNames" resultType="String">
+        SELECT DISTINCT t.module_name 
+        FROM sys_lc_model_column c
+        JOIN sys_lc_model_table t ON c.table_id = t.id
+        WHERE c.relate = #{tableName} AND c.del_flag = '0' AND t.del_flag = '0'
+    </select>
+
+    <select id="selectTableIdsByInputRelate" resultType="Long">
+        SELECT DISTINCT c.table_id
+        FROM sys_lc_model_column c
+        INNER JOIN sys_lc_model_table t ON c.table_id = t.id AND t.del_flag = '0'
+        WHERE c.del_flag = '0'
+          AND c.component_type IN ('input-relate', 'related')
+          AND c.relate IS NOT NULL
+          AND c.relate != ''
+          AND FIND_IN_SET(#{tableName}, REPLACE(c.relate, ' ', '')) > 0
+    </select>
+
+    <!-- 物理删除列 -->
+    <update id="dropPhysicalColumn">
+        ALTER TABLE `${tableName}` DROP COLUMN `${columnName}`
+    </update>
+
+    <!-- 统计业务表某列存在数据（非 NULL）的行数 -->
+    <select id="countColumnData" resultType="int">
+        SELECT COUNT(1) FROM `${tableName}` WHERE `${columnName}` IS NOT NULL
+    </select>
+
+    <!-- 物理修改列类型 -->
+    <update id="modifyPhysicalColumn">
+        ALTER TABLE `${tableName}` MODIFY COLUMN `${columnName}` ${columnType} COMMENT #{columnComment}
+    </update>
+</mapper>

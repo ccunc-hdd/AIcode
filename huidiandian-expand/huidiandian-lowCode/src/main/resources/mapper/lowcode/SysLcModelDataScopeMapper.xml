@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcModelDataScopeMapper">
+
+    <resultMap id="SysLcModelDataScopeResult" type="com.huidiandian.lowcode.domain.SysLcModelDataScope">
+        <result property="id"    column="id"    />
+        <result property="roleId"    column="role_id"    />
+        <result property="modelId"    column="model_id"    />
+        <result property="dataScope" column="data_scope" />
+    </resultMap>
+
+    <sql id="selectSysLcModelDataScopeVo">
+        select id, role_id, model_id, data_scope from sys_lc_model_data_scope
+    </sql>
+
+    <select id="selectByRoleId" parameterType="Long" resultMap="SysLcModelDataScopeResult">
+        <include refid="selectSysLcModelDataScopeVo"/>
+        where role_id = #{roleId}
+    </select>
+
+    <select id="selectByModelId" parameterType="Long" resultMap="SysLcModelDataScopeResult">
+        <include refid="selectSysLcModelDataScopeVo"/>
+        where model_id = #{modelId}
+    </select>
+
+    <insert id="batchInsert" parameterType="java.util.List" >
+        insert into sys_lc_model_data_scope
+        (role_id, model_id, data_scope)
+        values
+        <foreach collection="list" item="item" separator=",">
+            (#{item.roleId}, #{item.modelId}, #{item.dataScope})
+        </foreach>
+    </insert>
+
+    <delete id="deleteByRoleId" parameterType="Long">
+        delete from sys_lc_model_data_scope where role_id = #{roleId}
+    </delete>
+
+</mapper>

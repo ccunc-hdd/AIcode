@@ -1,0 +1,497 @@
+# 【占位符说明】本文件中的密钥与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
+# 项目相关配置
+huidiandian:
+  # 名称
+  name: 惠点点智能开发平台
+  # 版本
+  version: 1.0.0
+  # 版权年份
+  copyrightYear: 2026
+  # 文件路径 示例（ Windows配置D:/huidiandian/uploadPath，Linux配置 /home/huidiandian/uploadPath）
+  profile: C:/projects/base-ry/uploadPath
+  # 获取ip地址开关
+  addressEnabled: true
+  # 验证码类型 math 数字计算 char 字符验证
+  captchaType: char
+  # 初始化数据库的 SQL 脚本路径 (支持 classpath:sql/init.sql 或外部绝对路径 file:/data/sql/init.sql)
+  initSqlPath: D:/idea_pro/newhdd/sql/init.sql
+  mq:
+    topic: huidiandian_app_topic
+    tag: app_creation
+    pagePublishTopic: lc_page_publish
+    promptSyncTopic: ai_prompt_sync
+  # MySQL 主机地址 (必填)
+  mysqlHost: localhost
+  # MySQL 端口 (必填)
+  mysqlPort: 3368
+  # 动态页面构建服务地址
+  buildServiceUrl: http://localhost:3000/build
+  # 动态页面构建服务鉴权 Token
+  # 【占位符】模拟值，非真实可用凭据；部署时请通过环境变量 BUILD_SERVICE_TOKEN 或外部配置覆盖
+  buildServiceToken: ${BUILD_SERVICE_TOKEN:CHANGE_ME_BUILD_SERVICE_TOKEN}
+
+  # ============================================================
+  # 集群模式开关（默认 false 单机运行，生产多节点部署时改为 true）
+  # 影响范围：
+  #   true  → Quartz 使用 JDBC JobStore 数据库分布式锁（需 QRTZ_* 表存在）
+  #            PromptSyncConsumer 切换为 MQ BROADCASTING 广播模式
+  #            server.shutdown 优雅停机已默认开启（集群/单机均生效）
+  #   false → Quartz 使用内存模式（RAM JobStore），性能最优，无需 QRTZ_* 表
+  #            PromptSyncConsumer 使用 CLUSTERING 模式（单节点消费）
+  # ============================================================
+  cluster:
+    enabled: false
+  # 限流开关（默认开启，压测时可以设为 false 关闭限流拦截）
+  limiter:
+    enabled: true
+  # 低代码 Agent 一键转换并发治理
+  agent:
+    executor:
+      core-pool-size: 4
+      max-pool-size: 8
+      queue-capacity: 16
+      keep-alive-seconds: 300
+    admission:
+      global-max-active: 8
+      app-max-active: 3
+      template-lock-ttl-seconds: 1200
+    llm:
+      max-concurrent: 4
+      max-wait-seconds: 120
+      # 每步自纠错重试上限（1.1 分析 / 1.2 SQL / 7 Vue 编译）
+      max-retry: 5
+      # 0 = 尽量确定性输出，降低同页多次转换结果漂移
+      temperature: 0
+      # 可选固定种子（DeepSeek 支持时生效），不设则省略
+      # seed: 42
+      # Agent 默认关闭 thinking（一键编写）；思考模式仅「页面优化」显式开启
+      disable-thinking: true
+      # 记录每步 LLM 输入/输出摘要，便于排查间歇性失败
+      log-step-output: true
+    build:
+      max-concurrent: 2
+      max-wait-seconds: 180
+    write:
+      # 一键编写功能降级，取消解包环节
+      auto-unpack-lc-components: false
+      # 解包后 W4：有 pageDescription 时按页面需求改样式布局；无 TODO 且无需求才跳过
+      post-unpack-optimize: true
+      # W4 用 SEARCH/REPLACE 增量补丁，避免整页重写（显著降耗时）
+      unpack-optimize-patch-mode: true
+      # W4 重试上限（不含首次）；默认 0，失败即保留解包版
+      unpack-optimize-max-retry: 0
+      # 提示词省略 style（约减 20% token）；有页面设计说明做样式优化时会自动关闭
+      unpack-optimize-strip-style: true
+      # 仅发送 W1 mapping_json 摘要，而非全文 analysis（页面设计说明仍会完整注入）
+      unpack-optimize-compact-requirement: true
+      # 无 TODO[unpack] 且无页面设计说明时跳过 W4；有 pageDescription 时仍会执行样式布局优化
+      unpack-optimize-skip-when-no-todos: true
+      # 无 TODO 且源码长度 >= 该值才跳过；0 = 无 TODO 且无需求时一律跳过
+      unpack-optimize-skip-min-chars: 0
+    # 确定性模板出码对照实验（默认关闭，永不自动进入生产提交）
+    template-codegen-experiment:
+      enabled: false
+
+# 应用开发工作台（本地 DeepSeek Harness，C:\projects\ai，默认端口 3099）
+# 须与浏览器访问平台的 host 一致（localhost 与 127.0.0.1 视为跨站，
+# DSH SameSite=Strict cookie 不会带上，会报 authentication required）
+# launch 使用多系统隔离 v2：systemId + externalUserId + HS256 ticket
+dsh:
+  baseUrl: http://localhost:3081
+  systemId: huidiandian
+  # 与 DSH systems[].launchToken 一致（业务系统标识由 dsh.systemId 指定，不使用应用备注）
+  # 【占位符】模拟值，非真实可用凭据；部署时请通过环境变量 DSH_INTEGRATION_TOKEN 或外部配置覆盖
+  integrationToken: ${DSH_INTEGRATION_TOKEN:CHANGE_ME_DSH_INTEGRATION_TOKEN}
+  # 与 DSH systems[].sso.hmacSecret 一致（勿复用 launchToken）
+  # 【占位符】模拟值，非真实可用凭据；部署时请通过环境变量 DSH_HMAC_SECRET 或外部配置覆盖
+  hmacSecret: ${DSH_HMAC_SECRET:CHANGE_ME_DSH_HMAC_SECRET}
+  ticketTtlSeconds: 120
+
+# 天爱行为验证码（滑块，发短信前二次校验）
+# init-default-resource 只加载模板；背景图由 TianaiCaptchaResourceConfig 注册
+captcha:
+  init-default-resource: true
+  local-cache-enabled: true
+  local-cache-size: 20
+  expire:
+    default: 120000
+    WORD_IMAGE_CLICK: 120000
+  secondary:
+    enabled: true
+    expire: 120000
+    keyPrefix: "captcha:secondary"
+
+# RocketMQ 配置
+rocketmq:
+  enabled: false # 是否启用 RocketMQ，若设为 false 则子应用创建等流程会回退为同步处理
+  name-server: 127.0.0.1:9876
+  producer:
+    group: huidiandian_app_producer_group
+
+# 开发环境配置
+server:
+  # 服务器的HTTP端口，默认为8080
+  port: 8080
+  servlet:
+    # 应用的访问路径
+    context-path: /
+    encoding:
+      enabled: true
+      charset: UTF-8
+      force: true
+  # 集群优雅停机：收到 SIGTERM 后等待当前请求处理完毕再退出，超时时间由 spring.lifecycle.timeout-per-shutdown-phase 控制
+  shutdown: graceful
+  tomcat:
+    # tomcat的URI编码
+    uri-encoding: UTF-8
+    # 连接数满后的排队数，默认为100
+    accept-count: 1000
+    # 上传超限时丢弃请求体的上限，避免客户端只看到连接重置（默认 2MB）
+    max-swallow-size: 1GB
+    threads:
+      # tomcat最大线程数，默认为200
+      max: 800
+      # Tomcat启动初始化的线程数，默认值10
+      min-spare: 100
+
+# 日志配置
+logging:
+  level:
+    com.huidiandian: debug
+    org.springframework: warn
+  pattern:
+    # 集群日志格式：含 traceId 占位符，便于跨节点追踪请求链路（需配合 Loki/ELK 日志聚合）
+    # 注意：traceId 绑定在 ThreadLocal（MDC），@Async 方法须实现 TaskDecorator 才能透传
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level [%X{traceId}] %logger{36} - %msg%n"
+
+# 用户配置
+user:
+  password:
+    # 密码最大错误次数
+    maxRetryCount: 5
+    # 密码锁定时间（默认10分钟）
+    lockTime: 10
+
+# Spring配置
+spring:
+  mvc:
+    # SSE / SseEmitter 长连接：须 ≥ 页面优化、一键编写等 AI 流式接口超时，否则约 30s 触发 AsyncRequestTimeoutException
+    async:
+      request-timeout: 1200000
+  web:
+    resources:
+      static-locations: file:./huidiandian-admin/src/main/resources/static/,classpath:/static/,classpath:/public/,classpath:/resources/,classpath:/META-INF/resources/
+  main:
+    allow-bean-definition-overriding: true
+  # 资源信息
+  messages:
+    # 国际化资源文件路径
+    basename: i18n/messages
+  profiles:
+    active: druid
+  # 文件上传
+  servlet:
+    multipart:
+      # 单个文件大小（硬上限，启动时生效）；业务实际限制读字段级配置 sys_lc_model_column.file_size
+      max-file-size: 10GB
+      # 设置总上传的文件大小
+      max-request-size: 10GB
+  # 服务模块
+  devtools:
+    restart:
+      # 热部署开关（关闭以防止与 warm-flow 的 applicationContext 静态变量冲突）
+      enabled: false
+  # 集群优雅停机：等待正在处理的请求完成的最长时间
+  lifecycle:
+    timeout-per-shutdown-phase: 60s
+  data:
+    # redis 配置
+    # ============================================================
+    # 【生产集群】Redis 哨兵模式（启用时请注释下方单机配置）
+    # Lettuce 客户端会自动向哨兵询问主节点地址，主节点故障时自动重连新主节点
+    # redis:
+    #   sentinel:
+    #     master: mymaster
+    #     nodes:
+    #       - 192.168.1.50:26379
+    #       - 192.168.1.51:26379
+    #       - 192.168.1.52:26379
+    #   password: ${REDIS_PASSWORD:}
+    #   timeout: 10s
+    #   lettuce:
+    #     pool:
+    #       min-idle: 0
+    #       max-idle: 16
+    #       max-active: 32
+    #       max-wait: -1ms
+    # ============================================================
+    # 【本地开发】Redis 单机模式（生产集群部署时注释此块，启用上方哨兵配置）
+    redis:
+      # 地址
+      host: localhost
+      # 端口，默认为6379
+      port: 6379
+      # 数据库索引
+      database: 0
+      # 密码
+      password:
+      # password: 123456
+      # 连接超时时间
+      timeout: 10s
+      lettuce:
+        pool:
+          # 连接池中的最小空闲连接
+          min-idle: 0
+          # 连接池中的最大空闲连接
+          max-idle: 8
+          # 连接池的最大数据库连接数
+          max-active: 8
+          # 连接池最大阻塞等待时间（使用负值表示没有限制）
+          max-wait: -1ms
+
+# token配置
+token:
+  # 令牌自定义标识
+  header: Authorization
+  # 令牌密钥
+  # 【占位符】模拟值，非真实可用凭据；部署时请通过环境变量 TOKEN_SECRET 或外部配置覆盖
+  secret: ${TOKEN_SECRET:CHANGE_ME_TOKEN_SECRET}
+  # 令牌有效期（默认30分钟）
+  expireTime: 120
+  # 刷新令牌有效期（默认7天）
+  refreshTokenExpireTime: 10080
+
+# MyBatis配置
+mybatis:
+  # 搜索指定包别名
+  typeAliasesPackage: com.huidiandian.**.domain
+  # 配置mapper的扫描，找到所有的mapper.xml映射文件
+  mapperLocations: classpath*:mapper/**/*Mapper.xml
+  # 加载全局的配置文件
+  configLocation: classpath:mybatis/mybatis-config.xml
+
+# PageHelper分页插件
+pagehelper:
+  helperDialect: mysql
+  supportMethodsArguments: true
+  params: count=countSql
+
+# Springdoc配置
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    tags-sorter: alpha
+  group-configs:
+    # 全量导出用：供 doc/openapi/openapi.json 从 /v3/api-docs/all 拉取（不含 thirdparty /ai /agent）
+    - group: 'all'
+      display-name: '全部接口'
+      paths-to-match: '/**'
+      paths-to-exclude: /ai/**,/agent/**
+      packages-to-scan: com.huidiandian
+      packages-to-exclude: com.huidiandian.thirdparty,com.huidiandian.ai
+    - group: 'default'
+      display-name: '系统默认测试模块'
+      paths-to-match: '/**'
+      packages-to-scan: com.huidiandian.web.controller.tool
+
+# 防盗链配置
+referer:
+  # 防盗链开关
+  enabled: true
+  # 允许的域名列表
+  allowed-domains: localhost,127.0.0.1,huidiandian.com,www.huidiandian.com
+
+# 防止XSS攻击
+xss:
+  # 过滤开关
+  enabled: true
+  # 排除链接（多个用逗号分隔）；vueSource / 富文本协议等含 HTML，不可整包清洗
+  excludes: /system/notice,/system/visitorRegister/**
+  # 匹配链接
+  urlPatterns: /system/*,/monitor/*,/tool/*
+
+#积木报表
+jeecg :
+  jmreport:
+    #自定义项目前缀
+    customPrePath: /common
+
+#warm-flow
+# warm-flow工作流配置
+warm-flow:
+  # 是否开启工作流，默认true
+  enabled: true
+  # 是否显示banner图，默认是
+  banner: true
+  # id生成器类型, 不填默认为orm扩展自带生成器或者warm-flow内置的19位雪花算法, SnowId14:14位，SnowId15:15位， SnowFlake19：19位
+  key_type: SnowId19
+  # 是否开启设计器ui，默认true
+  ui: true
+  # 如果需要工作流共享业务系统权限，默认Authorization，如果有多个token，用逗号分隔
+  token-name: Authorization
+  # 是否显示流程图顶部文字，默认为true：显示
+  top-text-show: true
+
+# AI Agent（Claude Code CLI 工作容器 + 1Panel Redis）
+agent:
+  redis:
+    host: ${AGENT_REDIS_HOST:localhost}
+    port: ${AGENT_REDIS_PORT:6379}
+    # 与 1Panel Redis 密码 / deploy/ai-agent/.env 的 AGENT_REDIS_PASSWORD 一致
+    password: ${AGENT_REDIS_PASSWORD:}
+    database: 0
+  internal:
+    # 与容器 AGENT_INTERNAL_TOKEN 一致，供 ask_user.py 回调鉴权
+    token: ${AGENT_INTERNAL_TOKEN:}
+  page-lock:
+    # 须 ≥ claude.timeout-seconds + 余量
+    ttl-seconds: 3900
+  claude:
+    image: ${AGENT_CLAUDE_IMAGE:claude-code-worker:latest}
+    network: ${AGENT_DOCKER_NETWORK:ai-agent-net}
+    env-file: ${AGENT_ENV_FILE:/opt/ai-agent/.env}
+    session-volume: ai-agent-claude-sessions
+    workdir: /workspace/base-ry
+    workspace-root: ${AGENT_WORKSPACE_ROOT:/data/ai-agent/workspaces}
+    host-source-path: ${HOST_SOURCE_PATH:/data/projects/base-ry}
+    # 全栈套件开发（Vue + Groovy + SQL + 校验 + 验证）远超 15 分钟，按长任务放宽
+    timeout-seconds: 3600
+    # 效率优先：限制无效空转；复杂套件接近上限时再按部署环境覆盖
+    max-turns: 120
+    # SSE 连接超时须大于任务超时，否则 done 事件发不出去
+    sse-timeout-ms: 3900000
+  concurrency:
+    # 存活 CLI 许可：RUNNING 与 WAITING_USER_INPUT 都占配额（容器未退出就不释放）
+    max-cli-tasks: 4
+    # 生命周期线程池；可略大于 max-cli-tasks，但真正闸门是 CLI 许可
+    max-running-tasks: 8
+    queue-capacity: 16
+    # 仅监控告警，不用于多开新 CLI
+    waiting-alert-minutes: 10
+  snapshot:
+    # 变更前快照目录（位于宿主机源码目录下，已加入 .gitignore）
+    dir: .agent-snapshot
+    # 快照保留天数：失败已自动补偿，保留副本仅供人工复核与二次回滚
+    retain-days: 3
+
+# AI 大模型服务配置
+# 【已迁移】以下 apiKey / baseUrl / model 已迁移至 ai_model_config 表，当前不再生效，请前往 /ai/modelConfig 页面配置
+ai:
+  minimax:
+    # 【已迁移至 ai_model_config】不再生效
+    # 【占位符】模拟 API Key，非真实可用凭据；部署时请通过环境变量 MINIMAX_API_KEY 或数据库配置覆盖
+    apiKey: ${MINIMAX_API_KEY:sk-CHANGE_ME_MINIMAX_API_KEY}
+    # 【已迁移至 ai_model_config】不再生效
+    baseUrl: https://api.minimaxi.com
+  # DeepSeek 官方 API（低代码 Agent 6 步转换流程）
+  deepseek:
+    # 【已迁移至 ai_model_config】不再生效
+    # 【占位符】模拟 API Key，非真实可用凭据；部署时请通过环境变量 DEEPSEEK_API_KEY 或数据库配置覆盖
+    apiKey: ${DEEPSEEK_API_KEY:sk-CHANGE_ME_DEEPSEEK_API_KEY}
+    # 【已迁移至 ai_model_config】不再生效
+    baseUrl: https://api.deepseek.com
+    # 【已迁移至 ai_model_config】不再生效
+    model: deepseek-v4-flash
+    # 页面优化等大 Prompt 场景需放宽 HTTP 超时（默认 180s 易触发 timeout）
+    http-client:
+      connect-timeout-seconds: 15
+      read-timeout-seconds: 600
+      write-timeout-seconds: 60
+      call-timeout-seconds: 600
+    # 默认关闭思考模式（一键编写等走 Agent 客户端也会强制关闭）；仅「页面优化」调用时显式开启
+    thinking:
+      enabled: false
+      reasoning-effort: high
+  # 页面优化配置：默认采用 full（整页生成模式），体验与网页版 DeepSeek 一致
+  page-optimize:
+    output-mode: full
+  # SSE 长任务超时（毫秒）：AI 静态转动态（OpenClaw）等长任务可达 30-60 分钟，
+  # 默认 20 分钟会在任务完成前断开前端 SSE 连接（表现为前端日志卡住、收不到最终结果）
+  agent:
+    sse-timeout-ms: 3600000
+
+# 本机 OpenClaw（龙虾）智能体配置：AI 静态转动态（OpenClaw）按钮使用
+# 后端通过 OpenAI 兼容端点 /v1/chat/completions 调用本机 OpenClaw（与 openclaw agent 同路径的完整智能体能力），
+# 由其按 SKILL.md 执行静态转动态并生成后台代码
+openclaw:
+  # 【已迁移至 ai_model_config】不再生效
+  base-url: http://127.0.0.1:18789
+  # 调用路径（OpenClaw 官方 OpenAI 兼容端点，需在 openclaw.json 中启用 gateway.http.endpoints.chatCompletions.enabled=true）
+  chat-path: /v1/chat/completions
+  # 【已迁移至 ai_model_config】不再生效
+  # 【占位符】模拟 API Key，非真实可用凭据；部署时请通过环境变量 OPENCLAW_API_KEY 或外部配置覆盖
+  api-key: ${OPENCLAW_API_KEY:CHANGE_ME_OPENCLAW_API_KEY}
+  # 目标 OpenClaw 智能体 ID（本机 openclaw.json 仅配置默认智能体 agents.defaults，不指定即路由默认；如需指定再填）
+  agent-id: ''
+  # 【已迁移至 ai_model_config】不再生效
+  model: openclaw/default
+  # 要执行的 SKILL.md 绝对路径（lowcode-static-to-dynamic 静态转动态技能）
+  # 本机 Windows 示例: Z:/work/code/base-ry/base-ry/.claude/skills/lowcode-static-to-dynamic/SKILL.md
+  # 服务器 Linux 示例: /home/huidiandian/base-ry/.claude/skills/lowcode-static-to-dynamic/SKILL.md
+  skill-path: /home/ubuntu/code/base-ry/.claude/skills/lowcode-static-to-dynamic/SKILL.md
+  # 原 Git 项目仓库路径（original，严格只读，禁止写入；OpenClaw 仅在读取元数据/页面源码时访问）
+  # 本机 Windows 示例: Z:/work/code/base-ry/base-ry
+  # 服务器 Linux 示例: /home/ubuntu/code/base-ry
+  project-dir: /home/ubuntu/code/base-ry
+  # 生成输出根目录（所有改造后的 Vue/ts 产物与任务文件落盘位置；不同应用按 appKey 建子目录，主应用放 main）
+  # 建议配置在 Git 仓库之外或加入 .gitignore，避免输出物污染原仓库
+  # 本机 Windows 示例: Z:/work/code/base-ry-output
+  # 服务器 Linux 示例: /home/huidiandian/base-ry-output
+  output-dir: /home/ubuntu/code/base-ry-output
+  # HTTP 超时（秒）：OpenClaw 执行耗时较长（静态转动态 + 生成后台代码可达 30-60 分钟），超时按长任务放宽
+  connect-timeout-seconds: 15
+  read-timeout-seconds: 1800
+  write-timeout-seconds: 60
+  call-timeout-seconds: 3600
+  # 任务专用线程池：决定多人同时请求的并发上限（max + queue 为可同时排队总数），按机器配置调整
+  executor:
+    core-pool-size: 4
+    max-pool-size: 8
+    queue-capacity: 16
+    keep-alive-seconds: 300
+
+
+# Octop AI 开发工作台集成配置：应用列表「AI开发」按钮跳转使用
+octop:
+  # Octop 工作台地址，深链格式：{baseUrl}/?appKey=...&appId=...&back=...
+  # 示例地址为本地占位值，请通过环境变量 OCTOP_BASE_URL 或外部配置指定实际地址
+  baseUrl: ${OCTOP_BASE_URL:http://localhost:8088}
+  # AI 开发完成后返回的页面地址；留空则回退为请求地址 + /app_manage/my_app
+  backUrl: http://localhost:81/app_manage/my_app
+
+# 阿里云 AI 服务配置
+aliyun:
+  ai:
+    # 【已迁移至 ai_model_config】不再生效
+    # 【占位符】模拟 API Key，非真实可用凭据；部署时请通过环境变量 ALIYUN_AI_API_KEY 或数据库配置覆盖
+    apiKey: ${ALIYUN_AI_API_KEY:sk-CHANGE_ME_ALIYUN_API_KEY}
+    # 访问密钥 ID (支持内容安全、数字人、语音转写)
+    # 【占位符】模拟 AccessKeyId，非真实可用凭据；部署时请通过环境变量 ALIYUN_ACCESS_KEY_ID 覆盖
+    accessKeyId: ${ALIYUN_ACCESS_KEY_ID:LTAI_CHANGE_ME}
+    # 访问密钥 Secret (支持内容安全、数字人、语音转写)
+    # 【占位符】模拟 AccessKeySecret，非真实可用凭据；部署时请通过环境变量 ALIYUN_ACCESS_KEY_SECRET 覆盖
+    accessKeySecret: ${ALIYUN_ACCESS_KEY_SECRET:CHANGE_ME_ALIYUN_SECRET}
+    # 智能语音交互 AppKey (仅在需要视频转写时必填)
+    # 【占位符】模拟 AppKey，非真实可用凭据；部署时请通过环境变量 ALIYUN_NLS_APPKEY 覆盖
+    nlsAppKey: ${ALIYUN_NLS_APPKEY:CHANGE_ME_NLS_APPKEY}
+    # --- 私有化内网适配项 (默认指向公网，内网部署时请修改以下地址) ---
+    # 【已迁移至 ai_model_config】不再生效
+    dashscopeEndpoint: https://dashscope.aliyuncs.com/api/v1
+    # API 网关域名 (数字人/内容安全)
+    endpoint: ice.cn-shanghai.aliyuncs.com
+    # 智能语音服务域名
+    nlsEndpoint: nls-meta.cn-shanghai.aliyuncs.com
+    # 数字人应用 ID
+    avatarAppId: 3d71xe4472
+    # 数字人租户 ID
+    avatarTenantId: 32194
+    # 数字人服务域名
+    avatarEndpoint: avatar.cn-zhangjiakou.aliyuncs.com
+    # 图片抠像服务域名
+    imagesegEndpoint: imageseg.cn-shanghai.aliyuncs.com
+    # 视频抠像服务域名
+    videorecogEndpoint: videorecog.cn-shanghai.aliyuncs.com
+

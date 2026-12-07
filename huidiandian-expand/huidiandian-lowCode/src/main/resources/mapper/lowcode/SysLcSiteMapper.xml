@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcSiteMapper">
+
+    <resultMap id="BaseResultMap" type="com.huidiandian.lowcode.domain.SysLcSite">
+        <id property="id" column="id"/>
+        <result property="siteCode" column="site_code"/>
+        <result property="siteName" column="site_name"/>
+        <result property="displayName" column="display_name"/>
+        <result property="siteIcon" column="site_icon"/>
+        <result property="themeColor" column="theme_color"/>
+        <result property="slogan" column="slogan"/>
+        <result property="bannerImage" column="banner_image"/>
+        <result property="unitId" column="unit_id"/>
+        <result property="unitName" column="unit_name"/>
+        <result property="modelIds" column="model_ids"/>
+        <result property="genStatus" column="gen_status"/>
+        <result property="genTime" column="gen_time"/>
+        <result property="homePageCode" column="home_page_code"/>
+        <result property="status" column="status"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+    </resultMap>
+
+    <resultMap id="ModelOptionResultMap" type="com.huidiandian.lowcode.domain.SysLcModelTable">
+        <id property="id" column="id"/>
+        <result property="tableName" column="table_name"/>
+        <result property="moduleName" column="module_name"/>
+        <result property="tableComment" column="table_comment"/>
+        <result property="tableCategory" column="table_category"/>
+    </resultMap>
+
+    <sql id="selectColumns">
+        s.id, s.site_code, s.site_name, s.display_name, s.site_icon, s.theme_color, s.slogan, s.banner_image,
+        s.unit_id, s.unit_name, s.model_ids,
+        s.gen_status, s.gen_time, s.home_page_code, s.status, s.del_flag,
+        s.create_by, s.create_time, s.update_by, s.update_time, s.remark
+    </sql>
+
+    <select id="selectList" parameterType="com.huidiandian.lowcode.domain.SysLcSite" resultMap="BaseResultMap">
+        SELECT <include refid="selectColumns"/>
+        FROM sys_lc_site s
+        <where>
+            s.del_flag = '0'
+            <if test="siteName != null and siteName != ''">
+                AND s.site_name LIKE CONCAT('%', #{siteName}, '%')
+            </if>
+            <if test="siteCode != null and siteCode != ''">
+                AND s.site_code LIKE CONCAT('%', #{siteCode}, '%')
+            </if>
+            <if test="unitId != null">
+                AND s.unit_id = #{unitId}
+            </if>
+            <if test="status != null and status != ''">
+                AND s.status = #{status}
+            </if>
+        </where>
+        ORDER BY s.create_time DESC
+    </select>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT <include refid="selectColumns"/>
+        FROM sys_lc_site s
+        WHERE s.id = #{id} AND s.del_flag = '0'
+    </select>
+
+    <select id="selectByCode" resultMap="BaseResultMap">
+        SELECT <include refid="selectColumns"/>
+        FROM sys_lc_site s
+        WHERE s.site_code = #{siteCode} AND s.del_flag = '0'
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcSite">
+        INSERT INTO sys_lc_site (id, site_code, site_name, display_name, site_icon, theme_color, slogan, banner_image,
+            unit_id, unit_name, model_ids,
+            gen_status, gen_time, home_page_code, status, del_flag,
+            create_by, create_time, update_by, update_time, remark)
+        VALUES (#{id}, #{siteCode}, #{siteName}, #{displayName}, #{siteIcon}, #{themeColor}, #{slogan}, #{bannerImage},
+            #{unitId}, #{unitName}, #{modelIds},
+            #{genStatus}, #{genTime}, #{homePageCode}, #{status}, #{delFlag},
+            #{createBy}, #{createTime}, #{updateBy}, #{updateTime}, #{remark})
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.lowcode.domain.SysLcSite">
+        UPDATE sys_lc_site
+        <set>
+            <if test="siteCode != null">site_code = #{siteCode},</if>
+            <if test="siteName != null">site_name = #{siteName},</if>
+            <if test="displayName != null">display_name = #{displayName},</if>
+            <if test="siteIcon != null">site_icon = #{siteIcon},</if>
+            <if test="themeColor != null">theme_color = #{themeColor},</if>
+            <if test="slogan != null">slogan = #{slogan},</if>
+            <if test="bannerImage != null">banner_image = #{bannerImage},</if>
+            <if test="unitId != null">unit_id = #{unitId},</if>
+            <if test="unitName != null">unit_name = #{unitName},</if>
+            <if test="modelIds != null">model_ids = #{modelIds},</if>
+            <if test="genStatus != null">gen_status = #{genStatus},</if>
+            <if test="genTime != null">gen_time = #{genTime},</if>
+            <if test="homePageCode != null">home_page_code = #{homePageCode},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <update id="deleteByIds">
+        UPDATE sys_lc_site SET del_flag = '2', update_time = NOW()
+        WHERE id IN
+        <foreach item="id" collection="ids" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <select id="selectSiteModelOptions" resultMap="ModelOptionResultMap">
+        SELECT m.id, m.table_name, m.module_name, m.table_comment, m.table_category
+        FROM sys_lc_model_table m
+        WHERE m.del_flag = '0'
+          AND EXISTS (
+              SELECT 1 FROM information_schema.COLUMNS c
+              WHERE c.TABLE_SCHEMA = DATABASE()
+                AND c.TABLE_NAME = m.table_name
+                AND c.COLUMN_NAME = 'unit_id'
+          )
+        ORDER BY m.order_num, m.id
+    </select>
+
+</mapper>

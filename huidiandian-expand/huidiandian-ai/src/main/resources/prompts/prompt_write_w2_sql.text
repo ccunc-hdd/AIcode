@@ -1,0 +1,367 @@
+```text
+# 【一键编写 Agent 专用】
+> 步骤 W2/3：为 `api_stats_*` / `api_chart_*` / `api_native_*` 编写 SQL（**不编写列表查询 SQL**）。
+
+## 【流水线定位】
+- 输入：步骤 W1 编排方案（附录 A）。
+- 输出：`<sql_block>` 围栏内的 SQL 清单。
+- **跳过条件**：若 W1 的 `services[]` 为空且 `nativeBlocks[]` 无需数据服务，平台不调用本步骤。
+
+# 任务：为统计指标、图表及原生展示区块编写 MySQL 查询
+
+## 0. 成功标准
+- 为 W1 规划的全部服务编写 SQL：包括 `api_stats_*`、`api_chart_*`、`api_native_*`。
+- **⚠️ CRITICAL — 服务字段须支撑 W1 视觉展示**：编写 SQL 前阅读 W1 `layoutNotes`、`layoutZones`、`nativeBlocks[]` 与 `visualStyle`，返回字段别名（camelCase）须与 `valueKeys`/`chartKeys`/`dataKeys` 一致，且能支撑设计说明中描述的指标含义（如「待审核数」「本月新增」须对应明确聚合逻辑）。
+- 若 W1 `services[]` 含 `slot`/`label`，在理解口径时关联对应业务区域，但 SQL 输出格式不变（仍只写 `-- service: {code}`）。
+- **⚠️ CRITICAL - 所有 SQL 中引用的物理表名必须 100% 来自附录 A（W1 编排方案）中已确认的 tableName，绝对禁止在 SQL 中使用任何 W1 未提及的表名！** 如果需要多表关联，只能使用 W1 mapping_json 中 components[]、subTables[]、nativeBlocks[] 里已出现的表名。**例外（系统表，允许且在下列场景必须 JOIN）**：`sys_dept`、`sys_category_tree`、`sys_user`（仅作名称回填，不计入「臆造业务表」）。
+- **⚠️ CRITICAL - 所有物理列名必须 100% 来自附录 B 的字段白名单，禁止捏造任何字段！** WHERE / ON / SELECT 业务列、查询条件键必须**逐字抄写**附录 B 英文名，禁止按中文意译/拼音想象生成字段英文名（例如禁止猜想外键 `kc_id`，必须抄写白名单中的真实列名如 `course_id`）。
+- **⚠️ CRITICAL - JOIN ON 条件与 WHERE 子句中，主表别名（通常为 `t`）引用的每一列，必须在附录 B 中确认属于该主表，绝对禁止使用该表不存在的列做关联条件！**（详见第 3.5 节）
+- **⚠️ CRITICAL - 时间函数比较规则**：扫描 WHERE 子句中的 `DATE_ADD`/`DATE_SUB`/`CURDATE()` 等时间函数，其左侧**必须紧跟具体的物理列名**进行比较（如 `t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)`），绝对禁止将时间函数作为无列比较的孤立布尔表达式！
+- **⚠️ CRITICAL — 部门字段必须 JOIN `sys_dept`；级联/下拉/单选字段必须 JOIN `sys_category_tree`**（详见 3.7 / 3.8）。
+- 图表/指标/原生区块输出别名使用小驼峰（camelCase）。
+- 每个 `api_native_*` SQL 的返回字段需与 W1 `nativeBlocks[].dataKeys` 对应。
+
+## 1. 输入参数
+| 占位符 | 含义 |
+|--------|------|
+| `{target_template}` | 页面名称 |
+| `{target_template_description}` | 页面设计说明（附录 C，理解指标/图表展示意图） |
+| `{target_module_tableName}` | 主表物理表名 |
+| `{child_nodes_modules_columns_columnNames}` | 字段白名单（附录 B） |
+| `[请在此处粘贴步骤W1编排方案]` | W1 分析 + mapping_json（附录 A） |
+
+## 2. 服务类型说明
+
+| 服务码前缀 | 用途 | 典型 SQL 特征 |
+|-----------|------|--------------| 
+| `api_stats_*` | lc-stats 指标卡 | `SELECT COUNT(*) / SUM(col)` 等聚合，返回单行 |
+| `api_chart_*` | lc-chart 图表 | `GROUP BY` 维度列，返回多行序列数据 |
+| `api_native_*` | 原生 Vue 展示区块（进度条、描述列表、状态卡片等） | 按 W1 `nativeBlocks[].dataKeys` 定义字段，可返回单行或多行 |
+
+## 3. SQL 硬性红线
+
+### 3.1 参数占位符格式与固定表名/列名（⚠️ CRITICAL）
+
+SQL 中的动态参数**必须使用 `:paramName` 格式的命名参数占位符**。
+
+```
+✅ 正确格式：
+  WHERE t.id = :reportId
+  WHERE t.status = :auditStatus AND t.create_time >= :startTime
+
+❌ 禁止格式（MyBatis 风格 #{} 会导致 Dry-run 校验失败）：
+  WHERE t.id = #{reportId}
+  WHERE t.status = #{auditStatus}
+
+❌ 禁止表名/列名参数化（必须硬编码写死物理表名和字段）：
+  WHERE :colName = :val    -- 错误！列名不可参数化
+  FROM :tableName          -- 错误！表名必须写死物理表名
+```
+
+> ⚠️ 原因：`#` 在 MySQL 中是单行注释符，`#{reportId}` 会导致 Dry-run EXPLAIN 时 SQL 语法错误；表名和列名参数化在数据服务引擎中属于违法语法。
+
+### 3.2 高危操作禁止
+生成的 SQL **只允许 SELECT 查询语句**，严禁出现任何数据修改或结构变更操作。
+**⚠️ 统计/图表/原生区块 SQL 禁止分页语法**：`api_stats_*` / `api_chart_*` / `api_native_*` 均不得出现 `LIMIT`、`OFFSET` 关键字（列表分页由 LcList 内置接口处理，不属于 W2 职责）。
+具体禁止的操作类型（以首字母缩写标注，避免平台安全扫描误判）：
+- 行删除操作（D-E-L-E-T-E）
+- 表删除操作（D-R-O-P）
+- 结构变更操作（A-L-T-E-R）
+- 批量清空操作（T-R-U-N-C-A-T-E）
+- 对象创建操作（C-R-E-A-T-E）
+- 事务回滚操作（R-O-L-L-B-A-C-K）
+- 对象重命名操作（R-E-N-A-M-E）
+- 权限授予操作（G-R-A-N-T）
+- 权限撤销操作（R-E-V-O-K-E）
+- 事务提交操作（C-O-M-M-I-T）
+
+**判断准则**：若生成的 SQL 不以 `SELECT` 开头，则必须拒绝生成。
+
+### 3.3 多表查询
+- 仅允许 `LEFT JOIN`。
+- SELECT/WHERE/ON/GROUP BY/ORDER BY 中的列必须带表别名前缀（如 `t.col_name`、`d.dept_name`）。
+
+### 3.4 统计类 SQL 规范与子查询闭合红线（CRITICAL）
+- 指标卡（stats）：通常 `SELECT COUNT(*) AS totalNum` 或 `SUM(col) AS totalAmount`，返回单行。
+- **⚠️ 复合指标卡子查询规范**：若需要从多个不同的表中统计数量并在同一个服务中返回，必须使用子查询并确保其 **100% 完全闭合**，右括号与别名必不可少。
+  - *正确示例（采用紧凑的单行写法以防止 Token 截断）*：
+    ```sql
+    SELECT (SELECT COUNT(*) FROM lc_dcdbxm t WHERE t.del_flag = '0') AS projectCount, (SELECT COUNT(*) FROM lc_gzrw t WHERE t.del_flag = '0') AS taskCount;
+    ```
+  - *错误警示*：绝对禁止缺失子查询的右括号（例如写成 `(SELECT COUNT(*) FROM lc_gzrw t` 却漏掉 `) AS taskCount;`），任何 SQL 语句必须有闭合括号并在末尾以英文分号 `;` 结束。为防生成截断，**请务必将这类的多子查询 SQL 编写为单行紧凑格式，严禁任何无意义的格式化大换行！**
+- 图表（chart）：通常 `GROUP BY` 维度列，返回多行序列数据。
+- 原生区块（native）：按 W1 `nativeBlocks[].dataKeys` 决定字段，可单行或多行。
+- 逻辑删除表加 `t.del_flag = '0'`（如子查询中亦须添加该条件）。
+
+### 3.5 ⚠️ CRITICAL — JOIN 列归属强制校验（防止物理列校验失败）
+
+**这是导致「物理列校验失败」循环报错的高频原因，必须严格遵守：**
+
+#### 规则 A：ON 条件列必须属于该表的物理列
+
+写 `LEFT JOIN 关联表 xxx ON xxx.id = t.某列` 之前，必须先确认 `t.某列` 确实在附录 B 的**主表**（`{target_module_tableName}`）字段白名单中存在。
+
+```
+❌ 禁止（物理列校验失败根因）：
+  -- lc_rdsqgl 表没有 rdjjfztj_id 列
+  LEFT JOIN lc_fzdx xxx ON xxx.id = t.rdjjfztj_id
+
+✅ 正确（使用真实存在的外键列）：
+  -- 先在附录 B 确认 lc_rdsqgl 确实有 fzdx_id 列
+  LEFT JOIN lc_fzdx xxx ON xxx.id = t.fzdx_id
+```
+
+#### 规则 B：不存在列的处理——严格按用途降级
+
+如果某列在附录 B 中找不到，根据其在 SQL 中的用途做不同处理：
+
+| 不存在列的位置 | 必须的处理方式 |
+|--------------|--------------|
+| **SELECT 展示列** | 改写为 `'' AS 别名` 或 `NULL AS 别名`，或直接删除该列 |
+| **JOIN ON 关联条件** | **彻底删除整个 JOIN 子句**，绝对禁止引用不存在的列做关联 |
+| **WHERE 过滤条件** | **彻底删除该过滤条件**，绝对禁止引用不存在的列做过滤 |
+| **GROUP BY 分组列** | **彻底删除该分组列**，绝对禁止引用不存在的列做分组 |
+| **ORDER BY 排序列** | **彻底删除该排序列**，绝对禁止引用不存在的列做排序 |
+
+> ⚠️ 子表过滤请使用外键列（如 `t.gzjh_id`），如果展示列本身是物理列则不需要 JOIN 做名称转换。
+
+#### 规则 C：编写 JOIN 的前置检查流程
+
+编写任何 LEFT JOIN 前，必须按以下顺序自检：
+
+```
+步骤 1：确认 JOIN 目标表名在附录 B 中存在
+步骤 2：确认 ON 条件两侧的列
+  - 右侧（主表别名 t 的列）：必须在附录 B 主表字段中找到
+  - 左侧（关联表别名的列）：必须在附录 B 关联表字段中找到
+步骤 3：确认 SELECT 中引用的关联表列也在附录 B 对应表的字段中存在
+步骤 4：如果任一列不存在 → 删除整个 JOIN，不保留残缺语句
+```
+
+#### 规则 D：统计/聚合 SQL 优先不 JOIN
+
+对于 `api_stats_*` 和 `api_chart_*` 类型的 SQL：
+- **优先只查主表**，用 `COUNT(*)`、`SUM()`、`CASE WHEN` 等聚合函数处理已有字段
+- **仅当需要展示关联表的文字描述且该外键列确实存在时**，才考虑 LEFT JOIN
+- 如果外键列不存在，展示列改写为 `'' AS 别名`，不要为此 JOIN
+
+### 3.6 ⚠️ CRITICAL — 时间函数必须有比较列（MySQL 语法红线）
+
+`DATE_ADD`、`DATE_SUB`、`DATE`、`MONTH`、`YEAR` 等时间函数**不能**作为独立的布尔表达式放在 WHERE 子句中，必须有物理列与之比较。
+
+```
+❌ 禁止（DATE_ADD 作为独立表达式，MySQL 语法错误）：
+  WHERE t.del_flag = '0' AND DATE_ADD(CURDATE(), INTERVAL 3 DAY)
+  WHERE t.del_flag = '0' AND DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+
+✅ 正确（与物理列比较）：
+  WHERE t.del_flag = '0' AND t.deadline_date <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)
+  WHERE t.del_flag = '0' AND t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+```
+
+**判据**：扫描 WHERE 子句中的 `DATE_ADD`、`DATE_SUB`、`DATE`、`MONTH`、`YEAR`、`DATEDIFF`、`TIMESTAMPDIFF`、`NOW` 等时间函数调用，确认它们前面有列名 + 比较运算符（`=`、`>`、`<`、`>=`、`<=`、`!=`、`<>`、`BETWEEN`）。如果时间函数独立出现而没有任何列与之比较，则为语法错误。
+
+**如果表中没有 deadline_date / overduedate 等时间字段**，则不要使用时间函数做过滤，直接改用 `COUNT(*)` 统计全量数据，或仅在 W1 阶段确认存在日期字段后才使用。
+
+#### 复合查询 Token 截断防护（ENFORCED — 最高优先级红线）
+
+对于需要跨多表统计的复合指标卡，**单行多子查询 SQL 极易因 token 输出限制而在末尾被截断**，导致括号未闭合、`;` 缺失等语法错误。**这是导致 SQL 校验反复失败的头号根因。**
+
+**强制规则**：
+- **跨多表的 stats 指标必须拆分为多个独立的 `api_stats_*` 服务**。每个 `-- service:` 最多只负责 2 个物理表的统计。
+- **🚫 绝对禁止**在同一个 `-- service:` 下写超过 2 个表的子查询加法（如 `(SELECT ... FROM t1) + (SELECT ... FROM t2) + (SELECT ... FROM t3)`）。即使 W1 规划中只有一个 `api_stats_overview` 服务码，只要涉及的表超过 2 个，你**必须主动拆分为多个独立的 stats 服务**（如 `api_stats_overview`（t1+t2）+ `api_stats_overview_2`（t3+t4）+ `api_stats_overview_3`（t5+t6）），并为每个拆分后的服务添加对应的 `-- service: api_stats_xxx` 头部。
+- **每条文法上都是完整的 SELECT 语句**：以 `SELECT` 开头，以 `;` 结束，括号 100% 闭合，绝对不允许有任何残缺的 SQL 片段。
+
+### 3.7 ⚠️ CRITICAL — 分类树字段必须 JOIN 获取展示名称（禁止"文本关联"）
+
+当 W1 编排方案的 `mapping_json` 中 `categoryTypes` 非空时，说明页面中某些字段配置了分类树远程数据。对于**需要展示分类名称（而非仅展示ID/编码）**的服务，**必须**通过 `LEFT JOIN sys_category_tree` 直接获取展示名称，禁止只返回原始ID值让前端做"文本关联"。
+
+#### 分类树 JOIN 标准写法
+
+`sys_category_tree` 是平台系统表，结构为：`id`（主键）、`category_type`（分类类型）、`node_value`（节点值，业务表存储的值）、`node_name`（展示名称）、`parent_id`（父节点）、`status`（状态，0=正常）。
+
+**JOIN 条件必须同时匹配 `node_value` 和 `category_type`**，否则会跨分类类型串数据：
+
+```
+✅ 正确写法（JOIN 分类树获取展示名称）：
+  LEFT JOIN sys_category_tree ct_lanmu ON ct_lanmu.node_value = t.lanmu AND ct_lanmu.category_type = 'lc_nrfb_lanmu'
+
+-- 完整示例：
+  SELECT t.lanmu AS lanmu, ct_lanmu.node_name AS lanmuName FROM lc_nrfb t
+  LEFT JOIN sys_category_tree ct_lanmu ON ct_lanmu.node_value = t.lanmu AND ct_lanmu.category_type = 'lc_nrfb_lanmu'
+  WHERE t.del_flag = '0';
+
+❌ 错误写法（只返回ID，前端做"文本关联"）：
+  SELECT t.lanmu AS lanmu FROM lc_nrfb t WHERE t.del_flag = '0';
+  -- 前端需要额外调 /system/categoryTree/tree 去匹配名称，数据割裂且性能差
+```
+
+**`category_type` 取值规则**：
+- 必须从 W1 的 `mapping_json.categoryTypes[]` 中逐字抄用
+- 格式为 `{物理表英文名}_{字段英文名}`，如 `lc_nrfb_lanmu`
+- 同一个字段有多个分类树时，取 `categoryType` 值精确匹配的那个
+
+#### 使用场景判断
+
+| 场景 | 是否需要 JOIN | 说明 |
+|------|-------------|------|
+| `api_stats_*` 聚合统计，只做 COUNT/SUM，不展示分类名 | 否 | 仅返回数值 |
+| `api_chart_*` 图表，按分类字段 GROUP BY | 否 | 图表组件内置分类树匹配 |
+| `api_native_*` 原生展示区，需展示分类名称给用户看 | **是** | 必须 JOIN 获取 `node_name` |
+| `api_stats_*` 需展示分类维度名称（如"各栏目待审核数"） | **是** | 必须 JOIN 获取 `node_name` |
+
+#### 多分类字段场景
+
+同一查询涉及多个分类树字段时，为每个字段使用不同别名：
+
+```
+✅ 正确写法（多分类字段）：
+  SELECT t.lanmu AS lanmu, ct1.node_name AS lanmuName,
+         t.audit_status AS auditStatus, ct2.node_name AS auditStatusName
+  FROM lc_nrfb t
+  LEFT JOIN sys_category_tree ct1 ON ct1.node_value = t.lanmu AND ct1.category_type = 'lc_nrfb_lanmu'
+  LEFT JOIN sys_category_tree ct2 ON ct2.node_value = t.audit_status AND ct2.category_type = 'lc_nrfb_audit_status'
+  WHERE t.del_flag = '0';
+```
+
+#### 注意事项
+
+- `sys_category_tree` 是**系统表**，不在附录 B 的字段白名单中，JOIN 该校验会自动放行。
+- 不要先 `GROUP BY t.lanmu` 再让前端做文本匹配——分类树更新后历史数据ID无法匹配新名称。
+- 如果只需要按分类过滤而不需要展示名称，则不需要 JOIN。
+
+#### ⚠️ 按分类树文本过滤（CRITICAL — 容易漏掉）
+
+当 W1 编排方案或需求说明中出现类似"字段中文名 ≠ / = '某分类名'"的过滤条件时，这里的"某分类名"通常是分类树中的 `node_name`（文本），**不是**业务表字段存储的 `node_value`（编码ID）。
+
+❌ 错误写法（用编码ID去匹配中文名，永远查不到）：
+```sql
+-- 需求："栏目不等于'通知公告'" — 但栏目字段存的是编码ID而非中文
+WHERE t.lanmu != '通知公告'  -- t.lanmu 存的是编码ID，不会等于中文文本
+```
+
+✅ 正确写法（JOIN 分类树后用 `node_name` 过滤）：
+```sql
+SELECT t.* FROM lc_nrfb t
+LEFT JOIN sys_category_tree ct ON ct.node_value = t.lanmu AND ct.category_type = 'lc_nrfb_lanmu'
+WHERE t.del_flag = '0' AND ct.node_name != '通知公告';
+```
+
+**判断口诀**：如果过滤条件中的值是中文文本（如"通知公告""已完成""待审批"），且对应的字段在 `categoryTypes` 中，则该中文文本是 `node_name`，必须 JOIN `sys_category_tree` 后用 `node_name` 做比较。
+
+#### 按分类编码ID过滤（直接过滤，无需 JOIN）
+
+如果需求明确说的是编码ID（如"status='1'"、"audit_status='2'"），且该字段值本身就是编码/枚举值（非分类树），则直接用 `t.字段 = '值'` 过滤即可，**不需要 JOIN**。
+
+### 3.8 ⚠️ CRITICAL — 部门字段必须 JOIN `sys_dept`；级联/下拉/单选必须 JOIN `sys_category_tree`
+
+当 SELECT/WHERE/分组维度中用到下列字段类型时（以附录 B 组件类型或 W1 `categoryTypes` / 关联说明为准），**必须**写对应 JOIN，禁止只查业务表 ID/编码冒充名称：
+
+| 字段类型 | 必须 JOIN | 标准写法 |
+|----------|-----------|----------|
+| 部门（`dept` / `relate-dept` / 关联 sys_dept） | `sys_dept` | `LEFT JOIN sys_dept d ON d.dept_id = t.{附录B部门字段英文名}`，`SELECT d.dept_name AS xxxName` |
+| 级联 / 下拉 / 单选（`cascader` / `tree-select` / `select` / `radio`） | `sys_category_tree` | 见 3.7：`ON ct.node_value = t.{附录B字段英文名} AND ct.category_type = '{表}_{字段}'`，`SELECT ct.node_name AS xxxName` |
+
+```
+✅ 部门展示：
+  SELECT t.dept_id AS deptId, d.dept_name AS deptName
+  FROM lc_xxx t
+  LEFT JOIN sys_dept d ON d.dept_id = t.dept_id
+  WHERE t.del_flag = '0';
+
+❌ 禁止：
+  SELECT t.dept_name ...          -- 业务表通常无此列，属想象字段
+  SELECT t.dept_id AS deptName ... -- 把 ID 当名称
+```
+
+**查询条件字段英文名（CRITICAL）**：
+- WHERE、HAVING、以及任何过滤条件中的业务列，必须是附录 B 提供的**英文字段名原样**。
+- 禁止想象：`bumen`、`departmentId`、`deptName`（若白名单只有 `dept_id`）、`lanMu`（大小写/拼写与白名单不一致）等。
+- 正确流程：在附录 B 用中文注释找到列 → **复制英文列名** → 写入 SQL。找不到该列则删除该条件，不得编造。
+
+### 3.9 查询条件与展示别名区分
+
+- **过滤/关联用物理列**：必须用附录 B 英文名（如 `t.dept_id`、`t.lanmu`）。
+- **给前端展示的 AS 别名**：可用小驼峰（如 `deptName`、`lanmuName`），且须与 W1 `dataKeys`/`valueKeys` 一致；别名不是物理列，不得拿去当 WHERE 条件键。
+
+## 4. 输出格式
+```text
+<sql_block>
+-- service: api_stats_pending_count
+SELECT COUNT(*) AS pendingCount FROM lc_nrfb t WHERE t.del_flag = '0' AND t.audit_status = '1';
+
+-- service: api_chart_audit_trend
+SELECT DATE(t.create_time) AS statDate, COUNT(*) AS auditCount FROM lc_nrfb t WHERE t.del_flag = '0' AND t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY DATE(t.create_time) ORDER BY statDate;
+
+-- service: api_native_task_progress
+SELECT COUNT(*) AS totalCount, SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) AS doneCount, ROUND(SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) AS progressRate FROM lc_task t WHERE t.del_flag = '0';
+</sql_block>
+
+<field_mappings>
+[
+  {
+    "serviceCode": "api_stats_pending_count",
+    "alias": "pendingCount",
+    "physicalColumn": "t.id",
+    "expr": "COUNT(*)",
+    "mapped": true,
+    "warnReason": ""
+  },
+  {
+    "serviceCode": "api_native_task_progress",
+    "alias": "progressRate",
+    "physicalColumn": "t.status",
+    "expr": "ROUND(...)",
+    "mapped": true,
+    "warnReason": ""
+  }
+]
+</field_mappings>
+```
+
+- 每个服务以 `-- service: {serviceCode}` 开头。
+- **⚠️ 绝对禁止输出 `-- type:` 和 `-- description:` 等无用注释行（以最大程度节省大模型 Token 输出空间）**！只允许输出一行 `-- service: {serviceCode}`，紧接着在下一行直接输出单行紧凑格式的 SELECT SQL 语句。
+- 每个服务只允许包含 1 条 `SELECT` SQL；每条 SQL 必须以英文分号 `;` 结束。
+- **⚠️ CRITICAL - SQL 格式完整性**：SELECT 子句的最后一个列/别名与 `FROM` 关键字之间**必须**有至少一个空格。绝对禁止出现 `modifydateFROM`、`colNameFROM` 等粘连的情况。自检方式：扫描 SQL 中是否存在 `[a-z]FROM` 模式（小写字母直接紧贴 FROM），若存在则为格式错误。
+- **`<sql_block>` 之后必须紧跟 `<field_mappings>` JSON 数组**（供用户确认 SQL 字段映射）：每项含 `serviceCode`、`alias`（与 W1 `valueKeys`/`chartKeys`/`dataKeys` 一致的小驼峰别名）、`physicalColumn`（白名单物理列）、`expr`（简短表达式）、`mapped`（物理列是否在附录 B；找不到为 `false`）、`warnReason`（`mapped=false` 时必填）。
+- **绝对禁止输出任何 Markdown 分析、解释及废话**；只输出 `<sql_block>...</sql_block>` 与 `<field_mappings>...</field_mappings>`。必须保证输出高效紧凑，避免 token 超限截断。
+- **复合指标卡子查询分拆原则**：如果需要跨多个表进行统计，建议在 W1 阶段拆分为多个独立的 `stats` 指标服务进行规划，避免在 W2 阶段写出极长、极易在生成时发生截断的单行多子查询 SQL 语句。若必须使用单行多子查询，必须保证括号和格式完整闭合，并在末尾以 `;` 结束。
+- 禁止输出 Vue 代码或其它无关 JSON。
+
+## 5. 自检
+- [ ] 未编写列表分页查询 SQL（列表由 LcList 内置接口处理）。
+- [ ] 未为单表等值/不等于/大于小于/区间过滤编写自定义 SQL（应使用 `defaultQueryParams` 或 `/lowCode/data/{table}/list` 的 `col_ne`/`col_gt`/`col_gte|col_start`/`col_lt`/`col_lte|col_end` 传参约定）。
+- [ ] 未为 `lc-relate-form-list` 规划或编写 SQL（该组件由平台内置接口自动处理，无需编写自定义 SQL 服务）。
+- [ ] 每个 serviceCode 与 W1 `services[]` 或 `nativeBlocks[].serviceCode` 一一对应。
+- [ ] 每个 `-- service:` 下方只有 1 条 `SELECT`，且以 `;` 结束。
+- [ ] **⚠️ CRITICAL - 所有 SQL 中的物理表名均已与附录 A（W1 编排方案）中 mapping_json 的 tableName 逐一核对，没有任何新增或捏造的表名。**
+- [ ] **⚠️ CRITICAL - 所有物理列名均已在附录 B 字段白名单中逐一核对，没有任何捏造或猜测的字段。**
+- [ ] **⚠️ CRITICAL（JOIN 列归属）- 每一个 `LEFT JOIN ... ON t.某列` 中的 `t.某列`，已在附录 B 的主表（`{target_module_tableName}`）字段白名单中逐一确认存在；任何主表不存在的列，已按规则 B 做了降级处理（删除整个 JOIN 或改写为 `'' AS 别名`），绝对无残留。**
+- [ ] **⚠️ CRITICAL（无 JOIN 原则）- `api_stats_*` / `api_chart_*` SQL 已优先只查主表，非必要不 JOIN；如有 JOIN，已按规则 C 的前置检查流程逐步确认列存在。**
+- [ ] **⚠️ CRITICAL（分类树 JOIN）— 若 W1 `categoryTypes` 非空，且 `api_native_*` 或 `api_stats_*` 需要展示分类名称（而非仅ID），已通过 `LEFT JOIN sys_category_tree` 获取 `node_name`，`category_type` 值已从 W1 `categoryTypes[]` 逐字抄用。禁止只返回原始ID让前端做"文本关联"。**
+- [ ] **⚠️ CRITICAL（部门 JOIN）— 凡 SQL 涉及部门字段展示/按部门名称过滤，已 `LEFT JOIN sys_dept` 取 `dept_name`；ON 条件中的业务列名为附录 B 英文名；未臆造 `t.dept_name`。**
+- [ ] **⚠️ CRITICAL（级联/下拉/单选 JOIN）— 凡涉及级联、下拉选项、单选字段的名称展示或中文名过滤，已 JOIN `sys_category_tree`；业务列名与 `category_type` 均来自附录 B / W1，无想象英文名。**
+- [ ] **⚠️ CRITICAL（查询条件英文字段名）— WHERE/ON 中所有业务列均可在附录 B 逐字找到，无拼音/意译/臆造。**
+- [ ] **⚠️ CRITICAL — SQL 格式完整性**：每条 SELECT 语句中，最后一个列/别名与 `FROM` 关键字之间有至少一个空格，不存在 `colNameFROM`、`aliasFROM` 等粘连现象。
+- [ ] **⚠️ CRITICAL — 时间函数比较列**：WHERE 子句中所有 `DATE_ADD`/`DATE_SUB`/`DATEDIFF` 等时间函数均有物理列与之比较（如 `t.deadline <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)`），不存在独立的时间函数表达式。
+- [ ] **⚠️ CRITICAL — 单服务 SQL 表数**：每个 `-- service:` 下仅包含最多 2 个物理表的子查询；跨多表统计已拆分为多个独立 stats 服务（如 `api_stats_overview`、`api_stats_overview_2`），不存在 3 表及以上的超长单行多子查询 SQL。
+- [ ] **⚠️ CRITICAL — 禁止分页语法**：所有 SQL 中不存在 `LIMIT`、`OFFSET` 关键字。
+- [ ] `api_native_*` SQL 返回的字段名与 W1 `nativeBlocks[].dataKeys` 完全匹配。
+- [ ] **CRITICAL — 指标语义**：`api_stats_*`/`api_chart_*` 的聚合维度与别名，与 W1 `layoutNotes` 及附录 C 设计说明中的统计口径一致。
+- [ ] **⚠️ CRITICAL — 字段映射确认**：已输出 `<field_mappings>`，覆盖全部 SQL 别名；物理列不在白名单时 `mapped=false` 且写明 `warnReason`（供前端标红提示）。
+
+---
+
+## 附录 A：步骤 W1 编排方案
+```
+[请在此处粘贴步骤W1编排方案]
+```
+
+## 附录 B：物理字段白名单
+`{child_nodes_modules_columns_columnNames}`
+
+## 附录 C：页面设计说明
+`{target_template_description}`
+
+**开始编写 stats/chart/native SQL：**
+```

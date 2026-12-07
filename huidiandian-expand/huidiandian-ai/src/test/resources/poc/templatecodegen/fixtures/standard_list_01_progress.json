@@ -1,0 +1,29 @@
+{
+  "id": "standard_list_01_progress",
+  "mapping": {
+    "pageType": "classic_list",
+    "tableName": "lc_progress",
+    "layoutZones": [
+      { "slot": "main", "label": "进度列表", "role": "list" }
+    ],
+    "visualStyle": {
+      "pageRootClass": "progress-list-page"
+    },
+    "components": [
+      {
+        "slot": "main",
+        "label": "进度列表",
+        "component": "lc-list",
+        "tableName": "lc_progress",
+        "formOpenType": "dialog",
+        "showTree": false,
+        "requiredFields": ["title", "status", "owner_name"]
+      }
+    ],
+    "services": []
+  },
+  "overlay": {},
+  "expectKind": "STANDARD_LIST",
+  "expectContains": ["lc_progress", "progress-list-page", "LC_BLOCK: main", "<!-- /LC_BLOCK -->", "ref=\"lcListRef_main\"", "query_columns"],
+  "expectAbsent": ["lc_order", "custom-query-columns", "api_stats_", "formType", "owner_name"]
+}

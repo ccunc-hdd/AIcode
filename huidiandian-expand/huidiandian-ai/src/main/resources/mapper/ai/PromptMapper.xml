@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.PromptMapper">
+    
+    <resultMap type="Prompt" id="PromptResult">
+        <result property="id"    column="id"    />
+        <result property="title"    column="title"    />
+        <result property="category"    column="category"    />
+        <result property="outputType"    column="output_type"    />
+        <result property="description"    column="description"    />
+        <result property="content"    column="content"    />
+        <result property="status"    column="status"    />
+        <result property="delFlag"    column="del_flag"    />
+        <result property="remark"    column="remark"    />
+        <result property="promptMode"    column="prompt_mode"    />
+    </resultMap>
+
+
+    <sql id="selectPromptVo">
+        select id, title, category, output_type, description, content, status, del_flag, remark, prompt_mode from ai_prompt
+    </sql>
+
+
+    <select id="selectPromptList" parameterType="Prompt" resultMap="PromptResult">
+        <include refid="selectPromptVo"/>
+        <where>  
+            del_flag = '0'
+            <if test="title != null  and title != ''"> and title like concat('%', #{title}, '%')</if>
+            <if test="category != null  and category != ''"> and category = #{category}</if>
+            <if test="outputType != null  and outputType != ''"> and output_type = #{outputType}</if>
+            <if test="status != null  and status != ''"> and status = #{status}</if>
+            <if test="promptMode != null  and promptMode != ''"> and prompt_mode = #{promptMode}</if>
+        </where>
+
+    </select>
+    
+    <select id="selectPromptById" parameterType="Long" resultMap="PromptResult">
+        <include refid="selectPromptVo"/>
+        where id = #{id} and del_flag = '0'
+    </select>
+        
+    <insert id="insertPrompt" parameterType="Prompt" >
+        insert into ai_prompt
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="title != null and title != ''">title,</if>
+            <if test="category != null">category,</if>
+            <if test="outputType != null">output_type,</if>
+            <if test="description != null">description,</if>
+            <if test="content != null and content != ''">content,</if>
+            <if test="status != null">status,</if>
+            <if test="delFlag != null">del_flag,</if>
+            <if test="remark != null">remark,</if>
+            <if test="promptMode != null">prompt_mode,</if>
+         </trim>
+
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="title != null and title != ''">#{title},</if>
+            <if test="category != null">#{category},</if>
+            <if test="outputType != null">#{outputType},</if>
+            <if test="description != null">#{description},</if>
+            <if test="content != null and content != ''">#{content},</if>
+            <if test="status != null">#{status},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="promptMode != null">#{promptMode},</if>
+         </trim>
+
+    </insert>
+
+    <update id="updatePrompt" parameterType="Prompt">
+        update ai_prompt
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="title != null and title != ''">title = #{title},</if>
+            <if test="category != null">category = #{category},</if>
+            <if test="outputType != null">output_type = #{outputType},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="content != null and content != ''">content = #{content},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="delFlag != null">del_flag = #{delFlag},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="promptMode != null">prompt_mode = #{promptMode},</if>
+        </trim>
+
+        where id = #{id}
+    </update>
+
+    <update id="deletePromptById" parameterType="Long">
+        update ai_prompt set del_flag = '2' where id = #{id}
+    </update>
+
+    <update id="deletePromptByIds" parameterType="String">
+        update ai_prompt set del_flag = '2' where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <delete id="realDeletePromptByIds" parameterType="Long">
+        delete from ai_prompt where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>
+

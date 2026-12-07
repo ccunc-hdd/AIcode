@@ -1,0 +1,23 @@
+# 【占位符说明】本文件中的密钥与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
+services:
+  lowcode-build-service:
+    build: .
+    container_name: lowcode-build-service
+    ports:
+      - "3000:3000"
+    environment:
+      # 【占位符】模拟构建服务鉴权 Token，非真实可用凭据；部署时请通过环境变量 BUILD_SECRET_TOKEN 覆盖
+      - BUILD_SECRET_TOKEN=${BUILD_SECRET_TOKEN:-CHANGE_ME_BUILD_SERVICE_TOKEN}
+      - OUTPUT_DIR=/app/output
+      # 解包组件源码在镜像内 /app/components/lowCode，与 huidiandian-ui 容器解耦
+      - LOWCODE_COMPONENTS_DIR=/app/components/lowCode
+    volumes:
+      # 仅挂载构建产物到 UI 静态目录；不要指望从 UI 容器挂 .vue 源码
+      - /opt/1panel/www/sites/huidiandian-ui/index/modules:/app/output
+    restart: always
+    networks:
+      - 1panel-network
+
+networks:
+  1panel-network:
+    external: true

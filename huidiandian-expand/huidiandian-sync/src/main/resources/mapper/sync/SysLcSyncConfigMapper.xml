@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.sync.mapper.SysLcSyncConfigMapper">
+    
+    <resultMap type="SysLcSyncConfig" id="SysLcSyncConfigResult">
+        <result property="id"    column="id"    />
+        <result property="syncName"    column="sync_name"    />
+        <result property="sourceType"    column="source_type"    />
+        <result property="sourceConfig"    column="source_config"    />
+        <result property="targetTable"    column="target_table"    />
+        <result property="fieldMapping"    column="field_mapping"    />
+        <result property="syncStrategy"    column="sync_strategy"    />
+        <result property="cronExpression"    column="cron_expression"    />
+        <result property="jobId"    column="job_id"    />
+        <result property="status"    column="status"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="remark"    column="remark"    />
+    </resultMap>
+
+    <sql id="selectSysLcSyncConfigVo">
+        select id, sync_name, source_type, source_config, target_table, field_mapping, sync_strategy, cron_expression, job_id, status, create_by, create_time, update_by, update_time, remark from sys_lc_sync_config
+    </sql>
+
+    <select id="selectSysLcSyncConfigList" parameterType="SysLcSyncConfig" resultMap="SysLcSyncConfigResult">
+        <include refid="selectSysLcSyncConfigVo"/>
+        <where>  
+            <if test="syncName != null  and syncName != ''"> and sync_name like concat('%', #{syncName}, '%')</if>
+            <if test="sourceType != null  and sourceType != ''"> and source_type = #{sourceType}</if>
+            <if test="status != null  and status != ''"> and status = #{status}</if>
+        </where>
+    </select>
+    
+    <select id="selectSysLcSyncConfigById" parameterType="Long" resultMap="SysLcSyncConfigResult">
+        <include refid="selectSysLcSyncConfigVo"/>
+        where id = #{id}
+    </select>
+        
+    <insert id="insertSysLcSyncConfig" parameterType="SysLcSyncConfig" >
+        insert into sys_lc_sync_config
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="syncName != null and syncName != ''">sync_name,</if>
+            <if test="sourceType != null and sourceType != ''">source_type,</if>
+            <if test="sourceConfig != null and sourceConfig != ''">source_config,</if>
+            <if test="targetTable != null and targetTable != ''">target_table,</if>
+            <if test="fieldMapping != null and fieldMapping != ''">field_mapping,</if>
+            <if test="syncStrategy != null">sync_strategy,</if>
+            <if test="cronExpression != null">cron_expression,</if>
+            <if test="jobId != null">job_id,</if>
+            <if test="status != null">status,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="syncName != null and syncName != ''">#{syncName},</if>
+            <if test="sourceType != null and sourceType != ''">#{sourceType},</if>
+            <if test="sourceConfig != null and sourceConfig != ''">#{sourceConfig},</if>
+            <if test="targetTable != null and targetTable != ''">#{targetTable},</if>
+            <if test="fieldMapping != null and fieldMapping != ''">#{fieldMapping},</if>
+            <if test="syncStrategy != null">#{syncStrategy},</if>
+            <if test="cronExpression != null">#{cronExpression},</if>
+            <if test="jobId != null">#{jobId},</if>
+            <if test="status != null">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+         </trim>
+    </insert>
+
+    <update id="updateSysLcSyncConfig" parameterType="SysLcSyncConfig">
+        update sys_lc_sync_config
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="syncName != null and syncName != ''">sync_name = #{syncName},</if>
+            <if test="sourceType != null and sourceType != ''">source_type = #{sourceType},</if>
+            <if test="sourceConfig != null and sourceConfig != ''">source_config = #{sourceConfig},</if>
+            <if test="targetTable != null and targetTable != ''">target_table = #{targetTable},</if>
+            <if test="fieldMapping != null and fieldMapping != ''">field_mapping = #{fieldMapping},</if>
+            <if test="syncStrategy != null">sync_strategy = #{syncStrategy},</if>
+            <if test="cronExpression != null">cron_expression = #{cronExpression},</if>
+            <if test="jobId != null">job_id = #{jobId},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteSysLcSyncConfigById" parameterType="Long">
+        delete from sys_lc_sync_config where id = #{id}
+    </delete>
+
+    <delete id="deleteSysLcSyncConfigByIds" parameterType="String">
+        delete from sys_lc_sync_config where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

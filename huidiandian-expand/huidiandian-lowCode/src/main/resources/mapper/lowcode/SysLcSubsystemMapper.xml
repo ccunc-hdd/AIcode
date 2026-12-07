@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcSubsystemMapper">
+    
+    <resultMap type="SysLcSubsystem" id="SysLcSubsystemResult">
+        <result property="id"    column="id"    />
+        <result property="subsystemName"    column="subsystem_name"    />
+        <result property="categoryId"    column="category_id"    />
+        <result property="projectRequirement"    column="project_requirement"    />
+        <result property="requirementResponse"    column="requirement_response"    />
+        <result property="functionalModule"    column="functional_module"    />
+        <result property="status"    column="status"    />
+        <result property="categoryName"    column="category_name"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="remark"    column="remark"    />
+    </resultMap>
+
+    <sql id="selectSysLcSubsystemVo">
+        select s.id, s.subsystem_name, s.category_id, s.project_requirement, s.requirement_response, s.functional_module, s.status, s.create_by, s.create_time, s.update_by, s.update_time, s.remark,
+               c.node_name as category_name
+        from sys_lc_subsystem s
+        left join sys_category_tree c on s.category_id = c.id
+    </sql>
+
+    <select id="selectSysLcSubsystemList" parameterType="SysLcSubsystem" resultMap="SysLcSubsystemResult">
+        <include refid="selectSysLcSubsystemVo"/>
+        <where>  
+            <if test="subsystemName != null  and subsystemName != ''"> and s.subsystem_name like concat('%', #{subsystemName}, '%')</if>
+            <if test="categoryId != null "> and s.category_id = #{categoryId}</if>
+            <if test="status != null  and status != ''"> and s.status = #{status}</if>
+        </where>
+        order by s.create_time desc
+    </select>
+    
+    <select id="selectSysLcSubsystemById" parameterType="Long" resultMap="SysLcSubsystemResult">
+        <include refid="selectSysLcSubsystemVo"/>
+        where s.id = #{id}
+    </select>
+        
+    <insert id="insertSysLcSubsystem" parameterType="SysLcSubsystem">
+        insert into sys_lc_subsystem
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="subsystemName != null and subsystemName != ''">subsystem_name,</if>
+            <if test="categoryId != null">category_id,</if>
+            <if test="projectRequirement != null">project_requirement,</if>
+            <if test="requirementResponse != null">requirement_response,</if>
+            <if test="functionalModule != null">functional_module,</if>
+            <if test="status != null">status,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="subsystemName != null and subsystemName != ''">#{subsystemName},</if>
+            <if test="categoryId != null">#{categoryId},</if>
+            <if test="projectRequirement != null">#{projectRequirement},</if>
+            <if test="requirementResponse != null">#{requirementResponse},</if>
+            <if test="functionalModule != null">#{functionalModule},</if>
+            <if test="status != null">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+         </trim>
+    </insert>
+
+    <update id="updateSysLcSubsystem" parameterType="SysLcSubsystem">
+        update sys_lc_subsystem
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="subsystemName != null and subsystemName != ''">subsystem_name = #{subsystemName},</if>
+            <if test="categoryId != null">category_id = #{categoryId},</if>
+            <if test="projectRequirement != null">project_requirement = #{projectRequirement},</if>
+            <if test="requirementResponse != null">requirement_response = #{requirementResponse},</if>
+            <if test="functionalModule != null">functional_module = #{functionalModule},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="createBy != null">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteSysLcSubsystemById" parameterType="Long">
+        delete from sys_lc_subsystem where id = #{id}
+    </delete>
+
+    <delete id="deleteSysLcSubsystemByIds" parameterType="String">
+        delete from sys_lc_subsystem where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteByCategoryId" parameterType="Long">
+        delete from sys_lc_subsystem where category_id = #{categoryId}
+    </delete>
+</mapper>

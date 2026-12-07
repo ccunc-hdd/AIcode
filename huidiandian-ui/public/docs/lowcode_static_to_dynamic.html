@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>低代码页面动态开发 - 实施操作指南</title>
+  <style>
+    :root {
+      --primary-color: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-cyan: #06b6d4;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+      --code-bg: #090d16;
+      --table-header-bg: #1e293b;
+      --table-row-alt: #162032;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      line-height: 1.7;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+      background: rgba(30, 41, 59, 0.7);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 40px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 50%, #06b6d4 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 2px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .phase-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 12px;
+      font-size: 0.85em;
+      font-weight: 700;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+    .phase-1 { background: rgba(37, 99, 235, 0.2); color: #60a5fa; border: 1px solid #2563eb; }
+    .phase-2 { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; }
+    .phase-3 { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; }
+
+    h2 {
+      font-size: 1.5rem;
+      color: #38bdf8;
+      margin-top: 36px;
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed var(--card-border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      color: #818cf8;
+      margin-top: 24px;
+      margin-bottom: 12px;
+    }
+
+    p {
+      margin-bottom: 14px;
+      color: var(--text-main);
+    }
+
+    ul, ol {
+      margin-bottom: 16px;
+      padding-left: 24px;
+    }
+
+    li {
+      margin-bottom: 6px;
+      color: var(--text-main);
+    }
+
+    li strong {
+      color: #38bdf8;
+    }
+
+    hr {
+      border: 0;
+      height: 1px;
+      background: var(--card-border);
+      margin: 32px 0;
+    }
+
+    blockquote {
+      background: rgba(6, 182, 212, 0.1);
+      border-left: 4px solid var(--accent-cyan);
+      padding: 12px 18px;
+      margin: 16px 0;
+      border-radius: 0 8px 8px 0;
+      color: #e0f2fe;
+    }
+
+    .alert-warning {
+      background: rgba(245, 158, 11, 0.1);
+      border-left: 4px solid var(--accent-amber);
+      padding: 12px 18px;
+      margin: 16px 0;
+      border-radius: 0 8px 8px 0;
+      color: #fef3c7;
+    }
+
+    .alert-danger {
+      background: rgba(244, 63, 94, 0.1);
+      border-left: 4px solid var(--accent-rose);
+      padding: 12px 18px;
+      margin: 16px 0;
+      border-radius: 0 8px 8px 0;
+      color: #ffe4e6;
+    }
+
+    .alert-success {
+      background: rgba(16, 185, 129, 0.1);
+      border-left: 4px solid var(--accent-emerald);
+      padding: 12px 18px;
+      margin: 16px 0;
+      border-radius: 0 8px 8px 0;
+      color: #d1fae5;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      background: rgba(15, 23, 42, 0.8);
+      color: #38bdf8;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.9em;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 16px;
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+
+    pre code {
+      background: transparent;
+      color: #e2e8f0;
+      padding: 0;
+      border: none;
+      font-size: 0.9rem;
+      line-height: 1.5;
+      white-space: pre;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 20px 0;
+      font-size: 0.95rem;
+      background: var(--card-bg);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--card-border);
+    }
+
+    th, td {
+      padding: 12px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    th {
+      background: var(--table-header-bg);
+      color: #38bdf8;
+      font-weight: 600;
+    }
+
+    tr:nth-child(even) {
+      background: var(--table-row-alt);
+    }
+
+    tr:hover {
+      background: rgba(56, 189, 248, 0.05);
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 0.8em;
+      font-weight: 600;
+    }
+    .tag-primary { background: rgba(37, 99, 235, 0.2); color: #60a5fa; border: 1px solid #2563eb; }
+    .tag-success { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; }
+    .tag-warning { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; }
+    .tag-danger { background: rgba(244, 63, 94, 0.2); color: #fb7185; border: 1px solid #f43f5e; }
+
+    .step-box {
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 20px 24px;
+      margin: 16px 0;
+    }
+    .step-title {
+      font-weight: 700;
+      color: #fde68a;
+      font-size: 1.05rem;
+      margin-bottom: 8px;
+    }
+
+    .path-box {
+      background: var(--code-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin: 8px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #7dd3fc;
+      font-size: 0.88rem;
+    }
+
+    .toc {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 20px 24px;
+      margin: 24px 0;
+    }
+    .toc-title {
+      font-weight: 700;
+      color: #38bdf8;
+      margin-bottom: 10px;
+      font-size: 1.05rem;
+    }
+    .toc ol {
+      margin: 0;
+      padding-left: 22px;
+    }
+    .toc li {
+      margin-bottom: 4px;
+      font-size: 0.93rem;
+    }
+    .toc a {
+      color: #94a3b8;
+      text-decoration: none;
+    }
+    .toc a:hover {
+      color: #38bdf8;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>📋 低代码页面动态开发 · 实施操作指南</h1>
+
+  <blockquote>
+    本指南面向<strong>实施人员</strong>，按「准备工作 → 动态开发 → 系统更新」三阶段，指导从<strong>拉取源码</strong>到<strong>页面动态开发</strong>再到<strong>生产上线</strong>的完整流程。页面动态开发使用 <code>lowcode-static-to-dynamic</code> Skill 由 AI 自动完成。
+  </blockquote>
+
+  <div class="toc">
+    <div class="toc-title">目录</div>
+    <ol>
+      <li><a href="#phase1">第一阶段：准备工作</a></li>
+      <li><a href="#phase2">第二阶段：动态开发</a></li>
+      <li><a href="#phase3">第三阶段：系统更新</a></li>
+    </ol>
+  </div>
+
+  <hr>
+
+  <h2 id="phase1"><span class="phase-badge phase-1">阶段一</span>第一阶段：准备工作</h2>
+
+  <div class="step-box">
+    <div class="step-title">1.1 拉取源码</div>
+    <p>从 Git 中使用个人账号拉取项目源码。拉取前确认以下信息：</p>
+    <table>
+      <thead>
+      <tr>
+        <th>确认项</th>
+        <th>说明</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr><td>源码地址</td><td>低代码项目仓库地址</td></tr>
+      <tr><td>分支</td><td>目标开发分支</td></tr>
+      <tr><td>账号</td><td>个人 Git 账号</td></tr>
+      <tr><td>密码</td><td>个人 Git 密码 / Token</td></tr>
+      </tbody>
+    </table>
+    <div class="alert-warning"><strong>本机环境要求</strong>：JDK 1.7、MySQL 8.0。</div>
+  </div>
+
+  <div class="step-box">
+    <div class="step-title">1.2 导出</div>
+    <p><strong>① 导出应用系统数据库</strong>：从在线低代码平台导出完整的应用系统数据库。</p>
+    <p><strong>② 导出页面</strong>：登录在线低代码平台的<strong>"开发助手"页面</strong>（例如 <code>/app/系统ID/ai/assist</code>），点击<strong>"批量导出页面"</strong>，将导出系统中<strong>所有的 PC 版页面和手机版页面</strong>。</p>
+  </div>
+
+  <div class="step-box">
+    <div class="step-title">1.3 导入</div>
+    <p><strong>① 导入应用系统数据库</strong>：将导出的数据库导入本地 MySQL 8.0 实例。</p>
+    <p><strong>② 复制批量导出的文件夹</strong>到项目文件夹下分别进行覆盖：</p>
+    <div class="path-box">huidiandian-ui/src/views/pc/dynamic/</div>
+    <div class="path-box">huidiandian-ui/src/views/mobile/dynamic/</div>
+  </div>
+
+  <div class="step-box">
+    <div class="step-title">1.4 运行项目</div>
+    <ol>
+      <li>修改项目配置文件中的<strong>数据库连接</strong>信息（指向本地 MySQL 实例）；</li>
+      <li>启动<strong>后端</strong>服务；</li>
+      <li>启动<strong>前端</strong>服务；</li>
+      <li>浏览器访问系统，确认前后端均正常运行。</li>
+    </ol>
+  </div>
+
+  <hr>
+
+  <h2 id="phase2"><span class="phase-badge phase-2">阶段二</span>第二阶段：动态开发</h2>
+  <p>逐个页面进行动态开发，每个页面经历「AI 全自动开发 → 人工检查追问」两步闭环。</p>
+
+  <div class="step-box">
+    <div class="step-title">2.1 AI 全自动开发</div>
+    <p>在 IDE 对话中触发 <code>lowcode-static-to-dynamic</code> Skill，进行<strong>单个页面</strong>的动态开发。</p>
+    <p>触发指令格式如下：</p>
+    <pre><code>/lowcode-static-to-dynamic 调整Z:\work\code\base-ry\base-ry\huidiandian-ui\src\views\pc\dynamic\323310373891608576\bxjgjcsjbsgzt_419_0.vue 页面</code></pre>
+    <p>其中 <code>&lt;页面文件路径&gt;</code> 为待开发页面的 Vue 文件绝对路径。AI 将自动完成以下工作：</p>
+    <ul>
+      <li>连接目标子库，查询元数据（表、字段、字典、关联）；</li>
+      <li>识别页面静态数据点，设计并落地自定义数据服务接口（<code>sys_lc_data_service</code>）；</li>
+      <li>前端静态转动态改造（Mock 数据替换为接口动态获取）；</li>
+      <li>生成落库 SQL 并自动执行，清除 Redis 数据服务缓存；</li>
+      <li>生成改造说明文档。</li>
+    </ul>
+    <div class="alert-success"><strong>说明</strong>：AI 遵循「自动执行、直接选 yes」原则，全程自主连续执行，无需反复确认。仅涉及<strong>动数据结构</strong>（新建表/字段/改表结构）时会停下询问。</div>
+  </div>
+
+  <div class="step-box">
+    <div class="step-title">2.2 人工检查追问</div>
+    <p>AI 自动开发完成后，对页面进行逐项人工验证：</p>
+    <ul>
+      <li><strong>功能完整性</strong>：页面各区块功能是否正常；</li>
+      <li><strong>需求符合度</strong>：是否实现了全部需求；</li>
+      <li><strong>链接正确性</strong>：页面上各链接是否正常跳转；</li>
+      <li><strong>页面判断</strong>：页面上的判断逻辑是否正常；</li>
+      <li><strong>业务规则</strong>：页面上的业务规则是否实现。</li>
+    </ul>
+    <p>针对发现的问题和补充需求，在对话中继续向 AI 提问优化。</p>
+  </div>
+
+  <hr>
+
+  <h2 id="phase3"><span class="phase-badge phase-3">阶段三</span>第三阶段：系统更新</h2>
+
+  <div class="step-box">
+    <div class="step-title">3.1 SQL 更新</div>
+    <p>逐一复制 IDE 中动态开发产生的 SQL 文件，到<strong>生产环境</strong>的数据库中执行。</p>
+    <ul>
+      <li>SQL 文件位于 <code>doc/sql/</code> 目录（如 <code>insert_&lt;模型表&gt;_&lt;功能&gt;_&lt;动作&gt;.sql</code>）；</li>
+      <li>执行后需<strong>清除 Redis 数据服务缓存</strong>（文件头已注明清缓存命令）；</li>
+      <li>脚本可重复执行（含幂等判断）。</li>
+    </ul>
+  </div>
+
+  <div class="step-box">
+    <div class="step-title">3.2 在线更新 Vue 代码</div>
+    <p>在<strong>在线低代码平台</strong>中手动更新 Vue 代码，并在页面中执行编译发布。</p>
+    <p><strong>① 进入页面源码编辑</strong>：访问页面地址（域名 + <code>/app/子系统编号/ai/write/页面源码表编号</code>），打开对应页面的源码编辑页。页面源码表编号即 <code>sys_lc_page_source.id</code>。</p>
+    <div class="path-box">https://域名/app/子系统编号/ai/write/页面源码表编号</div>
+    <p><strong>② 手动更新代码</strong>：将本机 IDE 中动态开发完成后的 Vue 页面源码，复制到在线页面的源码编辑框中，替换原代码。</p>
+    <p><strong>③ 执行编译发布</strong>：在页面中点击<strong>编译发布</strong>，将更新后的页面代码编译并发布上线。</p>
+    <div class="alert-warning"><strong>提示</strong>：本机 IDE 中动态开发的页面源码保存在 <code>huidiandian-ui/src/views/pc/dynamic/</code>（PC 版）与 <code>huidiandian-ui/src/views/mobile/dynamic/</code>（手机版），逐一对应在线页面源码表编号进行更新。</div>
+  </div>
+
+  <hr>
+
+  <div class="alert-danger">
+    <p><strong>⚠️ 注意事项</strong></p>
+    <ul>
+      <li>动态开发只修改前端 Vue 文件 + 数据服务落库 SQL + 文档，<strong>严禁修改后端 Java 代码</strong>；</li>
+      <li><strong>严禁新建表、新建字段、修改表结构</strong>——所有表和字段在线下已创建完成；</li>
+      <li>所有表名、字段名、字典值<strong>以元数据表为准</strong>（<code>sys_lc_model_table</code>/<code>sys_lc_model_column</code>/<code>sys_category_tree</code>），严禁臆测。</li>
+    </ul>
+  </div>
+
+  <p style="color:#94a3b8;font-size:0.9rem;text-align:center;margin-top:24px;">
+    低代码页面动态开发 · 实施操作指南　|　适用项目：慧点点低代码平台（苏柏亚低代码平台实施）
+  </p>
+
+</div>
+
+</body>
+</html>

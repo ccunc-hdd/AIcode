@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.KgTaskMapper">
+    
+    <resultMap type="com.huidiandian.thirdparty.domain.KgTask" id="KgTaskResult">
+        <result property="id"    column="id"    />
+        <result property="taskType"    column="task_type"    />
+        <result property="taskName"    column="task_name"    />
+        <result property="bizId"    column="biz_id"    />
+        <result property="status"    column="status"    />
+        <result property="progress"    column="progress"    />
+        <result property="inputParams"    column="input_params"    />
+        <result property="outputResult"    column="output_result"    />
+        <result property="errorMsg"    column="error_msg"    />
+        <result property="providerTaskId"    column="provider_task_id"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectKgTaskVo">
+        select id, task_type, task_name, biz_id, status, progress, input_params, output_result, error_msg, provider_task_id, create_time, update_time from kg_task
+    </sql>
+
+    <select id="selectKgTaskList" parameterType="com.huidiandian.thirdparty.domain.KgTask" resultMap="KgTaskResult">
+        <include refid="selectKgTaskVo"/>
+        <where>  
+            <if test="taskType != null  and taskType != ''"> and task_type = #{taskType}</if>
+            <if test="taskName != null  and taskName != ''"> and task_name like concat('%', #{taskName}, '%')</if>
+            <if test="bizId != null  and bizId != ''"> and biz_id = #{bizId}</if>
+            <if test="status != null  and status != ''"> and status = #{status}</if>
+        </where>
+        order by create_time desc
+    </select>
+    
+    <select id="selectKgTaskById" parameterType="Long" resultMap="KgTaskResult">
+        <include refid="selectKgTaskVo"/>
+        where id = #{id}
+    </select>
+        
+    <insert id="insertKgTask" parameterType="com.huidiandian.thirdparty.domain.KgTask">
+        insert into kg_task
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="taskType != null and taskType != ''">task_type,</if>
+            <if test="taskName != null and taskName != ''">task_name,</if>
+            <if test="bizId != null">biz_id,</if>
+            <if test="status != null and status != ''">status,</if>
+            <if test="progress != null">progress,</if>
+            <if test="inputParams != null">input_params,</if>
+            <if test="outputResult != null">output_result,</if>
+            <if test="errorMsg != null">error_msg,</if>
+            <if test="providerTaskId != null">provider_task_id,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="taskType != null and taskType != ''">#{taskType},</if>
+            <if test="taskName != null and taskName != ''">#{taskName},</if>
+            <if test="bizId != null">#{bizId},</if>
+            <if test="status != null and status != ''">#{status},</if>
+            <if test="progress != null">#{progress},</if>
+            <if test="inputParams != null">#{inputParams},</if>
+            <if test="outputResult != null">#{outputResult},</if>
+            <if test="errorMsg != null">#{errorMsg},</if>
+            <if test="providerTaskId != null">#{providerTaskId},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateKgTask" parameterType="com.huidiandian.thirdparty.domain.KgTask">
+        update kg_task
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="taskType != null and taskType != ''">task_type = #{taskType},</if>
+            <if test="taskName != null and taskName != ''">task_name = #{taskName},</if>
+            <if test="bizId != null">biz_id = #{bizId},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="progress != null">progress = #{progress},</if>
+            <if test="inputParams != null">input_params = #{inputParams},</if>
+            <if test="outputResult != null">output_result = #{outputResult},</if>
+            <if test="errorMsg != null">error_msg = #{errorMsg},</if>
+            <if test="providerTaskId != null">provider_task_id = #{providerTaskId},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteKgTaskById" parameterType="Long">
+        delete from kg_task where id = #{id}
+    </delete>
+
+    <delete id="deleteKgTaskByIds" parameterType="String">
+        delete from kg_task where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+    <select id="selectLatestTaskByBizId" parameterType="String" resultMap="KgTaskResult">
+        <include refid="selectKgTaskVo"/>
+        where biz_id = #{bizId} and task_type = #{taskType}
+        order by create_time desc limit 1
+    </select>
+
+</mapper>

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.agent.AiAgentKnowledgeMapper">
+
+    <resultMap type="com.huidiandian.ai.domain.agent.AiAgentKnowledge" id="AiAgentKnowledgeResult">
+        <result property="id" column="id"/>
+        <result property="agentId" column="agent_id"/>
+        <result property="knowledgeName" column="knowledge_name"/>
+        <result property="knowledgeType" column="knowledge_type"/>
+        <result property="knowledgeCategory" column="knowledge_category"/>
+        <result property="knowledgeContent" column="knowledge_content"/>
+        <result property="knowledgeFilePath" column="knowledge_file_path"/>
+        <result property="knowledgeFileSize" column="knowledge_file_size"/>
+        <result property="knowledgeFileHash" column="knowledge_file_hash"/>
+        <result property="octopKnowledgeBaseId" column="octop_knowledge_base_id"/>
+        <result property="octopKnowledgeDocId" column="octop_knowledge_doc_id"/>
+        <result property="octopEmbeddingStatus" column="octop_embedding_status"/>
+        <result property="sortOrder" column="sort_order"/>
+        <result property="reusePolicy" column="reuse_policy"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, agent_id, knowledge_name, knowledge_type, knowledge_category, knowledge_content,
+               knowledge_file_path, knowledge_file_size, knowledge_file_hash,
+               octop_knowledge_base_id, octop_knowledge_doc_id, octop_embedding_status, sort_order,
+               reuse_policy, create_by, create_time, update_by, update_time from ai_agent_knowledge
+    </sql>
+
+    <select id="selectById" resultMap="AiAgentKnowledgeResult"><include refid="selectVo"/> where id = #{id}</select>
+    <select id="selectByAgentId" resultMap="AiAgentKnowledgeResult"><include refid="selectVo"/> where agent_id = #{agentId} order by sort_order asc, id asc</select>
+    <select id="selectList" parameterType="com.huidiandian.ai.domain.agent.AiAgentKnowledge" resultMap="AiAgentKnowledgeResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="agentId != null"> and agent_id = #{agentId}</if>
+            <if test="knowledgeName != null and knowledgeName != ''"> and knowledge_name like concat('%', #{knowledgeName}, '%')</if>
+            <if test="octopEmbeddingStatus != null and octopEmbeddingStatus != ''"> and octop_embedding_status = #{octopEmbeddingStatus}</if>
+        </where>
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.ai.domain.agent.AiAgentKnowledge" useGeneratedKeys="true" keyProperty="id">
+        insert into ai_agent_knowledge
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">agent_id,</if><if test="knowledgeName != null">knowledge_name,</if>
+            <if test="knowledgeType != null">knowledge_type,</if><if test="knowledgeCategory != null">knowledge_category,</if>
+            <if test="knowledgeContent != null">knowledge_content,</if><if test="knowledgeFilePath != null">knowledge_file_path,</if>
+            <if test="knowledgeFileSize != null">knowledge_file_size,</if><if test="knowledgeFileHash != null">knowledge_file_hash,</if>
+            <if test="octopKnowledgeBaseId != null">octop_knowledge_base_id,</if>
+            <if test="octopKnowledgeDocId != null">octop_knowledge_doc_id,</if>
+            <if test="octopEmbeddingStatus != null">octop_embedding_status,</if><if test="sortOrder != null">sort_order,</if>
+            <if test="reusePolicy != null">reuse_policy,</if>
+            <if test="createBy != null">create_by,</if><if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">#{agentId},</if><if test="knowledgeName != null">#{knowledgeName},</if>
+            <if test="knowledgeType != null">#{knowledgeType},</if><if test="knowledgeCategory != null">#{knowledgeCategory},</if>
+            <if test="knowledgeContent != null">#{knowledgeContent},</if><if test="knowledgeFilePath != null">#{knowledgeFilePath},</if>
+            <if test="knowledgeFileSize != null">#{knowledgeFileSize},</if><if test="knowledgeFileHash != null">#{knowledgeFileHash},</if>
+            <if test="octopKnowledgeBaseId != null">#{octopKnowledgeBaseId},</if>
+            <if test="octopKnowledgeDocId != null">#{octopKnowledgeDocId},</if>
+            <if test="octopEmbeddingStatus != null">#{octopEmbeddingStatus},</if><if test="sortOrder != null">#{sortOrder},</if>
+            <if test="reusePolicy != null">#{reusePolicy},</if>
+            <if test="createBy != null">#{createBy},</if><if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.ai.domain.agent.AiAgentKnowledge">
+        update ai_agent_knowledge
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="knowledgeName != null">knowledge_name = #{knowledgeName},</if>
+            <if test="knowledgeContent != null">knowledge_content = #{knowledgeContent},</if>
+            <if test="knowledgeFileHash != null">knowledge_file_hash = #{knowledgeFileHash},</if>
+            <if test="octopKnowledgeBaseId != null">octop_knowledge_base_id = #{octopKnowledgeBaseId},</if>
+            <if test="octopKnowledgeDocId != null">octop_knowledge_doc_id = #{octopKnowledgeDocId},</if>
+            <if test="octopEmbeddingStatus != null">octop_embedding_status = #{octopEmbeddingStatus},</if>
+            update_time = now()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">delete from ai_agent_knowledge where id = #{id}</delete>
+    <delete id="deleteByAgentId" parameterType="Long">delete from ai_agent_knowledge where agent_id = #{agentId}</delete>
+
+    <select id="selectKbIdBySubsystemId" parameterType="Long" resultType="String">
+        select k.octop_knowledge_base_id from ai_agent_knowledge k
+        inner join ai_agent_info i on k.agent_id = i.id
+        where i.subsystem_id = #{subsystemId}
+          and k.octop_knowledge_base_id is not null and k.octop_knowledge_base_id != ''
+        limit 1
+    </select>
+
+    <!-- R4：按内容哈希查询已同步到 OCTOP 的知识库ID（跨智能体/跨子系统复用） -->
+    <select id="selectKbIdByContentHash" parameterType="String" resultType="String">
+        select octop_knowledge_base_id from ai_agent_knowledge
+        where knowledge_file_hash = #{hash}
+          and octop_knowledge_base_id is not null and octop_knowledge_base_id != ''
+        limit 1
+    </select>
+</mapper>

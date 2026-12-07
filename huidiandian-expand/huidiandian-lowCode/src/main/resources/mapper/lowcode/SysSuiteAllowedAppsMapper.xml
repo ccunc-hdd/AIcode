@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysSuiteAllowedAppsMapper">
+
+    <resultMap type="SysSuiteAllowedApps" id="SysSuiteAllowedAppsResult">
+        <result property="id"    column="id"    />
+        <result property="suiteId"    column="suite_id"    />
+        <result property="subAppId"    column="sub_app_id"    />
+    </resultMap>
+
+    <sql id="selectSysSuiteAllowedAppsVo">
+        select id, suite_id, sub_app_id from sys_suite_allowed_apps
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="SysSuiteAllowedAppsResult">
+        <include refid="selectSysSuiteAllowedAppsVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectListBySuiteId" parameterType="Long" resultMap="SysSuiteAllowedAppsResult">
+        <include refid="selectSysSuiteAllowedAppsVo"/>
+        where suite_id = #{suiteId}
+    </select>
+
+    <insert id="insert" parameterType="SysSuiteAllowedApps">
+        insert into sys_suite_allowed_apps
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="suiteId != null">suite_id,</if>
+            <if test="subAppId != null and subAppId != ''">sub_app_id,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="suiteId != null">#{suiteId},</if>
+            <if test="subAppId != null and subAppId != ''">#{subAppId},</if>
+         </trim>
+    </insert>
+
+    <delete id="deleteBySuiteId" parameterType="Long">
+        delete from sys_suite_allowed_apps where suite_id = #{suiteId}
+    </delete>
+
+    <delete id="deleteBySuiteAndApp">
+        delete from sys_suite_allowed_apps where suite_id = #{suiteId} and sub_app_id = #{subAppId}
+    </delete>
+
+</mapper>

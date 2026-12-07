@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcDataServiceDraftMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcDataServiceDraft" id="SysLcDataServiceDraftResult">
+        <result property="id" column="id"/>
+        <result property="sessionId" column="session_id"/>
+        <result property="pageId" column="page_id"/>
+        <result property="batchId" column="batch_id"/>
+        <result property="versionNo" column="version_no"/>
+        <result property="serviceCode" column="service_code"/>
+        <result property="action" column="action"/>
+        <result property="draftSql" column="draft_sql"/>
+        <result property="originSql" column="origin_sql"/>
+        <result property="baseJson" column="base_json"/>
+        <result property="draftJson" column="draft_json"/>
+        <result property="status" column="status"/>
+        <result property="createBy" column="create_by"/>
+        <result property="ownerUserId" column="owner_user_id"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, session_id, page_id, batch_id, version_no, service_code, action, draft_sql, origin_sql,
+               base_json, draft_json, status, create_by, owner_user_id, create_time, update_time
+        from sys_lc_data_service_draft
+    </sql>
+
+    <sql id="ownerFilter">
+        <if test="ownerUserId != null">
+            and owner_user_id = #{ownerUserId}
+        </if>
+    </sql>
+
+    <select id="selectById" resultMap="SysLcDataServiceDraftResult">
+        <include refid="selectVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectPendingBySessionPageBatchAndCode" resultMap="SysLcDataServiceDraftResult">
+        <include refid="selectVo"/>
+        where session_id = #{sessionId}
+          and page_id = #{pageId}
+          and batch_id = #{batchId}
+          and service_code = #{serviceCode}
+          and status = 'pending'
+        limit 1
+    </select>
+
+    <select id="selectBySessionPageBatchAndCode" resultMap="SysLcDataServiceDraftResult">
+        <include refid="selectVo"/>
+        where session_id = #{sessionId}
+          and page_id = #{pageId}
+          and batch_id = #{batchId}
+          and service_code = #{serviceCode}
+        order by version_no desc, create_time desc
+        limit 1
+    </select>
+
+    <select id="selectPendingBySessionPageCode" resultMap="SysLcDataServiceDraftResult">
+        <include refid="selectVo"/>
+        where session_id = #{sessionId}
+          and page_id = #{pageId}
+          and service_code = #{serviceCode}
+          and status = 'pending'
+        order by version_no desc, create_time desc
+        limit 1
+    </select>
+
+    <select id="selectPendingBySessionAndPage" resultMap="SysLcDataServiceDraftResult">
+        <include refid="selectVo"/>
+        where session_id = #{sessionId}
+          and page_id = #{pageId}
+          and status = 'pending'
+        order by create_time asc
+    </select>
+
+    <select id="selectPendingBySessionPageBatch" resultMap="SysLcDataServiceDraftResult">
+        <include refid="selectVo"/>
+        where session_id = #{sessionId}
+          and page_id = #{pageId}
+          and batch_id = #{batchId}
+          and status = 'pending'
+        order by create_time asc
+    </select>
+
+    <select id="selectPendingBySessionPageBatchForUpdate" resultMap="SysLcDataServiceDraftResult">
+        <include refid="selectVo"/>
+        where session_id = #{sessionId}
+          and page_id = #{pageId}
+          and batch_id = #{batchId}
+          and status = 'pending'
+        order by create_time asc
+        for update
+    </select>
+
+    <select id="selectBySessionPageBatch" resultMap="SysLcDataServiceDraftResult">
+        <include refid="selectVo"/>
+        where session_id = #{sessionId}
+          and page_id = #{pageId}
+          and batch_id = #{batchId}
+        <include refid="ownerFilter"/>
+        order by version_no asc, service_code asc
+    </select>
+
+    <select id="selectMaxVersionNo" resultType="java.lang.Integer">
+        select max(version_no)
+        from sys_lc_data_service_draft
+        where session_id = #{sessionId}
+          and page_id = #{pageId}
+          and service_code = #{serviceCode}
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcDataServiceDraft">
+        insert into sys_lc_data_service_draft (
+            id, session_id, page_id, batch_id, version_no, service_code, action, draft_sql, origin_sql,
+            base_json, draft_json, status, create_by, owner_user_id, create_time, update_time
+        ) values (
+            #{id}, #{sessionId}, #{pageId}, #{batchId}, #{versionNo}, #{serviceCode}, #{action},
+            #{draftSql}, #{originSql}, #{baseJson}, #{draftJson}, #{status}, #{createBy}, #{ownerUserId},
+            #{createTime}, #{updateTime}
+        )
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.lowcode.domain.SysLcDataServiceDraft">
+        update sys_lc_data_service_draft
+        <set>
+            <if test="action != null">action = #{action},</if>
+            <if test="draftSql != null">draft_sql = #{draftSql},</if>
+            <if test="originSql != null">origin_sql = #{originSql},</if>
+            <if test="baseJson != null">base_json = #{baseJson},</if>
+            <if test="draftJson != null">draft_json = #{draftJson},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="ownerUserId != null">owner_user_id = #{ownerUserId},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 仅当仍为 pending 时覆盖，防止 accept/reject 后 stale upsert 重新激活 -->
+    <update id="updatePendingById" parameterType="com.huidiandian.lowcode.domain.SysLcDataServiceDraft">
+        update sys_lc_data_service_draft
+        <set>
+            <if test="action != null">action = #{action},</if>
+            <if test="draftSql != null">draft_sql = #{draftSql},</if>
+            <if test="originSql != null">origin_sql = #{originSql},</if>
+            <if test="baseJson != null">base_json = #{baseJson},</if>
+            <if test="draftJson != null">draft_json = #{draftJson},</if>
+            <if test="ownerUserId != null">owner_user_id = #{ownerUserId},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            status = 'pending',
+        </set>
+        where id = #{id}
+          and status = 'pending'
+    </update>
+
+    <update id="updateStatusBySessionPageBatch">
+        update sys_lc_data_service_draft
+        set status = #{toStatus}, update_time = now()
+        where session_id = #{sessionId}
+          and page_id = #{pageId}
+          and batch_id = #{batchId}
+          and status = #{fromStatus}
+        <if test="ownerUserId != null">
+          and owner_user_id = #{ownerUserId}
+        </if>
+    </update>
+
+    <update id="updateStatusBySessionAndPage">
+        update sys_lc_data_service_draft
+        set status = #{toStatus}, update_time = now()
+        where session_id = #{sessionId}
+          and page_id = #{pageId}
+          and status = #{fromStatus}
+        <if test="ownerUserId != null">
+          and owner_user_id = #{ownerUserId}
+        </if>
+    </update>
+</mapper>

@@ -1,0 +1,1139 @@
+<!-- 【占位符说明】本文档中的服务器地址、密钥与密码均为模拟占位值，非真实可用凭据 -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>惠点点智能开发平台 — 集群与负载均衡运维手册</title>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0f1d;
+            --bg-secondary: #111827;
+            --bg-tertiary: #1f2937;
+            --text-primary: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --accent-color: #3b82f6;
+            --accent-glow: rgba(59, 130, 246, 0.15);
+            --success: #10b981;
+            --success-glow: rgba(16, 185, 129, 0.15);
+            --warning: #f59e0b;
+            --warning-glow: rgba(245, 158, 11, 0.15);
+            --danger: #ef4444;
+            --danger-glow: rgba(239, 68, 68, 0.15);
+            --border-color: #374151;
+            --sidebar-width: 280px;
+            --transition-speed: 0.25s;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', 'Noto Sans SC', sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.6;
+            display: flex;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 滚动条 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-secondary);
+        }
+
+        /* 侧边栏 */
+        .sidebar {
+            width: var(--sidebar-width);
+            background-color: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            padding: 24px;
+            transition: transform var(--transition-speed);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 32px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .brand-logo {
+            width: 32px;
+            height: 32px;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: white;
+            box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
+        }
+
+        .brand-name {
+            font-size: 1.1rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #fff, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .nav-links {
+            list-style: none;
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+
+        .nav-item {
+            margin-bottom: 8px;
+        }
+
+        .nav-link {
+            display: flex;
+            align-items: center;
+            padding: 10px 12px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: all var(--transition-speed);
+        }
+
+        .nav-link:hover, .nav-link.active {
+            color: var(--text-primary);
+            background-color: var(--bg-tertiary);
+            box-shadow: inset 3px 0 0 var(--accent-color);
+        }
+
+        /* 主要内容区域 */
+        .main-content {
+            margin-left: var(--sidebar-width);
+            flex-grow: 1;
+            padding: 40px 60px;
+            max-width: 1200px;
+            transition: margin var(--transition-speed);
+        }
+
+        /* 顶部 Banner */
+        .hero {
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(139, 92, 246, 0.1));
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 32px;
+            margin-bottom: 40px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -20%;
+            width: 300px;
+            height: 300px;
+            background: radial-gradient(circle, rgba(139, 92, 246, 0.2) 0%, transparent 70%);
+            z-index: 0;
+        }
+
+        .hero-title {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+            background: linear-gradient(135deg, #fff, #93c5fd);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            z-index: 1;
+            position: relative;
+        }
+
+        .hero-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            z-index: 1;
+            position: relative;
+        }
+
+        .hero-meta-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background-color: rgba(255, 255, 255, 0.05);
+            padding: 4px 12px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        /* 标题样式 */
+        h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin: 40px 0 20px 0;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        h2::before {
+            content: '';
+            display: inline-block;
+            width: 4px;
+            height: 24px;
+            background: linear-gradient(180deg, var(--accent-color), #8b5cf6);
+            border-radius: 2px;
+        }
+
+        h3 {
+            font-size: 1.15rem;
+            font-weight: 600;
+            margin: 24px 0 16px 0;
+            color: #93c5fd;
+        }
+
+        p {
+            margin-bottom: 16px;
+            color: #d1d5db;
+        }
+
+        /* 信息提示框 */
+        .alert {
+            padding: 16px 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+            display: flex;
+            gap: 14px;
+            font-size: 0.95rem;
+        }
+
+        .alert-important {
+            background-color: rgba(59, 130, 246, 0.06);
+            border-left: 4px solid var(--accent-color);
+            border: 1px solid rgba(59, 130, 246, 0.15);
+            border-left-width: 4px;
+        }
+
+        .alert-warning {
+            background-color: rgba(245, 158, 11, 0.06);
+            border-left: 4px solid var(--warning);
+            border: 1px solid rgba(245, 158, 11, 0.15);
+            border-left-width: 4px;
+        }
+
+        .alert-icon {
+            font-size: 1.25rem;
+            line-height: 1;
+        }
+
+        /* 模式对比面板 */
+        .panel-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 32px;
+        }
+
+        .panel-card {
+            background-color: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+            transition: transform var(--transition-speed), box-shadow var(--transition-speed);
+        }
+
+        .panel-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+            border-color: #4b5563;
+        }
+
+        .panel-header {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .panel-header.single { color: var(--text-secondary); }
+        .panel-header.cluster { color: #60a5fa; }
+
+        .panel-list {
+            list-style: none;
+        }
+
+        .panel-list-item {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 12px;
+            font-size: 0.9rem;
+            color: #d1d5db;
+        }
+
+        .panel-list-item::before {
+            content: '✦';
+            color: var(--accent-color);
+        }
+
+        /* 表格样式 */
+        .table-wrapper {
+            overflow-x: auto;
+            margin-bottom: 32px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.9rem;
+        }
+
+        th {
+            background-color: var(--bg-secondary);
+            color: var(--text-primary);
+            font-weight: 600;
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        td {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border-color);
+            color: #d1d5db;
+            background-color: rgba(17, 24, 39, 0.4);
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tr:hover td {
+            background-color: rgba(31, 41, 55, 0.4);
+        }
+
+        /* 步骤卡片 */
+        .step-card {
+            background-color: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 28px;
+            margin-bottom: 28px;
+            position: relative;
+        }
+
+        .step-badge {
+            background: linear-gradient(135deg, var(--accent-color), #8b5cf6);
+            color: white;
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 20px;
+            width: fit-content;
+            margin-bottom: 16px;
+            box-shadow: 0 4px 10px rgba(59, 130, 246, 0.3);
+        }
+
+        /* 代码块控制 */
+        .code-block-container {
+            position: relative;
+            margin: 16px 0;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+        }
+
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #1f2937;
+            padding: 8px 16px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .copy-btn {
+            background: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            transition: all 0.2s;
+        }
+
+        .copy-btn:hover {
+            color: white;
+            background-color: var(--border-color);
+            border-color: var(--text-secondary);
+        }
+
+        pre {
+            background-color: #0d1117;
+            padding: 16px 20px;
+            overflow-x: auto;
+            margin: 0;
+        }
+
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            color: #e2e8f0;
+        }
+
+        p code {
+            background-color: #1e293b;
+            color: #93c5fd;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+        }
+
+        /* 响应式适配 */
+        @media (max-width: 1024px) {
+            .sidebar {
+                transform: translateX(-100%);
+            }
+            .main-content {
+                margin-left: 0;
+                padding: 30px 24px;
+            }
+            .sidebar-open .sidebar {
+                transform: translateX(0);
+            }
+            .menu-toggle {
+                display: flex !important;
+            }
+        }
+
+        /* 汉堡菜单按钮 */
+        .menu-toggle {
+            display: none;
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            width: 48px;
+            height: 48px;
+            background-color: var(--accent-color);
+            color: white;
+            border-radius: 50%;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+            cursor: pointer;
+            border: none;
+            font-size: 1.5rem;
+        }
+    </style>
+</head>
+<body>
+
+    <button class="menu-toggle" id="menuToggle">☰</button>
+
+    <!-- 侧边栏导航 -->
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-logo">H</div>
+            <div class="brand-name">Huidiandian</div>
+        </div>
+        <ul class="nav-links">
+            <li class="nav-item">
+                <a href="#quick-overview" class="nav-link active">快速说明：单机 vs 集群</a>
+            </li>
+            <li class="nav-item">
+                <a href="#servers" class="nav-link">服务器资源规划</a>
+            </li>
+            <li class="nav-item">
+                <a href="#step-1" class="nav-link">Step 1：时钟同步 (NTP)</a>
+            </li>
+            <li class="nav-item">
+                <a href="#step-2" class="nav-link">Step 2：初始化 Quartz 数据库表</a>
+            </li>
+            <li class="nav-item">
+                <a href="#step-3" class="nav-link">Step 3：搭建 NFS 共享存储</a>
+            </li>
+            <li class="nav-item">
+                <a href="#step-4" class="nav-link">Step 4：搭建 MySQL 主从复制</a>
+            </li>
+            <li class="nav-item">
+                <a href="#step-5" class="nav-link">Step 5：部署 Redis 哨兵集群</a>
+            </li>
+            <li class="nav-item">
+                <a href="#step-6" class="nav-link">Step 6：部署 RocketMQ 集群</a>
+            </li>
+            <li class="nav-item">
+                <a href="#step-7" class="nav-link">Step 7：修改应用配置</a>
+            </li>
+            <li class="nav-item">
+                <a href="#step-8" class="nav-link">Step 8：部署 Nginx + Keepalived</a>
+            </li>
+            <li class="nav-item">
+                <a href="#step-9" class="nav-link">Step 9：启动应用与健康验证</a>
+            </li>
+            <li class="nav-item">
+                <a href="#rolling-update" class="nav-link">零停机滚动升级</a>
+            </li>
+            <li class="nav-item">
+                <a href="#troubleshooting" class="nav-link">常见问题排查</a>
+            </li>
+            <li class="nav-item">
+                <a href="#monitoring-logging" class="nav-link">监控与日志追踪</a>
+            </li>
+            <li class="nav-item">
+                <a href="#fallback" class="nav-link">一键回退单机</a>
+            </li>
+            <li class="nav-item">
+                <a href="#no-lb-cluster" class="nav-link">高级：集群不配负载均衡</a>
+            </li>
+        </ul>
+    </aside>
+
+    <!-- 主要内容 -->
+    <main class="main-content">
+        <!-- 头部 Banner -->
+        <section class="hero" id="quick-overview">
+            <h1 class="hero-title">集群与负载均衡运维手册</h1>
+            <p>惠点点智能开发平台 A+ 进阶版高可用架构部署实践指南</p>
+            <div class="hero-meta">
+                <div class="hero-meta-item">⏱ 版本：v1.0</div>
+                <div class="hero-meta-item">📅 更新：2026-05-12</div>
+                <div class="hero-meta-item">⚙️ 支持：1-Click 模式切换</div>
+            </div>
+        </section>
+
+        <!-- 一、快速说明：单机 vs 集群模式 -->
+        <section>
+            <h2>一、快速说明：单机 vs 集群模式</h2>
+            <p>本系统已内置集群开关，通过更改 <code>application.yml</code> 即可无缝切换模式，无需重复编译或部署不同的包：</p>
+            
+            <div class="panel-container">
+                <div class="panel-card">
+                    <div class="panel-header single">🖥️ 单机模式 (Cluster Disabled)</div>
+                    <ul class="panel-list">
+                        <li class="panel-list-item"><strong>Quartz 调度</strong>：RAM 内存存储模式，速度最快，无表依赖。</li>
+                        <li class="panel-list-item"><strong>消息分发</strong>：CLUSTERING 模式，单实例精准消费。</li>
+                        <li class="panel-list-item"><strong>缓存机制</strong>：本地内存缓存搭配 Redis 直连，结构极其精简。</li>
+                    </ul>
+                </div>
+                <div class="panel-card">
+                    <div class="panel-header cluster">🌐 集群模式 (Cluster Enabled)</div>
+                    <ul class="panel-list">
+                        <li class="panel-list-item"><strong>Quartz 调度</strong>：JDBC 共享数据库锁，消除任何多节点冲突。</li>
+                        <li class="panel-list-item"><strong>消息分发</strong>：BROADCASTING 广播消息同步所有节点。</li>
+                        <li class="panel-list-item"><strong>高可用保障</strong>：具备优雅停机、Redis 哨兵与分布式日志链路追溯。</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- 二、服务器资源规划 -->
+        <section id="servers">
+            <h2>二、服务器资源规划（最小集群）</h2>
+            <p>生产环境下建议采用如下资源规划进行部署以确保全链路无任何单点故障：</p>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>组件/角色</th>
+                            <th>节点数</th>
+                            <th>推荐配置</th>
+                            <th>示例内网 IP</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>应用节点 A & B</td>
+                            <td>2</td>
+                            <td>4C8G</td>
+                            <td><code>192.168.1.11</code> / <code>192.168.1.12</code></td>
+                        </tr>
+                        <tr>
+                            <td>Nginx 接入负载层</td>
+                            <td>2</td>
+                            <td>2C2G</td>
+                            <td><code>192.168.1.20</code>(主) / <code>192.168.1.21</code>(备)</td>
+                        </tr>
+                        <tr>
+                            <td>Keepalived VIP</td>
+                            <td>1</td>
+                            <td>—</td>
+                            <td>虚拟 IP: <code>192.168.1.100</code></td>
+                        </tr>
+                        <tr>
+                            <td>MySQL 主/从</td>
+                            <td>2</td>
+                            <td>8C16G</td>
+                            <td><code>192.168.1.40</code>(主) / <code>192.168.1.41</code>(从)</td>
+                        </tr>
+                        <tr>
+                            <td>Redis 哨兵集群</td>
+                            <td>3</td>
+                            <td>2C4G</td>
+                            <td><code>192.168.1.50/51/52:6379</code> & 哨兵 <code>26379</code></td>
+                        </tr>
+                        <tr>
+                            <td>RocketMQ 节点</td>
+                            <td>2</td>
+                            <td>4C8G</td>
+                            <td><code>192.168.1.60</code> / <code>192.168.1.61</code></td>
+                        </tr>
+                        <tr>
+                            <td>NFS 共享存储</td>
+                            <td>1</td>
+                            <td>固态硬盘</td>
+                            <td><code>192.168.1.30</code></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="alert alert-important">
+                <span class="alert-icon">💡</span>
+                <div>
+                    <strong>云端快速部署提示：</strong> 在公共云部署时，可直接采购托管高可用组件（如云端 RDS、高可用 Redis 缓存服务、对象存储 OSS/NAS）替代自建，大幅度减轻自建组件的运维开销。
+                </div>
+            </div>
+        </section>
+
+        <!-- 三、集群启用步骤 -->
+        <section>
+            <h2>三、集群启用步骤（按序执行）</h2>
+
+            <!-- Step 1 -->
+            <div class="step-card" id="step-1">
+                <div class="step-badge">Step 1</div>
+                <h3>时钟同步 (NTP) — 所有节点执行</h3>
+                <p>集群多实例对运行时间有极其敏感的要求（特别是 Quartz 任务数据库互斥锁验证）。</p>
+                <div class="code-block-container">
+                    <div class="code-header">Shell Command <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code># 安装时钟同步组件 (CentOS)
+yum install -y chrony
+systemctl enable chronyd --now
+
+# 验证状态 (System time offset 建议在 0.1s 内)
+chronyc tracking</code></pre>
+                </div>
+            </div>
+
+            <!-- Step 2 -->
+            <div class="step-card" id="step-2">
+                <div class="step-badge">Step 2</div>
+                <h3>确认 Quartz 数据库表已初始化</h3>
+                <p>💡 系统的默认建库初始化 SQL 脚本（如 <code>init.sql</code> 或 <code>base-ry.sql</code>）中**已自带完整的 QRTZ_* 系列表结构**。如果是首次建库部署或日常开发环境，无需额外导入新脚本。</p>
+                <p>只需连接至 MySQL 主库，运行以下查询命令，确认 11 张核心调度锁表均已正常存在即可：</p>
+                <div class="code-block-container">
+                    <div class="code-header">SQL Verification <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>SHOW TABLES LIKE 'QRTZ_%';
+-- 预期返回 11 张表，例如：QRTZ_LOCKS, QRTZ_JOB_DETAILS, QRTZ_SCHEDULER_STATE 等</code></pre>
+                </div>
+            </div>
+
+            <!-- Step 3 -->
+            <div class="step-card" id="step-3">
+                <div class="step-badge">Step 3</div>
+                <h3>搭建 NFS 共享存储解决多机同步</h3>
+                <p>低代码的构建产物及系统静态附件必须在多节点中完全共享，否则会导致页面访问 404。</p>
+                
+                <h3>A. 在 NFS 服务端配置导出 (192.168.1.30)：</h3>
+                <div class="code-block-container">
+                    <div class="code-header">NFS Server Config <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>yum install -y nfs-utils
+mkdir -p /exports/huidiandian/{uploadPath,modules}
+echo "/exports/huidiandian 192.168.1.0/24(rw,sync,no_subtree_check,no_root_squash)" >> /etc/exports
+systemctl enable nfs-server --now
+exportfs -arv</code></pre>
+                </div>
+
+                <h3>B. 在所有运行节点上挂载共享盘：</h3>
+                <div class="code-block-container">
+                    <div class="code-header">NFS Client Mount <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>yum install -y nfs-utils
+mkdir -p /mnt/nfs/huidiandian
+mount -t nfs 192.168.1.30:/exports/huidiandian /mnt/nfs/huidiandian
+
+# 配置开机自动挂载
+echo "192.168.1.30:/exports/huidiandian /mnt/nfs/huidiandian nfs defaults,_netdev 0 0" >> /etc/fstab</code></pre>
+                </div>
+            </div>
+
+            <!-- Step 4 -->
+            <div class="step-card" id="step-4">
+                <div class="step-badge">Step 4</div>
+                <h3>搭建 MySQL 主从复制 (读写分离前置条件)</h3>
+                <p>💡 低代码平台的各微应用数据库（<code>db_{appKey}</code>）在运行时动态创建，因此从库配置必须使用通配符匹配而不能指定固定库名。</p>
+                
+                <h3>A. 主从配置文件配置：</h3>
+                <p>主库配置文件追加 (<code>192.168.1.40</code>)：</p>
+                <div class="code-block-container">
+                    <div class="code-header">Master Config <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>[mysqld]
+server-id  = 101
+log-bin    = mysql-bin
+binlog_format = ROW
+sync_binlog = 1
+innodb_flush_log_at_trx_commit = 1</code></pre>
+                </div>
+
+                <p>从库配置文件追加 (<code>192.168.1.41</code>)：</p>
+                <div class="code-block-container">
+                    <div class="code-header">Slave Config <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>[mysqld]
+server-id    = 102
+read_only    = 1
+super_read_only = 1
+
+# 核心：通配符匹配所有动态创建的微应用数据库（db_xxx）
+replicate-wild-do-table = db_%.%</code></pre>
+                </div>
+
+                <h3>B. 主库创建复制账号并备份恢复：</h3>
+                <div class="code-block-container">
+                    <div class="code-header">MySQL Replication Setup <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>-- 主库创建复制账号
+CREATE USER 'replicator'@'192.168.1.41' IDENTIFIED WITH mysql_native_password BY 'CHANGE_ME_REPL_PASSWORD';
+GRANT REPLICATION SLAVE ON *.* TO 'replicator'@'192.168.1.41';
+FLUSH PRIVILEGES;
+
+-- 主库导出备份（记录位点）
+mysqldump -u root -p --master-data=2 --single-transaction --routines --triggers \
+  --databases $(mysql -u root -p -N -e "SHOW DATABASES LIKE 'db_%'" | tr '\n' ' ') \
+  > /tmp/master_full_backup.sql</code></pre>
+                </div>
+
+                <h3>C. 从库拉起与同步状态自检：</h3>
+                <div class="code-block-container">
+                    <div class="code-header">Slave Setup & Verification <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>-- 从库导入数据并启动同步
+CHANGE MASTER TO
+  MASTER_HOST     = '192.168.1.40',
+  MASTER_USER     = 'replicator',
+  MASTER_PASSWORD = 'CHANGE_ME_REPL_PASSWORD',
+  MASTER_LOG_FILE = 'mysql-bin.XXXXXX',  -- 替换为实际文件名
+  MASTER_LOG_POS  = XXXXXX;              -- 替换为实际位点
+
+START SLAVE;
+
+-- 验证主从状态（以下两行应该都是 Yes）
+SHOW SLAVE STATUS\G
+--   Slave_IO_Running: Yes
+--   Slave_SQL_Running: Yes</code></pre>
+                </div>
+            </div>
+
+            <!-- Step 5 -->
+            <div class="step-card" id="step-5">
+                <div class="step-badge">Step 5</div>
+                <h3>配置并运行 Redis 哨兵集群 (1主2从3哨兵)</h3>
+                <p>保证 Redis 极高可用，并能在主节点宕机后自动完成毫秒级选主。</p>
+                
+                <h3>A. Redis 节点基础配置 (/etc/redis/redis.conf)：</h3>
+                <div class="code-block-container">
+                    <div class="code-header">Redis Node <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>bind 0.0.0.0
+requirepass yourRedisPassword
+masterauth yourRedisPassword
+
+# 副本节点 (.51 / .52) 需添加以下配置：
+replicaof 192.168.1.50 6379</code></pre>
+                </div>
+
+                <h3>B. 3 个哨兵节点统一配置 (/etc/redis/sentinel.conf)：</h3>
+                <div class="code-block-container">
+                    <div class="code-header">Redis Sentinel <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>sentinel monitor mymaster 192.168.1.50 6379 2
+sentinel auth-pass mymaster yourRedisPassword
+sentinel down-after-milliseconds mymaster 5000
+sentinel failover-timeout mymaster 60000
+sentinel parallel-syncs mymaster 1</code></pre>
+                </div>
+            </div>
+
+            <!-- Step 6 -->
+            <div class="step-card" id="step-6">
+                <div class="step-badge">Step 6</div>
+                <h3>运行 RocketMQ 多 Master 多 Slave 高可用集群</h3>
+                <div class="code-block-container">
+                    <div class="code-header">RocketMQ Start <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>export ROCKETMQ_HOME=/opt/rocketmq
+
+# 两台服务器各启动一个 namesrv
+nohup sh $ROCKETMQ_HOME/bin/mqnamesrv &
+
+# 在 192.168.1.60 运行 Broker Master A
+nohup sh $ROCKETMQ_HOME/bin/mqbroker -c $ROCKETMQ_HOME/conf/2m-2s-async/broker-a.properties &
+
+# 在 192.168.1.61 运行 Broker Slave A
+nohup sh $ROCKETMQ_HOME/bin/mqbroker -c $ROCKETMQ_HOME/conf/2m-2s-async/broker-a-s.properties &</code></pre>
+                </div>
+            </div>
+
+            <!-- Step 7 -->
+            <div class="step-card" id="step-7">
+                <div class="step-badge">Step 7</div>
+                <h3>配置修改：激活应用层集群状态</h3>
+                <p>将应用配置文件 <code>application.yml</code> 及从库开关激活：</p>
+                <div class="code-block-container">
+                    <div class="code-header">application.yml <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>huidiandian:
+  profile: /mnt/nfs/huidiandian/uploadPath  # 共享盘存储路径
+  cluster:
+    enabled: true  # 🚀 一键开启集群模式
+
+# 开启 RocketMQ 并设置 namesrv 地址
+rocketmq:
+  enabled: true
+  name-server: 192.168.1.60:9876;192.168.1.61:9876
+
+# 配置哨兵数据连接
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 60s
+  data:
+    redis:
+      sentinel:
+        master: mymaster
+        nodes:
+          - 192.168.1.50:26379
+          - 192.168.1.51:26379
+          - 192.168.1.52:26379</code></pre>
+                </div>
+            </div>
+
+            <!-- Step 8 -->
+            <div class="step-card" id="step-8">
+                <div class="step-badge">Step 8</div>
+                <h3>部署高可靠 Nginx + Keepalived 负载均衡层</h3>
+                <p>前端静态资源请求、SSE 流式接口以及标准 API 请求的分离转发路由：</p>
+                <div class="code-block-container">
+                    <div class="code-header">Nginx Config <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>upstream huidiandian_backend {
+    server 192.168.1.11:8080 max_fails=3 fail_timeout=30s;
+    server 192.168.1.12:8080 max_fails=3 fail_timeout=30s;
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    server_name your-domain.com;
+    
+    # 低代码通过 NFS 共享的静态构建产物
+    location /modules/ {
+        alias /mnt/nfs/huidiandian/modules/;
+        expires 30d;
+        add_header Cache-Control "public, no-transform";
+    }
+
+    # API 主代理
+    location /api/ {
+        proxy_pass http://huidiandian_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+    }
+
+    # AI 接口（SSE 流式数据传输，必须关闭缓冲避免卡顿）
+    location /api/ai/ {
+        proxy_pass http://huidiandian_backend;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
+}</code></pre>
+                </div>
+            </div>
+
+            <!-- Step 9 -->
+            <div class="step-card" id="step-9">
+                <div class="step-badge">Step 9</div>
+                <h3>应用实例拉起及状态自检</h3>
+                <div class="code-block-container">
+                    <div class="code-header">Start <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>export REDIS_PASSWORD=yourRedisPassword
+java -jar huidiandian-admin.jar --spring.profiles.active=druid</code></pre>
+                </div>
+                <p>多实例拉起后，查询 QRTZ 服务状态验证实例状态：</p>
+                <div class="code-block-container">
+                    <div class="code-header">Quartz SQL Check <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                    <pre><code>SELECT INSTANCE_NAME, LAST_CHECKIN_TIME FROM QRTZ_SCHEDULER_STATE;
+-- 必须能够正确看到 2 条已成功上报心跳的实例记录</code></pre>
+                </div>
+            </div>
+        </section>
+
+        <!-- 四、滚动升级 -->
+        <section id="rolling-update">
+            <h2>四、滚动升级 (零停机热升级)</h2>
+            <p>基于 Spring 优雅退出、以及 Nginx upstream 的配合机制，在多实例环境可执行不停机无感平滑发布升级：</p>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>序号</th>
+                            <th>步骤说明</th>
+                            <th>具体运行操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1</td>
+                            <td>流量切离</td>
+                            <td>在负载均衡配置中将 <code>Node A</code> 临时置为 <code>down</code> 后执行 <code>nginx -s reload</code></td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td>安全停机</td>
+                            <td>对 Node A 发送安全退出信号: <code>kill -SIGTERM $(pgrep -f jar)</code>。应用将等待 60s 以妥善跑完内存中已有任务</td>
+                        </tr>
+                        <tr>
+                            <td>3</td>
+                            <td>包体迭代</td>
+                            <td>替换全新的 <code>huidiandian-admin.jar</code> 升级包并正常重新运行</td>
+                        </tr>
+                        <tr>
+                            <td>4</td>
+                            <td>健康探活</td>
+                            <td>调用 <code>curl http://localhost:8080/monitor/health</code>。确保自检返回 UP 状态</td>
+                        </tr>
+                        <tr>
+                            <td>5</td>
+                            <td>灰度并网</td>
+                            <td>将 Node A 在 Nginx 配置文件里改回线上活动状态并重新载入 upstream配置。Node B 同理交替操作</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 五、常见问题排查 -->
+        <section id="troubleshooting">
+            <h2>五、常见问题排查</h2>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>故障现象</th>
+                            <th>根因排查与解决步骤</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td style="color: var(--danger); font-weight: 500;">Quartz 锁报错失败</td>
+                            <td>找不到 <code>QRTZ_LOCKS</code>。常见于未提前执行 Step 2 的基础 DDL 建表脚本。请连接主库重新导入建表 DDL。</td>
+                        </tr>
+                        <tr>
+                            <td style="color: var(--warning); font-weight: 500;">定时任务多节点重复触发</td>
+                            <td>请确认 <code>huidiandian.cluster.enabled</code> 变量已配置为 <code>true</code>。如果为 false 会回退回单机并发抢占。</td>
+                        </tr>
+                        <tr>
+                            <td style="color: var(--danger); font-weight: 500;">静态图片、微服务产物 404</td>
+                            <td>常见于多节点的 NFS 没有成功挂载或挂载权限不足（<code>no_root_squash</code> 缺失）。检查 <code>df -h</code> 检查读写状态。</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 六、监控与日志追踪 -->
+        <section id="monitoring-logging">
+            <h2>六、监控与日志追踪</h2>
+            <p>通过我们在主配置日志模块统一注入的 <code>traceId</code> 日志过滤占位符，支持一键在集中日志系统过滤定位：</p>
+            <div class="code-block-container">
+                <div class="code-header">Loki / ELK Filter Pattern <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                <pre><code># 跨节点查找统一请求的执行全链路
+{app="huidiandian"} |="[abc123ef]"</code></pre>
+            </div>
+        </section>
+
+        <!-- 七、一键回退 -->
+        <section id="fallback">
+            <h2>七、一键回退单机模式</h2>
+            <p>如果在生产部署阶段发现网络问题，随时可以通过单配置将整套应用集群平滑一键降级回单机运行：</p>
+            <div class="code-block-container">
+                <div class="code-header">application.yml <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
+                <pre><code>huidiandian:
+  cluster:
+    enabled: false # 💡 直接修改此开关为 false 并重启应用即可</code></pre>
+            </div>
+            <p>降级后定时任务将自动恢复为纯高性能内存 RAMJobStore 模型，不依赖也不再访问 Quartz 数据库表结构，安全省心。</p>
+        </section>
+
+        <!-- 八、高级部署模式：开启集群但不开启负载均衡 -->
+        <section id="no-lb-cluster">
+            <h2>八、高级部署模式：开启集群但不开启负载均衡</h2>
+            <p>在部分特定的业务或环境需求中，用户可能需要保障<strong>应用状态在多节点间的高度一致性</strong>（例如防止多实例重复执行 Quartz 定时任务、同步 AI 提示词本地缓存、共享低代码编译产物等），但出于网络架构精简、安全隔离或临时过渡考虑，<strong>并不希望引入前置负载均衡层（如 Nginx upstream 流量分发或 Keepalived VIP 漂移）</strong>。</p>
+
+            <h3>8.1 架构原理</h3>
+            <p>在这种模式下，外部请求（或管理员）通常直接访问特定的单个应用节点，而后台备用节点依然通过分布式锁和共享组件紧密结合，在不需流量分流的情况下保障状态高度同步与高可用备用：</p>
+
+            <div class="alert alert-important">
+                <span class="alert-icon">💡</span>
+                <div>
+                    <strong>为什么不分流也要开集群？</strong> 如果不开启集群模式（<code>huidiandian.cluster.enabled: false</code>），多个 Java 实例在后台运行时，都会各自基于内存跑 Quartz，会导致两台机器重复触发同一个定时任务，同时文件及缓存均存在严重不同步。
+                </div>
+            </div>
+
+            <h3>8.2 典型适用场景</h3>
+            <div class="panel-container">
+                <div class="panel-card">
+                    <div class="panel-header cluster">🔄 A. Active-Passive 主备冷热模式</div>
+                    <ul class="panel-list">
+                        <li class="panel-list-item">流量通常 100% 打在 Node A，Node B 作为热备待命。</li>
+                        <li class="panel-list-item">一旦 A 节点异常，运维手动快速在 DNS 或代理中将流量切到 Node B，由于集群已经同步，Node B 能无感承接。</li>
+                    </ul>
+                </div>
+                <div class="panel-card">
+                    <div class="panel-header cluster">⚙️ B. 多节点异构功能分工（Web 与后台分离）</div>
+                    <ul class="panel-list">
+                        <li class="panel-list-item"><strong>Node A (API 节点)</strong>：仅对外暴露，专门承受高并发的前台 HTTP 业务。</li>
+                        <li class="panel-list-item"><strong>Node B (Job 节点)</strong>：不配置任何公网流量入口，在内网专跑 Quartz 重型调度或大数据导入。两者通过 Quartz 集群锁自动协调任务。</li>
+                    </ul>
+                </div>
+            </div>
+
+            <h3>8.3 部署实施细则</h3>
+            <p>若要实现“只开启集群，不开启负载均衡”，原步骤可精简如下：</p>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>启用步骤</th>
+                            <th>操作状态</th>
+                            <th>运维要点</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>Step 1：时钟同步（NTP）</strong></td>
+                            <td style="color: var(--success); font-weight: bold;">✔ 必须执行</td>
+                            <td>保证多节点秒级对时，避免集群锁判定延迟或心跳异常。</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Step 2：Quartz 数据库表确认</strong></td>
+                            <td style="color: var(--success); font-weight: bold;">✔ 必须执行</td>
+                            <td>确保 11 张 QRTZ_* 核心锁表已成功导入并可用。</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Step 3：共享存储挂载（NFS）</strong></td>
+                            <td style="color: var(--success); font-weight: bold;">✔ 必须执行</td>
+                            <td>挂载同一目录，确保低代码产物和用户静态上传文件全节点相同。</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Step 4：搭建 MySQL 主从复制</strong></td>
+                            <td style="color: var(--success); font-weight: bold;">✔ 必须执行</td>
+                            <td>提供低代码租户物理分库的主从复制，为纯只读查询流切分流做支撑。</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Step 5：Redis 哨兵模式</strong></td>
+                            <td style="color: var(--success); font-weight: bold;">✔ 必须执行</td>
+                            <td>维持集群内的共享缓存、会话与分布式锁。</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Step 6：RocketMQ 集群配置</strong></td>
+                            <td style="color: var(--success); font-weight: bold;">✔ 必须执行</td>
+                            <td>用于节点间同步广播通知（如 AI 提示词内存同步）。</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Step 7：修改应用配置</strong></td>
+                            <td style="color: var(--success); font-weight: bold;">✔ 必须执行</td>
+                            <td>设置 <code>huidiandian.cluster.enabled: true</code>。</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Step 8：部署 Nginx + Keepalived 负载均衡</strong></td>
+                            <td style="color: var(--danger); font-weight: bold;">❌ 完全跳过</td>
+                            <td>完全无需配置 Keepalived，Nginx 仅按需做单点代理，不配置 <code>upstream</code>。</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // 侧边栏动态激活 & 汉堡菜单响应
+        const links = document.querySelectorAll('.nav-link');
+        const sections = document.querySelectorAll('section, .step-card');
+
+        window.addEventListener('scroll', () => {
+            let current = '';
+            sections.forEach(section => {
+                const sectionTop = section.offsetTop;
+                if (pageYOffset >= sectionTop - 120) {
+                    current = section.getAttribute('id');
+                }
+            });
+
+            links.forEach(link => {
+                link.classList.remove('active');
+                if (link.getAttribute('href') === `#${current}`) {
+                    link.classList.add('active');
+                }
+            });
+        });
+
+        // 复制代码块功能
+        function copyCode(btn) {
+            const pre = btn.closest('.code-block-container').querySelector('pre');
+            const code = pre.querySelector('code').innerText;
+            navigator.clipboard.writeText(code).then(() => {
+                const originalText = btn.innerText;
+                btn.innerText = '已复制!';
+                btn.style.color = '#10b981';
+                setTimeout(() => {
+                    btn.innerText = originalText;
+                    btn.style.color = '';
+                }, 1500);
+            });
+        }
+
+        // 手机端菜单展开
+        const menuToggle = document.getElementById('menuToggle');
+        menuToggle.addEventListener('click', () => {
+            document.body.classList.toggle('sidebar-open');
+        });
+    </script>
+</body>
+</html>

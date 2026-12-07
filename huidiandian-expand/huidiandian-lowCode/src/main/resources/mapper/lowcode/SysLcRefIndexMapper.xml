@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcRefIndexMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcRefIndex" id="SysLcRefIndexResult">
+        <result property="id"         column="id"          />
+        <result property="objectType" column="object_type" />
+        <result property="objectKey"  column="object_key"  />
+        <result property="refType"    column="ref_type"    />
+        <result property="refKey"     column="ref_key"     />
+        <result property="refName"    column="ref_name"    />
+        <result property="evidence"   column="evidence"    />
+        <result property="weak"       column="weak"        />
+        <result property="depth"      column="depth"       />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, object_type, object_key, ref_type, ref_key, ref_name, evidence, weak, depth, create_time, update_time
+        from sys_lc_ref_index
+    </sql>
+
+    <insert id="batchInsert">
+        insert into sys_lc_ref_index (id, object_type, object_key, ref_type, ref_key, ref_name, evidence, weak, depth, create_time)
+        values
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.objectType}, #{item.objectKey}, #{item.refType}, #{item.refKey}, #{item.refName}, #{item.evidence}, #{item.weak}, #{item.depth}, now())
+        </foreach>
+    </insert>
+
+    <select id="selectByObject" resultMap="SysLcRefIndexResult">
+        <include refid="selectVo"/>
+        where object_type = #{objectType} and object_key = #{objectKey}
+        order by ref_type, ref_key
+    </select>
+
+    <select id="selectByRef" resultMap="SysLcRefIndexResult">
+        <include refid="selectVo"/>
+        where ref_type = #{refType} and ref_key = #{refKey}
+    </select>
+
+    <delete id="deleteByObject">
+        delete from sys_lc_ref_index where object_type = #{objectType} and object_key = #{objectKey}
+    </delete>
+
+    <delete id="deleteByRef">
+        delete from sys_lc_ref_index where ref_type = #{refType} and ref_key = #{refKey}
+    </delete>
+
+    <delete id="deleteAll">
+        delete from sys_lc_ref_index
+    </delete>
+
+    <select id="countAll" resultType="int">
+        select count(*) from sys_lc_ref_index
+    </select>
+
+    <!-- ==================== 扫描用原生查询 ==================== -->
+
+    <select id="selectAllMenus" resultType="java.util.LinkedHashMap">
+        select id, menu_name, path from sys_menu where status = '0' and menu_type != 'F'
+    </select>
+
+    <select id="selectRoleMenus" resultType="java.util.LinkedHashMap">
+        select rm.menu_id, r.id as role_id, r.role_key, r.role_name
+        from sys_role_menu rm
+        join sys_role r on rm.role_id = r.id and r.status = '0' and r.del_flag = '0'
+    </select>
+
+    <select id="selectAgentPageRels" resultType="java.util.LinkedHashMap">
+        select r.page_code, a.agent_code, a.agent_name
+        from ai_agent_page_rel r
+        join ai_agent_info a on r.agent_id = a.id
+        where r.enabled = '1'
+    </select>
+
+    <select id="selectModelColumns" resultType="java.util.LinkedHashMap">
+        select t.table_name, c.column_name
+        from sys_lc_model_column c
+        join sys_lc_model_table t on c.table_id = t.id
+        where t.del_flag = '0'
+    </select>
+</mapper>

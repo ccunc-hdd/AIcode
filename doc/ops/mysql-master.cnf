@@ -1,0 +1,35 @@
+# MySQL 主库配置文件
+# 适用节点: 192.168.1.40 (MySQL 主库)
+# 修改后需重启 MySQL: systemctl restart mysqld
+#
+# 说明：本配置适用于低代码多租户平台，
+# 各微应用数据库命名规则为 db_{appKey}，由系统动态创建。
+
+[mysqld]
+# ─────────────────── 基础设置 ───────────────────
+# 主库唯一实例 ID（整个主从集群内不允许重复）
+server-id = 101
+
+# ─────────────────── 二进制日志 ───────────────────
+# 启用 Binlog（主从复制的前提条件）
+log-bin = mysql-bin
+
+# 使用 ROW 模式，确保 DDL（低代码动态建表/加字段）和 DML 均完整记录
+# ROW 模式比 STATEMENT 更精确，不受存储函数、触发器等的影响
+binlog_format = ROW
+
+# Binlog 保留天数（根据数据量调整，建议 7-14 天）
+binlog_expire_logs_seconds = 604800
+
+# ─────────────────── 数据安全（双1配置，强一致性）───────────────────
+# 每次事务提交都将 Binlog 刷盘，保证主库崩溃时不丢日志
+sync_binlog = 1
+
+# 每次事务提交都将 InnoDB redo log 刷盘
+innodb_flush_log_at_trx_commit = 1
+
+# ─────────────────── 半同步复制（强烈推荐）───────────────────
+# 安装插件后启用半同步主库模块（保证至少 1 个从库收到 Binlog 后才返回 commit 成功）
+# 注意：需要先执行: INSTALL PLUGIN rpl_semi_sync_master SONAME 'semisync_master.so';
+# rpl_semi_sync_master_enabled = 1
+# rpl_semi_sync_master_timeout = 3000   # 超时回退为异步（毫秒）

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.sync.mapper.SysLcSyncLogMapper">
+    
+    <resultMap type="SysLcSyncLog" id="SysLcSyncLogResult">
+        <result property="id"    column="id"    />
+        <result property="configId"    column="config_id"    />
+        <result property="syncName"    column="sync_name"    />
+        <result property="status"    column="status"    />
+        <result property="syncCount"    column="sync_count"    />
+        <result property="errorMessage"    column="error_message"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="costTime"    column="cost_time"    />
+    </resultMap>
+
+    <sql id="selectSysLcSyncLogVo">
+        select id, config_id, sync_name, status, sync_count, error_message, create_time, cost_time from sys_lc_sync_log
+    </sql>
+
+    <select id="selectSysLcSyncLogList" parameterType="SysLcSyncLog" resultMap="SysLcSyncLogResult">
+        <include refid="selectSysLcSyncLogVo"/>
+        <where>  
+            <if test="configId != null "> and config_id = #{configId}</if>
+            <if test="syncName != null  and syncName != ''"> and sync_name like concat('%', #{syncName}, '%')</if>
+            <if test="status != null  and status != ''"> and status = #{status}</if>
+        </where>
+        order by create_time desc
+    </select>
+    
+    <select id="selectSysLcSyncLogById" parameterType="Long" resultMap="SysLcSyncLogResult">
+        <include refid="selectSysLcSyncLogVo"/>
+        where id = #{id}
+    </select>
+        
+    <insert id="insertSysLcSyncLog" parameterType="SysLcSyncLog" >
+        insert into sys_lc_sync_log
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="configId != null">config_id,</if>
+            <if test="syncName != null">sync_name,</if>
+            <if test="status != null">status,</if>
+            <if test="syncCount != null">sync_count,</if>
+            <if test="errorMessage != null">error_message,</if>
+            <if test="costTime != null">cost_time,</if>
+            create_time
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="configId != null">#{configId},</if>
+            <if test="syncName != null">#{syncName},</if>
+            <if test="status != null">#{status},</if>
+            <if test="syncCount != null">#{syncCount},</if>
+            <if test="errorMessage != null">#{errorMessage},</if>
+            <if test="costTime != null">#{costTime},</if>
+            sysdate()
+         </trim>
+    </insert>
+
+    <delete id="deleteSysLcSyncLogByIds" parameterType="String">
+        delete from sys_lc_sync_log where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

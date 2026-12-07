@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcResourceAllocConfigMapper">
+
+    <resultMap id="BaseResultMap" type="com.huidiandian.lowcode.domain.SysLcResourceAllocConfig">
+        <id property="id" column="id"/>
+        <result property="configName" column="config_name"/>
+        <result property="mainModelId" column="main_model_id"/>
+        <result property="subModelId" column="sub_model_id"/>
+        <result property="editionType" column="edition_type"/>
+        <result property="businessFieldDesc" column="business_field_desc"/>
+        <result property="detailButtonName" column="detail_button_name"/>
+        <result property="detailPageId" column="detail_page_id"/>
+        <result property="usageButtonName" column="usage_button_name"/>
+        <result property="usageWorkbenchPageId" column="usage_workbench_page_id"/>
+        <result property="pageId" column="page_id"/>
+        <result property="myPageId" column="my_page_id"/>
+        <result property="mainAllocTable" column="main_alloc_table"/>
+        <result property="subAllocTable" column="sub_alloc_table"/>
+        <result property="publishStatus" column="publish_status"/>
+        <result property="remark" column="remark"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="mainModelName" column="mainModelName"/>
+        <result property="subModelName" column="subModelName"/>
+        <result property="detailPageName" column="detailPageName"/>
+        <result property="usageWorkbenchPageName" column="usageWorkbenchPageName"/>
+    </resultMap>
+
+    <sql id="selectColumns">
+        c.id, c.config_name, c.main_model_id, c.sub_model_id, c.edition_type, c.business_field_desc,
+        c.detail_button_name, c.detail_page_id, c.usage_button_name, c.usage_workbench_page_id,
+        c.page_id, c.my_page_id, c.main_alloc_table, c.sub_alloc_table, c.publish_status, c.remark,
+        c.create_by, c.create_time, c.update_by, c.update_time
+    </sql>
+
+    <sql id="selectJoins">
+        FROM sys_lc_resource_alloc_config c
+        LEFT JOIN sys_lc_model_table m ON c.main_model_id = m.id
+        LEFT JOIN sys_lc_model_table sm ON c.sub_model_id = sm.id
+        LEFT JOIN sys_lc_page_source dp ON c.detail_page_id = dp.id
+        LEFT JOIN sys_lc_page_source up ON c.usage_workbench_page_id = up.id
+    </sql>
+
+    <select id="selectList" parameterType="com.huidiandian.lowcode.domain.SysLcResourceAllocConfig" resultMap="BaseResultMap">
+        SELECT <include refid="selectColumns"/>,
+               m.module_name AS mainModelName,
+               sm.module_name AS subModelName,
+               dp.page_name AS detailPageName,
+               up.page_name AS usageWorkbenchPageName
+        <include refid="selectJoins"/>
+        <where>
+            <if test="configName != null and configName != ''">
+                AND c.config_name LIKE CONCAT('%', #{configName}, '%')
+            </if>
+            <if test="mainModelId != null">
+                AND c.main_model_id = #{mainModelId}
+            </if>
+            <if test="subModelId != null">
+                AND c.sub_model_id = #{subModelId}
+            </if>
+            <if test="publishStatus != null and publishStatus != ''">
+                AND c.publish_status = #{publishStatus}
+            </if>
+        </where>
+        ORDER BY c.create_time DESC
+    </select>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT <include refid="selectColumns"/>,
+               m.module_name AS mainModelName,
+               sm.module_name AS subModelName,
+               dp.page_name AS detailPageName,
+               up.page_name AS usageWorkbenchPageName
+        <include refid="selectJoins"/>
+        WHERE c.id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcResourceAllocConfig">
+        INSERT INTO sys_lc_resource_alloc_config (id, config_name, main_model_id, sub_model_id, edition_type,
+            business_field_desc, detail_button_name, detail_page_id, usage_button_name,
+            usage_workbench_page_id, page_id, my_page_id, main_alloc_table, sub_alloc_table,
+            publish_status, remark, create_by, create_time)
+        VALUES (#{id}, #{configName}, #{mainModelId}, #{subModelId}, #{editionType},
+            #{businessFieldDesc}, #{detailButtonName}, #{detailPageId}, #{usageButtonName},
+            #{usageWorkbenchPageId}, #{pageId}, #{myPageId}, #{mainAllocTable}, #{subAllocTable},
+            #{publishStatus}, #{remark}, #{createBy}, #{createTime})
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.lowcode.domain.SysLcResourceAllocConfig">
+        UPDATE sys_lc_resource_alloc_config
+        <set>
+            <if test="configName != null">config_name = #{configName},</if>
+            <if test="mainModelId != null">main_model_id = #{mainModelId},</if>
+            <if test="editionType != null">edition_type = #{editionType},</if>
+            <if test="params != null and params.updateNullable != null">
+                sub_model_id = #{subModelId},
+            </if>
+            <if test="detailPageId != null">detail_page_id = #{detailPageId},</if>
+            <if test="usageWorkbenchPageId != null">usage_workbench_page_id = #{usageWorkbenchPageId},</if>
+            <if test="businessFieldDesc != null">business_field_desc = #{businessFieldDesc},</if>
+            <if test="detailButtonName != null">detail_button_name = #{detailButtonName},</if>
+            <if test="usageButtonName != null">usage_button_name = #{usageButtonName},</if>
+            <if test="pageId != null">page_id = #{pageId},</if>
+            <if test="myPageId != null">my_page_id = #{myPageId},</if>
+            <if test="mainAllocTable != null">main_alloc_table = #{mainAllocTable},</if>
+            <if test="subAllocTable != null">sub_alloc_table = #{subAllocTable},</if>
+            <if test="publishStatus != null">publish_status = #{publishStatus},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteByIds">
+        DELETE FROM sys_lc_resource_alloc_config WHERE id IN
+        <foreach item="id" collection="ids" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+</mapper>

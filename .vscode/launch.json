@@ -1,0 +1,26 @@
+{
+    // 使用 IntelliSense 了解相关属性。
+    // 悬停以查看现有属性的描述。
+    // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "HDDApplication",
+            "request": "launch",
+            "mainClass": "com.huidiandian.HDDApplication",
+            "projectName": "huidiandian-admin",
+            "console": "integratedTerminal",
+            "encoding": "utf8",
+            "shortenCommandLine": "argfile",
+            "timeout": 60000,
+            "vmArgs": "-Djava.net.preferIPv4Addresses=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dconsole.encoding=UTF-8 -Duser.language=zh -Duser.region=CN",
+            "envFile": "${workspaceFolder}/deploy/ai-agent/.env",
+            "env": {
+                "HOST_SOURCE_PATH": "${workspaceFolder}",
+                "AGENT_WORKSPACE_ROOT": "${workspaceFolder}/../.ai-agent/workspaces",
+                "AGENT_ENV_FILE": "${workspaceFolder}/deploy/ai-agent/.env"
+            }
+        }
+    ]
+}

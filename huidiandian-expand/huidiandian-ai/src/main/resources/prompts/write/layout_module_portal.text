@@ -1,0 +1,13 @@
+## 【组件约束：portal】门户 / 多 Tab（非视觉模板）
+
+> **Tab 数量、各 Tab 内容编排、指标卡排列方式以 W1 `tabLabels`/`layoutZones` + 附录 C 为准。** 本节仅约束组件用法。
+
+### 组件红线
+- 各 Tab 内使用 `lc-stats` / `lc-chart` / `lc-list` / `lc-button` 等，禁止 Mock 指标数据区手写 `el-table`。
+- Tab 切换用 `el-tabs` 或 W1 指定的自定义 Tab 结构（按 `layoutNotes`）。
+- Tab 内含 `<lc-list>` 时，禁止列表外再手写查询栏（含换名表单）；禁止 `:show-search="false"`。
+- `<lc-list>` 禁止插槽，须自闭合。
+- **禁止**为 `<lc-stats>`/`<lc-chart>` 编写 fetch/echarts 脚本。
+
+### Style 提示（可被设计说明覆盖）
+- 指标卡/图表区间距按 `visualStyle.spacing`；禁止所有门户页统一 `margin-bottom: 20px`。

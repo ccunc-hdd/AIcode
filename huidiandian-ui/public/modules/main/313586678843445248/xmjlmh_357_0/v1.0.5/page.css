@@ -1,0 +1,185 @@
+
+.project-manager-portal[data-v-5e71041d] {
+  padding: 20px;
+  background: #f5f7fa;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* 顶部导航栏 */
+.top-navbar[data-v-5e71041d] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: white;
+  padding: 10px 24px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+.logo-area[data-v-5e71041d] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.logo[data-v-5e71041d] {
+  border-radius: 8px;
+}
+.logo-text[data-v-5e71041d] {
+  font-size: 18px;
+  font-weight: 600;
+  color: #2c3e50;
+}
+.user-area[data-v-5e71041d] {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.notification-badge[data-v-5e71041d] {
+  cursor: pointer;
+}
+.user-info[data-v-5e71041d] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.username[data-v-5e71041d] {
+  font-size: 14px;
+  color: #333;
+}
+
+/* 数据指标卡片区域 */
+.metrics-cards[data-v-5e71041d] {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 24px;
+  flex-wrap: nowrap;
+  overflow-x: hidden;
+}
+
+/* 常用功能按钮区域 */
+.action-buttons[data-v-5e71041d] {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 24px;
+  flex-wrap: nowrap;
+  overflow-x: hidden;
+}
+.action-buttons .el-button[data-v-5e71041d] {
+  flex: 1;
+  height: 48px;
+  font-size: 16px;
+}
+
+/* 区块容器 */
+.block-container[data-v-5e71041d] {
+  background: white;
+  border-radius: 12px;
+  margin-bottom: 24px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+.block-header[data-v-5e71041d] {
+  background: linear-gradient(135deg, #e8edf2 0%, #dce3ec 100%);
+  padding: 12px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #e4e7ed;
+}
+.header-left[data-v-5e71041d] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header-left i[data-v-5e71041d] {
+  font-size: 18px;
+  color: #5a6e8a;
+}
+.header-title[data-v-5e71041d] {
+  font-size: 16px;
+  font-weight: 600;
+  color: #2c3e50;
+}
+.header-right[data-v-5e71041d] {
+  margin-left: auto;
+}
+.block-content[data-v-5e71041d] {
+  padding: 20px;
+}
+.chart-content[data-v-5e71041d] {
+  height: 350px;
+}
+
+/* 两列布局 */
+.charts-row[data-v-5e71041d] {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.half-width[data-v-5e71041d] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 滚动条样式 - 使用thin */
+.block-content[data-v-5e71041d]::-webkit-scrollbar,
+.project-manager-portal[data-v-5e71041d]::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.block-content[data-v-5e71041d]::-webkit-scrollbar-track,
+.project-manager-portal[data-v-5e71041d]::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 3px;
+}
+.block-content[data-v-5e71041d]::-webkit-scrollbar-thumb,
+.project-manager-portal[data-v-5e71041d]::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 3px;
+}
+.block-content[data-v-5e71041d]::-webkit-scrollbar-thumb:hover,
+.project-manager-portal[data-v-5e71041d]::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+/* 针对标准滚动条的thin属性 */
+.block-content[data-v-5e71041d] {
+  scrollbar-width: thin;
+}
+.project-manager-portal[data-v-5e71041d] {
+  scrollbar-width: thin;
+}
+
+/* 对话框iframe样式 */
+.dialog-iframe[data-v-5e71041d] {
+  width: 100%;
+  height: 60vh;
+  border: none;
+}
+
+/* 进度模拟器 */
+.progress-simulator[data-v-5e71041d] {
+  text-align: center;
+  padding: 20px;
+}
+.progress-message[data-v-5e71041d] {
+  margin-top: 16px;
+  color: #666;
+}
+
+/* 响应式调整 */
+@media (max-width: 1200px) {
+.metrics-cards[data-v-5e71041d] {
+    gap: 12px;
+}
+}
+@media (max-width: 768px) {
+.charts-row[data-v-5e71041d] {
+    flex-direction: column;
+}
+.action-buttons[data-v-5e71041d] {
+    flex-direction: column;
+}
+}

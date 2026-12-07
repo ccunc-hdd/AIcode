@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcWorkPortalBizStageMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcWorkPortalBizStage" id="BizStageResult">
+        <result property="id" column="id"/>
+        <result property="portalConfigId" column="portal_config_id"/>
+        <result property="stageName" column="stage_name"/>
+        <result property="mainQueryCondition" column="main_query_condition"/>
+        <result property="showMainPagination" column="show_main_pagination"/>
+        <result property="showMainQuery" column="show_main_query"/>
+        <result property="mainCardColumns" column="main_card_columns"/>
+        <result property="mainButtons" column="main_buttons"/>
+        <result property="mainListStyle" column="main_list_style"/>
+        <result property="subModelIds" column="sub_model_ids"/>
+        <result property="subLinkType" column="sub_link_type"/>
+        <result property="otherModelIds" column="other_model_ids"/>
+        <result property="workbenchPageId" column="workbench_page_id"/>
+        <result property="workbenchPageIds" column="workbench_page_ids"/>
+        <result property="orderNum" column="order_num"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+        <result property="workbenchPageName" column="workbench_page_name"/>
+    </resultMap>
+
+    <select id="selectByPortalConfigId" parameterType="Long" resultMap="BizStageResult">
+        select s.*, p.page_name as workbench_page_name
+        from sys_lc_work_portal_biz_stage s
+        left join sys_lc_page_source p on s.workbench_page_id = p.id
+        where s.portal_config_id = #{portalConfigId}
+        order by s.order_num asc, s.id asc
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcWorkPortalBizStage">
+        insert into sys_lc_work_portal_biz_stage
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="portalConfigId != null">portal_config_id,</if>
+            <if test="stageName != null">stage_name,</if>
+            <if test="mainQueryCondition != null">main_query_condition,</if>
+            <if test="showMainPagination != null">show_main_pagination,</if>
+            <if test="showMainQuery != null">show_main_query,</if>
+            <if test="mainCardColumns != null">main_card_columns,</if>
+            <if test="mainButtons != null">main_buttons,</if>
+            <if test="mainListStyle != null">main_list_style,</if>
+            <if test="subModelIds != null">sub_model_ids,</if>
+            <if test="subLinkType != null">sub_link_type,</if>
+            <if test="otherModelIds != null">other_model_ids,</if>
+            <if test="workbenchPageId != null">workbench_page_id,</if>
+            <if test="workbenchPageIds != null">workbench_page_ids,</if>
+            <if test="orderNum != null">order_num,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="portalConfigId != null">#{portalConfigId},</if>
+            <if test="stageName != null">#{stageName},</if>
+            <if test="mainQueryCondition != null">#{mainQueryCondition},</if>
+            <if test="showMainPagination != null">#{showMainPagination},</if>
+            <if test="showMainQuery != null">#{showMainQuery},</if>
+            <if test="mainCardColumns != null">#{mainCardColumns},</if>
+            <if test="mainButtons != null">#{mainButtons},</if>
+            <if test="mainListStyle != null">#{mainListStyle},</if>
+            <if test="subModelIds != null">#{subModelIds},</if>
+            <if test="subLinkType != null">#{subLinkType},</if>
+            <if test="otherModelIds != null">#{otherModelIds},</if>
+            <if test="workbenchPageId != null">#{workbenchPageId},</if>
+            <if test="workbenchPageIds != null">#{workbenchPageIds},</if>
+            <if test="orderNum != null">#{orderNum},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <delete id="deleteByPortalConfigId" parameterType="Long">
+        delete from sys_lc_work_portal_biz_stage where portal_config_id = #{portalConfigId}
+    </delete>
+</mapper>

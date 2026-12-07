@@ -1,0 +1,31 @@
+model_list:
+  # DeepSeek 官方模型 ID（2026-04 起）；legacy deepseek-chat 将于 2026-07-24 退役，勿再回指
+  - model_name: deepseek-v4-pro
+    litellm_params:
+      model: deepseek/deepseek-v4-pro
+      api_key: os.environ/DEEPSEEK_API_KEY
+      api_base: https://api.deepseek.com
+      timeout: 600
+
+  - model_name: deepseek-v4-flash
+    litellm_params:
+      model: deepseek/deepseek-v4-flash
+      api_key: os.environ/DEEPSEEK_API_KEY
+      api_base: https://api.deepseek.com
+      timeout: 600
+
+  # 自建模型示例（通过 LiteLLM 做 OpenAI → Anthropic 协议转换）
+  # - model_name: local-qwen
+  #   litellm_params:
+  #     model: openai/qwen3.5-coder
+  #     api_base: http://192.168.1.200:8000/v1
+  #     api_key: not-needed
+  #     timeout: 600
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+router_settings:
+  num_retries: 3
+  retry_after: 5
+  timeout: 600

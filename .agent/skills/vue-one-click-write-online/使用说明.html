@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>vue-one-click-write-online 使用说明</title>
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --card-border: #334155;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-cyan: #06b6d4;
+            --accent-emerald: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-rose: #f43f5e;
+            --code-bg: #090d16;
+            --table-header-bg: #1e293b;
+            --table-row-alt: #162032;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            line-height: 1.7;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 40px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+        }
+
+        h1 {
+            font-size: 2.25rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 50%, #06b6d4 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 2px solid var(--card-border);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            color: #38bdf8;
+            margin-top: 36px;
+            margin-bottom: 16px;
+            padding-bottom: 8px;
+            border-bottom: 1px dashed var(--card-border);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        h3 {
+            font-size: 1.2rem;
+            color: #818cf8;
+            margin-top: 24px;
+            margin-bottom: 12px;
+        }
+
+        h4 {
+            font-size: 1.05rem;
+            color: #a7f3d0;
+            margin-top: 18px;
+            margin-bottom: 8px;
+        }
+
+        h5 {
+            font-size: 0.95rem;
+            color: #fde68a;
+            margin-top: 14px;
+            margin-bottom: 6px;
+        }
+
+        p {
+            margin-bottom: 14px;
+            color: var(--text-main);
+        }
+
+        ul, ol {
+            margin-bottom: 16px;
+            padding-left: 24px;
+        }
+
+        li {
+            margin-bottom: 6px;
+            color: var(--text-main);
+        }
+
+        li strong {
+            color: #38bdf8;
+        }
+
+        hr {
+            border: 0;
+            height: 1px;
+            background: var(--card-border);
+            margin: 32px 0;
+        }
+
+        blockquote {
+            background: rgba(6, 182, 212, 0.1);
+            border-left: 4px solid var(--accent-cyan);
+            padding: 12px 18px;
+            margin: 16px 0;
+            border-radius: 0 8px 8px 0;
+            color: #e0f2fe;
+        }
+
+        .alert-warning {
+            background: rgba(245, 158, 11, 0.1);
+            border-left: 4px solid var(--accent-amber);
+            padding: 12px 18px;
+            margin: 16px 0;
+            border-radius: 0 8px 8px 0;
+            color: #fef3c7;
+        }
+
+        code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            background: rgba(15, 23, 42, 0.8);
+            color: #38bdf8;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            border: 1px solid rgba(56, 189, 248, 0.2);
+        }
+
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 16px;
+            overflow-x: auto;
+            margin: 16px 0;
+        }
+
+        pre code {
+            background: transparent;
+            color: #e2e8f0;
+            padding: 0;
+            border: none;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            font-size: 0.95rem;
+            background: var(--card-bg);
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--card-border);
+        }
+
+        th, td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        th {
+            background: var(--table-header-bg);
+            color: #38bdf8;
+            font-weight: 600;
+        }
+
+        tr:nth-child(even) {
+            background: var(--table-row-alt);
+        }
+
+        tr:hover {
+            background: rgba(56, 189, 248, 0.05);
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            font-weight: 600;
+        }
+
+        .tag-primary { background: rgba(37, 99, 235, 0.2); color: #60a5fa; border: 1px solid #2563eb; }
+        .tag-success { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; }
+        .tag-warning { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; }
+
+        .faq-q {
+            font-weight: 700;
+            color: #f472b6;
+            margin-top: 16px;
+        }
+
+        .faq-a {
+            margin-bottom: 16px;
+            padding-left: 12px;
+            border-left: 2px solid #ec4899;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🚀 vue-one-click-write-online 使用说明</h1>
+
+    <h2>一、概述</h2>
+    <p><code>vue-one-click-write-online</code> 是 <code>vue-one-click-write</code> 的<strong>在线变体</strong>。AI 完成元数据查询、Vue 生成、SQL、落盘、自动执行与浏览器测试闭环。<strong>目标库写在提示词里</strong>；<strong>不读取 pageList.md</strong>，需求写在提示词中。</p>
+    
+    <p>工作方式：在对话中 <code>@vue-one-click-write-online</code>，并在同一条提示词中给出目标库 + 页面标识 + 功能需求。</p>
+    <ul>
+        <li><span class="tag tag-primary">提示词切库</span>：直接声明库名 / <code>app_key</code>，禁止 sys_app 列库等人选。</li>
+        <li><span class="tag tag-success">无 pageList</span>：功能需求写在提示词中，不读取 <code>pageList.md</code>。</li>
+    </ul>
+
+    <hr>
+
+    <h2>二、第一阶段：开发前准备</h2>
+
+    <h3>2.1 拉取源码</h3>
+    <p><strong>本机环境要求</strong>：JDK 1.7、MySQL 8.0。</p>
+    <p>从 Git 中使用个人账号拉取项目源码。拉取前需确认以下信息：</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>确认项</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>源码地址</td>
+                <td>低代码项目仓库地址</td>
+            </tr>
+            <tr>
+                <td>分支</td>
+                <td>目标开发分支</td>
+            </tr>
+            <tr>
+                <td>账号</td>
+                <td>个人 Git 账号</td>
+            </tr>
+            <tr>
+                <td>密码</td>
+                <td>个人 Git 密码 / Token</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>2.2 在线库 / 多库准备</h3>
+    <ul>
+        <li>确认 IDE / Agent 可连接目标在线库（或已配置多数据源，可按库名/<code>app_key</code> 切换）。</li>
+        <li><strong>不需要</strong>准备或导入 <code>pageList.md</code>。</li>
+        <li>准备好：访问 URL 或 Vue 路径、<code>page_code</code>、功能需求说明文字。</li>
+    </ul>
+
+    <h3>2.3 运行项目</h3>
+    <ol>
+        <li>配置可切换到提示词所声明目标库的数据库连接。</li>
+        <li>启动后端服务。</li>
+        <li>启动前端服务。</li>
+        <li>浏览器访问系统，确认前后端均正常运行。</li>
+    </ol>
+
+    <hr>
+
+    <h2>三、第二阶段：AI 一键开发</h2>
+    <p>逐个页面进行开发，每个页面经历"自动开发 → 人工验证"两步闭环。</p>
+
+    <h3>3.1 一键自动开发</h3>
+    <p>在 IDE 对话框中使用以下格式触发（<strong>目标库 + 需求必须写在提示词里</strong>）：</p>
+    <pre><code>@vue-one-click-write-online，切换到数据库 &lt;库名或 app_key=xxx&gt;，一键编写 &lt;page_code&gt; 页面：
+&lt;在此写完整功能需求&gt;</code></pre>
+    <p><strong>示例</strong>：</p>
+    <pre><code>@vue-one-click-write-online，切换到 app_key=cfuqr1，一键编写 kcsjzzgzt_6412_0 页面：
+URL：http://43.143.231.142/app/cfuqr1/dynamic/337954541469306880/kcsjzzgzt_6412_0
+需求：显示统计卡片；支持按时间筛选；展示趋势图表；……</code></pre>
+
+    <blockquote>
+        AI 按提示词切库后，完成元数据查询、Vue/SQL 生成、落盘、自动执行与浏览器测试。<strong>不会读取 pageList.md。</strong>
+    </blockquote>
+
+    <h4>3.1.1 前置条件</h4>
+    <table>
+        <thead>
+            <tr>
+                <th>条件</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>提示词声明目标库与功能需求</strong></td>
+                <td>提示词须含库名/app_key 与功能需求；不依赖 pageList.md</td>
+            </tr>
+            <tr>
+                <td><strong>数据库可连接并可切换</strong></td>
+                <td>AI 按提示词切换到目标库后，再查询 <code>sys_lc_model_table</code>、<code>sys_lc_model_column</code>、<code>sys_lc_page_source</code> 等元数据表</td>
+            </tr>
+            <tr>
+                <td><strong>Vue 文件路径合规</strong></td>
+                <td>前端文件必须位于 <code>huidiandian-ui/src/views/pc/dynamic/&lt;folder_name&gt;/&lt;page_code&gt;.vue</code></td>
+            </tr>
+            <tr>
+                <td><strong>模型表已在系统中注册</strong></td>
+                <td>业务涉及的物理表必须在 <code>sys_lc_model_table</code> 中存在，否则流程中断并提示"表不存在"</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h4>3.1.2 AI 工作流程详解</h4>
+
+    <h5>第一步：按提示词切换目标库（G1 — 绝对首步）</h5>
+    <p>收到「在线一键编写」指令后，<strong>第一个动作必须是按提示词切换目标库</strong>，未确认前禁止进入后续任何步骤：</p>
+    <ol>
+        <li>从提示词解析库名 / <code>app_key</code>。</li>
+        <li>已声明 → 立即切换到该库并继续。</li>
+        <li>未声明 → <strong>仅询问一次</strong>并等待；禁止检测 sys_app 后列库等人选。</li>
+    </ol>
+
+    <h5>第二步：从提示词定位页面与提取需求（G0）</h5>
+    <p>G1 通过后，从提示词提取 page_code/路径/URL 与功能需求。<strong>禁止读取 pageList.md。</strong></p>
+
+    <h5>第三步：在已确认的目标库中查询元数据</h5>
+    <ol>
+        <li><strong>查询页面配置</strong>：从 <code>sys_lc_page_source</code> 读取已有页面配置。</li>
+        <li><strong>智能匹配模型表</strong>：
+            <ul>
+                <li>若 <code>folder_name</code> 为数字 ID，按 <code>category_id</code> 检索关联表。</li>
+                <li>若未匹配，全表 <code>sys_lc_model_table</code> 兜底放行。</li>
+                <li>若全表都不存在，<strong>立即中断并提示"表不存在"</strong>。</li>
+            </ul>
+        </li>
+        <li><strong>加载字段白名单</strong>：从 <code>sys_lc_model_column</code> 获取物理列名及控件类型（提示词已【元数据已注入】时可直接用注入白名单）。</li>
+    </ol>
+
+    <h5>第四步：生成 Vue 代码与数据服务 SQL</h5>
+    <ul>
+        <li><strong>API 优先级</strong>：系统自带 CRUD 接口 &gt; 自定义 <code>SysLcDataService</code> SQL 数据服务。</li>
+        <li><strong>表单组件匹配</strong>：严格参照 <code>pc-element.js</code> 策略根据 <code>component_type</code> 匹配 Element Plus 组件。</li>
+        <li><strong>字段名强制校验（G3 字段审计）</strong>：所有 <code>prop</code>、列名、SQL 物理列必须 ⊆ 白名单；写 <code>custom_sql</code> 前须列出拟用列并逐一对照，<strong>禁止臆想</strong>；白名单没有的列禁止写入（含常见的 <code>create_time</code>/<code>del_flag</code> 等，有则用、无则不用）。</li>
+        <li><strong>多 SQL 搭配</strong>：复杂功能支持编写多个独立数据服务并发/链式调用。</li>
+        <li><strong>SQL 必须完整</strong>：INSERT 含完整 <code>custom_sql</code> 与 <code>req_params_json</code>（在线快速模式不在 SQL 写 <code>vue_source</code>）。</li>
+    </ul>
+
+    <h5>第五步：文件落盘与 SQL 自动执行</h5>
+    <table>
+        <thead>
+            <tr>
+                <th>产出物</th>
+                <th>路径</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>Vue 页面源码</td>
+                <td><code>huidiandian-ui/src/views/pc/dynamic/&lt;folder&gt;/&lt;page_code&gt;.vue</code></td>
+                <td>原生 Vue 3 + Element Plus，禁用 <code>lc-*</code> 组件</td>
+            </tr>
+            <tr>
+                <td>数据服务 SQL</td>
+                <td><code>dataServiceSql/&lt;page_code&gt;.sql</code></td>
+                <td>仅数据服务记录（快速模式不含 <code>vue_source</code>），由平台落库</td>
+            </tr>
+            <tr>
+                <td>组件抽离思路</td>
+                <td>（快速模式禁止）</td>
+                <td>在线快速模式不生成 <code>lowCodeComponents/</code></td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h5>第六步：接口 / 浏览器测试</h5>
+    <p><strong>每个页面完成后必须做验证</strong>（容器内可用 curl），覆盖以下功能点：</p>
+    <table>
+        <thead>
+            <tr>
+                <th>测试项</th>
+                <th>内容</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>T1 页面可访问性</td>
+                <td>无白屏、无控制台报错、loading 正常消失</td>
+            </tr>
+            <tr>
+                <td>T2 列表数据加载</td>
+                <td>数据渲染正常、分页切换正确、空数据不报错</td>
+            </tr>
+            <tr>
+                <td>T3 表单新增/编辑</td>
+                <td>跳转数据详情页正常、表单回显正确、必填校验生效</td>
+            </tr>
+            <tr>
+                <td>T4 删除操作</td>
+                <td>确认框弹出、列表数据正确移除</td>
+            </tr>
+            <tr>
+                <td>T5 数据服务验证</td>
+                <td>自定义 SQL 接口业务成功；<strong>响应体无 <code>Unknown column</code> / 字段不存在</strong>；图表渲染正常</td>
+            </tr>
+        </tbody>
+    </table>
+    <p>测试失败则修复后重测，全部通过后该页面才算完成。<strong>仅 HTTP 200 但响应体报字段错误，视为未通过。</strong></p>
+
+    <h3>3.2 人工测试优化</h3>
+    <p>AI 自动开发完成后，需要人工对页面进行逐项验证：</p>
+    <ul>
+        <li><strong>功能完整性</strong>：各区块功能是否正常</li>
+        <li><strong>需求符合度</strong>：是否实现了提示词中列出的全部需求</li>
+        <li><strong>链接正确性</strong>：页面上各链接是否正常跳转</li>
+        <li><strong>业务规则</strong>：页面上的判断逻辑是否正常、业务规则是否正确实现</li>
+    </ul>
+    <p>针对发现的问题和补充需求，在对话中继续向 AI 提问优化。</p>
+
+    <hr>
+
+    <h2>四、第三阶段：系统更新</h2>
+
+    <h3>4.1 SQL 更新</h3>
+    <p>IDE 一键自动开发过程中会在 <code>dataServiceSql/</code> 目录下生成每个页面对应的 SQL 文件。</p>
+    <p>逐一复制这些 SQL 文件，到<strong>生产环境</strong>的数据库中执行，完成数据服务配置和页面源码的同步。</p>
+
+    <h3>4.2 编译发布</h3>
+    <p>逐个页面进行编译发布，遵循"先测试、后上线"原则：</p>
+    <ol>
+        <li><strong>测试版发布</strong>：先编译发布测试版本，在测试环境验证功能无误。</li>
+        <li><strong>正式版发布</strong>：测试通过后，编译发布正式版本上线。</li>
+    </ol>
+
+    <hr>
+
+    <h2>五、核心约定速查</h2>
+
+    <h3>5.1 字段名零容差</h3>
+    <p><strong>所有表名、字段名必须来自白名单（<code>sys_lc_model_column</code> 或提示词【元数据已注入】），禁止凭经验或常识猜测。</strong>
+    写数据服务 SQL 前，AI 须做 <strong>G3 字段审计</strong>：列出拟用物理列并逐一对照白名单；任一项未命中则暂停并提示你确认，<strong>禁止臆造列名落盘</strong>。
+    若需求中的字段在白名单中查不到，AI 会暂停并提示你确认。</p>
+
+    <h3>5.2 动态下拉框与分类树取值格式</h3>
+    <p>所有 <code>&lt;el-select&gt;</code> / 单选 / 复选 / 级联 / 树选择的选项，通过 <code>onMounted</code> 请求 <strong><code>/system/categoryTree/tree</code></strong> 动态获取，使用 <code>v-for</code> 渲染，<strong>严禁硬编码静态 <code>&lt;el-option&gt;</code></strong>。</p>
+
+    <h4>请求参数</h4>
+    <pre><code>GET /system/categoryTree/tree?categoryType=表名_字段名</code></pre>
+    <p>例如表 <code>lc_demo_task</code> 的字段 <code>status</code>：<code>categoryType=lc_demo_task_status</code>。</p>
+
+    <h4>返回节点字段（CategoryNode）</h4>
+    <table>
+        <thead>
+            <tr><th>字段</th><th>含义</th><th>前端怎么用</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><code>id</code></td><td>节点主键</td><td><strong>选项绑定值</strong>（<code>:value="item.id"</code>，表单存库也用它）</td></tr>
+            <tr><td><code>label</code></td><td>显示名称</td><td><strong>选项展示文本</strong>（<code>:label="item.label"</code>）</td></tr>
+            <tr><td><code>value</code></td><td>业务附加值</td><td>一般不用作选项 value，勿与 <code>id</code> 混淆</td></tr>
+            <tr><td><code>children</code></td><td>子节点数组</td><td>树/级联组件使用</td></tr>
+            <tr><td><code>parentId</code> / <code>type</code> / <code>sort</code></td><td>上级、类别、排序</td><td>通常不直接绑 UI</td></tr>
+        </tbody>
+    </table>
+    <p><strong>注意</strong>：接口返回的是 <code>label</code>，<strong>不是</strong> <code>name</code> / <code>node_name</code>。写错会导致下拉显示空白或 ID。</p>
+
+    <h4>前端取值写法</h4>
+    <pre><code>const res = await request({
+  url: '/system/categoryTree/tree',
+  method: 'get',
+  params: { categoryType: `${tableName}_${columnName}` }
+});
+// 扁平下拉/单选/复选：兼容「接口已剥根」与「仍带根节点」两种情况
+const options = (res.data?.[0]?.children) ? res.data[0].children : (res.data || []);
+// 树/级联：直接用
+const treeOptions = res.data || [];</code></pre>
+
+    <h4>组件绑定示例</h4>
+    <pre><code>&lt;el-option v-for="item in options" :key="item.id" :label="item.label" :value="item.id" /&gt;
+&lt;!-- 级联/树选择 props --&gt;
+:props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
+</code></pre>
+
+    <h4>列表页：选项列必须将 id 转成文本</h4>
+    <p>列表 <code>el-table</code> 中，<strong>单选 / 下拉 / 复选 / 级联 / 树选择</strong>字段存的是分类节点 <code>id</code>，列项<strong>禁止直接显示 id</strong>，必须转成 <code>label</code>。</p>
+    <p>推荐用前端 <code>getLabel</code>（与低代码 Runtime 一致）：</p>
+    <pre><code>const getLabel = (options, value) => {
+  if (!options?.length || value === undefined || value === null || value === '') return value;
+  let valArr = value;
+  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+    try { valArr = JSON.parse(value); } catch { valArr = value; }
+  }
+  const resolve = (val) => {
+    const stack = [...options];
+    while (stack.length) {
+      const node = stack.pop();
+      if (String(node.id ?? node.value) === String(val)) return node.label;
+      if (node.children?.length) stack.push(...node.children);
+    }
+    return val;
+  };
+  return Array.isArray(valArr) ? valArr.map(resolve).join(', ') : resolve(valArr);
+};</code></pre>
+    <pre><code>&lt;!-- ❌ 错误：直接显示 id --&gt;
+&lt;el-table-column prop="status" label="状态" /&gt;
+
+&lt;!-- ✅ 正确：插槽转文本 --&gt;
+&lt;el-table-column prop="status" label="状态"&gt;
+  &lt;template #default="{ row }"&gt;{{ getLabel(statusOptions, row.status) }}&lt;/template&gt;
+&lt;/el-table-column&gt;</code></pre>
+    <p>若列表走自定义 SQL，也可 <code>LEFT JOIN sys_category_tree</code> 取 <code>node_name AS statusName</code>，列绑 <code>prop="statusName"</code>（同一列表不要混用两套方案）。</p>
+
+    <h3>5.3 SQL 别名避坑</h3>
+    <p>数据服务 SQL 中<strong>禁止使用以字母 <code>t</code> 结尾的单词作为表/子查询别名</strong>（如 <code>latest</code>、<code>result</code>、<code>list</code>），否则会被引擎正则误匹配导致入参失效。推荐使用 <code>agg_row</code>、<code>sub_q</code>、<code>tbl</code> 等。</p>
+
+    <h3>5.4 雪花 ID</h3>
+    <p>新增 <code>sys_lc_data_service</code> 记录的主键 <code>id</code> 必须使用 18-19 位雪花 ID（如 <code>317975196424343552</code>），禁止自增小整数值。</p>
+
+    <h3>5.5 SQL 幂等性与数据服务 INSERT 完整性</h3>
+    <p>脚本包含 <code>DELETE FROM ... WHERE id = ... AND code = ...</code> 预置清除语句，确保可重复执行。</p>
+    <p><strong>INSERT <code>sys_lc_data_service</code> 必须字段齐全</strong>，禁止缺列或缺值：</p>
+    <table>
+        <thead>
+            <tr><th>必填列</th><th>要求</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><code>id</code></td><td>18-19 位雪花 ID</td></tr>
+            <tr><td><code>name</code> / <code>code</code></td><td>非空；<code>code</code> 与前端调用路径一致</td></tr>
+            <tr><td><code>type</code></td><td>固定 <code>'2'</code></td></tr>
+            <tr><td><code>page_id</code></td><td>当前页真实 ID，禁止 NULL / 占位符</td></tr>
+            <tr><td><code>custom_sql</code></td><td><strong>完整业务 SQL</strong>，禁止空串 / TODO / <code>SELECT 1</code></td></tr>
+            <tr><td><code>req_params_json</code></td><td>JSON 数组；<code>custom_sql</code> 中每个 <code>:参数</code> 必须声明</td></tr>
+            <tr><td><code>res_params_json</code></td><td>可 <code>'[]'</code></td></tr>
+            <tr><td><code>status</code> / <code>del_flag</code></td><td><code>'0'</code></td></tr>
+            <tr><td><code>create_time</code></td><td><code>NOW()</code></td></tr>
+        </tbody>
+    </table>
+    <p><strong><code>req_params_json</code> 格式</strong>（每项含 <code>name</code>、<code>type</code>、<code>required</code>、<code>description</code>）：</p>
+    <pre><code>[{"name":"status","type":"String","required":false,"description":"状态筛选，可空"}]</code></pre>
+    <ul>
+        <li>SQL 有 <code>:status</code> 却写 <code>'[]'</code> / <code>NULL</code> → <strong>不合格，必须补全</strong>。</li>
+        <li>SQL 确实无入参 → 才允许 <code>'[]'</code>，并注释「本服务无入参」。</li>
+    </ul>
+
+    <h3>5.6 页面源码双向同步（vue_source 必须完整）</h3>
+    <p>SQL 脚本中必须包含<strong>可直接执行的</strong> <code>UPDATE sys_lc_page_source SET vue_source = '...'</code> 真实语句，<strong>严禁用 <code>--</code> 注释掉</strong>。</p>
+    <p><strong><code>vue_source</code> 强制完整</strong>：</p>
+    <ul>
+        <li>必须与本地 <code>.vue</code> 文件内容一致（仅单引号转义为 <code>''</code>）</li>
+        <li>必须含完整 <code>&lt;template&gt;</code> / <code>&lt;script&gt;</code> / <code>&lt;style&gt;</code></li>
+        <li><strong>禁止</strong>：空串、<code>'TODO'</code>、<code>'&lt;完整Vue源码&gt;'</code>、用 <code>...</code> 截断正文、只改 <code>is_customized</code> 不写源码</li>
+    </ul>
+    <pre><code>UPDATE sys_lc_page_source
+SET vue_source = '&lt;与本地.vue完全一致的完整源码；源码内单引号写成两个单引号&gt;',
+    is_customized = '1',
+    update_time = NOW()
+WHERE page_code = '&lt;page_code&gt;' AND terminal_type = 'pc'
+  AND page_category = '&lt;folder_name&gt;';</code></pre>
+
+    <h3>5.7 新建 vs 已有页面的样式处理</h3>
+    <ul>
+        <li><strong>新建页面</strong>：功能完成后进行样式优化重写与视觉美化。</li>
+        <li><strong>已有页面</strong>：严格保留原有样式，仅对新增节点补充最小必要 CSS。</li>
+    </ul>
+
+    <h3>5.8 组件使用限制</h3>
+    <p>可使用 Element Plus 及项目中除 <code>lc-*</code> 前缀外的其他自定义组件，<strong>绝对禁止引入 <code>lc-*</code> 低代码自定义组件</strong>。</p>
+
+    <h3>5.9 待办事项与消息提醒</h3>
+    <p>当页面需求涉及"待办事项"或"消息提醒"时，AI 会从系统消息表 <strong><code>sys_message</code></strong> 中查询数据并以列表形式展示。</p>
+    
+    <div class="alert-warning">
+        <p><strong>核心约束</strong>：该功能<strong>仅限于数据查询与列表展示</strong>，点击消息后跳转至对应业务表单页面，<strong>绝对禁止</strong>实现以下功能：</p>
+        <ul>
+            <li>消息的已读/未读状态标记或变更</li>
+            <li>消息的处理、办理、审批等业务操作</li>
+            <li>消息的删除、归档、撤回等数据变更</li>
+            <li>任何与消息处理相关的状态流转逻辑</li>
+        </ul>
+        <p>本质是一个<strong>只读的消息数据汇总入口</strong>，具体业务处理在目标页面中完成。</p>
+    </div>
+
+    <h3>5.10 页面涉及的链接必须从数据库获取（禁止臆造）</h3>
+    <p>编写出的页面上，<strong>所有链接与跳转目标</strong>（路由跳转、列表行点击、按钮入口、消息/待办点进业务页、<code>href</code> 等）都必须来自真实数据，<strong>禁止 AI 凭命名习惯臆造或硬编码路径</strong>。</p>
+    <p>权威来源优先级：</p>
+    <ol>
+        <li>提示词【元数据已注入】中的 <code>routes</code> / <code>form_nav</code>（含 <code>data_detail</code>、<code>data_list</code>、<code>default_form</code>、<code>default_list</code>）/ <code>route_path</code>；</li>
+        <li>查询 <code>sys_lc_page_source</code> 确认目标页存在后，再取 <code>sys_lc_page_registry.route_path</code> 作为真正写入前端的地址；</li>
+        <li><strong>本模块表单/列表系统兜底</strong>（平台系统生成页，不得中断）：
+            <ul>
+                <li>表单无自定义详情页 → <code>default_form</code> = <code>/dynamic/${tableName}/form</code></li>
+                <li>列表无自定义管理页 → <code>default_list</code> = <code>/dynamic/${tableName}/list</code></li>
+            </ul>
+        </li>
+    </ol>
+    <p>匹配 <code>sys_lc_page_source</code> 时的参考顺序：</p>
+    <ol>
+        <li><strong>同 category_id 匹配</strong>：优先匹配同一 <code>folder_name</code> 下的其他页面。</li>
+        <li><strong>页面名称/功能匹配</strong>：匹配 <code>page_code</code> 或 <code>page_name</code> 中包含关联关键词的页面。</li>
+        <li><strong>表单/详情页匹配</strong>：查找带 <code>_form</code>、<code>_detail</code> 后缀或名称含"表单"、"详情"的页面。</li>
+    </ol>
+    <p>若其它类型跳转（非本模块表单/列表）匹配不到合适页面（或页面未发布、注册表无 <code>route_path</code>），AI 会中断并提示你："⚠️ 未找到合适的目标跳转页面"，<strong>不会</strong>使用猜测的路径。</p>
+
+    <hr>
+
+    <h2>六、输出文件目录结构</h2>
+    <p>执行完成后，会生成/更新以下文件：</p>
+    <pre><code>项目根目录/
+# 不依赖 pageList.md；需求来自触发提示词
+├── huidiandian-ui/src/views/pc/dynamic/
+│   └── &lt;folder_name&gt;/
+│       └── &lt;page_code&gt;.vue                        # 生成的 Vue 页面源码
+├── dataServiceSql/
+│   └── &lt;page_code&gt;.sql                            # 数据服务 SQL + 页面配置同步 SQL
+└── lowCodeComponents/
+    └── &lt;page_code&gt;_components_plan.md              # 可复用组件抽离思路文档</code></pre>
+
+    <hr>
+
+    <h2>七、常见问题</h2>
+    
+    <div class="faq-q">Q1: 提示请在提示词中说明功能需求</div>
+    <div class="faq-a">本 Skill 不读 pageList.md。请在提示词中写清功能需求、路径或 URL。</div>
+
+    <div class="faq-q">Q2: 提示"模型数据表不存在"</div>
+    <div class="faq-a">需求中提到的物理表未在 <code>sys_lc_model_table</code> 中注册，请先在低代码平台的模型管理中创建该表。</div>
+
+    <div class="faq-q">Q3: 提示"字段 xxx 在模型列白名单中不存在"</div>
+    <div class="faq-a">该字段未在 <code>sys_lc_model_column</code>（或已注入白名单）中配置。AI <strong>不会臆造列名写入 SQL</strong>；请在模型管理中补充该字段的列定义后重试，或改用白名单中已有字段。</div>
+
+    <div class="faq-q">Q4: 如何指定目标数据库？</div>
+    <div class="faq-a"><strong>在提示词里直接写。</strong>例如「切换到 app_key=cfuqr1」。AI 按提示词切库，不会再列出 <code>sys_app</code> 让你选；漏写时仅问一次。</div>
+
+    <div class="faq-q">Q5: 同一提示词多页时某个测试失败了怎么办？</div>
+    <div class="faq-a">AI 会修复该页并重测，通过后再处理提示词中的下一页（仍不读 pageList）。</div>
+</div>
+
+</body>
+</html>

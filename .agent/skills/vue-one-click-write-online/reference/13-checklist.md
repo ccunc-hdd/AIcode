@@ -1,0 +1,55 @@
+## 检查清单 (Checklist)
+
+### 门禁检查（Mandatory Gates）
+- [ ] **[G1 — 绝对首步]** 是否已从**用户提示词**解析目标库并完成切换？未声明时是否仅问一次并等待？是否**未**走 sys_app 列库人选？
+- [ ] **[G0]** G1 通过后，是否已从**提示词**提取功能需求？是否**未**读取 `pageList.md`？
+- [ ] **[G2]** 编写 Vue 前是否取得白名单（已注入或查库）？拟用字段是否 ⊆ 白名单？**是否未读取或参考任何已有 Vue 页面文件？**
+- [ ] **[G3 — 字段审计]** 若写 SQL：是否已列出拟用表/物理列并全部对照白名单命中？是否**未**臆造任何列名？无需数据服务时是否未凑数写 SQL？
+- [ ] **[G4]** 是否已落盘 `.vue`？SQL 是否仅含数据服务（无 vue_source）？是否**未**生成 `lowCodeComponents/`？
+- [ ] **[G4 — custom_sql 干跑]** 若有数据服务：每条 `custom_sql` 是否已在目标库 `EXPLAIN`/`LIMIT 0` 通过（`:参数` 已换占位）？失败是否已改后重测？是否**未**执行整段落库 INSERT？
+- [ ] **[G5]** 是否已用 curl 验证列表/已有接口，且**响应体**业务成功、无 Unknown column？是否**未**用未落库的新数据服务 curl 冒充 G4 干跑？
+
+### 功能检查
+- [ ] **[快速模式]** 是否**未**生成 `lowCodeComponents/` 思路文档？是否**未**做新建页样式优化重写？
+- [ ] **[已有接口优先]** 每个数据点是否先对照约束 2 清单（或提示词 url）调用现成接口？清单能覆盖的功能是否**未**再写数据服务？
+- [ ] 是否遵循了系统自带 API 优先，无匹配时使用 `SysLcDataService` 编写自定义 SQL 的原则？
+- [ ] 针对复杂功能，是否合理设计并编写了多个数据服务 SQL 并在前端进行了搭配组合调用？
+- [ ] 若需求涉及的物理表未在 `category_id` 中找到，是否在全库 `sys_lc_model_table` 中进行了后备检索与放行？
+- [ ] 如果物理表在全库 `sys_lc_model_table` 中也查不到，是否已及时向用户弹出"模型表不存在"提醒并终止流程？
+- [ ] 是否已根据提示词/当前文件正确定位 `folder_name` 与 `page_code`？
+- [ ] 若提示词列出多页，是否按清单处理且**未**读取 `pageList.md`？
+- [ ] 所有 Vue 文件路径是否均符合 `huidiandian-ui/src/views/pc/dynamic/` 前缀？
+- [ ] 是否确认**全程未读取** `pageList.md`？需求是否仅来自提示词？
+- [ ] 数据服务 SQL 是否固定保存写入至 **`dataServiceSql/<page_code>.sql`**？
+- [ ] **[平台落库]** 是否**未**自行执行落库 `INSERT`/`UPDATE` 写入 `sys_lc_data_service`？是否已对 `custom_sql` 做 G4 干跑？是否把 `.vue` 落盘交给平台回写 vue_source？
+- [ ] **[数据服务主键 ID]** 新增 `sys_lc_data_service` 记录的 `id` 是否为 18-19 位数字占位（平台落库时统一覆盖，无需自行保证唯一，禁止查库取号）？
+- [ ] **[数据服务 type 字段 — 严禁默认 '1']** 所有自定义 SQL 数据服务记录的 `type` 是否已设置为 `'2'`（自定义 SQL 查询）？严禁使用默认值 `'1'`（基于模型配置）。
+- [ ] **[数据服务绑定 page_id — 必填]** 新增的每条 `sys_lc_data_service` 记录，`page_id` 是否已设置为当前页面在 `sys_lc_page_source` 表中的 `id` 值？是否确认为非 NULL 且非错误页面 ID？
+- [ ] **[SQL 幂等性与页面同步]** SQL 脚本是否按 `code` 幂等：包含 `INSERT ... WHERE NOT EXISTS (SELECT 1 FROM sys_lc_data_service WHERE code = ...)`，并补有 `UPDATE sys_lc_data_service ... WHERE code = ...`？
+- [ ] **[禁止 SQL 写 vue_source]** SQL 中是否**没有** `UPDATE sys_lc_page_source SET vue_source`？完整 Vue 是否已落盘 `.vue`？
+- [ ] **[数据服务 custom_sql 完整]** 每条 INSERT 的 `custom_sql` 是否为完整业务 SQL（非空、非 TODO/SELECT 1 占位）？
+- [ ] **[req_params_json 参数齐全]** `req_params_json` 是否为含 `name/type/required/description` 的 JSON 数组，且覆盖 `custom_sql` 中全部 `:参数名`？（无入参才允许 `'[]'`）
+- [ ] **[SQL 别名避坑 — 严禁 t 结尾]** 所有数据服务 SQL 中的表/子查询别名是否均**未以字母 t 结尾**（如未出现 `latest`、`result`、`list` 等，已使用 `agg_row`、`sub_q` 等），避免触发引擎 `normalizeDataServiceSql` 正则误改写参数名？
+- [ ] **[动态下拉框]** 所有 `el-select` 选项是否均通过 `v-for` 绑定 `onMounted` 动态请求的字典数据，无硬编码 `el-option`？
+- [ ] **[分类树取值格式]** 调用 `/system/categoryTree/tree` 后，选项是否按 `res.data?.[0]?.children || res.data || []` 取值？展示字段是否为 `item.label`、绑定值是否为 `item.id`（未误用 `name`/`node_name`/`value`）？
+- [ ] **[列表选项列 id→文本]** 列表中 select / radio / checkbox-group / cascader / tree-select 列是否均通过 `getLabel(options, row.field)`（或 SQL `字段名Name`）展示文本，**未直接显示原始 id**？
+- [ ] **[表单组件精准映射]** 编写表单项时，是否已严格根据 `sys_lc_model_column.component_type` 参照 `pc-element.js` 策略映射表选取对应的 Element Plus 或自定义组件？
+- [ ] **[富文本查看态 — v-html]** 凡 `editor` / 富文本字段，查看/只读态是否使用 `<div v-html="…" class="editor-content-view">`？是否**未**用 `{{ form.xxx }}` 导致 HTML 标签原样显示？编辑态是否用全局 `<Editor>`（未 import `@/components/*`）？
+- [ ] **[自动编写 — AutoWrite]** 白名单/快照中带 `[自动编写(prompt-id=…,column-id=…)]` 标记的 `editor` / `input-relate` 字段，编辑态是否已在对应控件**前**加全局 `<AutoWrite>`（editor=`mode="editor"`；input-relate=`mode="relate"` + `table-name`/`column-name`）？`prompt-id`/`column-id` 是否为静态字符串属性（未写成数字字面量/数字绑定）？`:data-id="currentId"` 是否传了当前数据 ID？是否**未** import `@/components/*`？
+- [ ] **[上传 action — 禁止双重前缀]** `getUploadAction` / 上传组件 `:action` 是否仅为 `/lowCode/file/upload/${tableName}`？是否**未**再拼 `__HC_BASE_API__` / `VITE_APP_BASE_API` / `__HC_API_URL__`？
+- [ ] **[禁止臆想 — 最高优先]** 代码中所有 `el-form-item prop`、`el-table-column prop`、SQL 物理列名是否**全部来自白名单**（`sys_lc_model_column` / 已注入元数据）？有无任何凭猜测拼写的字段名？写 SQL 前是否完成 G3 字段审计清单？
+- [ ] **[禁止臆想 — 最高优先]** SQL 中的表名是否**全部来自 `sys_lc_model_table.table_name`**？有无自行推测的表名？
+- [ ] 若某字段在白名单中不存在，是否已暂停该字段编写并向用户发出提示（而非臆造）？
+- [ ] **[禁止参考已有页面 — 唯一需求来源]** 编写页面代码时，是否**未**读取、参考、模仿或复制任何已有 Vue 页面结构？所有 UI 布局是否严格基于**用户提示词**的功能需求独立设计？
+- [ ] **[待办事项/消息提醒 — 只读已有接口]** 待办是否走 `/flow/execute/toDoPage`、消息是否走 `/system/message/inbox`？是否**未**用数据服务查 `sys_message`？是否**未**调用 markRead / approve / 删除等写接口？
+- [ ] **[工作流 — 模块已启用]** 若 `is_workflow_enabled='1'` / `module_comment` 为已启用：详情页是否含 `LcAuditRecord` + `LcFlowChart` + 查看 Tabs？列表是否有 `audit_status` 列与提审/审核？是否**未** import `@/components/*`、**未**用假 timeline？未启用时是否**未**强行加入工作流 UI？
+- [ ] **[链接/跳转 — 禁止臆造，须查库]** 页面上所有链接与跳转目标是否均来自【元数据已注入】`routes`/`form_nav`/`route_path`，或补查 `sys_lc_page_source` + `sys_lc_page_registry.route_path`？是否**未**臆造猜测路径？本模块表单/列表无自定义页时是否已回落 `default_form`/`default_list`？其它跳转查不到时是否已中断提示？
+- [ ] **[添加/修改/查看 — 进数据详情页]** 添加、修改、查看是否 `router.push` 到 `form_nav.data_detail`（或运行时 customDetailPage）？找不到时是否回落 `/dynamic/${tableName}/form`？是否**未**自写 form dialog / 弹窗表单？
+- [ ] **[列表路径 — 系统 list 兜底]** 返回列表/跳转数据管理列表是否优先 `form_nav.data_list`？找不到时是否回落 `/dynamic/${tableName}/list`？
+- [ ] **[按钮权限 — 角色模块权限]** 功能按钮是否按 `modelId` 调用 `/lowCode/modelRole/currentUserInfo/{modelId}`（`getCurrentUserPermission`）取得 `canAdd/canEdit/...`，并用 `v-if` 控制？是否**未**改用 `v-hasPermi` / 查询 `sys_menu`？无 modelId 却需要增删改时是否已向用户提示？
+- [ ] **[提示词切库 — G1 绝对首步]** 是否在任何其他步骤之前已按提示词切换目标库？有无先写代码再切库？有无违反禁令去读 `pageList.md` 或列 `sys_app` 等人选？
+- [ ] **[快速模式 — 禁样式重写]** 是否未对新建页做样式优化重写？
+- [ ] **[curl G5]** 是否已用 curl 带 `X-App-Id` 验证列表/已有接口，并检查**响应体**业务成功、无 Unknown column？失败项是否已修复并重测？是否**未**用未落库新数据服务 curl 代替 G4 干跑？
+- [ ] **[G4 干跑]** 每条 `custom_sql` 是否已 `EXPLAIN`/`LIMIT 0` 通过（含 `:参数` 占位替换）？
+- [ ] **[查询范围 — 禁止无限定全表]** 每条查询类 SQL 是否都带了需求「查询范围」对应的过滤维（个人数据带 `user_id`、单主体数据带主体 ID、子模块列表走 `sys_lc_data_relation`）？只剩 `del_flag='0'` 的全表查询是否都已改掉（需求明写「无（全量）」除外）？入参是否已进 `req_params_json`、前端参数缺失时不发请求？
+- [ ] **[业务规则 — 接口与前端都要落]** 需求中的「没有则写入 / 先写入后查询 / 每隔 N 秒 / 更新进度 / 超过则按上限」是否都产出了数据处理类接口（INSERT/UPDATE）**并且**有前端触发代码（写入时机 / `setInterval` / 达上限停止）？有无只做查询接口就宣告完成？

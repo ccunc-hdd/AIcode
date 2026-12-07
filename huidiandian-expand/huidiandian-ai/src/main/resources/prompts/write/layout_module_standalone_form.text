@@ -1,0 +1,23 @@
+## 【组件约束：standalone_form】独立表单/详情页（非视觉模板）
+
+> **表单区上下结构、子表位置、审批区样式以 W1 `layoutNotes`/`layoutZones` + 附录 C 为准。**
+> **本类型不是工作台。** 工作台（portal / business_role）才用多 Tab 指标/列表壳；详情页以可编辑主表单为中心。
+
+### 组件红线
+- **主表单必须**用 `<lc-form>`（`:id="recordId"`、`:mode="formMode"`、`:extra-data="extraData"`），禁止手写 `el-form`/`el-form-item`。
+- **默认只有主表单**：普通详情/独立表单**只规划 `<lc-form>`**，**禁止**规划 `<lc-relate-form-list>`；有关联表也不自动挂子模块 Tab。
+- **禁止自行发明关联分区**：禁止因「可能有关联数据」而新增「关联模块页签 / 关联模块 / 子模块」等分区并绑定 `lc-relate-form-list`。
+- **禁止工作台详情壳**：禁止「上方只读信息栏（原生 div/`api_native_header_*`）+ 仅 `<lc-relate-form-list>`、没有 `<lc-form>`」的布局。
+- **关联子表例外（须设计说明原文明示）**：仅当设计说明原文明确写出「关联子表 / 子模块页签 / 模块导航 / lc-relate-form-list」时，才可在 `<lc-form>` **下方**放一个 `<lc-relate-form-list>`；禁止手写多个 `el-tab-pane` + `lc-list`。未明示时不要规划该组件（`master_detail` / 工作台才默认用）。
+- 单块子表明细（非 Tab 切换）：可用独立全宽 `<lc-list>` + `default-query-params`（外键列绑定 `recordId`）。
+- 审批历史：`<lc-audit-record>`。
+
+### 主表主键路由取参（CRITICAL，与列表页传参必须一致）
+- **只能**从平台约定读取主表主键，变量名固定 `recordId`：
+  `const recordId = computed(() => props.id || route.query.id || route.params.id || '');`
+- **禁止**使用 `route.query.reportId` / `route.query.xxxId` / `currentReportId` 等臆造键或别名作为主表主键。
+- `formMode` 只读 `props.mode || route.query.mode || route.params.mode`；有 `id` 无 mode 时默认 `view`。
+- 工作流例外键（`instanceId`/`taskId`）可保留，但**不得**替代主表 `id`。
+
+### Script 红线
+- 禁止 Mock 表单数据；子表外键 Key 必须是物理列名。

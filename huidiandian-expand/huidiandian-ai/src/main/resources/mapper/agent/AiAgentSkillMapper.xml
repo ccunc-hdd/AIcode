@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.agent.AiAgentSkillMapper">
+
+    <resultMap type="com.huidiandian.ai.domain.agent.AiAgentSkill" id="AiAgentSkillResult">
+        <result property="id" column="id"/>
+        <result property="agentId" column="agent_id"/>
+        <result property="skillName" column="skill_name"/>
+        <result property="skillSlug" column="skill_slug"/>
+        <result property="skillDescription" column="skill_description"/>
+        <result property="skillSource" column="skill_source"/>
+        <result property="skillType" column="skill_type"/>
+        <result property="skillContent" column="skill_content"/>
+        <result property="octopSkillSlug" column="octop_skill_slug"/>
+        <result property="octopPackageId" column="octop_package_id"/>
+        <result property="enabled" column="enabled"/>
+        <result property="sortOrder" column="sort_order"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, agent_id, skill_name, skill_slug, skill_description, skill_source, skill_type,
+               skill_content, octop_skill_slug, octop_package_id, enabled, sort_order,
+               create_by, create_time, update_by, update_time from ai_agent_skill
+    </sql>
+
+    <select id="selectById" resultMap="AiAgentSkillResult"><include refid="selectVo"/> where id = #{id}</select>
+    <select id="selectByAgentId" resultMap="AiAgentSkillResult"><include refid="selectVo"/> where agent_id = #{agentId} order by sort_order asc, id asc</select>
+    <select id="selectList" parameterType="com.huidiandian.ai.domain.agent.AiAgentSkill" resultMap="AiAgentSkillResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="agentId != null"> and agent_id = #{agentId}</if>
+            <if test="skillName != null and skillName != ''"> and skill_name like concat('%', #{skillName}, '%')</if>
+            <if test="enabled != null and enabled != ''"> and enabled = #{enabled}</if>
+        </where>
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.ai.domain.agent.AiAgentSkill" useGeneratedKeys="true" keyProperty="id">
+        insert into ai_agent_skill
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">agent_id,</if><if test="skillName != null">skill_name,</if>
+            <if test="skillSlug != null">skill_slug,</if><if test="skillDescription != null">skill_description,</if>
+            <if test="skillSource != null">skill_source,</if><if test="skillType != null">skill_type,</if>
+            <if test="skillContent != null">skill_content,</if><if test="octopSkillSlug != null">octop_skill_slug,</if>
+            <if test="octopPackageId != null">octop_package_id,</if><if test="enabled != null">enabled,</if>
+            <if test="sortOrder != null">sort_order,</if><if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="agentId != null">#{agentId},</if><if test="skillName != null">#{skillName},</if>
+            <if test="skillSlug != null">#{skillSlug},</if><if test="skillDescription != null">#{skillDescription},</if>
+            <if test="skillSource != null">#{skillSource},</if><if test="skillType != null">#{skillType},</if>
+            <if test="skillContent != null">#{skillContent},</if><if test="octopSkillSlug != null">#{octopSkillSlug},</if>
+            <if test="octopPackageId != null">#{octopPackageId},</if><if test="enabled != null">#{enabled},</if>
+            <if test="sortOrder != null">#{sortOrder},</if><if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.ai.domain.agent.AiAgentSkill">
+        update ai_agent_skill
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="skillName != null">skill_name = #{skillName},</if>
+            <if test="skillDescription != null">skill_description = #{skillDescription},</if>
+            <if test="skillContent != null">skill_content = #{skillContent},</if>
+            <if test="octopSkillSlug != null">octop_skill_slug = #{octopSkillSlug},</if>
+            <if test="enabled != null">enabled = #{enabled},</if>
+            <if test="sortOrder != null">sort_order = #{sortOrder},</if>
+            update_time = now()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">delete from ai_agent_skill where id = #{id}</delete>
+    <delete id="deleteByAgentId" parameterType="Long">delete from ai_agent_skill where agent_id = #{agentId}</delete>
+</mapper>

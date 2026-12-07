@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcWorkPortalConfigMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcWorkPortalConfig" id="ConfigResult">
+        <result property="id" column="id"/>
+        <result property="portalName" column="portal_name"/>
+        <result property="categoryId" column="category_id"/>
+        <result property="mainModelId" column="main_model_id"/>
+        <result property="pageId" column="page_id"/>
+        <result property="publishStatus" column="publish_status"/>
+        <result property="status" column="status"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+        <result property="categoryName" column="category_name"/>
+        <result property="mainModelName" column="main_model_name"/>
+        <result property="pageName" column="page_name"/>
+    </resultMap>
+
+    <sql id="selectVo">
+        select c.id, c.portal_name, c.category_id, c.main_model_id,
+               c.page_id, c.publish_status, c.status, c.create_by, c.create_time,
+               c.update_by, c.update_time, c.remark,
+               cat.node_name as category_name,
+               m.module_name as main_model_name,
+               p.page_name as page_name
+        from sys_lc_work_portal_config c
+        left join sys_category_tree cat on c.category_id = cat.id
+        left join sys_lc_model_table m on c.main_model_id = m.id
+        left join sys_lc_page_source p on c.page_id = p.id
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="ConfigResult">
+        <include refid="selectVo"/>
+        where c.id = #{id}
+    </select>
+
+    <select id="selectList" parameterType="com.huidiandian.lowcode.domain.SysLcWorkPortalConfig" resultMap="ConfigResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="portalName != null and portalName != ''">and c.portal_name like concat('%', #{portalName}, '%')</if>
+            <if test="categoryId != null">and c.category_id = #{categoryId}</if>
+            <if test="status != null and status != ''">and c.status = #{status}</if>
+            <if test="pageId != null">and c.page_id = #{pageId}</if>
+        </where>
+        order by c.create_time desc
+    </select>
+
+    <select id="selectByPageIds" resultMap="ConfigResult">
+        <include refid="selectVo"/>
+        where c.page_id in
+        <foreach collection="pageIds" item="pid" open="(" separator="," close=")">
+            #{pid}
+        </foreach>
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcWorkPortalConfig">
+        insert into sys_lc_work_portal_config
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="portalName != null">portal_name,</if>
+            <if test="categoryId != null">category_id,</if>
+            <if test="mainModelId != null">main_model_id,</if>
+            <if test="pageId != null">page_id,</if>
+            <if test="publishStatus != null">publish_status,</if>
+            <if test="status != null">status,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="portalName != null">#{portalName},</if>
+            <if test="categoryId != null">#{categoryId},</if>
+            <if test="mainModelId != null">#{mainModelId},</if>
+            <if test="pageId != null">#{pageId},</if>
+            <if test="publishStatus != null">#{publishStatus},</if>
+            <if test="status != null">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.lowcode.domain.SysLcWorkPortalConfig">
+        update sys_lc_work_portal_config
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="portalName != null">portal_name = #{portalName},</if>
+            <if test="categoryId != null">category_id = #{categoryId},</if>
+            <if test="mainModelId != null">main_model_id = #{mainModelId},</if>
+            <if test="pageId != null">page_id = #{pageId},</if>
+            <if test="publishStatus != null">publish_status = #{publishStatus},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_lc_work_portal_config where id = #{id}
+    </delete>
+
+    <delete id="deleteByIds" parameterType="Long">
+        delete from sys_lc_work_portal_config where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

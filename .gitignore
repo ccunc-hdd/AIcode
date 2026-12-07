@@ -1,0 +1,105 @@
+######################################################################
+# Build Tools
+
+.gradle
+/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+######################################################################
+# IDE
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### JRebel ###
+rebel.xml
+
+### NetBeans ###
+nbproject/private/
+build/*
+nbbuild/
+dist/
+nbdist/
+.nb-gradle/
+
+######################################################################
+# Others
+*.log
+*.xml.versionsBackup
+*.swp
+
+!*/build/*.java
+!*/build/*.html
+!*/build/*.xml
+/lowcode-build-service/node_modules
+
+# 构建产物（禁止提交大文件）
+/*.jar
+doc/sql/__pycache__/
+huidiandian-ui/public/modules/
+
+# 编译产物（必须忽略）
+*.class
+bin/
+*.jar
+*.war
+*.ear
+*.zip
+*.tar.gz
+*.tar
+*.rar
+
+# 临时文件
+.DS_Store
+Thumbs.db
+.scratch/
+.ua/
+
+# AI Agent 变更前快照（仅本地留存供人工复核）
+.agent-snapshot/
+
+# 部署密钥（仅提交 .env.example）
+deploy/ai-agent/.env
+
+# 本地外部配置（含真实数据库/大模型密钥，禁止提交）
+/config/
+
+# 交付包与本地运维产物（含生产配置、数据库导出、临时文件）
+/deliver/
+/logs/
+/uploadPath/
+/.trae/
+/tools/
+/mcp/
+/docker-compose.yml
+/deploy/docker/docker-compose.yml
+/deploy/docker/base-ry-dump.sql
+/start-*.bat
+/ssh_*.py
+/sql/*.bak-*
+
+# 生产部署作业目录（含生产配置与密钥、数据库导出、部署产物与日志，仅本地留存，不进仓库）
+deploy/prod/
+
+# 低代码自动生成的前端业务页面（平台生成产物，仅本地留存，不进仓库）
+/huidiandian-ui/src/views/pc/lc_*/
+/huidiandian-ui/src/views/mobile/lc_*/
+/huidiandian-ui/src/views/pc/dynamic/
+/huidiandian-ui/src/views/mobile/dynamic/
+/huidiandian-ui/src/views/pc/[0-9]*/
+/huidiandian-ui/src/views/mobile/[0-9]*/
+

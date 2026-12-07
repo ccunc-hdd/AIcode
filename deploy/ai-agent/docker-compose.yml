@@ -1,0 +1,33 @@
+networks:
+  ai-agent-net:
+    driver: bridge
+    name: ai-agent-net
+
+services:
+
+  # LiteLLM —— LLM 统一代理 + Anthropic ↔ OpenAI 协议转换
+  # Redis 改用 1Panel 自带实例，由 Java 通过 AGENT_REDIS_* 直连，不再由本 Compose 管理
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    container_name: litellm-proxy
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
+    volumes:
+      - ./config/litellm_config.yaml:/app/config.yaml:ro
+    command: ["--config", "/app/config.yaml"]
+    networks:
+      - ai-agent-net
+    healthcheck:
+      # 镜像内无 curl，用自带 python 探活；/health 需鉴权，改用 /health/liveliness
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  claude_sessions:
+    name: ai-agent-claude-sessions

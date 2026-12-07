@@ -1,0 +1,20 @@
+## 【组件约束：master_detail】主从联动页（非视觉模板）
+
+> **分栏比例、左右结构、上方信息栏样式以 W1 `layoutNotes`/`layoutZones` + 附录 C 为准。** 本节仅约束主从联动与 lc-* 红线。
+> **勿与独立表单详情混淆**：`data_detail` / `standalone_form` 禁止套用本节的「工作台详情」壳；本节仅在 `pageType=master_detail` 时生效。
+
+### 场景判断（CRITICAL）
+- **传统主从**（列表选中 → 右侧编辑主表）：需 `lc-list`（`form-open-type="custom"`）+ `lc-form`；变量名 `activeId`/`activeMode`。
+- **同页主从工作台**（仅 master_detail）：上方主表摘要 + `<lc-relate-form-list>` 切换子模块；**禁止**手写 `left-panel`/`module-nav` 模拟模块切换。独立路由详情页请用 standalone_form + `<lc-form>`（默认不挂 relate；明示关联子表需求时例外）。
+
+### 主从联动 Script 契约（传统主从场景）
+- `activeId`/`activeMode`/`lcListRef`/`lcFormRef` 及 `handleRowClick`/`handleFormSuccess` 等命名禁止替换。
+- 主从页内 `<lc-list>` 必须 `form-open-type="custom"`；选中行主键取 `row.id` 赋给 `activeId`（**禁止**改成 `reportId` 等业务名）。
+- 右侧 `<lc-form>` 绑定 `:id="activeId"`、`:mode="activeMode"`。
+- **禁止**在 `<lc-list>` 外部手写查询区（含 queryParams/searchForm 等换名）；禁止 `:show-search="false"`。
+- **禁止**在 `<lc-list>` 内使用任何插槽；须自闭合 `<lc-list ... />`。
+- 若跳转到独立详情路由，query 主表主键名仍固定为 `id`（与 standalone_form 一致）。
+
+### Style 提示（可被设计说明覆盖）
+- 固高分栏时可用 `height: calc(100vh - 84px)`；左右比例按 W1 `layoutNotes`，非固定 25%/75%。
+- 分栏内 `lc-list` 滚动用 `:deep()` 覆盖内部容器，见 W3 Style 规范。

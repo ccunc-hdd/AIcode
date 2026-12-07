@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcPageVersionMapper">
+
+    <resultMap type="SysLcPageVersion" id="SysLcPageVersionResult">
+        <result property="id" column="id"/>
+        <result property="pageCode" column="page_code"/>
+        <result property="versionNum" column="version_num"/>
+        <result property="modulePath" column="module_path"/>
+        <result property="status" column="status"/>
+        <result property="terminalType" column="terminal_type"/>
+        <result property="modelId" column="model_id"/>
+        <result property="vueSource" column="vue_source"/>
+
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+    </resultMap>
+
+    <sql id="selectSysLcPageVersionVo">
+        select id, page_code, version_num, module_path, status, terminal_type, model_id, vue_source, create_by, create_time, update_by, update_time, remark
+        from sys_lc_page_version
+    </sql>
+
+
+    <select id="selectList" parameterType="SysLcPageVersion" resultMap="SysLcPageVersionResult">
+        <include refid="selectSysLcPageVersionVo"/>
+        <where>
+            <if test="pageCode != null and pageCode != ''"> and page_code = #{pageCode}</if>
+            <if test="versionNum != null and versionNum != ''"> and version_num = #{versionNum}</if>
+            <if test="status != null and status != ''"> and status = #{status}</if>
+            <if test="terminalType != null and terminalType != ''"> and terminal_type = #{terminalType}</if>
+            <if test="modelId != null"> and model_id = #{modelId}</if>
+            <if test="params.modelIdIsNull != null"> and model_id is null</if>
+        </where>
+        order by id desc
+    </select>
+
+    <select id="selectById" parameterType="Long" resultMap="SysLcPageVersionResult">
+        <include refid="selectSysLcPageVersionVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectByCodeAndVersion" resultMap="SysLcPageVersionResult">
+        <include refid="selectSysLcPageVersionVo"/>
+        <where>
+            page_code = #{pageCode} and version_num = #{versionNum} and terminal_type = #{terminalType}
+            <if test="modelId != null"> and model_id = #{modelId}</if>
+            <if test="modelId == null"> and model_id is null</if>
+        </where>
+    </select>
+
+    <insert id="insert" parameterType="SysLcPageVersion" >
+        insert into sys_lc_page_version
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="pageCode != null and pageCode != ''">page_code,</if>
+            <if test="versionNum != null and versionNum != ''">version_num,</if>
+            <if test="modulePath != null and modulePath != ''">module_path,</if>
+            <if test="status != null and status != ''">status,</if>
+            <if test="terminalType != null and terminalType != ''">terminal_type,</if>
+            <if test="modelId != null">model_id,</if>
+            <if test="vueSource != null and vueSource != ''">vue_source,</if>
+
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="pageCode != null and pageCode != ''">#{pageCode},</if>
+            <if test="versionNum != null and versionNum != ''">#{versionNum},</if>
+            <if test="modulePath != null and modulePath != ''">#{modulePath},</if>
+            <if test="status != null and status != ''">#{status},</if>
+            <if test="terminalType != null and terminalType != ''">#{terminalType},</if>
+            <if test="modelId != null">#{modelId},</if>
+            <if test="vueSource != null and vueSource != ''">#{vueSource},</if>
+
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="SysLcPageVersion">
+        update sys_lc_page_version
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="pageCode != null and pageCode != ''">page_code = #{pageCode},</if>
+            <if test="versionNum != null and versionNum != ''">version_num = #{versionNum},</if>
+            <if test="modulePath != null and modulePath != ''">module_path = #{modulePath},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="terminalType != null and terminalType != ''">terminal_type = #{terminalType},</if>
+            <if test="modelId != null">model_id = #{modelId},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_lc_page_version where id = #{id}
+    </delete>
+
+</mapper>

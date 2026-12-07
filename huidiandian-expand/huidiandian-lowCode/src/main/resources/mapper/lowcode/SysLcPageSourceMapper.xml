@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcPageSourceMapper">
+
+    <resultMap type="SysLcPageSource" id="SysLcPageSourceResult">
+        <result property="id" column="id"/>
+        <result property="pageCode" column="page_code"/>
+        <result property="pageName" column="page_name"/>
+        <result property="vueSource" column="vue_source"/>
+        <result property="status" column="status"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="remark" column="remark"/>
+        <result property="modelId" column="model_id"/>
+        <result property="terminalType" column="terminal_type"/>
+        <result property="pageCategory" column="page_category"/>
+        <result property="pageDescription" column="page_description"/>
+        <result property="requirementUnderstanding" column="requirement_understanding"/>
+        <result property="autoDemoRequirement" column="auto_demo_requirement"/>
+        <result property="autoDemoVueSource" column="auto_demo_vue_source"/>
+        <result property="pageFunctionType" column="page_function_type"/>
+        <result property="pageFunctionTypeName" column="page_function_type_name"/>
+        <result property="categoryName" column="category_name"/>
+        <result property="modelTableName" column="model_table_name"/>
+        <result property="modelModuleName" column="model_module_name"/>
+        <result property="pageType" column="page_type"/>
+        <result property="version" column="version"/>
+        <result property="bindingJson" column="binding_json"/>
+        <result property="isCustomized" column="is_customized"/>
+
+    </resultMap>
+
+    <sql id="selectSysLcPageSourceVo">
+        select id, page_code, page_name, page_description, requirement_understanding, auto_demo_requirement, auto_demo_vue_source, vue_source, status, create_by, create_time, update_by, update_time, remark, model_id, terminal_type, page_category, page_function_type, page_type, version, binding_json
+        from sys_lc_page_source
+    </sql>
+
+
+    <select id="selectList" parameterType="SysLcPageSource" resultMap="SysLcPageSourceResult">
+        select t.id, t.page_code, t.page_name, t.page_description, t.requirement_understanding, t.auto_demo_requirement, t.auto_demo_vue_source, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json, t.is_customized,
+
+               c.node_name as category_name,
+               c2.node_name as page_function_type_name,
+               m.table_name as model_table_name,
+               m.module_name as model_module_name
+        from sys_lc_page_source t
+        left join sys_category_tree c on t.page_category = c.id
+        left join sys_category_tree c2 on t.page_function_type = c2.id
+        left join sys_lc_model_table m on t.model_id = m.id
+        <where>
+            <if test="pageCode != null and pageCode != ''"> and t.page_code = #{pageCode}</if>
+            <if test="pageName != null and pageName != ''"> and t.page_name like concat('%', #{pageName}, '%')</if>
+            <if test="status != null and status != ''"> and t.status = #{status}</if>
+            <if test="modelId != null"> and t.model_id = #{modelId}</if>
+            <if test="terminalType != null and terminalType != ''"> and t.terminal_type = #{terminalType}</if>
+            <if test="pageScope != null and pageScope != ''">
+                <choose>
+                    <when test="pageScope == 'visitor'"> and t.page_code like 'visitor-%'</when>
+                    <when test="pageScope == 'user'"> and t.page_code like 'user-%'</when>
+                    <when test="pageScope == 'admin'"> and t.page_code not like 'visitor-%' and t.page_code not like 'user-%'</when>
+                </choose>
+            </if>
+            <if test="pageCategory != null"> and t.page_category = #{pageCategory}</if>
+            <if test="pageFunctionType != null"> and t.page_function_type = #{pageFunctionType}</if>
+            <if test="pageType != null and pageType != ''"> and t.page_type = #{pageType}</if>
+            <if test="params.modelIdIsNull != null"> and t.model_id is null</if>
+        </where>
+    </select>
+
+    <select id="selectById" parameterType="Long" resultMap="SysLcPageSourceResult">
+        select t.id, t.page_code, t.page_name, t.page_description, t.requirement_understanding, t.auto_demo_requirement, t.auto_demo_vue_source, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
+               c.node_name as category_name,
+               c2.node_name as page_function_type_name,
+               m.table_name as model_table_name
+        from sys_lc_page_source t
+        left join sys_category_tree c on t.page_category = c.id
+        left join sys_category_tree c2 on t.page_function_type = c2.id
+        left join sys_lc_model_table m on t.model_id = m.id
+        where t.id = #{id}
+    </select>
+
+    <select id="selectByIdLite" parameterType="Long" resultMap="SysLcPageSourceResult">
+        select t.id, t.page_code, t.page_name, t.page_description, t.requirement_understanding, t.auto_demo_requirement, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
+               c.node_name as category_name,
+               c2.node_name as page_function_type_name,
+               m.table_name as model_table_name
+        from sys_lc_page_source t
+        left join sys_category_tree c on t.page_category = c.id
+        left join sys_category_tree c2 on t.page_function_type = c2.id
+        left join sys_lc_model_table m on t.model_id = m.id
+        where t.id = #{id}
+    </select>
+
+    <select id="selectByPageCode" parameterType="String" resultMap="SysLcPageSourceResult">
+        select t.id, t.page_code, t.page_name, t.page_description, t.requirement_understanding, t.auto_demo_requirement, t.auto_demo_vue_source, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
+               c.node_name as category_name,
+               c2.node_name as page_function_type_name,
+               m.table_name as model_table_name
+        from sys_lc_page_source t
+        left join sys_category_tree c on t.page_category = c.id
+        left join sys_category_tree c2 on t.page_function_type = c2.id
+        left join sys_lc_model_table m on t.model_id = m.id
+        where t.page_code = #{pageCode}
+    </select>
+
+    <select id="selectByPageCodeAndTerminal" resultMap="SysLcPageSourceResult">
+        select t.id, t.page_code, t.page_name, t.page_description, t.requirement_understanding, t.auto_demo_requirement, t.auto_demo_vue_source, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type, t.version, t.binding_json,
+               c.node_name as category_name,
+               c2.node_name as page_function_type_name,
+               m.table_name as model_table_name
+        from sys_lc_page_source t
+        left join sys_category_tree c on t.page_category = c.id
+        left join sys_category_tree c2 on t.page_function_type = c2.id
+        left join sys_lc_model_table m on t.model_id = m.id
+        <where>
+            t.page_code = #{pageCode} and t.terminal_type = #{terminalType}
+            <if test="modelId != null"> and t.model_id = #{modelId}</if>
+            <if test="modelId == null"> and t.model_id is null</if>
+        </where>
+    </select>
+
+    <insert id="insert" parameterType="SysLcPageSource" >
+        insert into sys_lc_page_source
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="pageCode != null and pageCode != ''">page_code,</if>
+            <if test="pageName != null and pageName != ''">page_name,</if>
+            <if test="vueSource != null">vue_source,</if>
+            <if test="status != null and status != ''">status,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+            <if test="modelId != null">model_id,</if>
+            <if test="terminalType != null and terminalType != ''">terminal_type,</if>
+            <if test="pageCategory != null">page_category,</if>
+            <if test="pageDescription != null and pageDescription != ''">page_description,</if>
+            <if test="requirementUnderstanding != null">requirement_understanding,</if>
+            <if test="autoDemoRequirement != null">auto_demo_requirement,</if>
+            <if test="autoDemoVueSource != null">auto_demo_vue_source,</if>
+            <if test="pageFunctionType != null">page_function_type,</if>
+            <if test="pageType != null and pageType != ''">page_type,</if>
+            <if test="version != null">version,</if>
+            <if test="bindingJson != null">binding_json,</if>
+
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="pageCode != null and pageCode != ''">#{pageCode},</if>
+            <if test="pageName != null and pageName != ''">#{pageName},</if>
+            <if test="vueSource != null">#{vueSource},</if>
+            <if test="status != null and status != ''">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="modelId != null">#{modelId},</if>
+            <if test="terminalType != null and terminalType != ''">#{terminalType},</if>
+            <if test="pageCategory != null">#{pageCategory},</if>
+            <if test="pageDescription != null and pageDescription != ''">#{pageDescription},</if>
+            <if test="requirementUnderstanding != null">#{requirementUnderstanding},</if>
+            <if test="autoDemoRequirement != null">#{autoDemoRequirement},</if>
+            <if test="autoDemoVueSource != null">#{autoDemoVueSource},</if>
+            <if test="pageFunctionType != null">#{pageFunctionType},</if>
+            <if test="pageType != null and pageType != ''">#{pageType},</if>
+            <if test="version != null">#{version},</if>
+            <if test="bindingJson != null">#{bindingJson},</if>
+
+        </trim>
+    </insert>
+
+    <update id="update" parameterType="SysLcPageSource">
+        update sys_lc_page_source
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="pageCode != null and pageCode != ''">page_code = #{pageCode},</if>
+            <if test="pageName != null and pageName != ''">page_name = #{pageName},</if>
+            <if test="vueSource != null">vue_source = #{vueSource},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="modelId != null">model_id = #{modelId},</if>
+            <if test="terminalType != null and terminalType != ''">terminal_type = #{terminalType},</if>
+            <if test="pageCategory != null">page_category = #{pageCategory},</if>
+            <if test="pageDescription != null and pageDescription != ''">page_description = #{pageDescription},</if>
+            <if test="requirementUnderstanding != null">requirement_understanding = #{requirementUnderstanding},</if>
+            <if test="autoDemoRequirement != null">auto_demo_requirement = #{autoDemoRequirement},</if>
+            <if test="autoDemoVueSource != null">auto_demo_vue_source = #{autoDemoVueSource},</if>
+            <if test="pageFunctionType != null">page_function_type = #{pageFunctionType},</if>
+            <if test="pageType != null and pageType != ''">page_type = #{pageType},</if>
+            <if test="version != null">version = #{version},</if>
+            <if test="bindingJson != null">binding_json = #{bindingJson},</if>
+
+        </trim>
+        where id = #{id}
+    </update>
+
+    <update id="casUpdateVueAndBinding">
+        update sys_lc_page_source
+        set vue_source = #{vueSource},
+            binding_json = #{bindingJson},
+            version = version + 1,
+            update_by = #{updateBy},
+            update_time = now()
+        where id = #{id}
+          and version = #{expectedVersion}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_lc_page_source where id = #{id}
+    </delete>
+
+    <delete id="deleteByPageCode" parameterType="String">
+        delete from sys_lc_page_source where page_code = #{pageCode}
+    </delete>
+
+    <select id="countByModelId" resultType="int">
+        select count(1) from sys_lc_page_source where model_id = #{modelId}
+    </select>
+
+    <select id="countActiveByModelId" resultType="int">
+        select count(1) from sys_lc_page_source where model_id = #{modelId} and status = '0'
+    </select>
+
+    <update id="updateStatusById">
+        update sys_lc_page_source set status = #{status}, update_time = now() where id = #{id}
+    </update>
+
+    <update id="updateStatusByPageCode">
+        update sys_lc_page_source set status = #{status}, update_time = now() where page_code = #{pageCode}
+    </update>
+
+    <update id="updateIsCustomized">
+        update sys_lc_page_source set is_customized = #{isCustomized}, update_time = now() where id = #{id}
+    </update>
+
+</mapper>

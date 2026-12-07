@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.system.mapper.SysCategoryTreeMapper">
+
+    <resultMap type="SysCategoryTree" id="SysCategoryTreeResult">
+        <result property="id"    column="id"    />
+        <result property="categoryType"    column="category_type"    />
+        <result property="parentId"    column="parent_id"    />
+        <result property="ancestors"    column="ancestors"    />
+        <result property="nodeName"    column="node_name"    />
+        <result property="nodeValue"    column="node_value"    />
+        <result property="orderNum"    column="order_num"    />
+        <result property="status"    column="status"    />
+        <result property="extData"    column="ext_data"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectSysCategoryTreeVo">
+        select id, category_type, parent_id, ancestors, node_name, node_value, order_num, status, ext_data, create_by, create_time, update_by, update_time from sys_category_tree
+    </sql>
+
+    <select id="selectSysCategoryTreeList" parameterType="SysCategoryTree" resultMap="SysCategoryTreeResult">
+        <choose>
+            <when test="parentId != null">
+                with recursive tree_path as (
+                    select * from sys_category_tree where id = #{parentId}
+                    union all
+                    select t.* from sys_category_tree t join tree_path tp on t.parent_id = tp.id
+                )
+                select * from tree_path
+                <where>
+                    <if test="categoryType != null and categoryType != ''"> and category_type = #{categoryType}</if>
+                    <if test="nodeName != null and nodeName != ''"> and node_name like concat('%', #{nodeName}, '%')</if>
+                    <if test="nodeValue != null and nodeValue != ''"> and node_value = #{nodeValue}</if>
+                    <if test="status != null and status != ''"> and status = #{status}</if>
+                </where>
+            </when>
+            <otherwise>
+                <include refid="selectSysCategoryTreeVo"/>
+                <where>
+                    <if test="categoryType != null and categoryType != ''"> and category_type = #{categoryType}</if>
+                    <if test="nodeName != null and nodeName != ''"> and node_name like concat('%', #{nodeName}, '%')</if>
+                    <if test="nodeValue != null and nodeValue != ''"> and node_value = #{nodeValue}</if>
+                    <if test="status != null and status != ''"> and status = #{status}</if>
+                </where>
+            </otherwise>
+        </choose>
+        order by parent_id, order_num
+    </select>
+    
+    <select id="selectSysCategoryTreeById" parameterType="Long" resultMap="SysCategoryTreeResult">
+        <include refid="selectSysCategoryTreeVo"/>
+        where id = #{id}
+    </select>
+        
+    <select id="hasChildByTreeId" parameterType="Long" resultType="int">
+		select count(1) from sys_category_tree
+		where parent_id = #{id} limit 1
+	</select>
+	
+    <insert id="insertSysCategoryTree" parameterType="SysCategoryTree">
+        insert into sys_category_tree
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null and id != 0">id,</if>
+            <if test="categoryType != null and categoryType != ''">category_type,</if>
+            <if test="parentId != null">parent_id,</if>
+            <if test="ancestors != null">ancestors,</if>
+            <if test="nodeName != null and nodeName != ''">node_name,</if>
+            <if test="nodeValue != null">node_value,</if>
+            <if test="orderNum != null">order_num,</if>
+            <if test="status != null">status,</if>
+            <if test="extData != null">ext_data,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null and id != 0">#{id},</if>
+            <if test="categoryType != null and categoryType != ''">#{categoryType},</if>
+            <if test="parentId != null">#{parentId},</if>
+            <if test="ancestors != null">#{ancestors},</if>
+            <if test="nodeName != null and nodeName != ''">#{nodeName},</if>
+            <if test="nodeValue != null">#{nodeValue},</if>
+            <if test="orderNum != null">#{orderNum},</if>
+            <if test="status != null">#{status},</if>
+            <if test="extData != null">#{extData},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateSysCategoryTree" parameterType="SysCategoryTree">
+        update sys_category_tree
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="categoryType != null and categoryType != ''">category_type = #{categoryType},</if>
+            <if test="parentId != null">parent_id = #{parentId},</if>
+            <if test="ancestors != null">ancestors = #{ancestors},</if>
+            <if test="nodeName != null and nodeName != ''">node_name = #{nodeName},</if>
+            <if test="nodeValue != null">node_value = #{nodeValue},</if>
+            <if test="orderNum != null">order_num = #{orderNum},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="extData != null">ext_data = #{extData},</if>
+            <if test="createBy != null">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+	<update id="updateTreeChildren" parameterType="java.util.List">
+	    update sys_category_tree set ancestors =
+	    <foreach collection="list" item="item" index="index"
+	        separator=" " open="case id" close="end">
+	        when #{item.id} then #{item.ancestors}
+	    </foreach>
+	    where id in
+	    <foreach collection="list" item="item" index="index"
+	        separator="," open="(" close=")">
+	        #{item.id}
+	    </foreach>
+	</update>
+
+    <delete id="deleteSysCategoryTreeById" parameterType="Long">
+        delete from sys_category_tree where id = #{id}
+    </delete>
+
+    <delete id="deleteSysCategoryTreeByIds" parameterType="String">
+        delete from sys_category_tree where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

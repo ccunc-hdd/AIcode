@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcModelTableMapper">
+
+    <resultMap type="SysLcModelTable" id="SysLcModelTableResult">
+        <result property="id"    column="id"    />
+        <result property="categoryId"    column="category_id"    />
+        <result property="tableName"    column="table_name"    />
+        <result property="moduleName"    column="module_name"    />
+        <result property="tableComment"    column="table_comment"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="delFlag"    column="del_flag"    />
+        <result property="flowCode"    column="flow_code"    />
+        <result property="isWorkflowEnabled"    column="is_workflow_enabled"    />
+        <result property="orderNum"    column="order_num"    />
+        <result property="tableCategory"    column="table_category"    />
+        <result property="tabPosition"    column="tab_position"    />
+        <result property="listDisplayType"    column="list_display_type"    />
+        <result property="displayTimeField"    column="display_time_field"    />
+        <result property="displayEndTimeField"    column="display_end_time_field"    />
+        <result property="displayImageField"    column="display_image_field"    />
+        <result property="mobileFormStyle"    column="mobile_form_style"    />
+    </resultMap>
+
+    <sql id="selectSysLcModelTableVo">
+        select id, category_id, table_name, module_name, table_comment, create_by, create_time, update_by, update_time, del_flag, flow_code, is_workflow_enabled, order_num, table_category, tab_position, list_display_type, display_time_field, display_end_time_field, display_image_field, mobile_form_style from sys_lc_model_table
+    </sql>
+
+    <select id="selectByTableName" parameterType="String" resultMap="SysLcModelTableResult">
+        <include refid="selectSysLcModelTableVo"/>
+        where del_flag = '0' and table_name = #{tableName}
+    </select>
+
+    <select id="selectById" parameterType="Long" resultMap="SysLcModelTableResult">
+        <include refid="selectSysLcModelTableVo"/>
+        where del_flag = '0' and id = #{id}
+    </select>
+
+    <select id="selectList" resultMap="SysLcModelTableResult">
+        <include refid="selectSysLcModelTableVo"/>
+        where del_flag = '0'
+    </select>
+
+    <select id="selectListWithParam" parameterType="SysLcModelTable" resultMap="SysLcModelTableResult">
+        <include refid="selectSysLcModelTableVo"/>
+        <where>
+            <if test="categoryId != null "> and category_id = #{categoryId}</if>
+            <if test="tableName != null and tableName != ''"> and table_name like concat('%', #{tableName}, '%')</if>
+            <if test="moduleName != null and moduleName != ''"> and module_name like concat('%', #{moduleName}, '%')</if>
+            <if test="tableComment != null and tableComment != ''"> and table_comment like concat('%', #{tableComment}, '%')</if>
+            <if test="isWorkflowEnabled != null and isWorkflowEnabled != ''"> and is_workflow_enabled = #{isWorkflowEnabled}</if>
+            and del_flag = '0'
+        </where>
+        order by order_num asc, create_time desc
+    </select>
+
+    <insert id="insertSysLcModelTable" parameterType="SysLcModelTable" >
+        insert into sys_lc_model_table
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="categoryId != null ">category_id,</if>
+            <if test="tableName != null and tableName != ''">table_name,</if>
+            <if test="moduleName != null and moduleName != ''">module_name,</if>
+            <if test="tableComment != null">table_comment,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="flowCode != null">flow_code,</if>
+            <if test="isWorkflowEnabled != null">is_workflow_enabled,</if>
+            <if test="orderNum != null">order_num,</if>
+            <if test="tableCategory != null">table_category,</if>
+            <if test="tabPosition != null">tab_position,</if>
+            <if test="listDisplayType != null">list_display_type,</if>
+            <if test="displayTimeField != null">display_time_field,</if>
+            <if test="displayEndTimeField != null">display_end_time_field,</if>
+            <if test="displayImageField != null">display_image_field,</if>
+            <if test="mobileFormStyle != null">mobile_form_style,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="categoryId != null ">#{categoryId},</if>
+            <if test="tableName != null and tableName != ''">#{tableName},</if>
+            <if test="moduleName != null and moduleName != ''">#{moduleName},</if>
+            <if test="tableComment != null">#{tableComment},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="flowCode != null">#{flowCode},</if>
+            <if test="isWorkflowEnabled != null">#{isWorkflowEnabled},</if>
+            <if test="orderNum != null">#{orderNum},</if>
+            <if test="tableCategory != null">#{tableCategory},</if>
+            <if test="tabPosition != null">#{tabPosition},</if>
+            <if test="listDisplayType != null">#{listDisplayType},</if>
+            <if test="displayTimeField != null">#{displayTimeField},</if>
+            <if test="displayEndTimeField != null">#{displayEndTimeField},</if>
+            <if test="displayImageField != null">#{displayImageField},</if>
+            <if test="mobileFormStyle != null">#{mobileFormStyle},</if>
+         </trim>
+    </insert>
+
+    <update id="updateSysLcModelTable" parameterType="SysLcModelTable">
+        update sys_lc_model_table
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="categoryId != null ">category_id = #{categoryId},</if>
+            <if test="tableName != null and tableName != ''">table_name = #{tableName},</if>
+            <if test="moduleName != null">module_name = #{moduleName},</if>
+            <if test="tableComment != null">table_comment = #{tableComment},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="flowCode != null">flow_code = #{flowCode},</if>
+            <if test="isWorkflowEnabled != null">is_workflow_enabled = #{isWorkflowEnabled},</if>
+            <if test="orderNum != null">order_num = #{orderNum},</if>
+            <if test="tabPosition != null">tab_position = #{tabPosition},</if>
+            <if test="listDisplayType != null">list_display_type = #{listDisplayType},</if>
+            <if test="displayTimeField != null">display_time_field = #{displayTimeField},</if>
+            <if test="displayEndTimeField != null">display_end_time_field = #{displayEndTimeField},</if>
+            <if test="displayImageField != null">display_image_field = #{displayImageField},</if>
+            <if test="mobileFormStyle != null">mobile_form_style = #{mobileFormStyle},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_lc_model_table where id = #{id}
+    </delete>
+
+    <update id="logicDeleteById" parameterType="Long">
+        update sys_lc_model_table set del_flag = '2', update_time = now() where id = #{id}
+    </update>
+
+
+    <!-- 动态创建包含默认字段的物理数据表 -->
+    <update id="createPhysicalTable">
+        CREATE TABLE `${tableName}` (
+            `id` BIGINT NOT NULL PRIMARY KEY COMMENT '主键',
+            `title` VARCHAR(255) COMMENT '标题',
+            `summary` VARCHAR(1000) COMMENT '摘要',
+            `category_id` BIGINT COMMENT '类别',
+            `attachment` VARCHAR(1000) COMMENT '附件',
+            `user_id` BIGINT COMMENT '创建者id',
+            `dept_id` BIGINT COMMENT '创建者所在部门id',
+            `unit_id` BIGINT COMMENT '创建者所在单位id',
+            `create_time` DATETIME COMMENT '创建时间',
+            `update_time` DATETIME COMMENT '修改时间',
+            `audit_status` VARCHAR(32) DEFAULT '0' COMMENT '数据审核状态',
+            `del_flag` CHAR(1) DEFAULT '0' COMMENT '逻辑删除标识'
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT=#{tableComment}
+    </update>
+
+    <!-- 检查物理表是否存在 -->
+    <select id="checkPhysicalTableExists" resultType="int">
+        SELECT count(1) 
+        FROM information_schema.tables 
+        WHERE table_schema = (SELECT database()) 
+        AND table_name = #{tableName}
+    </select>
+
+    <select id="countByCategoryId" resultType="int">
+        select count(1) from sys_lc_model_table where category_id = #{categoryId} and del_flag = '0'
+    </select>
+
+    <select id="countPhysicalTableData" resultType="int">
+        SELECT count(1) FROM `${tableName}` WHERE del_flag = '0'
+    </select>
+
+    <update id="dropPhysicalTable">
+        DROP TABLE IF EXISTS `${tableName}`
+    </update>
+</mapper>
