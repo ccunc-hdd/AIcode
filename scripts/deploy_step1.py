@@ -1,9 +1,10 @@
+# 【占位符说明】本文件中的服务器地址、密钥、Token 与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 import paramiko
 import time
 
 ssh = paramiko.SSHClient()
 ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-ssh.connect('119.45.33.81', 22, 'root', 'beijing010_A', timeout=15)
+ssh.connect('YOUR_SERVER_IP', 22, 'root', 'CHANGE_ME_SSH_PASSWORD', timeout=15)
 
 def run_cmd(cmd, timeout=300):
     print(f"\n>>> EXEC: {cmd}")

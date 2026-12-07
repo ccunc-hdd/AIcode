@@ -1,3 +1,4 @@
+# 【占位符说明】本文件中的服务器地址、密钥、Token 与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 import pymysql
 import paramiko
 import json
@@ -82,8 +83,8 @@ def main():
     
     ssh = paramiko.SSHClient()
     ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    print("[*] 正在连接服务器 119.45.33.81:22 ...")
-    ssh.connect('119.45.33.81', 22, 'root', 'beijing010_A', timeout=20)
+    print("[*] 正在连接服务器 YOUR_SERVER_IP:22 ...")
+    ssh.connect('YOUR_SERVER_IP', 22, 'root', 'CHANGE_ME_SSH_PASSWORD', timeout=20)
     print("[+] SSH 连接成功！")
 
     def run_remote(cmd, desc="", timeout=600):
@@ -103,10 +104,10 @@ def main():
     # 步骤 2：直接通过 pymysql 将配置同步至 119 服务器 MySQL
     print("\n[*] 正在通过 pymysql 将配置数据同步至 119 服务器 base-ry 库...")
     remote_conn = pymysql.connect(
-        host='119.45.33.81',
+        host='YOUR_SERVER_IP',
         port=3306,
         user='root',
-        password='1qaz2wsx',
+        password='CHANGE_ME_DB_PASSWORD',
         database='base-ry',
         charset='utf8mb4'
     )

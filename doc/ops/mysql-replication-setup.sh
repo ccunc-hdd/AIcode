@@ -1,4 +1,5 @@
 #!/bin/bash
+# 【占位符说明】本文件中的服务器地址、密钥、Token 与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 # ============================================================
 # MySQL 低代码平台主从复制搭建脚本（DBA 手动执行参考）
 # 主库: 192.168.1.40  从库: 192.168.1.41
@@ -12,7 +13,7 @@ echo "=== [Step 1] 在主库创建专属复制账号 ==="
 # 在主库 MySQL 中执行以下 SQL：
 cat <<'MASTER_SQL'
 -- 创建专用复制账号（仅允许从库 IP 连接）
-CREATE USER 'replicator'@'192.168.1.41' IDENTIFIED WITH mysql_native_password BY 'Repl@2026Strong!';
+CREATE USER 'replicator'@'192.168.1.41' IDENTIFIED WITH mysql_native_password BY 'CHANGE_ME_REPL_PASSWORD';
 GRANT REPLICATION SLAVE ON *.* TO 'replicator'@'192.168.1.41';
 FLUSH PRIVILEGES;
 
@@ -65,7 +66,7 @@ cat <<'SLAVE_SQL'
 CHANGE MASTER TO
   MASTER_HOST     = '192.168.1.40',
   MASTER_USER     = 'replicator',
-  MASTER_PASSWORD = 'Repl@2026Strong!',
+  MASTER_PASSWORD = 'CHANGE_ME_REPL_PASSWORD',
   MASTER_LOG_FILE = 'mysql-bin.XXXXXX',  -- 替换为备份时记录的 Binlog 文件名
   MASTER_LOG_POS  = XXXXXX;              -- 替换为备份时记录的 Binlog 位点
 

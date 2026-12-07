@@ -1,3 +1,4 @@
+# 【占位符说明】本文件中的服务器地址、密钥、Token 与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 import paramiko
 import tarfile
 import os
@@ -24,7 +25,7 @@ def deploy_and_restart():
     ssh = paramiko.SSHClient()
     ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     print("[*] 连接 119 服务器 SFTP ...")
-    ssh.connect('119.45.33.81', 22, 'root', 'beijing010_A', timeout=30)
+    ssh.connect('YOUR_SERVER_IP', 22, 'root', 'CHANGE_ME_SSH_PASSWORD', timeout=30)
     
     sftp = ssh.open_sftp()
     remote_tar = "/data/hdd/deploy_in/dist.tar.gz"

@@ -968,6 +968,11 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 return;
             }
 
+            // 仅管理端列表页自动生成管理端菜单；表单页、游客端页面、工作台等其他页面均不生成菜单
+            if (!"list".equalsIgnoreCase(source.getPageType())) {
+                return;
+            }
+
             // 2. 检查页面类别，如果是 form 则不创建
             if (source.getPageCategory() != null) {
                 SysCategoryTree catNode = categoryTreeService

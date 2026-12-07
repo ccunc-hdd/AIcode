@@ -1,3 +1,4 @@
+# 【占位符说明】本文件中的服务器地址、密钥、Token 与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 import json
 import requests
 import pymysql
@@ -14,7 +15,7 @@ LOCAL_DB = {
     'charset': 'utf8mb4'
 }
 
-REMOTE_HOST = '119.45.33.81'
+REMOTE_HOST = 'YOUR_SERVER_IP'
 
 def get_token():
     res = requests.post('http://127.0.0.1:8080/login', json={'username': 'admin', 'password': 'admin123', 'code': '', 'uuid': ''})

@@ -1,3 +1,4 @@
+<!-- 【占位符说明】本文档中的服务器地址、密钥与密码均为模拟占位值，非真实可用凭据 -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -731,7 +732,7 @@ replicate-wild-do-table = db_%.%</code></pre>
                 <div class="code-block-container">
                     <div class="code-header">MySQL Replication Setup <button class="copy-btn" onclick="copyCode(this)">复制</button></div>
                     <pre><code>-- 主库创建复制账号
-CREATE USER 'replicator'@'192.168.1.41' IDENTIFIED WITH mysql_native_password BY 'Repl@2026Strong!';
+CREATE USER 'replicator'@'192.168.1.41' IDENTIFIED WITH mysql_native_password BY 'CHANGE_ME_REPL_PASSWORD';
 GRANT REPLICATION SLAVE ON *.* TO 'replicator'@'192.168.1.41';
 FLUSH PRIVILEGES;
 
@@ -748,7 +749,7 @@ mysqldump -u root -p --master-data=2 --single-transaction --routines --triggers 
 CHANGE MASTER TO
   MASTER_HOST     = '192.168.1.40',
   MASTER_USER     = 'replicator',
-  MASTER_PASSWORD = 'Repl@2026Strong!',
+  MASTER_PASSWORD = 'CHANGE_ME_REPL_PASSWORD',
   MASTER_LOG_FILE = 'mysql-bin.XXXXXX',  -- 替换为实际文件名
   MASTER_LOG_POS  = XXXXXX;              -- 替换为实际位点
 

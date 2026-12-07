@@ -1,5 +1,5 @@
 <template>
-  <div class="portal-layout-container">
+  <div v-if="portalGateReady" class="portal-layout-container">
     <!-- 首屏启动遮罩：游客端 header/home 模板就绪前整屏盖住「官网默认头部」占位，避免模板替换时的视觉跳变（超时/失败自动放行） -->
     <Transition name="portal-boot-fade">
       <div v-if="shellBooting" class="portal-boot-mask">
@@ -343,6 +343,10 @@ const isHome = computed(() => {
 })
 const isLoggedIn = computed(() => !!userStore.token && userStore.nickName)
 
+// 电脑端门户发布状态：未发布已发布产物时整页不渲染，仅提示前往门户基础配置发布
+const portalGateReady = ref(isSiteMode.value || !isHome.value)
+let portalPromptShown = false
+
 // ===== 游客端头部/底部模板：运行时按当前应用配置动态引用（无配置/加载失败自动回退官网样式） =====
 // 模板 registry 记录存在于应用库（如 db_nlqp2t），其他应用无记录时接口返回失败 -> 回退官网样式，互不影响
 const headerComp = shallowRef(null)
@@ -365,6 +369,58 @@ const markShellReady = () => {
 }
 const TEMPLATE_CATEGORY_ID = '343400000000000001'
 const apiUrl = (path) => (window.__HC_API_URL__ ? window.__HC_API_URL__(path) : path)
+
+const PORTAL_HOME_TEMPLATE_ROUTE = '/dynamic/' + TEMPLATE_CATEGORY_ID + '/visitor_home_v01'
+
+// 当前应用 appKey（/app/{appKey}/portal），主应用返回 null
+const resolveAppKey = () => {
+  const matched = route.path.match(/^\/app\/([^/]+)/)
+  if (matched) return decodeURIComponent(matched[1])
+  return appStore.appKey || sessionStorage.getItem('App-Id') || null
+}
+
+// 查询电脑端门户首页是否已发布：必须限定在当前应用库内查询，并确认产物真实可访问
+const checkPcPortalPublished = async () => {
+  const appKey = resolveAppKey()
+  try {
+    // 匿名接口需显式带 X-App-Id 才会切到应用库，否则会查到主库导致子应用误判为已发布
+    const resp = await fetch(apiUrl('/api/lowcode/page/registry?route=' + encodeURIComponent(PORTAL_HOME_TEMPLATE_ROUTE)), {
+      headers: appKey ? { 'X-App-Id': appKey } : {}
+    })
+    if (!resp.ok) return false
+    const json = await resp.json()
+    if (!json || json.code !== 200 || !json.data) return false
+    const remoteUrl = json.data.remoteUrl || json.data.url || ''
+    // 无正式版本时后端会拼出 /null/remoteEntry.js，视为未发布
+    if (!json.data.currentVersion || !remoteUrl || remoteUrl.includes('/null/')) return false
+    // registry 记录可能残留而构建产物已被清理，需实际校验产物入口是否可访问
+    const entryUrl = remoteUrl.startsWith('http') ? remoteUrl : window.location.origin + remoteUrl
+    const artifact = await fetch(entryUrl, { cache: 'no-store' })
+    return artifact.ok
+  } catch (e) {
+    // 查询失败按未发布处理，避免未生成门户端的应用静默显示空白页
+    console.warn('门户首页发布状态查询失败，按未发布处理', e)
+    return false
+  }
+}
+
+// 未发布电脑端：仅弹提示框，点击「点此发布」跳转本应用的门户基础配置
+const promptPortalUnpublished = () => {
+  if (portalPromptShown) return
+  portalPromptShown = true
+  ElMessageBox.alert('当前应用尚未发布门户端，点此发布', '提示', {
+    confirmButtonText: '点此发布',
+    type: 'warning',
+    showClose: false,
+    closeOnClickModal: false,
+    closeOnPressEscape: false
+  }).then(() => {
+    const appKey = resolveAppKey()
+    window.location.href = appKey
+      ? '/app/' + encodeURIComponent(appKey) + '/system/visitorConfig/base'
+      : '/system/visitorConfig/base'
+  }).catch(() => {})
+}
 
 // 本地头部模板探测（调试）：匹配 dynamic/{任意目录}/visitor_header_v01.vue，供 loadHeaderTemplate 本地优先加载
 const localHeaderMods = import.meta.glob('@/views/pc/dynamic/*/visitor_header_v01.vue')
@@ -511,6 +567,20 @@ onMounted(async () => {
   window.addEventListener('scroll', handleScroll)
   getCode()
 
+  // 门户首页：当前应用未发布电脑端时不渲染任何内容，仅提示前往门户基础配置发布
+  if (!isSiteMode.value && isHome.value) {
+    const published = await checkPcPortalPublished()
+    if (!published) {
+      portalGateReady.value = false
+      homeLoading.value = false
+      homeLoadSettled = true
+      markShellReady()
+      promptPortalUnpublished()
+      return
+    }
+    portalGateReady.value = true
+  }
+
   // 站点模式：并行加载站点头部/底部/首页模板；游客端模式：加载通用模板（无配置时 loadRemoteTemplate 内部回退，不影响官网展示）
   let headerTask
   let homeTask
@@ -541,6 +611,18 @@ onMounted(async () => {
 
 // 站点与游客端/不同站点之间切换时（同一门户壳组件复用），重新加载对应头部/底部/首页模板
 watch(siteCode, async (code) => {
+  if (code) {
+    portalGateReady.value = true
+  } else {
+    const published = await checkPcPortalPublished()
+    portalGateReady.value = published
+    if (!published) {
+      homeLoading.value = false
+      homeLoadSettled = true
+      promptPortalUnpublished()
+      return
+    }
+  }
   headerComp.value = null
   footerComp.value = null
   homeComp.value = null

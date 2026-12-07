@@ -15,7 +15,7 @@
 INSERT INTO `sys_menu` (
   `id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `icon`, `create_by`, `create_time`, `remark`
 ) VALUES (
-  382084635275956224, '可视化页面', 5, 14, 'visualization_pages', 'visualization/list/index', 'VisualizationPages', 1, 0, 'C', '0', '0', 'el-icon-Grid', 'admin', NOW(), '可视化页面管理（分页列表/增删改查/设计开发）'
+  382084635275956224, '可视化页面', 5, 14, 'visualization_pages', 'visualization/list/index', 'VisualizationPages', 1, 0, 'C', '0', '0', 'chart', 'admin', NOW(), '可视化页面管理（分页列表/增删改查/设计开发）'
 ) ON DUPLICATE KEY UPDATE
   `menu_name` = VALUES(`menu_name`),
   `component` = VALUES(`component`),
@@ -29,7 +29,7 @@ INSERT INTO `sys_menu` (
 INSERT INTO `sys_menu` (
   `id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `icon`, `create_by`, `create_time`, `remark`
 ) VALUES (
-  382084635275956225, '独立可视化页面', 5, 91, 'visualization_standalone', 'visualization/list/index', 'VisualizationStandalone', 1, 0, 'C', '0', '0', 'el-icon-Grid', 'admin', NOW(), '独立可视化页面管理（仅未关联业务模块的页面）'
+  382084635275956225, '独立可视化页面', 5, 91, 'visualization_standalone', 'visualization/list/index', 'VisualizationStandalone', 1, 0, 'C', '0', '0', 'chart', 'admin', NOW(), '独立可视化页面管理（仅未关联业务模块的页面）'
 ) ON DUPLICATE KEY UPDATE
   `menu_name` = VALUES(`menu_name`),
   `component` = VALUES(`component`),

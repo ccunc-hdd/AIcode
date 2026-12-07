@@ -43,7 +43,7 @@ public class SysMenuServiceImpl implements ISysMenuService {
 
     public static final Long MENU_ROOT_ID = 0L;
 
-    private static final List<Long> FIXED_ROOT_MENU_IDS = Arrays.asList(1L, 3L, 1106L, 2058L, 5L);
+    private static final List<Long> FIXED_ROOT_MENU_IDS = Arrays.asList(1L, 3L, 2L, 1106L, 2058L, 5L);
 
     @Autowired
     private SysMenuMapper menuMapper;

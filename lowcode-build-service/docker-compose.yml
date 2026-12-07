@@ -1,3 +1,4 @@
+# 【占位符说明】本文件中的密钥与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 services:
   lowcode-build-service:
     build: .
@@ -5,7 +6,8 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - BUILD_SECRET_TOKEN=HC_LOWCODE_SECURE_TOKEN_2026
+      # 【占位符】模拟构建服务鉴权 Token，非真实可用凭据；部署时请通过环境变量 BUILD_SECRET_TOKEN 覆盖
+      - BUILD_SECRET_TOKEN=${BUILD_SECRET_TOKEN:-CHANGE_ME_BUILD_SERVICE_TOKEN}
       - OUTPUT_DIR=/app/output
       # 解包组件源码在镜像内 /app/components/lowCode，与 huidiandian-ui 容器解耦
       - LOWCODE_COMPONENTS_DIR=/app/components/lowCode

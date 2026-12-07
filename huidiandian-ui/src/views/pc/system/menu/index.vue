@@ -328,7 +328,7 @@ const refreshTable = ref(true)
 const tableKey = ref(0)
 const iconSelectRef = ref(null)
 
-const fixedRootMenuIds = new Set(['1', '3', '1106', '2058', '5'])
+const fixedRootMenuIds = new Set(['1', '3', '2', '1106', '2058', '5'])
 const isFixedRootMenu = (node) => String(node.parentId || 0) === '0' && fixedRootMenuIds.has(String(node.id))
 
 const data = reactive({

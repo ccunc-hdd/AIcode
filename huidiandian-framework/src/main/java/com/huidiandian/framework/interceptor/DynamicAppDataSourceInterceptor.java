@@ -127,6 +127,15 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
             }
         }
 
+        // 前端已发布低代码页面在无 /app 前缀的主应用场景下会把 appId=null 直接写入 X-App-Id 头，
+        // 浏览器会序列化为字符串 "null"；此处归一化为空，避免被误判为真实应用导致切库失败
+        if (StringUtils.isNotEmpty(targetAppId)) {
+            String trimmedAppId = targetAppId.trim();
+            if ("null".equalsIgnoreCase(trimmedAppId) || "undefined".equalsIgnoreCase(trimmedAppId)) {
+                targetAppId = "";
+            }
+        }
+
         // 解析前端约定的主环境显式标识
         boolean isExplicitMain = "_MAIN_".equals(targetAppId);
         if (isExplicitMain) {

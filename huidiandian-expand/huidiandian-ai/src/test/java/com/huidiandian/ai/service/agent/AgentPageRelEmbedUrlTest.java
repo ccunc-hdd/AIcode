@@ -1,3 +1,4 @@
+// 【占位符说明】本文件中的服务器地址、密钥、Token 与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 package com.huidiandian.ai.service.agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,7 +27,7 @@ import com.huidiandian.ai.service.agent.impl.AgentPageRelServiceImpl;
  */
 class AgentPageRelEmbedUrlTest {
 
-    private static final String OCTOP_BASE_URL = "http://119.45.33.81:8088";
+    private static final String OCTOP_BASE_URL = "http://YOUR_SERVER_IP:8088";
 
     @Test
     void selectEnabledByPageCodeFillsEmbedUrlFromConfig() throws Exception {

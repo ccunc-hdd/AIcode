@@ -1,8 +1,9 @@
+// 【占位符说明】本文件中的服务器地址、密钥、Token 与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 /**
  * Build Octop companion (SSO enter + embed) URLs for side-drawer chat.
  *
  * Env (optional):
- *   VITE_OCTOP_BASE_URL                 e.g. http://119.45.33.81:8088
+ *   VITE_OCTOP_BASE_URL                 e.g. http://YOUR_SERVER_IP:8088
  *   VITE_OCTOP_SYSTEM_ID                business system id
  *   VITE_OCTOP_SYSTEM_NAME              display name
  *   VITE_OCTOP_AGENT_UTILIZATION        agent id for 数据利用专家

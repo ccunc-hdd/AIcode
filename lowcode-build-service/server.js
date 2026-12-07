@@ -1,3 +1,4 @@
+// 【占位符说明】本文件中的服务器地址、密钥、Token 与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -80,7 +81,8 @@ function dumpValidateFailure(vueSource, errorMsg) {
 
 app.post('/validate', async (req, res) => {
     const token = req.headers['x-build-token'];
-    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    // 【占位符】模拟构建服务鉴权 Token，非真实可用凭据；部署时请通过环境变量 BUILD_SECRET_TOKEN 覆盖
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'CHANGE_ME_BUILD_SERVICE_TOKEN';
     if (token !== BUILD_SECRET_TOKEN) {
         logToFile(`[SECURITY ERROR] Unauthorized validate attempt`);
         return res.status(401).json({ error: 'Unauthorized access' });
@@ -103,7 +105,8 @@ app.post('/validate', async (req, res) => {
 
 app.post('/unpack-components', async (req, res) => {
     const token = req.headers['x-build-token'];
-    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    // 【占位符】模拟构建服务鉴权 Token，非真实可用凭据；部署时请通过环境变量 BUILD_SECRET_TOKEN 覆盖
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'CHANGE_ME_BUILD_SERVICE_TOKEN';
     if (token !== BUILD_SECRET_TOKEN) {
         logToFile('[SECURITY ERROR] Unauthorized unpack-components attempt');
         return res.status(401).json({ error: 'Unauthorized access' });
@@ -131,7 +134,8 @@ app.post('/unpack-components', async (req, res) => {
 /** W4 之后再次机械展开：把残留的 activeColumns/listColumns v-for 写成可编辑静态字段 */
 app.post('/finalize-static-fields', async (req, res) => {
     const token = req.headers['x-build-token'];
-    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    // 【占位符】模拟构建服务鉴权 Token，非真实可用凭据；部署时请通过环境变量 BUILD_SECRET_TOKEN 覆盖
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'CHANGE_ME_BUILD_SERVICE_TOKEN';
     if (token !== BUILD_SECRET_TOKEN) {
         logToFile('[SECURITY ERROR] Unauthorized finalize-static-fields attempt');
         return res.status(401).json({ error: 'Unauthorized access' });
@@ -154,7 +158,8 @@ app.post('/finalize-static-fields', async (req, res) => {
 app.post('/build', async (req, res) => {
     // 1. 接口鉴权校验
     const token = req.headers['x-build-token'];
-    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    // 【占位符】模拟构建服务鉴权 Token，非真实可用凭据；部署时请通过环境变量 BUILD_SECRET_TOKEN 覆盖
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'CHANGE_ME_BUILD_SERVICE_TOKEN';
     if (token !== BUILD_SECRET_TOKEN) {
         logToFile(`[SECURITY ERROR] Unauthorized build attempt`);
         return res.status(401).json({ error: "Unauthorized access" });
@@ -239,7 +244,8 @@ app.post('/build', async (req, res) => {
 
 function requireBuildToken(req, res) {
     const token = req.headers['x-build-token'];
-    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    // 【占位符】模拟构建服务鉴权 Token，非真实可用凭据；部署时请通过环境变量 BUILD_SECRET_TOKEN 覆盖
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'CHANGE_ME_BUILD_SERVICE_TOKEN';
     if (token !== BUILD_SECRET_TOKEN) {
         logToFile(`[SECURITY ERROR] Unauthorized artifacts attempt`);
         res.status(401).json({ error: 'Unauthorized access' });
@@ -337,7 +343,8 @@ app.delete('/app-artifacts/:appId', (req, res) => {
 
 app.post('/generate-list-sfc', async (req, res) => {
     const token = req.headers['x-build-token'];
-    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    // 【占位符】模拟构建服务鉴权 Token，非真实可用凭据；部署时请通过环境变量 BUILD_SECRET_TOKEN 覆盖
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'CHANGE_ME_BUILD_SERVICE_TOKEN';
     if (token !== BUILD_SECRET_TOKEN) {
         logToFile('[SECURITY ERROR] Unauthorized generate-list-sfc attempt');
         return res.status(401).json({ error: 'Unauthorized access' });

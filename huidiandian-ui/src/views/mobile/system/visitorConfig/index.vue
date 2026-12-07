@@ -56,13 +56,18 @@
           <div class="section-actions publish-actions">
             <van-button round block plain icon="eye-o" @click="openPreview">预览当前模板</van-button>
             <van-button round block type="primary" plain icon="upgrade" :loading="publishTerminal === 'pc'"
-              :disabled="!!publishTerminal && publishTerminal !== 'pc'" @click="handleOneClickPublish('pc')">
+              :disabled="contentPublishing || (!!publishTerminal && publishTerminal !== 'pc')" @click="handleOneClickPublish('pc')">
               一键发布电脑端
             </van-button>
             <van-button round block type="primary" plain icon="upgrade" :loading="publishTerminal === 'mobile'"
-              :disabled="!!publishTerminal && publishTerminal !== 'mobile'" @click="handleOneClickPublish('mobile')">
+              :disabled="contentPublishing || (!!publishTerminal && publishTerminal !== 'mobile')" @click="handleOneClickPublish('mobile')">
               一键发布手机端
             </van-button>
+            <van-button round block type="primary" plain icon="upgrade" :loading="contentPublishing"
+              :disabled="!!publishTerminal" @click="handlePublishContentModule">
+              一键发布内容管理模块
+            </van-button>
+            <van-button round block plain icon="eye-o" @click="handlePreviewPortal">预览</van-button>
           </div>
           <div class="field-tip">
             一键发布将依次编译发布该端的「头部、底部、首页」三个模板（读取工作台已保存的最新源码，每页约 10-30 秒），无需进入对应的工作台逐页发布。
@@ -130,7 +135,7 @@
     </van-popup>
 
     <!-- 发布中全屏遮罩 -->
-    <van-overlay :show="!!publishTerminal" :z-index="3000">
+    <van-overlay :show="!!publishTerminal || contentPublishing" :z-index="3000">
       <div class="publish-mask">
         <van-loading size="24px" color="#fff" vertical>{{ publishText }}</van-loading>
       </div>
@@ -140,10 +145,11 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { showToast, showSuccessToast } from 'vant'
+import { showToast, showSuccessToast, showConfirmDialog } from 'vant'
 import { getConfigKey, updateConfigByKey } from '@/api/system/config'
 import { getPageSource, getNextVersion, publishPageVersion } from '@/api/lowCode/dynamicPage'
 import { buildDynamicPageRoutePath } from '@/utils/dynamicPageRoute'
+import { publishContentModule } from '@/utils/contentModulePublisher'
 import { getAppPath } from '@/utils/huidiandian'
 import request from '@/utils/request'
 import DynamicRenderer from '@/components/lowCode/DynamicRenderer'
@@ -195,6 +201,8 @@ const previewVisible = ref(false)
 // 一键发布中的终端（''=空闲，pc/mobile=发布中）
 const publishTerminal = ref('')
 const publishText = ref('')
+// 内容管理模块发布中
+const contentPublishing = ref(false)
 
 // 基础配置表单（键名与 sys_config.config_key 对应）
 const baseForm = ref({
@@ -402,6 +410,40 @@ async function handleOneClickPublish(end) {
     publishTerminal.value = ''
     publishText.value = ''
   }
+}
+
+// 一键发布内容管理模块：生成并编译发布内容发布模块的管理端/游客端电脑端与手机端页面
+async function handlePublishContentModule() {
+  if (contentPublishing.value || publishTerminal.value) return
+  try {
+    await showConfirmDialog({
+      title: '一键发布内容管理模块',
+      message: '将生成并编译发布当前应用的「内容发布」模块页面（电脑端/手机端的管理端与游客端，共 8 页），是否继续？'
+    })
+  } catch (e) {
+    return
+  }
+  contentPublishing.value = true
+  publishText.value = '正在生成内容发布模块页面...'
+  let currentLabel = ''
+  try {
+    await publishContentModule((index, total, label) => {
+      currentLabel = label
+      publishText.value = `正在编译发布（${index + 1}/${total}）：${label}，每页约 10-30 秒...`
+    })
+    showSuccessToast('内容发布模块页面已全部生成并发布成功')
+  } catch (e) {
+    const reason = e?.message ? `：${e.message}` : ''
+    showToast(`内容发布模块发布失败${currentLabel ? `（${currentLabel}）` : ''}，后续页面未发布${reason}`)
+  } finally {
+    contentPublishing.value = false
+    publishText.value = ''
+  }
+}
+
+// 预览当前应用门户端首页（新窗口打开）
+function handlePreviewPortal() {
+  window.open(getAppPath('/portal'), '_blank')
 }
 
 // ===== 手势下拉关闭弹层 =====

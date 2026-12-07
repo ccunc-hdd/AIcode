@@ -1,6 +1,7 @@
+> 【占位符说明】本文档中的服务器地址、密钥与密码均为模拟占位值，非真实可用凭据，部署时请自行配置。
 # 119 服务器发布 SOP（慧点点 base-ry）
 
-> **目标机**：`119.45.33.81`  
+> **目标机**：`YOUR_SERVER_IP`  
 > **适用范围**：`base-ry` 前端 / 后端 / 低代码构建服务的常规发版  
 > **依据**：仓库部署产物 + 历史实发记录（2026-11 前后）  
 > **注意**：本机若无法直连 22 端口，需经跳板 / VPN / 1Panel 终端执行远端步骤
@@ -11,7 +12,7 @@
 
 | 项 | 值 |
 |---|---|
-| 外网入口 | `http://119.45.33.81/`（Nginx `:80`） |
+| 外网入口 | `http://YOUR_SERVER_IP/`（Nginx `:80`） |
 | 后端 API | `http://127.0.0.1:8080`（经 Nginx `/prod-api/` 反代） |
 | 项目根目录（宿主机） | `/data/hdd` |
 | 前端静态 | `/data/hdd/huidiandian-ui/dist` |
@@ -20,7 +21,7 @@
 | AI 工作台 DSH | `:3081` |
 | Octop | `:8088`，目录 `/opt/octop` |
 | 生产前端 API 前缀 | `/prod-api`（见 `huidiandian-ui/.env.production`） |
-| DSH SSO（生产） | `http://119.45.33.81/common/dsh` |
+| DSH SSO（生产） | `http://YOUR_SERVER_IP/common/dsh` |
 
 ### 相关端口一览
 
@@ -91,7 +92,7 @@ huidiandian-ui/dist/
 核对：`huidiandian-ui/.env.production` 中
 
 - `VITE_APP_BASE_API='/prod-api'`
-- `VITE_DSH_SSO_BASE_URL` 指向 `http://119.45.33.81/common/dsh`
+- `VITE_DSH_SSO_BASE_URL` 指向 `http://YOUR_SERVER_IP/common/dsh`
 
 ### 2.3（可选）Warm-Flow 设计器静态资源
 
@@ -146,7 +147,7 @@ cp -a /data/hdd/huidiandian-ui/dist \
 ```bash
 # 本机执行（示例）
 scp huidiandian-admin/target/huidiandian-admin.jar \
-    root@119.45.33.81:/data/hdd/huidiandian-admin/target/huidiandian-admin.jar
+    root@YOUR_SERVER_IP:/data/hdd/huidiandian-admin/target/huidiandian-admin.jar
 ```
 
 ### 3.3 上传前端
@@ -156,7 +157,7 @@ scp huidiandian-admin/target/huidiandian-admin.jar \
 ```bash
 # 本机
 rsync -avz --delete huidiandian-ui/dist/ \
-  root@119.45.33.81:/data/hdd/huidiandian-ui/dist.new/
+  root@YOUR_SERVER_IP:/data/hdd/huidiandian-ui/dist.new/
 
 # 服务器
 mv /data/hdd/huidiandian-ui/dist /data/hdd/huidiandian-ui/dist.old.$TS
@@ -170,7 +171,7 @@ mv /data/hdd/huidiandian-ui/dist.new /data/hdd/huidiandian-ui/dist
 ```bash
 rsync -avz --delete \
   --exclude 'modules/' \
-  huidiandian-ui/dist/ root@119.45.33.81:/data/hdd/huidiandian-ui/dist/
+  huidiandian-ui/dist/ root@YOUR_SERVER_IP:/data/hdd/huidiandian-ui/dist/
 ```
 
 ---
@@ -227,12 +228,12 @@ curl -sS http://127.0.0.1:3000/   # 按实际健康检查路径调整
    curl -sI http://127.0.0.1:8080/ | head
    curl -sI http://127.0.0.1/ | head
    ```
-2. **登录页**：浏览器打开 `http://119.45.33.81/`，强制刷新（Ctrl+F5）
+2. **登录页**：浏览器打开 `http://YOUR_SERVER_IP/`，强制刷新（Ctrl+F5）
 3. **接口**：登录后看网络面板，`/prod-api/getInfo` 等返回 200
 4. **上传资源**：访问任意 `/profile/...` 图片，确认不是 `index.html`
 5. **流程设计器**（若本次相关）：打开流程设计页，静态资源与 `/prod-api/warm-flow-ui/config` 正常
 6. **低代码发布**（若本次相关）：对测试页执行「编译测试版」，确认构建服务 `:3000` 无报错，`modules` 有新产物
-7. **AI / Octop**（若本次相关）：`http://119.45.33.81:8088` 健康检查；SSO 跳转可用
+7. **AI / Octop**（若本次相关）：`http://YOUR_SERVER_IP:8088` 健康检查；SSO 跳转可用
 
 ---
 

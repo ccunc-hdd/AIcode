@@ -93,13 +93,21 @@ CREATE TABLE `ai_model_config`  (
 -- ----------------------------
 -- Records of ai_model_config
 -- ----------------------------
-INSERT INTO `ai_model_config` VALUES (1, 'deepseek-chat', 'sk-e2d9e86ccbbb457db10f3fe88b928566', 'https://api.deepseek.com', '0', '0', '', '2026-03-11 08:22:43', '', '2026-03-17 15:46:20', 'DeepSeek 官方接口');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
+INSERT INTO `ai_model_config` VALUES (1, 'deepseek-chat', 'YOUR_API_KEY', 'https://api.deepseek.com', '0', '0', '', '2026-03-11 08:22:43', '', '2026-03-17 15:46:20', 'DeepSeek 官方接口');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
 INSERT INTO `ai_model_config` VALUES (2, 'qwen-plus', 'YOUR_API_KEY', 'https://dashscope.aliyuncs.com/compatible-mode/v1', '1', '1', '', '2026-03-11 08:22:43', '', '2026-03-11 17:01:16', '阿里通义千问 (OpenAI兼容模式)');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
 INSERT INTO `ai_model_config` VALUES (3, 'doubao-pro-4k', 'YOUR_API_KEY', 'https://ark.cn-beijing.volces.com/api/v3', '1', '1', '', '2026-03-11 08:22:43', '', '2026-03-11 17:01:06', '字节跳动豆包 (需在ModelName处填入具体推理端ID)');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
 INSERT INTO `ai_model_config` VALUES (4, 'abab6.5-chat', 'YOUR_API_KEY', 'https://api.minimax.chat/v1', '1', '1', '', '2026-03-11 08:22:43', '', '2026-03-11 17:01:08', 'Minimax 海螺AI (OpenAI兼容模式)');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
 INSERT INTO `ai_model_config` VALUES (5, 'ernie-4.0-8k-0613', 'YOUR_API_KEY', 'https://qianfan.baidubce.com/v2', '1', '1', '', '2026-03-11 08:22:43', '', '2026-03-11 17:01:09', '百度文心一言 (千帆OpenAI兼容版V2)');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
 INSERT INTO `ai_model_config` VALUES (6, 'hunyuan-standard', 'YOUR_API_KEY', 'https://api.hunyuan.cloud.tencent.com/v1', '1', '1', '', '2026-03-11 08:22:43', '', '2026-03-11 17:01:10', '腾讯混元 (OpenAI兼容模式)');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
 INSERT INTO `ai_model_config` VALUES (7, 'glm-4', 'YOUR_API_KEY', 'https://open.bigmodel.cn/api/paas/v4', '1', '1', '', '2026-03-11 08:22:43', '', '2026-03-11 17:01:12', '智谱AI ChatGLM (OpenAI兼容模式)');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
 INSERT INTO `ai_model_config` VALUES (8, 'moonshot-v1-8k', 'YOUR_API_KEY', 'https://api.moonshot.cn/v1', '1', '1', '', '2026-03-11 08:22:43', '', '2026-03-11 17:01:13', '月之暗面 Kimi (OpenAI兼容模式)');
 
 -- ----------------------------
@@ -1485,9 +1493,12 @@ CREATE TABLE `jimu_report_data_source`  (
 -- Records of jimu_report_data_source
 -- ----------------------------
 INSERT INTO `jimu_report_data_source` VALUES ('1029609033844228096', '1029608668138668032文件数据源', '1029608668138668032', NULL, NULL, 'FILES', 'filesDataSet\\1029608668138668032', '[{\"fileName\":\"统计每日注册用户数.csv\",\"name\":\"jmf.统计每日注册用户数\"}]', NULL, NULL, 'admin', '2024-12-19 14:25:33', 'admin', '2024-12-19 14:26:06', NULL, '1', 'report');
-INSERT INTO `jimu_report_data_source` VALUES ('948079713791868928', 'jeecg', '948079358232330240', NULL, NULL, 'MYSQL5.5', 'com.mysql.jdbc.Driver', 'jdbc:mysql://127.0.0.1:3306/jeecgboot2?characterEncoding=UTF-8&useUnicode=true&useSSL=false&serverTimezone=GMT%2B8&tinyInt1isBit=false', 'root', '@JmAES1lg7jczy9sNwe5mGiymOxA==', 'admin', '2024-05-08 15:36:29', 'admin', '2025-03-29 18:30:56', 5, '1', 'report');
-INSERT INTO `jimu_report_data_source` VALUES ('993023560345231360', '填报数据源', '', '', NULL, 'MYSQL5.7', 'com.mysql.cj.jdbc.Driver', 'jdbc:mysql://127.0.0.1:3306/jimureport?useUnicode=true&characterEncoding=UTF-8&serverTimezone=GMT%2B8&tinyInt1isBit=false', 'root', '@JmAES1lg7jczy9sNwe5mGiymOxA==', 'admin', '2024-09-09 15:27:56', 'admin', '2024-11-01 23:28:26', 3, '1', 'report');
-INSERT INTO `jimu_report_data_source` VALUES ('c2d3898bde3b92fca22a4ad44dbcf6fa', '积木报表库', '873354273768964096', '', NULL, 'MYSQL5.5', 'com.mysql.jdbc.Driver', 'jdbc:mysql://127.0.0.1:3306/jimureport?characterEncoding=UTF-8&useUnicode=true&useSSL=false&serverTimezone=GMT%2B8&tinyInt1isBit=false', 'root', '@JmAES1lg7jczy9sNwe5mGiymOxA==', 'admin', '2023-10-11 10:21:14', 'admin', '2025-12-21 20:08:00', 0, NULL, 'report');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
+INSERT INTO `jimu_report_data_source` VALUES ('948079713791868928', 'jeecg', '948079358232330240', NULL, NULL, 'MYSQL5.5', 'com.mysql.jdbc.Driver', 'jdbc:mysql://127.0.0.1:3306/jeecgboot2?characterEncoding=UTF-8&useUnicode=true&useSSL=false&serverTimezone=GMT%2B8&tinyInt1isBit=false', 'root', 'CHANGE_ME_DB_PASSWORD', 'admin', '2024-05-08 15:36:29', 'admin', '2025-03-29 18:30:56', 5, '1', 'report');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
+INSERT INTO `jimu_report_data_source` VALUES ('993023560345231360', '填报数据源', '', '', NULL, 'MYSQL5.7', 'com.mysql.cj.jdbc.Driver', 'jdbc:mysql://127.0.0.1:3306/jimureport?useUnicode=true&characterEncoding=UTF-8&serverTimezone=GMT%2B8&tinyInt1isBit=false', 'root', 'CHANGE_ME_DB_PASSWORD', 'admin', '2024-09-09 15:27:56', 'admin', '2024-11-01 23:28:26', 3, '1', 'report');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
+INSERT INTO `jimu_report_data_source` VALUES ('c2d3898bde3b92fca22a4ad44dbcf6fa', '积木报表库', '873354273768964096', '', NULL, 'MYSQL5.5', 'com.mysql.jdbc.Driver', 'jdbc:mysql://127.0.0.1:3306/jimureport?characterEncoding=UTF-8&useUnicode=true&useSSL=false&serverTimezone=GMT%2B8&tinyInt1isBit=false', 'root', 'CHANGE_ME_DB_PASSWORD', 'admin', '2023-10-11 10:21:14', 'admin', '2025-12-21 20:08:00', 0, NULL, 'report');
 
 -- ----------------------------
 -- Table structure for jimu_report_db
@@ -5225,6 +5236,7 @@ INSERT INTO `sys_category_tree` VALUES (2244, 'page_func_type', 2239, '0,2239', 
 INSERT INTO `sys_category_tree` VALUES (2245, 'page_func_type', 2239, '0,2239', '数据管理', 'manage', 0, '0', NULL, '', '2026-03-18 22:53:18', '', NULL);
 INSERT INTO `sys_category_tree` VALUES (2246, 'page_func_type', 2239, '0,2239', '工作台', 'workbench', 6, '0', NULL, 'admin', '2026-03-16 06:29:08', '', NULL);
 INSERT INTO `sys_category_tree` VALUES (343400000000000001, 'module_type', 1, '', '系统管理', '系统管理', 25, '0', NULL, 'admin', '2026-08-06 09:54:18', 'admin', '2026-08-06 09:54:18');
+INSERT INTO `sys_category_tree` VALUES (343400000000000002, 'module_type', 1, '', '网站管理', '网站管理', 24, '0', NULL, 'admin', '2026-12-05 22:00:00', 'admin', '2026-12-05 22:00:00');
 
 -- ----------------------------
 -- Table structure for sys_config
@@ -5259,14 +5271,15 @@ INSERT INTO `sys_config` VALUES (9, '系统名称', 'sys.index.title', '惠点�
 INSERT INTO `sys_config` VALUES (10, '系统默认布局配置', 'sys.index.layoutSet', '{\"navType\":1,\"tagsView\":true,\"tagsIcon\":false,\"fixedHeader\":true,\"sidebarLogo\":true,\"dynamicTitle\":false,\"footerVisible\":false,\"sideTheme\":\"theme-top\",\"theme\":\"#409EFF\"}', 'N', 'admin', '2026-04-07 07:56:30', '', '2026-04-08 04:27:20', '系统首页默认布局参数，包含导航模式、主题色、页签显隐等');
 INSERT INTO `sys_config` VALUES (178877203189113858, '网站名称(游客端)', 'sys.visitor.siteName', '网站名称', 'Y', 'admin', '2026-09-07 17:07:12', '', '2026-09-08 14:50:52', '游客端头部导航站点名称');
 INSERT INTO `sys_config` VALUES (178877203190385943, '站点Logo(游客端)', 'sys.visitor.logo', '/profile/nlqp2t/upload/nlqp2t/default/2026/09/08/111_20260908145051A014.png', 'Y', 'admin', '2026-09-07 17:07:12', '', '2026-09-08 14:50:52', '游客端头部Logo图片URL，空则显示默认图标');
-INSERT INTO `sys_config` VALUES (178877203191481149, 'Banner主标题(游客端)', 'sys.visitor.bannerTitle', 'Banner主标题', 'Y', 'admin', '2026-09-07 17:07:12', '', '2026-09-08 14:50:52', '游客端首页HERO区主标题');
-INSERT INTO `sys_config` VALUES (178877203192758699, 'Banner副标题(游客端)', 'sys.visitor.bannerSubtitle', 'Banner副标题', 'Y', 'admin', '2026-09-07 17:07:12', '', '2026-09-08 14:50:52', '游客端首页HERO区副标题');
+INSERT INTO `sys_config` VALUES (178877203191481149, 'Banner主标题(游客端)', 'sys.visitor.bannerTitle', '全智能：需求-设计-开发-运维-营销-客服', 'Y', 'admin', '2026-09-07 17:07:12', '', '2026-09-08 14:50:52', '游客端首页HERO区主标题');
+INSERT INTO `sys_config` VALUES (178877203192758699, 'Banner副标题(游客端)', 'sys.visitor.bannerSubtitle', '表单、流程、页面、功能、规则、统计分析、权限体系...', 'Y', 'admin', '2026-09-07 17:07:12', '', '2026-09-08 14:50:52', '游客端首页HERO区副标题');
 INSERT INTO `sys_config` VALUES (319754616894001152, '网站名称', 'sys.website.title', '慧点点智能开发平台', 'Y', 'admin', '2026-06-01 08:30:41', '', NULL, '登录页网站名称');
 INSERT INTO `sys_config` VALUES (319754879797170176, '网站首页链接', 'sys.website.url', '/portal', 'Y', 'admin', '2026-06-01 08:31:44', 'admin', '2026-06-01 08:36:54', '登录页网站首页链接');
 INSERT INTO `sys_config` VALUES (336027647727505408, '登录跳转', 'sys.login.jump', '启用', 'Y', 'admin', '2026-07-16 14:13:54', '', NULL, '根据\"登录跳转\"的配置，登录后跳转到指定网址');
 INSERT INTO `sys_config` VALUES (336027986996367360, '首页页签', 'sys.home.tab', '显示', 'Y', 'admin', '2026-07-16 14:15:15', '', NULL, '是否展示首页页签');
 INSERT INTO `sys_config` VALUES (336028500000000001, '登录跳转网址', 'sys.login.jump.url', '', 'Y', 'admin', '2026-07-16 14:20:00', '', NULL, '登录跳转启用时，跳转到此指定网址（为空则跳转默认首页）');
-INSERT INTO `sys_config` VALUES (2100401000000000010, '短信运营商-账号密码', 'sys.sms.account', '{\"username\":\"YZM5091246\",\"password\":\"ukx6eW8Xw\",\"templateId\":\"1022682027\",\"signature\":\"北京苏柏亚科技有限公司\",\"apiUrl\":\"https://smssh.253.com/msg/sms/v2/tpl/send\"}', 'Y', 'admin', '2026-09-22 09:41:09', '', NULL, '创蓝云智短信：username/password 为 API 账号密码；templateId 为默认模板；signature 如【签名】可空；apiUrl 可空用默认。请在系统参数中填写真实值。');
+-- 【占位符】本行中的密码/密钥为模拟占位值，非真实可用凭据，请部署时自行配置
+INSERT INTO `sys_config` VALUES (2100401000000000010, '短信运营商-账号密码', 'sys.sms.account', '{\"username\":\"CHANGE_ME_SMS_ACCOUNT\",\"password\":\"CHANGE_ME_SMS_PASSWORD\",\"templateId\":\"1022682027\",\"signature\":\"北京苏柏亚科技有限公司\",\"apiUrl\":\"https://smssh.253.com/msg/sms/v2/tpl/send\"}', 'Y', 'admin', '2026-09-22 09:41:09', '', NULL, '创蓝云智短信：username/password 为 API 账号密码；templateId 为默认模板；signature 如【签名】可空；apiUrl 可空用默认。请在系统参数中填写真实值。');
 
 INSERT INTO `sys_config` VALUES (2100401000000000011, '文件上传地址', 'sys.lowCode.uploadAction', '', 'Y', 'admin', '2026-11-05 00:00:00', '', NULL, '为空时回退到 application.yml 的 huidiandian.profile');
 INSERT INTO `sys_config` VALUES (2100401000000000012, '文件格式黑名单', 'sys.lowCode.fileBlacklist', 'exe,bat,cmd,com,pif,scr,vbs,wsf,jar,msi,dll,sys,ps1,sh', 'Y', 'admin', '2026-11-05 00:00:00', '', NULL, '危险文件格式黑名单，逗号分隔');
@@ -6386,7 +6399,7 @@ INSERT INTO `sys_lc_model_table` VALUES (343400000000036100, 343400000000000001,
 INSERT INTO `sys_lc_model_table` VALUES (343400000000038100, 343400000000000001, 'sys_post', '岗位信息表', '岗位信息表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 39, 'top', 'table', NULL, NULL, NULL, NULL);
 INSERT INTO `sys_lc_model_table` VALUES (343400000000039100, 343400000000000001, 'sys_role', '角色信息表', '角色信息表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 40, 'top', 'table', NULL, NULL, NULL, NULL);
 INSERT INTO `sys_lc_model_table` VALUES (343400000000045100, 343400000000000001, 'sys_user_role', '用户和角色关联表', '用户和角色关联表', 'admin', '2026-08-04 15:46:37', 'admin', '2026-08-04 15:46:37', '0', NULL, '0', 'system', 46, 'top', 'table', NULL, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_table` VALUES (349110370654359552, 301760433780559872, 'lc_nrfb', '内容发布', '1', 'admin', '2026-08-21 16:39:59', 'admin', '2026-08-22 09:08:33', '0', NULL, '0', 'business', 2, 'top', 'table', NULL, NULL, NULL, NULL);
+INSERT INTO `sys_lc_model_table` VALUES (349110370654359552, 343400000000000002, 'lc_nrfb', '内容发布', '1', 'admin', '2026-08-21 16:39:59', 'admin', '2026-08-22 09:08:33', '0', NULL, '0', 'business', 2, 'top', 'table', NULL, NULL, NULL, NULL);
 INSERT INTO `sys_lc_model_table` VALUES (1905151443000000001, 301760433780559872, 'sys_user', '用户信息', '用户信息表', 'admin', '2026-05-15 06:49:47', 'admin', '2026-05-15 06:49:47', '0', NULL, '0', 'system', NULL, 'top', 'table', NULL, NULL, NULL, NULL);
 
 -- ----------------------------
@@ -6915,9 +6928,9 @@ CREATE TABLE `sys_menu`  (
 -- Records of sys_menu
 -- ----------------------------
 INSERT INTO `sys_menu` VALUES (1, '系统管理', 0,901, 'system', NULL, '', '', 1, 0, 'M', '0', '0', '', 'system', 'admin', '2026-02-02 10:07:38', '', NULL, '系统管理目录', '0,1,2', '0');
-INSERT INTO `sys_menu` VALUES (2, '系统监控', 0,1, 'monitor', NULL, '', '', 1, 0, 'M', '0', '0', '', 'monitor', 'admin', '2026-02-02 10:07:38', '', NULL, '系统监控目录', '0,1', '0');
+INSERT INTO `sys_menu` VALUES (2, '系统监控', 0,904, 'monitor', NULL, '', '', 1, 0, 'M', '0', '0', '', 'monitor', 'admin', '2026-02-02 10:07:38', '', NULL, '系统监控目录', '0,1', '0');
 INSERT INTO `sys_menu` VALUES (3, '报表管理', 0,902, 'jimu', NULL, '', '', 1, 0, 'M', '0', '0', '', 'chart', 'admin', '2026-02-02 10:07:38', 'admin', '2026-02-04 09:57:45', '系统工具目录', '0,1', '0');
-INSERT INTO `sys_menu` VALUES (5, '低代码', 0,905, 'lowCode', NULL, NULL, '', 1, 0, 'M', '0', '0', '', 'code', 'admin', '2026-02-04 17:23:51', 'admin', '2026-02-12 14:53:21', '', '0,1', '0');
+INSERT INTO `sys_menu` VALUES (5, '低代码', 0,906, 'lowCode', NULL, NULL, '', 1, 0, 'M', '0', '0', '', 'code', 'admin', '2026-02-04 17:23:51', 'admin', '2026-02-12 14:53:21', '', '0,1', '0');
 INSERT INTO `sys_menu` VALUES (100, '用户管理', 1, 1, 'user', 'system/user/index', '', '', 1, 0, 'C', '0', '0', 'system:user:list', 'user', 'admin', '2026-02-02 10:07:38', '', NULL, '用户管理菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (101, '角色管理', 1, 2, 'role', 'system/role/index', '', '', 1, 0, 'C', '0', '0', 'system:role:list', 'peoples', 'admin', '2026-02-02 10:07:38', '', NULL, '角色管理菜单', '0', '0');
 INSERT INTO `sys_menu` VALUES (102, '菜单管理', 1, 3, 'menu', 'system/menu/index', '', '', 1, 0, 'C', '0', '0', 'system:menu:list', 'tree-table', 'admin', '2026-02-02 10:07:38', '', NULL, '菜单管理菜单', '0', '0');
@@ -7074,7 +7087,7 @@ INSERT INTO `sys_menu` VALUES (2054, '字段查询', 2043, 5, '', NULL, NULL, ''
 INSERT INTO `sys_menu` VALUES (2055, '字段新增', 2043, 6, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:column:add', '#', 'admin', '2026-02-27 11:55:02', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2056, '字段编辑', 2043, 7, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:column:edit', '#', 'admin', '2026-02-27 11:55:24', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2057, '字段删除', 2043, 8, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:column:remove', '#', 'admin', '2026-02-27 11:55:43', '', NULL, '', '0', '0');
-INSERT INTO `sys_menu` VALUES (2058, 'AI辅助', 0,904, 'ai', NULL, NULL, '', 1, 0, 'M', '0', '0', '', 'international', 'admin', '2026-03-02 13:07:06', 'admin', '2026-03-03 14:12:36', '', '0,1,2', '0');
+INSERT INTO `sys_menu` VALUES (2058, 'AI辅助', 0,905, 'ai', NULL, NULL, '', 1, 0, 'M', '0', '0', '', 'international', 'admin', '2026-03-02 13:07:06', 'admin', '2026-03-03 14:12:36', '', '0,1,2', '0');
 INSERT INTO `sys_menu` VALUES (2059, '提示词管理', 2058, 1, 'prompt', 'ai/prompt/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:prompt:list', 'dict', 'admin', '2026-03-02 13:10:12', 'admin', '2026-03-02 16:27:55', '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2060, '新增提示词', 2059, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'ai:prompt:add', '#', 'admin', '2026-03-02 13:11:51', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2061, '修改提示词', 2059, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'ai:prompt:edit', '#', 'admin', '2026-03-02 13:12:17', '', NULL, '', '0', '0');
@@ -7112,19 +7125,16 @@ INSERT INTO `sys_menu` VALUES (2092, '日志列表', 2086, 6, '#', '', NULL, '',
 INSERT INTO `sys_menu` VALUES (2093, '日志删除', 2086, 7, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'lowCode:sync:log:remove', '#', 'admin', '2026-03-20 07:43:34', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2114, '日志查询', 2065, 5, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'lowcode:dataService:log:list', '#', 'admin', '2026-03-23 06:28:21', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2115, '日志删除', 2065, 6, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'lowcode:dataService:log:remove', '#', 'admin', '2026-03-23 06:28:21', '', NULL, '', '0', '0');
-INSERT INTO `sys_menu` VALUES (178877203173561605, '自定义注册', 178877203173584180,1, 'register', 'system/visitorConfig/register', '', 'PortalVisitorRegister', 1, 0, 'C', '0', '0', 'system:visitorRegister:list', 'form', 'admin', '2026-09-07 17:07:12', '', '2026-09-22 15:06:01', '自定义注册页（占位，功能待开发）', '0', '0');
-INSERT INTO `sys_menu` VALUES (178877203173561656, '游客端配置', 178877203173584180,2, 'visitor', 'system/visitorConfig/index', '', '', 1, 0, 'C', '0', '0', 'system:visitorConfig:list', 'form', 'admin', '2026-09-07 17:07:12', '', NULL, '游客端配置页（基础配置/头部区域/底部区域）', '0', '0');
-INSERT INTO `sys_menu` VALUES (178877203173584180, '系统配置', 1,11, 'sysconfig', NULL, '', '', 1, 0, 'M', '0', '0', '', 'config', 'admin', '2026-09-07 17:07:12', '', NULL, '游客端配置目录', '0', '0');
 INSERT INTO `sys_menu` VALUES (315695552887132160, '测试助手', 2058,7, 'testAssistant', 'ai/testAssistant/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:testAssistant:list', 'form', 'admin', '2026-05-21 11:41:25', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (1900000000000000101, 'Golden SQL 日志', 5,8, 'aiSqlGenLog', 'lowCode/aiSqlGenLog/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:aiSqlGenLog:list', 'log', 'admin', '2026-07-19 13:37:07', 'admin', '2026-07-19 13:37:07', 'AI SQL 生成日志查看（不含页面审核操作）', '0', '0');
-INSERT INTO `sys_menu` VALUES (2100401000000000001, '游客端配置', 1,12, 'visitorConfig', NULL, '', '', 1, 0, 'M', '0', '0', '', 'peoples', 'admin', '2026-09-22 09:41:08', '', NULL, '游客端门户与注册相关配置', '0', '0');
+INSERT INTO `sys_menu` VALUES (2100401000000000001, '系统配置', 1,12, 'visitorConfig', NULL, '', '', 1, 0, 'M', '0', '0', '', 'peoples', 'admin', '2026-09-22 09:41:08', '', NULL, '游客端门户与注册相关配置', '0', '0');
 INSERT INTO `sys_menu` VALUES (2100401000000000002, '自定义注册', 2100401000000000001,1, 'register', 'system/visitorConfig/register', '', 'VisitorRegisterConfig', 1, 0, 'C', '0', '0', 'system:visitorRegister:list', 'user', 'admin', '2026-09-22 09:41:08', '', '2026-09-22 15:06:01', '自定义注册配置：pageCode 路由 /register/{pageCode}', '0', '0');
 INSERT INTO `sys_menu` VALUES (2100401000000000003, '注册配置查询', 2100401000000000002, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'system:visitorRegister:query', '#', 'admin', '2026-09-22 09:41:08', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2100401000000000004, '注册配置新增', 2100401000000000002, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'system:visitorRegister:add', '#', 'admin', '2026-09-22 09:41:08', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2100401000000000005, '注册配置修改', 2100401000000000002, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'system:visitorRegister:edit', '#', 'admin', '2026-09-22 09:41:08', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2100401000000000006, '注册配置删除', 2100401000000000002, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'system:visitorRegister:remove', '#', 'admin', '2026-09-22 09:41:08', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2100401000000000007, '门户基础配置', 2100401000000000001,2, 'base', 'system/visitorConfig/index', '', 'VisitorPortalConfig', 1, 0, 'C', '0', '0', 'system:visitorConfig:list', 'guide', 'admin', '2026-09-22 09:41:09', '', NULL, '游客端站点名称/Logo/头底模板等', '0', '0');
-INSERT INTO `sys_menu` VALUES (2101190000000000001, '站点管理', 1,13, 'site', 'system/site/index', '', '', 1, 0, 'C', '0', '0', 'lowcode:site:list', 'monitor', 'admin', '2026-11-19 00:00:00', '', NULL, '多站点管理：站点维护与一键生成', '0', '0');
+INSERT INTO `sys_menu` VALUES (2101190000000000001, '站点管理', 2100401000000000001,3, 'site', 'system/site/index', '', '', 1, 0, 'C', '0', '0', 'lowcode:site:list', 'monitor', 'admin', '2026-11-19 00:00:00', '', NULL, '多站点管理：站点维护与一键生成', '0', '0');
 INSERT INTO `sys_menu` VALUES (2101190000000000002, '站点新增', 2101190000000000001, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'lowcode:site:add', '#', 'admin', '2026-11-19 00:00:00', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2101190000000000003, '站点修改', 2101190000000000001, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'lowcode:site:edit', '#', 'admin', '2026-11-19 00:00:00', '', NULL, '', '0', '0');
 INSERT INTO `sys_menu` VALUES (2101190000000000004, '站点删除', 2101190000000000001, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'lowcode:site:remove', '#', 'admin', '2026-11-19 00:00:00', '', NULL, '', '0', '0');
@@ -8506,13 +8516,13 @@ INSERT INTO `sys_menu` (
   `id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `icon`, `create_by`, `create_time`, `remark`
 ) VALUES (
   382084635275956224, '可视化页面', 5, 90, 'visualization_pages', 'visualization/list/index', 'VisualizationPages', 1, 0, 'C', '0', '0', 'chart', 'admin', NOW(), '可视化页面管理（分页列表/增删改查/设计开发）'
-) ON DUPLICATE KEY UPDATE `menu_name` = VALUES(`menu_name`), `path` = VALUES(`path`), `component` = VALUES(`component`), `route_name` = VALUES(`route_name`), `menu_type` = VALUES(`menu_type`), `remark` = VALUES(`remark`);
+) ON DUPLICATE KEY UPDATE `menu_name` = VALUES(`menu_name`), `path` = VALUES(`path`), `component` = VALUES(`component`), `route_name` = VALUES(`route_name`), `menu_type` = VALUES(`menu_type`), `icon` = VALUES(`icon`), `remark` = VALUES(`remark`);
 
 INSERT INTO `sys_menu` (
   `id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `icon`, `create_by`, `create_time`, `remark`
 ) VALUES (
   382084635275956225, '独立可视化页面', 5, 91, 'visualization_standalone', 'visualization/list/index', 'VisualizationStandalone', 1, 0, 'C', '0', '0', 'chart', 'admin', NOW(), '独立可视化页面管理（仅未关联业务模块的页面）'
-) ON DUPLICATE KEY UPDATE `menu_name` = VALUES(`menu_name`), `path` = VALUES(`path`), `component` = VALUES(`component`), `route_name` = VALUES(`route_name`), `menu_type` = VALUES(`menu_type`), `remark` = VALUES(`remark`);
+) ON DUPLICATE KEY UPDATE `menu_name` = VALUES(`menu_name`), `path` = VALUES(`path`), `component` = VALUES(`component`), `route_name` = VALUES(`route_name`), `menu_type` = VALUES(`menu_type`), `icon` = VALUES(`icon`), `remark` = VALUES(`remark`);
 
 -- 5. 确保 sys_lc_data_service 中存在图表统计标准服务 (若表存在)
 INSERT INTO `sys_lc_data_service` (

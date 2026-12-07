@@ -38,11 +38,15 @@
             </el-form-item>
             <el-form-item label="模板发布">
               <el-button type="primary" plain icon="Upload" :loading="publishTerminal === 'pc'"
-                :disabled="publishTerminal !== '' && publishTerminal !== 'pc'"
+                :disabled="contentPublishing || (publishTerminal !== '' && publishTerminal !== 'pc')"
                 @click="handleOneClickPublish('pc')">一键发布电脑端</el-button>
               <el-button type="primary" plain icon="Upload" :loading="publishTerminal === 'mobile'"
-                :disabled="publishTerminal !== '' && publishTerminal !== 'mobile'"
+                :disabled="contentPublishing || (publishTerminal !== '' && publishTerminal !== 'mobile')"
                 @click="handleOneClickPublish('mobile')">一键发布手机端</el-button>
+              <el-button type="primary" plain icon="Upload" :loading="contentPublishing"
+                :disabled="publishTerminal !== ''"
+                @click="handlePublishContentModule">一键发布内容管理模块</el-button>
+              <el-button plain icon="View" @click="handlePreviewPortal">预览</el-button>
               <div class="cfg-tip">
                 一键发布将依次编译发布该端的「头部、底部、首页」三个模板（读取工作台已保存的最新源码，每页约 10-30 秒），无需进入对应的工作台逐页发布。
               </div>
@@ -98,13 +102,14 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { ElMessage, ElLoading } from 'element-plus'
+import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { getConfigKey, updateConfigByKey } from '@/api/system/config'
 import { getPageSource, getNextVersion, publishPageVersion } from '@/api/lowCode/dynamicPage'
 import { buildDynamicPageRoutePath } from '@/utils/dynamicPageRoute'
 import { getAppPath } from '@/utils/huidiandian'
 import { getToken } from '@/utils/auth'
+import { publishContentModule } from '@/utils/contentModulePublisher'
 import DynamicRenderer from '@/components/lowCode/DynamicRenderer'
 
 // 电脑端模板：pageId 为 page_source id（工作台路由参数），previewPath 为已发布产物的低代码路由
@@ -164,6 +169,8 @@ const mobileInnerTab = ref('header')
 const saving = ref(false)
 // 一键发布中的终端（''=空闲，pc/mobile=发布中）
 const publishTerminal = ref('')
+// 内容管理模块发布中
+const contentPublishing = ref(false)
 
 // 基础配置表单（键名与 sys_config.config_key 对应）
 const baseForm = ref({
@@ -294,6 +301,44 @@ const handleOneClickPublish = async (terminal) => {
     loadingInstance.close()
     publishTerminal.value = ''
   }
+}
+
+// 一键发布内容管理模块：生成并编译发布内容发布模块的管理端/游客端电脑端与手机端页面
+const handlePublishContentModule = async () => {
+  if (contentPublishing.value || publishTerminal.value) return
+  try {
+    await ElMessageBox.confirm(
+      '将生成并编译发布当前应用的「内容发布」模块页面（电脑端/手机端的管理端与游客端，共 8 页，每页约 10-30 秒），是否继续？',
+      '一键发布内容管理模块',
+      { confirmButtonText: '开始发布', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch (e) {
+    return
+  }
+  contentPublishing.value = true
+  let currentLabel = ''
+  const loadingInstance = ElLoading.service({
+    text: '正在生成内容发布模块页面...',
+    background: 'rgba(0, 0, 0, 0.5)'
+  })
+  try {
+    await publishContentModule((index, total, label) => {
+      currentLabel = label
+      loadingInstance.setText(`正在编译发布（${index + 1}/${total}）：${label}，每页约 10-30 秒...`)
+    })
+    ElMessage.success('内容发布模块页面已全部生成并发布成功')
+  } catch (e) {
+    const reason = e?.message ? `：${e.message}` : ''
+    ElMessage.error(`内容发布模块发布失败${currentLabel ? `（${currentLabel}）` : ''}，后续页面未发布${reason}`)
+  } finally {
+    loadingInstance.close()
+    contentPublishing.value = false
+  }
+}
+
+// 预览当前应用门户端首页（新窗口打开）
+const handlePreviewPortal = () => {
+  window.open(getAppPath('/portal'), '_blank')
 }
 
 // 打开模板设计工作台（新标签页，独立编辑与发布）

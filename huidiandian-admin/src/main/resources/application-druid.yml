@@ -1,3 +1,4 @@
+# 【占位符说明】本文件中的密钥与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 # 数据源配置
 spring:
     datasource:
@@ -6,10 +7,11 @@ spring:
         druid:
             # 主库数据源
             master:
-                url: jdbc:mysql://localhost:3306/base-ry?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+                url: jdbc:mysql://localhost:3368/base-ry?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
                 # url: jdbc:mysql://sjzt.mysql.database.chinacloudapi.cn:3306/db_qwbtij?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
                 username: root
-                password: root
+                # 【占位符】模拟数据库密码，非真实可用凭据；部署时请通过环境变量 DB_PASSWORD 或外部配置覆盖
+                password: ${DB_PASSWORD:CHANGE_ME_DB_PASSWORD}
             # 从库数据源
             slave:
                 # 从数据源开关/默认关闭
@@ -49,7 +51,8 @@ spring:
                 url-pattern: /druid/*
                 # 控制台管理用户名和密码
                 login-username: huidiandian
-                login-password: 123456
+                # 【占位符】模拟监控台密码，非真实可用凭据；部署时请通过环境变量 DRUID_LOGIN_PASSWORD 或外部配置覆盖
+                login-password: ${DRUID_LOGIN_PASSWORD:CHANGE_ME_DRUID_PASSWORD}
             filter:
                 stat:
                     enabled: true

@@ -1,3 +1,4 @@
+# 【占位符说明】本文件中的服务器地址、密钥、Token 与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 import pymysql
 import subprocess
 import json
@@ -119,16 +120,16 @@ def main():
     print(f"[*] 生成完整同步 SQL 脚本: {sql_file} (包含 {len(sql_statements)} 条语句，大小 {len(full_sql)/1024:.2f} KB)")
 
     print(">>> 7. 通过 SSH 将 SQL 脚本传输并执行到 119 服务器的 db_fw80be 数据库...")
-    scp_cmd = f"scp {sql_file} root@119.45.33.81:/tmp/sync_visualization_to_119.sql"
+    scp_cmd = f"scp {sql_file} root@YOUR_SERVER_IP:/tmp/sync_visualization_to_119.sql"
     subprocess.check_call(scp_cmd, shell=True)
 
-    remote_exec = "ssh root@119.45.33.81 'mysql -uroot db_fw80be < /tmp/sync_visualization_to_119.sql'"
+    remote_exec = "ssh root@YOUR_SERVER_IP 'mysql -uroot db_fw80be < /tmp/sync_visualization_to_119.sql'"
     subprocess.check_call(remote_exec, shell=True)
 
     print("[+] 数据库脚本执行成功！")
 
     print(">>> 8. 验证 119 服务器 db_fw80be 中的数据同步结果...")
-    verify_cmd = """ssh root@119.45.33.81 "mysql -uroot db_fw80be -e '
+    verify_cmd = """ssh root@YOUR_SERVER_IP "mysql -uroot db_fw80be -e '
     SELECT id, name, page_name, module_id FROM sys_visualization_template;
     SELECT page_code, page_name, current_version FROM sys_lc_page_registry WHERE page_code LIKE \\\"edu_%\\\";
     SELECT id, menu_name, path FROM sys_menu WHERE path LIKE \\\"%edu_%\\\";

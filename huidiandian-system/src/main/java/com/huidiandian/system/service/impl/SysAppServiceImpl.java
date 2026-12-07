@@ -1212,7 +1212,9 @@ public class SysAppServiceImpl implements ISysAppService {
             try {
                 DynamicDataSourceContextHolder.push(appKey);
                 configService.updateConfigValueByKey("sys.index.title", appName, sysApp.getRemark());
-                log.info("已同步子库 [{}] 的系统标题为: {}", appKey, appName);
+                // 新建应用时将应用名称同步到门户基础配置的「网站名称」，避免游客端沿用初始化模板的默认值
+                configService.updateConfigValueByKey("sys.visitor.siteName", appName, null);
+                log.info("已同步子库 [{}] 的系统标题与网站名称为: {}", appKey, appName);
             } finally {
                 DynamicDataSourceContextHolder.poll();
             }

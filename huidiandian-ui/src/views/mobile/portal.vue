@@ -1,5 +1,5 @@
 <template>
-  <div class="m-portal-container">
+  <div v-if="portalGateReady" class="m-portal-container">
     <!-- 配置化头部：当前应用存在「游客端手机端头部模板」时整体替换默认品牌条（无配置/加载失败自动回退） -->
     <component :is="headerComp" v-if="headerComp" />
     <!-- 默认品牌条（官网兜底） -->
@@ -43,6 +43,7 @@
 <script setup>
 import { ref, computed, shallowRef, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
 import useAppStore from '@/store/modules/app'
 
 const route = useRoute()
@@ -53,6 +54,17 @@ const isHome = computed(() => {
   const path = route.path
   return path === '/portal' || path === '/portal/' || path.endsWith('/portal') || path.endsWith('/portal/')
 })
+
+// 首页发布状态：未发布手机端门户首页时整页不渲染，仅提示前往门户基础配置发布
+const portalGateReady = ref(!isHome.value)
+let portalPromptShown = false
+
+// 当前应用 appKey（/app/{appKey}/portal），主应用返回 null
+const resolveAppKey = () => {
+  const matched = route.path.match(/^\/app\/([^/]+)/)
+  if (matched) return decodeURIComponent(matched[1])
+  return appStore.appKey || sessionStorage.getItem('App-Id') || null
+}
 
 // ===== 游客端手机端头部/底部/首页模板：运行时按当前应用配置动态引用（无配置/加载失败自动回退默认样式） =====
 // 模板 registry 记录存在于应用库（如 db_nlqp2t），其他应用无记录时接口返回失败 -> 回退默认样式，互不影响
@@ -65,6 +77,50 @@ const TEMPLATE_CATEGORY_ID = '343400000000000001'
 // 手机端模板 registry 路由前缀：/mobile/dynamic/{category}/{pageCode}（与电脑端 /dynamic/ 区分）
 const MOBILE_ROUTE_PREFIX = '/mobile/dynamic/' + TEMPLATE_CATEGORY_ID + '/'
 const apiUrl = (path) => (window.__HC_API_URL__ ? window.__HC_API_URL__(path) : path)
+const MOBILE_HOME_TEMPLATE_ROUTE = MOBILE_ROUTE_PREFIX + 'visitor_home_m01'
+
+// 查询手机端门户首页是否已发布：必须限定在当前应用库内查询，并确认产物真实可访问
+const checkMobilePortalPublished = async () => {
+  const appKey = resolveAppKey()
+  try {
+    // 匿名接口需显式带 X-App-Id 才会切到应用库，否则会查到主库导致子应用误判为已发布
+    const resp = await fetch(apiUrl('/api/lowcode/page/registry?route=' + encodeURIComponent(MOBILE_HOME_TEMPLATE_ROUTE)), {
+      headers: appKey ? { 'X-App-Id': appKey } : {}
+    })
+    if (!resp.ok) return false
+    const json = await resp.json()
+    if (!json || json.code !== 200 || !json.data) return false
+    const remoteUrl = json.data.remoteUrl || json.data.url || ''
+    // 无正式版本时后端会拼出 /null/remoteEntry.js，视为未发布
+    if (!json.data.currentVersion || !remoteUrl || remoteUrl.includes('/null/')) return false
+    // registry 记录可能残留而构建产物已被清理，需实际校验产物入口是否可访问
+    const entryUrl = remoteUrl.startsWith('http') ? remoteUrl : window.location.origin + remoteUrl
+    const artifact = await fetch(entryUrl, { cache: 'no-store' })
+    return artifact.ok
+  } catch (e) {
+    // 查询失败按未发布处理，避免未生成门户端的应用静默显示空白页
+    console.warn('手机端门户首页发布状态查询失败，按未发布处理', e)
+    return false
+  }
+}
+
+// 未发布手机端：仅弹提示框，点击「点此发布」跳转本应用的门户基础配置
+const promptPortalUnpublished = () => {
+  if (portalPromptShown) return
+  portalPromptShown = true
+  ElMessageBox.alert('当前应用尚未发布门户端，点此发布', '提示', {
+    confirmButtonText: '点此发布',
+    type: 'warning',
+    showClose: false,
+    closeOnClickModal: false,
+    closeOnPressEscape: false
+  }).then(() => {
+    const appKey = resolveAppKey()
+    window.location.href = appKey
+      ? '/app/' + encodeURIComponent(appKey) + '/system/visitorConfig/base'
+      : '/system/visitorConfig/base'
+  }).catch(() => {})
+}
 
 // 本地多应用模板探测（调试）：匹配 _local/{appKey}/{模板目录}/**/*.vue（挂载自 C:\chen\work\dynamic-mobile）
 // 占位符由 vite 插件处理：dev 展开为真实 _local glob，build 置空，本地源码不会进入 build:prod 产物
@@ -128,7 +184,19 @@ const loadSiteName = async () => {
   } catch (e) { /* 配置缺失时使用默认文案 */ }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  // 门户首页：当前应用未发布手机端门户首页时不渲染任何内容，仅提示前往门户基础配置发布
+  if (isHome.value) {
+    const published = await checkMobilePortalPublished()
+    if (!published) {
+      portalGateReady.value = false
+      homeLoading.value = false
+      promptPortalUnpublished()
+      return
+    }
+  }
+  portalGateReady.value = true
+
   // 并行加载游客端手机端头部/底部/首页模板（_local 本地文件优先，缺失/失败时回退远程 registry；均无配置时回退默认样式）
   loadTemplate('visitor_header_m01', headerComp)
   loadTemplate('visitor_footer_m01', footerComp)

@@ -1,7 +1,8 @@
+# 【占位符说明】本文件中的服务器地址、密钥、Token 与密码均为模拟占位值，非真实可用凭据，部署时请自行配置
 import pymysql
 
 LOCAL_DB = {'host':'127.0.0.1','port':3306,'user':'root','password':'root','database':'base-ry','charset':'utf8mb4'}
-REMOTE_DB = {'host':'119.45.33.81','port':3306,'user':'root','password':'1qaz2wsx','database':'base-ry','charset':'utf8mb4'}
+REMOTE_DB = {'host':'YOUR_SERVER_IP','port':3306,'user':'root','password':'CHANGE_ME_DB_PASSWORD','database':'base-ry','charset':'utf8mb4'}
 
 loc = pymysql.connect(**LOCAL_DB)
 rem = pymysql.connect(**REMOTE_DB)

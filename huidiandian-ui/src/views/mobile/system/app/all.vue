@@ -586,7 +586,8 @@ function reset() {
     dbUrl: undefined,
     frontendUrl: undefined,
     status: '0',
-    isIndependentPrompt: '0'
+    isIndependentPrompt: '0',
+    remark: '按照行业最佳实践进行设计和开发'
   }
   saving.value = false
   appRef.value && appRef.value.resetValidation()

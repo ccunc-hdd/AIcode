@@ -1,3 +1,4 @@
+> 【占位符说明】本文档中的服务器地址、密钥与密码均为模拟占位值，非真实可用凭据，部署时请自行配置。
 # 惠点点智能开发平台 — 集群与负载均衡运维手册
 
 > **版本**：v1.0 | **更新**：2026-05-11  
@@ -141,7 +142,7 @@ systemctl restart mysqld
 
 ```sql
 CREATE USER 'replicator'@'192.168.1.41'
-  IDENTIFIED WITH mysql_native_password BY 'Repl@2026Strong!';
+  IDENTIFIED WITH mysql_native_password BY 'CHANGE_ME_REPL_PASSWORD';
 GRANT REPLICATION SLAVE ON *.* TO 'replicator'@'192.168.1.41';
 FLUSH PRIVILEGES;
 ```
@@ -171,7 +172,7 @@ mysql -u root -p < /tmp/master_full_backup.sql
 CHANGE MASTER TO
   MASTER_HOST     = '192.168.1.40',
   MASTER_USER     = 'replicator',
-  MASTER_PASSWORD = 'Repl@2026Strong!',
+  MASTER_PASSWORD = 'CHANGE_ME_REPL_PASSWORD',
   MASTER_LOG_FILE = 'mysql-bin.XXXXXX',  -- 替换实际文件名
   MASTER_LOG_POS  = XXXXXX;              -- 替换实际位点
 
