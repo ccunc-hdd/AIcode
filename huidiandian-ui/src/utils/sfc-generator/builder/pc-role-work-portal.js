@@ -178,9 +178,9 @@ function indicatorCardStyle(idx) {
 }
 const quickCount = Number(portalConfig.quickCount || quickMenus.length || 0)
 const quickCols = computed(() => {
-  if (quickCount === 9) return 3
-  if (quickCount === 8 || quickCount === 6) return 4
-  if (quickCount === 4 || quickCount === 3) return quickCount
+  if (quickCount >= 6) return 3
+  if (quickCount === 4) return 2
+  if (quickCount === 3) return 3
   return Math.min(3, Math.max(1, quickCount || 3))
 })
 const leftTab = ref('message')

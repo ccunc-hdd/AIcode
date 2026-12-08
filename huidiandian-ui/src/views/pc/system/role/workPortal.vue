@@ -1189,7 +1189,8 @@ function handleGenerate() {
     }).then(() => {
       return getRoleWorkPortalConfigJson(resolvedRoleId.value)
     }).then(res => {
-      const configJson = res.data
+      const quickMenus = (res.data.quickMenus || []).slice(0, 6)
+      const configJson = { ...res.data, quickMenus, quickCount: quickMenus.length }
       const vueSource = buildRoleWorkPortalSfcTemplate(configJson)
       return generateRoleWorkPortal(resolvedRoleId.value, vueSource)
     }).then(() => {
@@ -1250,7 +1251,9 @@ function handleGenerateMobile() {
     }).then(() => {
       return getRoleWorkPortalConfigJson(resolvedRoleId.value)
     }).then(res => {
-      const vueSource = buildMobileRoleWorkPortalSfcTemplate(res.data)
+      const quickMenus = (res.data.quickMenus || []).slice(0, 6)
+      const configJson = { ...res.data, quickMenus, quickCount: quickMenus.length }
+      const vueSource = buildMobileRoleWorkPortalSfcTemplate(configJson)
       return generateRoleWorkPortal(resolvedRoleId.value, vueSource, 'mobile')
     }).then(() => {
       proxy.$modal.msgSuccess('生成手机版工作门户成功')
